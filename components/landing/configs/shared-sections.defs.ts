@@ -150,12 +150,14 @@ export const USE_CASES_DEF: BCSectionDef = {
   empty: { items: [] },
   schema: {
     type: "object",
-    properties: { items: arrayOf({ title: str, detail: str, price: str }, ["title"]) },
+    /* `hacemos`/`logras` (2026-11-30) DENTRO del schema: `coerceToSchema` borra lo que no esté
+       declarado dentro de `items[]` (ver la nota de PROCESS_MAPPING_SCHEMA más abajo). */
+    properties: { items: arrayOf({ title: str, detail: str, price: str, hacemos: strArray, logras: strArray }, ["title"]) },
     required: ["items"],
   },
   agentHint: "(No la genera el agente: se llena con el checklist del catálogo.)",
   brief:
-    "Casos de uso del catálogo seleccionados por el vendedor. Esta sección NO la escribe el agente: se llena automáticamente con los casos marcados en el checklist (con sus precios exactos) y se puede retocar a mano.",
+    "Casos de uso del catálogo seleccionados por el vendedor. Esta sección NO la escribe el agente: se llena automáticamente con los casos marcados en el checklist (con sus precios exactos) y se puede retocar a mano. Cada caso es una fila: título, precio, para qué sirve, «Qué hacemos» (sus actividades, sin horas) y «Qué logras» (lo que obtiene el cliente).",
 };
 
 /**

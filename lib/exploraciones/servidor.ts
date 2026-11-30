@@ -27,6 +27,7 @@ import type { ReunionSinLeer } from "./lectura";
 import { chequeoConfirmado } from "./mapa";
 import { leerLoLeido, type LoLeidoDeHubspot } from "./lo-leido";
 import { bloqueParaLaPropuesta, casosElegidosParaLaPropuesta, posicionDesdeElChequeo } from "./para-la-propuesta";
+import { queHacemosDelCaso } from "@/lib/casos-de-uso/armado-server";
 import type { PosicionEnLaEscala } from "@/lib/escala/posicion";
 import type { ViaDelCongelado } from "@/lib/handoff/congelado";
 import { DE_LA_PREVENTA, marcoDe, type ClaveDeMarco } from "./marco";
@@ -341,7 +342,7 @@ export async function paraLaPropuesta(
   const datos = await exploracionParaLaPropuesta(exploracionId);
   if (!datos) return null;
   return {
-    casos: casosElegidosParaLaPropuesta(datos.estado.contenido, datos),
+    casos: casosElegidosParaLaPropuesta(datos.estado.contenido, datos, queHacemosDelCaso),
     areas: [...datos.estado.areas],
     bloque: bloqueParaLaPropuesta({ ...datos, conEscala }),
     posicion: (lang) => posicionDesdeElChequeo(datos.chequeo, datos.escala, lang),

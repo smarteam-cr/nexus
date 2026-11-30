@@ -18,6 +18,10 @@ export interface ItemDeCasoDeUso {
   title: string;
   detail: string;
   price: string;
+  /** «Qué hacemos»: las actividades del caso, sin horas (2026-11-30). Sin ellas, la fila se ve como antes. */
+  hacemos?: string[];
+  /** «Qué logras»: lo que el cliente obtiene, del catálogo. */
+  logras?: string[];
 }
 
 export type OrigenDeLosCasos = "checklist" | "preventa" | "sugeridos" | "ninguno";
@@ -28,16 +32,33 @@ export function itemsDeLaSeccionDeCasos(o: {
   checklist: readonly SelectedUseCase[];
   preventa: readonly ItemDeCasoDeUso[];
   sugeridos: readonly CasoDelCatalogo[];
+  /** Las actividades por defecto de un caso del catálogo, ya como «Qué hacemos» (las da el servidor). */
+  hacemosDe?: (catalogoId: string) => string[];
 }): { items: ItemDeCasoDeUso[]; origen: OrigenDeLosCasos } {
   const items: ItemDeCasoDeUso[] = o.checklist.map((u) => ({ title: u.title, detail: u.description, price: u.price }));
   const vistos = new Set(items.map((i) => clave(i.title)));
   for (const p of o.preventa) {
     if (!p.title.trim() || vistos.has(clave(p.title))) continue;
     vistos.add(clave(p.title));
-    items.push({ title: p.title, detail: p.detail, price: p.price });
+    items.push({
+      title: p.title,
+      detail: p.detail,
+      price: p.price,
+      ...(p.hacemos?.length ? { hacemos: [...p.hacemos] } : {}),
+      ...(p.logras?.length ? { logras: [...p.logras] } : {}),
+    });
   }
   if (items.length) return { items, origen: o.checklist.length ? "checklist" : "preventa" };
-  const sugeridos = o.sugeridos.map((c) => ({ title: c.titulo, detail: c.promesa, price: "" }));
+  const sugeridos = o.sugeridos.map((c): ItemDeCasoDeUso => {
+    const hacemos = o.hacemosDe?.(c.id) ?? [];
+    return {
+      title: c.titulo,
+      detail: c.promesa,
+      price: "",
+      ...(hacemos.length ? { hacemos } : {}),
+      ...(c.obtienes.length ? { logras: [...c.obtienes] } : {}),
+    };
+  });
   return { items: sugeridos, origen: sugeridos.length ? "sugeridos" : "ninguno" };
 }
 

@@ -13,7 +13,8 @@ import { Editable, RemoveBtn, AddBtn, replaceAt, removeAt, appendItem } from "./
 import { SortableItems } from "./sortable";
 import { ConIntro } from "./partes";
 import { landingLang, t } from "./i18n";
-import type { SectionProps, TechArchitectureData, ProcessMappingData, UseCasesData } from "./types";
+import { montoParaLectura } from "@/lib/landing/money";
+import type { SectionProps, TechArchitectureData, ProcessMappingData, UseCasesData, UseCaseItem } from "./types";
 
 // ── Arquitectura tecnológica / de conexión — CADENA con flechas ─────────────
 export const TechArchitectureSection: FC<SectionProps<TechArchitectureData>> = ({ data, ctx, editable, onChange }) => {
@@ -107,36 +108,108 @@ export const TechArchitectureSection: FC<SectionProps<TechArchitectureData>> = (
 // ── Casos de uso del catálogo (sección determinística) ──────────────────────
 // La escribe el generate con los seleccionados del checklist; acá solo se
 // renderiza/edita (retocar texto/precio o borrar un caso antes de publicar).
-export const UseCasesSection: FC<SectionProps<UseCasesData>> = ({ data, editable, onChange }) => {
+//
+// 2026-11-30 (Elías, propuesta de Salud en Casa: «que toda la parte de casos de uso esté muchísimo
+// mejor explicada; un caso por row con bullets de lo que se hace y del resultado; hoy ni se ve bien
+// el número»): una FILA por caso, a todo el ancho. Arriba el título, para qué sirve y el precio
+// (formateado como el de la Inversión, en una sola línea); abajo «Qué hacemos» y «Qué logras» con
+// las cajas de la comparación del motor (`.stl-cmp-now` / `.stl-cmp-future`). Sin listas (data de
+// antes, o un caso libre sin actividades) la fila es la de siempre. Sin precio, fuera del editor no
+// se pinta nada: antes el cliente veía «Precio…».
+export const UseCasesSection: FC<SectionProps<UseCasesData>> = ({ data, ctx, editable, onChange }) => {
+  const lang = landingLang(ctx.lang);
   const items = data.items ?? [];
   const set = (next: Partial<UseCasesData>) => onChange?.({ ...data, ...next });
+  const setItem = (i: number, it: UseCaseItem) => set({ items: replaceAt(items, i, it) });
   return (
     <>
       <SortableItems items={items} disabled={!editable} onReorder={(next) => set({ items: next })}
-        container={(nodes) => <div className="stl-grid stl-grid-2">{nodes}</div>}>
-        {(it, i, handle) => (
-          <div className="stl-item stl-field-card">
-            {handle}
-            {editable && <RemoveBtn onClick={() => set({ items: removeAt(items, i) })} />}
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-              <Editable as="h3" className="stl-card-title" editable={editable} value={it.title}
-                placeholder="Caso de uso…" onCommit={(v) => set({ items: replaceAt(items, i, { ...it, title: v }) })} />
-              {(it.price || editable) && (
-                <Editable as="span" className="stl-invest-amount" editable={editable} value={it.price ?? ""}
-                  placeholder="Precio…" onCommit={(v) => set({ items: replaceAt(items, i, { ...it, price: v }) })} />
+        container={(nodes) => <div className="stl-casos">{nodes}</div>}>
+        {(it, i, handle) => {
+          // Fuera del editor, sin viñetas vacías (un «Agregar» sin escribir no se publica como un punto suelto).
+          const hacemos = listaDeTexto(it.hacemos, !editable);
+          const logras = listaDeTexto(it.logras, !editable);
+          // La moneda es la de la Inversión del mismo documento: «1500000» en una propuesta en CRC es ₡, no $.
+          const precio = editable ? (it.price ?? "") : montoParaLectura(it.price, ctx.propuesta?.inversion?.moneda).texto;
+          const conHacemos = hacemos.length > 0 || !!editable;
+          const conLogras = logras.length > 0 || !!editable;
+          return (
+            <div className="stl-item stl-field-card stl-caso">
+              {handle}
+              {editable && <RemoveBtn onClick={() => set({ items: removeAt(items, i) })} />}
+              <div className={`stl-caso-head${editable ? " is-editable" : ""}`}>
+                <div className="stl-caso-textos">
+                  <Editable as="h3" className="stl-card-title" editable={editable} value={it.title}
+                    placeholder="Caso de uso…" onCommit={(v) => setItem(i, { ...it, title: v })} />
+                  {(it.detail || editable) && (
+                    <Editable as="p" className="stl-card-detail" editable={editable} value={it.detail ?? ""}
+                      placeholder="Para qué le sirve al cliente, en una frase…" onCommit={(v) => setItem(i, { ...it, detail: v })} />
+                  )}
+                </div>
+                {(precio || editable) && (
+                  <Editable as="span" className="stl-invest-amount stl-caso-precio" editable={editable} value={precio}
+                    placeholder="Precio…" onCommit={(v) => setItem(i, { ...it, price: v })} />
+                )}
+              </div>
+              {(conHacemos || conLogras) && (
+                <div className={`stl-cmp stl-caso-listas${conHacemos && conLogras ? "" : " is-una"}`}>
+                  {conHacemos && (
+                    <ListaDelCaso clase="stl-cmp-now" rotulo={t(lang, "queHacemos")} items={hacemos} editable={editable}
+                      placeholder="Una actividad, en palabras del cliente…" agregar="Agregar actividad"
+                      onChange={(next) => setItem(i, { ...it, hacemos: next })} />
+                  )}
+                  {conLogras && (
+                    <ListaDelCaso clase="stl-cmp-future" rotulo={t(lang, "queLogras")} items={logras} editable={editable}
+                      placeholder="Algo que el cliente puede hacer o ver que antes no…" agregar="Agregar resultado"
+                      onChange={(next) => setItem(i, { ...it, logras: next })} />
+                  )}
+                </div>
               )}
             </div>
-            <Editable as="p" className="stl-card-detail" editable={editable} value={it.detail ?? ""}
-              placeholder="Qué incluye / qué resuelve…" onCommit={(v) => set({ items: replaceAt(items, i, { ...it, detail: v }) })} />
-          </div>
-        )}
+          );
+        }}
       </SortableItems>
       {editable && (
-        <AddBtn label="Agregar caso de uso" onClick={() => set({ items: appendItem(items, { title: "", detail: "", price: "" }) })} />
+        <AddBtn label="Agregar caso de uso" onClick={() => set({ items: appendItem(items, { title: "", detail: "", price: "", hacemos: [], logras: [] }) })} />
       )}
     </>
   );
 };
+
+/** Solo los textos de verdad: la data viene de la base y de la IA, y los tipos no existen en ejecución. */
+function listaDeTexto(xs: unknown, sinVacias: boolean): string[] {
+  const textos = Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string") : [];
+  return sinVacias ? textos.filter((x) => x.trim()) : textos;
+}
+
+/** Una de las dos listas de un caso («Qué hacemos» / «Qué logras»): viñetas editables, quitar y agregar. */
+function ListaDelCaso({ clase, rotulo, items, editable, placeholder, agregar, onChange }: {
+  clase: string;
+  rotulo: string;
+  items: string[];
+  editable?: boolean;
+  placeholder: string;
+  agregar: string;
+  onChange: (next: string[]) => void;
+}) {
+  return (
+    <div className={clase}>
+      <div className="stl-cmp-label">{rotulo}</div>
+      <SortableItems items={items} disabled={!editable} onReorder={onChange}
+        container={(nodes) => <div className="stl-ba-list">{nodes}</div>}>
+        {(txt, j, handle) => (
+          <div className="stl-item stl-plain-li">
+            {handle}
+            {editable && <RemoveBtn onClick={() => onChange(removeAt(items, j))} />}
+            <Editable as="span" editable={editable} value={txt} placeholder={placeholder}
+              onCommit={(v) => onChange(replaceAt(items, j, v))} />
+          </div>
+        )}
+      </SortableItems>
+      {editable && <AddBtn label={agregar} onClick={() => onChange(appendItem(items, ""))} />}
+    </div>
+  );
+}
 
 // ── Mapeo de procesos (opcional) ─────────────────────────────────────────────
 export const ProcessMappingSection: FC<SectionProps<ProcessMappingData>> = ({ data, ctx, editable, onChange, sectionCompara }) => {

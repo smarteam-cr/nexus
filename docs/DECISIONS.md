@@ -8490,6 +8490,26 @@ le pregunta a la persona del cliente.
     US$ 0,037 y 10-11 s (0,035 y 12 s); aceptar uno US$ 0,06 y 29-32 s (0,054 y 26 s). Una vuelta con lectura, unos
     US$ 0,20 (antes 0,11) en el mismo minuto.
 
+### Los casos de uso en la propuesta: una fila por caso, con «Qué hacemos» y «Qué logras» (2026-11-30)
+
+Pedido de Elías con la propuesta de Salud en Casa: los casos en grilla de dos columnas, con una línea y el precio partido
+(«300 / 0») no explicaban nada. Ahora cada caso es una fila (`UseCasesSection`): título, para qué sirve, el precio con el
+formato y la moneda de la Inversión del mismo documento (sin precio, fuera del editor no se pinta nada), «Qué hacemos» y
+«Qué logras». La sección sigue siendo determinística: las listas las escribe el generate, nunca un agente.
+
+- **«Qué hacemos» publica solo nombres curados** (`nombresParaElCliente`, lib/casos-de-uso/armado.ts): el de la fila de
+  la ficha del catálogo para esa actividad y ese «sobre qué», o el de la biblioteca con su «sobre qué». *Por qué no el
+  nombre guardado en el caso:* lo escribe el agente que personaliza el caso, que lee notas internas y minutas con la
+  promesa de que el cliente no ve lo que escribe; usarlo rompía esa promesa (revisión del 2026-11-30). De paso, un nombre
+  viejo guardado («Capacitar») sale con el de hoy.
+- **Salen las actividades de la venta entera** (`comparte: "venta"`: kickoff, entrega, la base del portal, las
+  auditorías) y las sin etapa (las sesiones de seguimiento): con tres casos saldrían tres veces. Se lee de la biblioteca,
+  no de una lista a mano.
+- **«Qué logras» es el `obtienes` del catálogo**, tal cual. Un caso libre sin actividades y lo del checklist (tabla
+  `UseCase`, sin actividades) salen sin listas, como antes. La data vieja sin listas renderiza igual.
+- Las dos listas están en el esquema de la sección (`USE_CASES_DEF`): sin eso, el chat o «Mejorar con IA» las borraban
+  al tocar la sección (lo cuida `casos-para-la-propuesta.test.ts`).
+
 ## Servicios recurrentes: el ciclo con los documentos de siempre (2026-10-12)
 
 > Elías, sobre el diseño del 2026-10-11 desplegado: usar el diseño que ya está codeado, optimizado para el CSE de un

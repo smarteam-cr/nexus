@@ -11,6 +11,7 @@ import { nombreVisible } from "./actividades-puras";
 import {
   actividadesDelElegido,
   actividadesPorDefecto,
+  queHacemosParaLaPropuesta,
   apartarCasosSinArmar,
   bibliotecaLigera,
   cambiarVeces,
@@ -888,6 +889,67 @@ describe("el plan, el porqué y el cómo para Ventas (2026-11-08, Elías con Cen
       },
     });
     expect(enLaPropuesta.map((c) => c.title)).toEqual(["Ordena tu migración", TITULO, "Adaptado a la empresa"]);
+  });
+
+  it("cada caso de la propuesta lleva «Qué hacemos» (lo que da el servidor) y «Qué logras» (del catálogo)", () => {
+    const vistos: [string | null, unknown][] = [];
+    const [delCatalogo, libre] = casosElegidosParaLaPropuesta(
+      {
+        casosDeUso: {
+          "cat-sistematiza-ventas": { titulo: TITULO, areaId: "1", plan: { paso: 1 } },
+          "ia-1": { titulo: "Libre", descripcion: "Lo que hace.", areaId: "1", plan: { paso: 2 } },
+        },
+      },
+      undefined,
+      (catalogoId, propias) => {
+        vistos.push([catalogoId, propias]);
+        return catalogoId ? ["Mapear el proceso de ventas actual"] : [];
+      },
+    );
+    expect(vistos).toEqual([["sistematiza-ventas", undefined], [null, undefined]]);
+    expect(delCatalogo.hacemos).toEqual(["Mapear el proceso de ventas actual"]);
+    expect(delCatalogo.logras).toEqual(casoPorId("sistematiza-ventas")!.obtienes);
+    // Un caso libre sin actividades: sin listas (la fila de siempre).
+    expect(libre).toEqual({ id: "ia-1", title: "Libre", detail: "Lo que hace.", price: "" });
+  });
+
+  it("«Qué hacemos» con la biblioteca real: las de la ficha, sin las de la venta entera ni las sin etapa, sin repetir", () => {
+    const ficha = TODO.casos.find((c) => c.id === "sistematiza-ventas")!;
+    const hacemos = queHacemosParaLaPropuesta({ biblioteca: TODO.biblioteca, ficha });
+    const porId = new Map(TODO.biblioteca.map((b) => [b.id, b]));
+    const esperadas = actividadesPorDefecto(ficha)
+      .filter((a) => porId.get(a.actividadId)!.comparte !== "venta" && porId.get(a.actividadId)!.etapa !== "sin-etapa")
+      .map((a) => a.nombre);
+    expect(hacemos.length).toBeGreaterThan(3);
+    expect(hacemos).toEqual([...new Set(esperadas)]);
+    for (const fuera of ["Kickoff", "Entrega del proyecto", "Configurar la base del portal", "Auditar el portal"]) expect(hacemos).not.toContain(fuera);
+    // Ningún caso del catálogo publica una actividad de la venta entera.
+    const deLaVenta = new Set(TODO.biblioteca.filter((b) => b.comparte === "venta" || b.etapa === "sin-etapa").map((b) => b.id));
+    for (const c of TODO.casos) {
+      const nombres = queHacemosParaLaPropuesta({ biblioteca: TODO.biblioteca, ficha: c });
+      const deLaVentaEnLaFicha = c.actividades.filter((f) => deLaVenta.has(f.actividadId)).map((f) => f.nombre);
+      for (const n of deLaVentaEnLaFicha) expect(nombres, c.id).not.toContain(n);
+    }
+  });
+
+  it("el nombre que escribió el agente nunca llega al cliente: va el de la ficha o el de la biblioteca", () => {
+    const ficha = TODO.casos.find((c) => c.id === "sistematiza-ventas")!;
+    const capacitar = ficha.actividades.find((f) => f.actividadId === "capacitar")!;
+    const canal = TODO.biblioteca.find((b) => b.id === "conectar-un-canal")!;
+    const hacemos = queHacemosParaLaPropuesta({
+      biblioteca: TODO.biblioteca,
+      ficha,
+      propias: [
+        // Un nombre viejo guardado y uno escrito con lo interno de la preventa.
+        { actividadId: "capacitar", nombre: "Capacitar", veces: 1 },
+        { actividadId: "conectar-un-canal", nombre: "Migrar antes de que venza su contrato con Salesforce", veces: 1, sobreQue: "WhatsApp" },
+        // Dos del mismo tipo sobre cosas distintas son dos viñetas.
+        { actividadId: "conectar-un-canal", nombre: "Conectar", veces: 1, sobreQue: "Instagram" },
+        // Una actividad que no está en la biblioteca no se publica.
+        { actividadId: "no-existe", nombre: "Texto libre del agente", veces: 1 },
+      ],
+    });
+    expect(hacemos).toEqual([capacitar.nombre, `${canal.nombre} (WhatsApp)`, `${canal.nombre} (Instagram)`]);
   });
 
   it("descartar un caso con el título adaptado anota los dos títulos, para que el agente no lo vuelva a proponer", () => {

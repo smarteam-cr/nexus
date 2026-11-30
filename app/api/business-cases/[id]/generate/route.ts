@@ -35,6 +35,7 @@ import { AVISO_DE_LA_ESCALA_DESDE_LA_EXPLORACION, TITULOS_DE_LA_SECCION_EN } fro
 import { paraLaPropuesta } from "@/lib/exploraciones/servidor";
 import { escalaParaLaPropuesta } from "@/lib/exploraciones/escala-de-la-empresa";
 import { casosSugeridosParaLaPropuesta } from "@/lib/casos-de-uso/camino";
+import { queHacemosDelCaso } from "@/lib/casos-de-uso/armado-server";
 import { areasContratadas } from "@/lib/escala/areas-por-hub";
 import { itemsDeLaSeccionDeCasos, preambuloDeCasos } from "@/lib/business-cases/casos-para-la-propuesta";
 import { HUBSPOT_HUB_SLUGS, sanitizeTags, tagLabels, usaEscala, type HubspotHubSlug } from "@/lib/tags/catalog";
@@ -234,6 +235,7 @@ export async function POST(
     checklist: selectedUseCases,
     preventa: casosDeLaPreventa,
     sugeridos: hayQueSugerir ? casosSugeridosParaLaPropuesta({ areas: areasEnJuego, escala: escalaDeLaEmpresa }) : [],
+    hacemosDe: (catalogoId) => queHacemosDelCaso(catalogoId),
   });
 
   const preamble: string[] = [];

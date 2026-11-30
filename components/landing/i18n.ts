@@ -26,6 +26,8 @@ const STRINGS = {
   objetivo: { es: "Objetivo", en: "Goal" },
   fueraDeAlcance: { es: "Fuera de alcance", en: "Out of scope" },
   opcionales: { es: "Opcionales / a futuro", en: "Optional / future" },
+  queHacemos: { es: "Qué hacemos", en: "What we do" },
+  queLogras: { es: "Qué logras", en: "What you get" },
   resultado: { es: "Resultado", en: "Outcome" },
   hoy: { es: "Hoy", en: "Today" },
   conImplementacion: { es: "Con la implementación", en: "With the implementation" },
