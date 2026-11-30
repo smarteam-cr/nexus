@@ -219,7 +219,9 @@ export interface DiagramSectionData {
 // Casos de uso del catálogo — sección DETERMINÍSTICA (agentGenerated:false): el
 // generate la escribe con los seleccionados del checklist (títulos/precios exactos);
 // el agente jamás la llena. Editable inline como cualquier sección.
-export interface UseCaseItem { title: string; detail: string; price: string }
+// `hacemos` (las actividades del caso, sin horas) y `logras` (lo que obtiene el cliente, del
+// catálogo) nacen el 2026-11-30: la data de antes no los trae y la fila se ve sin listas.
+export interface UseCaseItem { title: string; detail: string; price: string; hacemos?: string[]; logras?: string[] }
 export interface UseCasesData { items: UseCaseItem[] }
 
 // ── Template SITIO WEB (estructura RIGORA de 8 secciones) ────────────────────

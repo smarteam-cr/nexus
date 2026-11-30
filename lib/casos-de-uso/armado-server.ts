@@ -6,7 +6,7 @@
 import "server-only";
 import { prisma } from "@/lib/db/prisma";
 import { actividadesDelCaso, bibliotecaDeActividades } from "./actividades-server";
-import { actividadesPorDefecto, bibliotecaLigera, tarifaDe, type ActividadDelCaso, type ActividadLigera, type TarifaDeLaEmpresa } from "./armado";
+import { actividadesPorDefecto, bibliotecaLigera, queHacemosParaLaPropuesta, tarifaDe, type ActividadDelCaso, type ActividadLigera, type TarifaDeLaEmpresa } from "./armado";
 import { CATALOGO_DE_CASOS } from "./catalogo";
 
 export interface ArmadoParaLaPreventa {
@@ -16,12 +16,29 @@ export interface ArmadoParaLaPreventa {
   tarifa: TarifaDeLaEmpresa;
 }
 
+/** Las actividades marcadas por defecto de UN caso del catálogo (id sin `cat-`); [] si no tiene ficha de actividades. */
+export function actividadesPorDefectoDelCaso(catalogoId: string): ActividadDelCaso[] {
+  const a = actividadesDelCaso(catalogoId);
+  return a ? actividadesPorDefecto(a) : [];
+}
+
+/**
+ * «Qué hacemos» de un caso para la propuesta del cliente (lib/casos-de-uso/armado.ts › `nombresParaElCliente`): con sus
+ * actividades propias si las tiene, si no las de la ficha; `catalogoId` null para un caso libre.
+ */
+export function queHacemosDelCaso(catalogoId: string | null, propias?: readonly ActividadDelCaso[]): string[] {
+  return queHacemosParaLaPropuesta({
+    biblioteca: bibliotecaDeActividades(),
+    ficha: catalogoId ? actividadesDelCaso(catalogoId) : null,
+    propias,
+  });
+}
+
 export async function armadoParaLaPreventa(clientId: string): Promise<ArmadoParaLaPreventa> {
   const empresa = await prisma.client.findUnique({ where: { id: clientId }, select: { segmento: true } });
   const porDefecto: Record<string, ActividadDelCaso[]> = {};
   for (const c of CATALOGO_DE_CASOS) {
-    const a = actividadesDelCaso(c.id);
-    if (a) porDefecto[c.id] = actividadesPorDefecto(a);
+    if (actividadesDelCaso(c.id)) porDefecto[c.id] = actividadesPorDefectoDelCaso(c.id);
   }
   return { biblioteca: bibliotecaLigera(bibliotecaDeActividades()), porDefecto, tarifa: tarifaDe(empresa?.segmento) };
 }

@@ -11,7 +11,7 @@
  *     el idioma de la propuesta.
  */
 import { casoDeLaPreventa } from "@/lib/casos-de-uso/en-la-preventa";
-import { enOrdenDelPlan } from "@/lib/casos-de-uso/armado";
+import { enOrdenDelPlan, type ActividadDelCaso } from "@/lib/casos-de-uso/armado";
 import { capaDelCaso, conexionesEnLaLista, planDeLosCasos } from "@/lib/casos-de-uso/capas";
 import { casaConLoPendiente } from "./casos-de-uso";
 import type { ResultadoDelChequeo } from "@/lib/escala/chequeo";
@@ -240,14 +240,29 @@ export function bloqueParaLaPropuesta(o: {
  * (ficha B, 2026-10-17, roadmap «Ventas», paso 1). Solo lo que puede ver el cliente: el título y, de un caso del
  * catálogo, lo que gana (su promesa); de uno libre, su descripción. Nunca la razón interna ni el aviso del catálogo.
  * Sin precio: es la fase 2.
+ *
+ * 2026-11-30 (Elías, Salud en Casa): cada caso lleva además «Qué hacemos» —sus actividades con nombres curados, nunca
+ * los que escribió el agente (`queHacemosDe`, que pasa el servidor porque los datos de las actividades no son puros; ver
+ * `nombresParaElCliente` en lib/casos-de-uso/armado.ts)— y «Qué logras» —lo que el cliente obtiene según el catálogo—.
+ * Un caso libre sin actividades sale sin listas, como antes.
  */
 export function casosElegidosParaLaPropuesta(
   c: Pick<ContenidoDeExploracion, "casosDeUso">,
   conLaCasa?: { estado: EstadoDeExploracion; escala: EscalaDelLienzo },
-): { id: string; title: string; detail: string; price: string }[] {
+  queHacemosDe?: (catalogoId: string | null, propias: readonly ActividadDelCaso[] | undefined) => string[],
+): { id: string; title: string; detail: string; price: string; hacemos?: string[]; logras?: string[] }[] {
   return casosEnOrden(c.casosDeUso, conLaCasa).map(([id, k]) => {
     const delCatalogo = casoDeLaPreventa(id);
-    return { id, title: tituloParaLaPropuesta(id, k), detail: delCatalogo?.promesa ?? k.descripcion ?? "", price: "" };
+    const hacemos = queHacemosDe?.(delCatalogo?.id ?? null, k.actividades) ?? [];
+    const logras = (delCatalogo?.obtienes ?? []).map((o) => o.trim()).filter(Boolean);
+    return {
+      id,
+      title: tituloParaLaPropuesta(id, k),
+      detail: delCatalogo?.promesa ?? k.descripcion ?? "",
+      price: "",
+      ...(hacemos.length ? { hacemos } : {}),
+      ...(logras.length ? { logras } : {}),
+    };
   });
 }
 

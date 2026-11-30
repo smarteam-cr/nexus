@@ -114,6 +114,65 @@ export function bibliotecaLigera(biblioteca: readonly ActividadDeLaBiblioteca[])
   }));
 }
 
+/**
+ * Lo que la propuesta le cuenta al cliente en «Qué hacemos» de un caso (2026-11-30, Elías con Salud en Casa: «un caso de
+ * uso por cada row, con bullets de lo que se hace y del resultado»): los nombres de sus actividades, sin horas y sin
+ * repetir.
+ *
+ * ⛔ El nombre que se guarda en el caso NO llega al cliente: lo escribe el agente que personaliza el caso, que lee notas
+ * internas y minutas con la promesa de que el cliente nunca ve lo que escribe (revisión del 2026-11-30). Al cliente le
+ * llega solo texto curado: el nombre de la fila de la ficha del catálogo para esa actividad (y ese «sobre qué»), o el
+ * nombre de la biblioteca con su «sobre qué». Eso también arregla los nombres viejos guardados («Capacitar»).
+ *
+ * Salen las que no son del caso sino de la venta entera (`comparte: "venta"`: kickoff, entrega, la base del portal, las
+ * auditorías) y las que no tienen etapa (las sesiones de seguimiento): con tres casos saldrían tres veces. Se lee de la
+ * biblioteca, no de una lista a mano: una actividad nueva de ese tipo sale sola.
+ */
+export function nombresParaElCliente(
+  biblioteca: readonly Pick<ActividadDeLaBiblioteca, "id" | "nombre" | "etapa" | "comparte">[],
+  ficha: readonly Pick<ActividadDelCaso, "actividadId" | "nombre" | "sobreQue">[],
+): (a: Pick<ActividadDelCaso, "actividadId" | "sobreQue">) => string | null {
+  const porId = new Map(biblioteca.map((b) => [b.id, b]));
+  return (a) => {
+    const lib = porId.get(a.actividadId);
+    if (!lib || lib.comparte === "venta" || lib.etapa === "sin-etapa") return null;
+    const sobreQue = (a.sobreQue ?? "").trim();
+    const filas = ficha.filter((f) => f.actividadId === a.actividadId);
+    const fila = filas.find((f) => (f.sobreQue ?? "").trim() === sobreQue) ?? (!sobreQue && filas.length === 1 ? filas[0] : undefined);
+    if (fila) return fila.nombre.trim();
+    return sobreQue ? `${lib.nombre} (${sobreQue})` : lib.nombre;
+  };
+}
+
+export function queHacemosEnElCaso(
+  actividades: readonly Pick<ActividadDelCaso, "actividadId" | "sobreQue">[],
+  nombreParaElCliente: (a: Pick<ActividadDelCaso, "actividadId" | "sobreQue">) => string | null,
+): string[] {
+  const vistos = new Set<string>();
+  const out: string[] = [];
+  for (const a of actividades) {
+    const nombre = (nombreParaElCliente(a) ?? "").trim();
+    const clave = nombre.toLowerCase();
+    if (!nombre || vistos.has(clave)) continue;
+    vistos.add(clave);
+    out.push(nombre);
+  }
+  return out;
+}
+
+/**
+ * «Qué hacemos» de un caso de la propuesta: sus actividades propias (las armó el agente o el vendedor) o, si no tiene, las
+ * marcadas por defecto en la ficha del catálogo; siempre con los nombres curados de `nombresParaElCliente`.
+ */
+export function queHacemosParaLaPropuesta(o: {
+  biblioteca: readonly Pick<ActividadDeLaBiblioteca, "id" | "nombre" | "etapa" | "comparte">[];
+  ficha: Pick<ActividadesDelCaso, "actividades"> | null;
+  propias?: readonly ActividadDelCaso[];
+}): string[] {
+  const actividades = o.propias ?? (o.ficha ? actividadesPorDefecto(o.ficha) : []);
+  return queHacemosEnElCaso(actividades, nombresParaElCliente(o.biblioteca, o.ficha?.actividades ?? []));
+}
+
 /** Las actividades marcadas por defecto en la ficha de un caso del catálogo, con lo propio de cada fila. */
 export function actividadesPorDefecto(caso: Pick<ActividadesDelCaso, "actividades">): ActividadDelCaso[] {
   return caso.actividades

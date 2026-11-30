@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { casoPorId } from "@/lib/casos-de-uso/catalogo";
+import { coerceToSchema } from "@/lib/ai/section-schema";
+import { USE_CASES_DEF } from "@/components/landing/configs/shared-sections.defs";
 import { itemsDeLaSeccionDeCasos, preambuloDeCasos } from "./casos-para-la-propuesta";
 
 const sugerido = casoPorId("sistematiza-ventas")!;
@@ -30,8 +32,34 @@ describe("la sección de casos de uso", () => {
   it("sin nada elegido, los sugeridos de la biblioteca, sin precio", () => {
     const r = itemsDeLaSeccionDeCasos({ checklist: [], preventa: [], sugeridos: [sugerido] });
     expect(r.origen).toBe("sugeridos");
-    expect(r.items[0]).toEqual({ title: sugerido.titulo, detail: sugerido.promesa, price: "" });
+    // Desde el 2026-11-30 lleva también «Qué logras» (lo que obtiene, del catálogo); sin `hacemosDe`, sin «Qué hacemos».
+    expect(r.items[0]).toEqual({ title: sugerido.titulo, detail: sugerido.promesa, price: "", logras: sugerido.obtienes });
     expect(preambuloDeCasos(r.origen, r.items)).toContain("sin afirmar que el prospecto ya los eligió");
+  });
+
+  it("«Qué hacemos» de un sugerido sale de sus actividades; lo de la preventa trae sus listas tal cual", () => {
+    const r = itemsDeLaSeccionDeCasos({
+      checklist: [],
+      preventa: [],
+      sugeridos: [sugerido],
+      hacemosDe: (id) => (id === sugerido.id ? ["Mapear el proceso de ventas actual"] : []),
+    });
+    expect(r.items[0].hacemos).toEqual(["Mapear el proceso de ventas actual"]);
+    const p = itemsDeLaSeccionDeCasos({
+      checklist: [{ title: "Del checklist", description: "x", price: "$1" }],
+      preventa: [{ title: "De la preventa", detail: "z", price: "", hacemos: ["Una"], logras: ["Otra"] }],
+      sugeridos: [],
+    });
+    // El checklist (tabla UseCase) no tiene actividades: su fila sale como siempre, sin listas.
+    expect(p.items).toEqual([
+      { title: "Del checklist", detail: "x", price: "$1" },
+      { title: "De la preventa", detail: "z", price: "", hacemos: ["Una"], logras: ["Otra"] },
+    ]);
+  });
+
+  it("el esquema de la sección conserva «Qué hacemos» y «Qué logras» (el chat y «Mejorar con IA» pasan por él)", () => {
+    const item = { title: "Caso", detail: "Para qué", price: "$1", hacemos: ["Una"], logras: ["Otra"] };
+    expect(coerceToSchema(USE_CASES_DEF.schema, { items: [item] })).toEqual({ items: [item] });
   });
 
   it("sin nada, la sección queda vacía y el preámbulo no dice nada", () => {
