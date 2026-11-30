@@ -39,6 +39,7 @@ import {
   type ReunionDelDia,
 } from "./reunion-a-mano";
 import { audioPrendido } from "./audio-de-reunion";
+import { normalizarFireflies } from "./formato-fireflies";
 import type { AgregarReunionInput } from "./reunion-a-mano-schema";
 
 export interface QuienAgrega {
@@ -187,8 +188,9 @@ export async function agregarReunion(
 
   const conAudio = input.contenido.tipo === "audio";
   if (conAudio && !audioPrendido(process.env)) return { ok: false, status: 400, error: "La transcripción de audio no está prendida en este servidor." };
-  const texto = conAudio ? "" : input.contenido.texto.trim();
   const tipoDeTexto = input.contenido.tipo === "audio" ? "transcripcion" : input.contenido.tipo;
+  // Una transcripción pegada de Fireflies se guarda ya como «Nombre: texto», sin su cabecera (2026-11-30).
+  const texto = conAudio ? "" : (tipoDeTexto === "transcripcion" ? normalizarFireflies(input.contenido.texto) : input.contenido.texto).trim();
   const problema = conAudio ? null : problemaDelContenido(tipoDeTexto, texto);
   if (problema) return { ok: false, status: 400, error: problema };
 

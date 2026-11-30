@@ -9,6 +9,8 @@
  * No se corta en silencio: si no entra en el tope, `recortada` lo dice y se queda con los primeros turnos enteros.
  */
 
+import { normalizarFireflies } from "./formato-fireflies";
+
 export interface Turno {
   /** 1, 2, 3…: lo que cita el modelo. */
   n: number;
@@ -35,7 +37,9 @@ function esRuido(linea: string): boolean {
 
 export function comprimirConversacion(transcript: string, tope: number): ConversacionComprimida {
   const turnos: { hablante: string; partes: string[] }[] = [];
-  for (const cruda of transcript.split(/\r?\n/)) {
+  /* Una exportación de Fireflies («m:ss | Nombre» y el texto abajo) se pasa antes a «Nombre: texto» (2026-11-30, Líneas
+     Hospitalarias: con esa forma no salía ni un turno). También la que ya está guardada: se lee bien sin volver a pegarla. */
+  for (const cruda of normalizarFireflies(transcript).split(/\r?\n/)) {
     const linea = cruda.trim();
     if (!linea || MARCA_DE_TIEMPO.test(linea)) continue;
     const m = LINEA_DE_HABLANTE.exec(linea);

@@ -17,6 +17,8 @@
  * reunión es de la cuenta y la lee cualquier equipo (docs/mi-dia-plan.md, «Cómo escala a todos los equipos»).
  */
 
+import { esDeFireflies, normalizarFireflies } from "./formato-fireflies";
+
 /** `FirefliesSession.source` de una reunión creada a mano. Meet escribe "google_meet". */
 export const FUENTE_A_MANO = "manual";
 
@@ -74,9 +76,15 @@ export const MAX_BYTES_ARCHIVO = 3 * 1024 * 1024;
 export function textoDelArchivo(nombre: string, crudo: string): { texto: string; tipoSugerido: TipoDeContenido; recortado: boolean } {
   const limpio = crudo.replace(/^\uFEFF/, "");
   const subtitulos = esArchivoDeSubtitulos(nombre, limpio);
-  const entero = (subtitulos ? normalizarSubtitulos(limpio) : limpio).trim();
+  // Una exportaci\u00F3n de Fireflies (2026-11-30) tambi\u00E9n se pasa a \u00ABNombre: texto\u00BB, sin su cabecera.
+  const fireflies = !subtitulos && esDeFireflies(limpio);
+  const entero = (subtitulos ? normalizarSubtitulos(limpio) : fireflies ? normalizarFireflies(limpio) : limpio).trim();
   const texto = entero.slice(0, MAX_TEXTO_A_MANO);
-  return { texto, tipoSugerido: subtitulos || pareceTranscripcion(texto) ? "transcripcion" : "recuerdo", recortado: entero.length > MAX_TEXTO_A_MANO };
+  return {
+    texto,
+    tipoSugerido: subtitulos || fireflies || pareceTranscripcion(texto) ? "transcripcion" : "recuerdo",
+    recortado: entero.length > MAX_TEXTO_A_MANO,
+  };
 }
 
 export function esReunionAMano(sessionId: string): boolean {
