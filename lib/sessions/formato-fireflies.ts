@@ -28,14 +28,22 @@
  * sale igual.
  */
 
-/** «0:00 | Elías», «1:02:15 | Nicolas Ferrero». */
-const TURNO_DE_FIREFLIES = /^(?:\d{1,2}:)?\d{1,2}:\d{2}\s*\|\s*(\S[^|]{0,59})$/;
+/** «0:00 | Elías», «1:02:15 | Nicolas Ferrero» (y, si alguna versión lo pone en la misma línea, «0:05 | Ana: Buen día»). */
+const TURNO_DE_FIREFLIES = /^(?:\d{1,2}:)?\d{1,2}:\d{2}\s*\|\s*(\S.{0,400})$/;
+/** «Nombre: lo que dijo», la forma de Meet y de lo pegado a mano. */
+const LINEA_DE_HABLANTE = /^[^:\n]{2,60}:\s+\S/;
 /** Cuántas cabeceras de turno hacen falta para decir que es de Fireflies (una sola puede ser casualidad). */
 const MIN_TURNOS = 2;
-/** Un participante de la lista: «Nicolas Ferrero, Lead Account Executive». */
-const PARTICIPANTE = /^([\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){1,4}),\s*\S/u;
+/** Un participante de la lista: «Nicolas Ferrero, Lead Account Executive» o, sin cargo, «David Solano». */
+const PARTICIPANTE = /^([\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){1,4})(?:,\s*\S.*)?$/u;
 /** Los grupos y avisos de la lista que no son personas. */
-const NO_ES_PERSONA = /notetaker|fireflies|^other$|^otros?$/i;
+const NO_ES_PERSONA = /notetaker|fireflies|^other$|^otros?$|\bS\.?A\.?$|\bInc\.?$|\bLtda?\.?$|\bCorp\.?$/i;
+
+/** El nombre y lo dicho de una cabecera de turno: «Ana» y nada, o «Ana Pérez» y «Buen día» si viene en la misma línea. */
+function partirCabecera(resto: string): { quien: string; dicho: string } {
+  const m = /^([^:]{1,60}):\s+(.+)$/.exec(resto);
+  return m ? { quien: m[1].trim(), dicho: m[2].trim() } : { quien: resto.trim(), dicho: "" };
+}
 
 const sinTildes = (s: string) =>
   s
@@ -44,16 +52,29 @@ const sinTildes = (s: string) =>
     .toLowerCase()
     .trim();
 
-/** ¿Es una exportación de Fireflies? Por sus cabeceras de turno «m:ss | Nombre». */
+/**
+ * ¿Es una exportación de Fireflies? Por sus cabeceras de turno «m:ss | Nombre», y con más cabeceras que líneas «Nombre:
+ * texto»: una transcripción de Meet o una pegada a mano con una agenda adentro («9:00 | Bienvenida», «9:30 | Demo») tiene
+ * muchas más de esas, y no se toca (revisión del 30 nov: si no, se borraba lo de antes de la agenda y la reunión entera
+ * quedaba como un turno de «Demo»).
+ */
 export function esDeFireflies(texto: string): boolean {
-  let n = 0;
-  for (const l of texto.split(/\r?\n/)) {
-    if (TURNO_DE_FIREFLIES.test(l.trim()) && ++n >= MIN_TURNOS) return true;
+  let cabeceras = 0;
+  let conHablante = 0;
+  for (const cruda of texto.split(/\r?\n/)) {
+    const l = cruda.trim();
+    if (TURNO_DE_FIREFLIES.test(l)) cabeceras++;
+    else if (LINEA_DE_HABLANTE.test(l)) conHablante++;
   }
-  return false;
+  return cabeceras >= MIN_TURNOS && cabeceras > conHablante;
 }
 
-/** El nombre completo de cada nombre de pila que tiene UNA sola persona en la lista de participantes. */
+/**
+ * El nombre completo de cada nombre de pila que tiene UNA sola persona en la lista de participantes, con cargo o sin él
+ * (revisión del 30 nov: contando solo a los que tenían cargo, «David» de Smarteam sin cargo pasaba a ser «David Acevedo»
+ * del cliente). ⚠ Quien habló sin estar en la lista (entró desde una sala o un teléfono) puede tomar el nombre de otro con
+ * su mismo nombre de pila: la lista de Fireflies se da por completa.
+ */
 function nombresCompletos(cabecera: readonly string[]): Map<string, string> {
   const porPila = new Map<string, Set<string>>();
   for (const l of cabecera) {
@@ -74,18 +95,23 @@ export function normalizarFireflies(texto: string): string {
   if (!esDeFireflies(texto)) return texto;
   const lineas = texto.replace(/^﻿/, "").split(/\r?\n/).map((l) => l.trim());
   const primero = lineas.findIndex((l) => TURNO_DE_FIREFLIES.test(l));
-  const completos = nombresCompletos(lineas.slice(0, primero));
+  // La lista de participantes: entre «Participants» y «Transcript» si están; si no, todo lo de antes del primer turno.
+  const cabecera = lineas.slice(0, primero);
+  const desde = cabecera.findIndex((l) => /^participant(e)?s$/i.test(l));
+  const hasta = cabecera.findIndex((l) => /^(transcript|transcripci[oó]n)$/i.test(l));
+  const completos = nombresCompletos(cabecera.slice(desde >= 0 ? desde + 1 : 0, hasta > desde ? hasta : cabecera.length));
   const turnos: { quien: string; partes: string[] }[] = [];
   for (const l of lineas.slice(primero)) {
     if (!l) continue;
     const m = TURNO_DE_FIREFLIES.exec(l);
     if (m) {
-      const dicho = m[1].trim();
+      const { quien: escrito, dicho } = partirCabecera(m[1]);
       // «Elías» con un solo Elías en la lista → su nombre completo; si no, como lo escribió Fireflies.
-      const quien = dicho.includes(" ") ? dicho : (completos.get(sinTildes(dicho)) ?? dicho);
+      const quien = escrito.includes(" ") ? escrito : (completos.get(sinTildes(escrito)) ?? escrito);
       const ultimo = turnos[turnos.length - 1];
-      if (ultimo && ultimo.quien === quien) continue; // la misma persona sigue: sus líneas se juntan
-      turnos.push({ quien, partes: [] });
+      // La misma persona sigue: sus líneas se juntan.
+      const turno = ultimo && ultimo.quien === quien ? ultimo : turnos[turnos.push({ quien, partes: [] }) - 1]!;
+      if (dicho) turno.partes.push(dicho);
       continue;
     }
     turnos[turnos.length - 1]?.partes.push(l);

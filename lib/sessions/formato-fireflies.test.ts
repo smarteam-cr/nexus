@@ -78,6 +78,37 @@ describe("normalizarFireflies", () => {
     expect(esDeFireflies("Agenda\n0:00 | Bienvenida\nAna: hola")).toBe(false);
   });
 
+  it("una transcripción de Meet con una agenda con horas adentro NO se toma por Fireflies (revisión del 30 nov)", () => {
+    /* La edición que la pone en rojo: decidir solo por «dos líneas m:ss | algo» (se borraba lo de antes de la agenda y la
+       reunión entera quedaba como un turno de «Demo de HubSpot»). */
+    const conAgenda = [
+      "Ana Pérez: Buen día. Repasemos la agenda.",
+      "9:00 | Bienvenida",
+      "9:30 | Demo de HubSpot",
+      "Luis Mora: Perfecto, arranquemos con la bienvenida.",
+      "Ana Pérez: Hoy registramos todo en Excel.",
+      "Luis Mora: Entonces les muestro el CRM.",
+    ].join("\n");
+    expect(esDeFireflies(conAgenda)).toBe(false);
+    expect(normalizarFireflies(conAgenda)).toBe(conAgenda);
+    expect(comprimirConversacion(conAgenda, Number.POSITIVE_INFINITY).turnos.map((t) => t.hablante)).toEqual(["Ana Pérez", "Luis Mora", "Ana Pérez", "Luis Mora"]);
+  });
+
+  it("un participante sin cargo cuenta: con dos «David» en la lista, el turno queda como «David» (no se le pone el apellido de otro)", () => {
+    const dos = ["Participants", "David Acevedo, Director Comercial", "David Solano", "Transcript", "0:01 | David", "Hola a todos.", "0:05 | Ana", "Buenas."].join("\n");
+    expect(normalizarFireflies(dos).split("\n")[0]).toBe("David: Hola a todos.");
+  });
+
+  it("los grupos de empresa de la lista («CR Smarteam S.A», «HubSpot») no son personas", () => {
+    const conGrupo = ["Participants", "CR Smarteam S.A", "Alexander Vanegas, Customer Success Lead", "Transcript", "0:01 | CR", "Hola.", "0:02 | Alexander", "Buenas."].join("\n");
+    expect(normalizarFireflies(conGrupo).split("\n")).toEqual(["CR: Hola.", "Alexander Vanegas: Buenas."]);
+  });
+
+  it("«0:05 | Ana Pérez: Buen día» en la misma línea también se lee (no queda vacío)", () => {
+    const enLinea = ["0:05 | Ana Pérez: Buen día a todos.", "0:09 | Luis: Hola, Ana.", "Sigamos con la demo."].join("\n");
+    expect(normalizarFireflies(enLinea).split("\n")).toEqual(["Ana Pérez: Buen día a todos.", "Luis: Hola, Ana. Sigamos con la demo."]);
+  });
+
   it("al subir el archivo exportado se guarda ya normalizado y se sugiere «La transcripción»", () => {
     const r = textoDelArchivo("reunion.txt", FIREFLIES);
     expect(r.tipoSugerido).toBe("transcripcion");
