@@ -7,6 +7,12 @@ No tropezar dos veces. Si pisás uno nuevo, agregalo acá.
   y cuando llegaba el documento correcto la lectura no se rehacía. *Guarda:* `lib/google/drive-candidatos.ts` +
   `lib/sessions/reanalizar.ts`. *Señal:* la primera línea de la transcripción nombra otra reunión, o la minuta se creó
   antes del último `enrichedAt`. Lo viejo: `scripts/limpiar-analisis-de-otra-reunion.ts`.
+- **El Resumen de La escala falla («La IA no devolvió un Resumen completo») y descarta casi todo «sin una cita que esté en
+  la reunión», aunque la reunión tiene transcripción.** *Causa (2026-11-30, Líneas Hospitalarias):* la transcripción se
+  pegó de una exportación de Fireflies («m:ss | Nombre» y el texto en la línea de abajo) y la partición en turnos solo
+  reconocía «Nombre: texto»: la reunión daba 0 turnos. *Guarda:* `lib/sessions/formato-fireflies.ts`, al partir en turnos
+  (`comprimirConversacion`, también lo ya guardado) y al pegar o subir. *Señal:* `comprimirConversacion(t).turnos` vacío
+  con un texto largo. Un formato nuevo de otra herramienta se normaliza ahí, con su prueba.
 - **Una reunión de una hora o más quedó sin transcripción aunque Gemini la tomó.** *Causa:* hasta el 2026-10-17 se
   leía una hora después del inicio y se sellaba vacía. *Guarda:* `listaParaLeer` + la espera de 48 horas. Lo viejo:
   `recuperar-transcripts-meet.ts --solo-antes-de-terminar`.
