@@ -109,6 +109,8 @@ export type OperacionDeDocumento =
       posicion?: number;
       /** ⭐ La persona pidió CAMBIAR DE FORMATO con esas palabras. Ver `SeccionActual.formato`. */
       convertir?: boolean;
+      /** Cómo se llamaba el ítem que CONTIENE la lista, si es anidada. Ver `reubicarLista`. */
+      anclaDelItem?: string;
     }
   /* ⚠ `lista` y `posicion` son opcionales SOLO porque `cita` las reemplaza. El ejecutor las
      exige: una operación que llegue sin coordenada se rechaza con su motivo, nunca se adivina. */
@@ -120,6 +122,7 @@ export type OperacionDeDocumento =
       cita?: string;
       ancla?: string;
       convertir?: boolean;
+      anclaDelItem?: string;
     }
   | {
       op: "seccion.item.mover";
@@ -130,6 +133,7 @@ export type OperacionDeDocumento =
       a: number;
       ancla?: string;
       convertir?: boolean;
+      anclaDelItem?: string;
     }
   /**
    * ⭐ REESCRIBIR EL CUERPO DE UNA SECCIÓN EN PROSA — la operación que faltaba, y sin ella la
@@ -639,16 +643,134 @@ export function anclaDeItem(
   /** El schema de la SECCIÓN. De acá sale el de los ítems, que es lo que ordena la identidad. */
   schema?: unknown,
 ): string | null {
-  const arr = (data as Record<string, unknown> | null)?.[lista];
+  const arr = listaEnLaData(data, lista);
   if (!Array.isArray(arr) || posicion < 0 || posicion >= arr.length) return null;
   return identidadDeItem(arr[posicion], false, schemaDeItemsDe(schema, lista));
 }
 
-/** El schema de los ítems de una lista de PRIMER nivel, si la sección lo declara. */
+/**
+ * ⭐ UNA LISTA SE NOMBRA POR SU RUTA: `items` o, si vive adentro de un ítem, `items.0.hacemos`.
+ *
+ * Hasta el 2026-11-30 solo existían las de primer nivel (`data[lista]`). En la propuesta de Líneas
+ * Hospitalarias, Elías le pidió al chat «rellena esta sección con la info» sobre «Casos de uso
+ * incluidos», donde cada caso trae sus listas «Qué hacemos» y «Qué logras»: el chat emitió
+ * `items.0.hacemos`, que es la ruta correcta, y los 18 cambios volvieron con «no es una lista de
+ * esa sección». La firma ya le mostraba esas listas; el ejecutor no sabía llegar a ellas.
+ *
+ * El camino alterna campo de objeto y posición de lista, como `resolverRuta`, y termina en un
+ * campo que el esquema declara como lista. Una posición intermedia tiene que existir HOY: no se
+ * crean ítems de rebote.
+ */
+export function nodoDeLista(schema: unknown, lista: string | undefined): NodoDeSchema | undefined {
+  if (!lista?.trim()) return undefined;
+  const segmentos = lista.split(".").map((s) => s.trim());
+  if (segmentos.some((s) => !s) || segmentos.length > MAX_SEGMENTOS) return undefined;
+  let nodo = schema as NodoDeSchema | undefined;
+  for (const seg of segmentos) {
+    if (nodo?.type === "object") nodo = (nodo.properties ?? {})[seg] as NodoDeSchema | undefined;
+    else if (nodo?.type === "array" && /^\d+$/.test(seg)) nodo = nodo.items as NodoDeSchema | undefined;
+    else return undefined;
+  }
+  return nodo?.type === "array" ? nodo : undefined;
+}
+
+/** Lo que hay en la data en la ruta de una lista (`undefined` si el camino no existe). */
+export function listaEnLaData(data: unknown, lista: string | undefined): unknown {
+  if (!lista?.trim()) return undefined;
+  let actual: unknown = data;
+  for (const seg of lista.split(".").map((s) => s.trim())) {
+    if (actual === null || typeof actual !== "object") return undefined;
+    actual = (actual as Record<string, unknown>)[seg];
+  }
+  return actual;
+}
+
+/**
+ * Escribe la lista en su ruta. `false` si el ítem que la contiene no existe: el llamador rechaza.
+ * ⚠ Muta `data`: se llama sobre la copia de trabajo del ejecutor, nunca sobre el original.
+ */
+function ponerListaEnLaData(data: Record<string, unknown>, lista: string, valor: unknown[]): boolean {
+  const segmentos = lista.split(".").map((s) => s.trim());
+  const ultimo = segmentos.pop()!;
+  const padre = segmentos.length ? listaEnLaData(data, segmentos.join(".")) : data;
+  if (padre === null || typeof padre !== "object" || Array.isArray(padre)) return false;
+  (padre as Record<string, unknown>)[ultimo] = valor;
+  return true;
+}
+
+/** El schema de los ítems de una lista (de primer nivel o anidada), si la sección lo declara. */
 export function schemaDeItemsDe(schema: unknown, lista: string | undefined): unknown {
-  if (!lista) return undefined;
-  const nodo = (schema as NodoDeSchema | undefined)?.properties?.[lista] as NodoDeSchema | undefined;
-  return nodo?.type === "array" ? nodo.items : undefined;
+  return nodoDeLista(schema, lista)?.items;
+}
+
+/**
+ * ¿Una operación ANTERIOR del mismo lote agregó ítems a la lista madre o le cambió un campo al ítem que
+ * contiene esta lista? Entonces el nombre del ítem en el documento de antes no sirve para ubicarlo:
+ * «crea un caso arriba y llénale Qué hacemos» apunta al caso NUEVO, y «renombra el caso y llénale…»
+ * al mismo caso con otro título. En esos dos se usa la posición tal cual (revisión del 2026-11-30).
+ * Un borrado o un movimiento anterior sí corre las posiciones del documento de antes: ahí el ancla manda.
+ */
+function loteYaTocoElItem(previas: readonly OperacionDeDocumento[], key: string, lista: string): boolean {
+  const p = padreDeLista(lista);
+  if (!p) return false;
+  const limpia = (x: string | undefined) => (x ?? "").split(".").map((y) => y.trim()).join(".");
+  return previas.some(
+    (o) =>
+      "key" in o && o.key === key &&
+      ((o.op === "seccion.item.agregar" && limpia(o.lista) === p.madre) ||
+        (o.op === "seccion.campo" && limpia(o.campo).startsWith(`${p.madre}.${p.posicion}.`))),
+  );
+}
+
+/** De `items.0.hacemos`: la lista madre (`items`), la posición del ítem (0) y el campo (`hacemos`). */
+function padreDeLista(lista: string | undefined): { madre: string; posicion: number; campo: string } | null {
+  const partes = (lista ?? "").split(".").map((x) => x.trim());
+  if (partes.length < 3 || !/^\d+$/.test(partes[partes.length - 2])) return null;
+  return { madre: partes.slice(0, -2).join("."), posicion: Number(partes[partes.length - 2]), campo: partes[partes.length - 1] };
+}
+
+/** Cómo se llama hoy el ítem que contiene una lista anidada (`null` si no es anidada o no está). */
+export function anclaDelItemDeLista(schema: unknown, data: unknown, lista: string | undefined, completo = false): string | null {
+  const p = padreDeLista(lista);
+  if (!p) return null;
+  const arr = listaEnLaData(data, p.madre);
+  if (!Array.isArray(arr) || p.posicion >= arr.length) return null;
+  return identidadDeItem(arr[p.posicion], completo, schemaDeItemsDe(schema, p.madre));
+}
+
+/**
+ * ⛔ UNA LISTA ANIDADA SE NOMBRA POR LA POSICIÓN DE SU ÍTEM, y esa posición se puede correr.
+ *
+ * `items.1.hacemos` es «Qué hacemos» del segundo caso HOY. Si el mismo lote borra el primer caso, o
+ * alguien reordena los casos entre acordar y aplicar, el `1` pasa a ser OTRO caso, y el texto caía
+ * ahí en silencio con el chat diciendo «aplicado» (revisión del 2026-11-30). Por eso la operación
+ * lleva `anclaDelItem` —cómo se llamaba el caso cuando se acordó— y acá se BUSCA: si está en la
+ * misma posición, la ruta no cambia; si está en otra y es el único con ese nombre, la ruta se corrige;
+ * si no está, o hay dos iguales, se rechaza. Mismo criterio que el ancla de los ítems.
+ * Sin `anclaDelItem` (una lista de primer nivel, o una operación de antes) la ruta va tal cual.
+ */
+export function reubicarLista(
+  schema: unknown,
+  data: unknown,
+  lista: string,
+  anclaDelItem: string | undefined,
+): { ok: true; lista: string } | { ok: false; motivo: string } {
+  /* ⛔ La ruta sale NORMALIZADA: con « kpis» (un espacio de más) el candado de `listasSoloEdicion`
+     no la reconocía y el resto del código sí, y entraba lo que solo se corrige. */
+  lista = lista.split(".").map((x) => x.trim()).join(".");
+  const p = padreDeLista(lista);
+  if (!p || !anclaDelItem?.trim()) return { ok: true, lista };
+  const arr = listaEnLaData(data, p.madre);
+  if (!Array.isArray(arr)) return { ok: false, motivo: `«${lista}» está adentro de un ítem que no existe` };
+  const esquema = schemaDeItemsDe(schema, p.madre);
+  const es = (it: unknown) => identidadDeItem(it, false, esquema) === anclaDelItem;
+  if (p.posicion < arr.length && es(arr[p.posicion])) return { ok: true, lista };
+  const donde = arr.reduce<number[]>((acc, it, i) => (es(it) ? [...acc, i] : acc), []);
+  if (donde.length === 1) return { ok: true, lista: `${p.madre}.${donde[0]}.${p.campo}` };
+  return {
+    ok: false,
+    motivo: `«${anclaDelItem}» ya no está donde estaba: alguien movió o quitó ese ítem, y la lista era suya`,
+  };
 }
 
 // ── El ejecutor ───────────────────────────────────────────────────────────────────────────────
@@ -798,7 +920,7 @@ export function prepararOperacionesDeDocumento(
        o sea que confirmaría su propia equivocación. */
     const conCoordenada = s ? resolverCitaDeOperacion(o, s, rechazadas) : o;
     if (conCoordenada === null) continue;
-    const c = conCoordenada;
+    let c = conCoordenada;
 
     /* ⛔ EL ANCLA QUE YA VIENE NO SE PISA, y era lo que mataba la protección entera.
        Un pendiente arrastrado de un turno anterior trae el ancla de lo que la persona APROBÓ.
@@ -807,6 +929,18 @@ export function prepararOperacionesDeDocumento(
        la búsqueda por ancla, que seguiría al ítem equivocado con total convicción.
        La app la calcula cuando FALTA —el modelo no la emite—, no cuando ya está. */
     const yaTieneAncla = typeof (c as { ancla?: string }).ancla === "string" && !!(c as { ancla?: string }).ancla?.trim();
+    /* La lista anidada lleva además el nombre del ítem que la contiene (ver `reubicarLista`); con el
+       mismo criterio: el que ya viene no se pisa. */
+    if (
+      s &&
+      (c.op === "seccion.item.agregar" || c.op === "seccion.item.borrar" || c.op === "seccion.item.mover") &&
+      c.lista &&
+      !c.anclaDelItem &&
+      !loteYaTocoElItem(aceptadas, c.key, c.lista)
+    ) {
+      const delItem = anclaDelItemDeLista(s.schema, s.data, c.lista);
+      if (delItem !== null) c = { ...c, anclaDelItem: delItem } as OperacionDeDocumento;
+    }
     if (yaTieneAncla) {
       aceptadas.push(c);
     } else if (s && (c.op === "seccion.item.borrar" || c.op === "seccion.item.mover") && c.lista) {
@@ -966,20 +1100,28 @@ export function aplicarOperacionesDeDocumento(
         const s = buscar(o.key);
         if (!s) { rechazar(o, "esa sección ya no está en el documento"); break; }
         if (formatoLoImpide(o, s)) break;
-        const nodo = (s.schema as NodoDeSchema)?.properties?.[o.lista] as NodoDeSchema | undefined;
-        if (!nodo || nodo.type !== "array") { rechazar(o, `«${o.lista}» no es una lista de esa sección`); break; }
+        const reubicada = reubicarLista(s.schema, s.data, o.lista, o.anclaDelItem);
+        if (!reubicada.ok) { rechazar(o, reubicada.motivo); break; }
+        const lista = reubicada.lista;
+        const nodo = nodoDeLista(s.schema, lista);
+        if (!nodo) { rechazar(o, `«${lista}» no es una lista de esa sección`); break; }
+        const vivaAntes = listaEnLaData(s.data, lista);
+        if (vivaAntes !== undefined && vivaAntes !== null && !Array.isArray(vivaAntes)) {
+          rechazar(o, `«${lista}» no es una lista de esa sección`);
+          break;
+        }
         /* ⛔ Corregir sí, agrandar no — y el motivo dice DÓNDE sí se hace, que es la diferencia
            entre un rechazo útil y uno que deja a la persona sin salida. */
-        if (s.listasSoloEdicion?.includes(o.lista)) {
+        if (s.listasSoloEdicion?.includes(lista)) {
           rechazar(
             o,
-            `«${o.lista}» se corrige desde acá, pero no se le agregan ítems: los nuevos entran ` +
+            `«${lista}» se corrige desde acá, pero no se le agregan ítems: los nuevos entran ` +
               `aceptando una propuesta en la sección, con su cita delante`,
           );
           break;
         }
         const items = nodo.items as NodoDeSchema | undefined;
-        const arr = (s.data[o.lista] as unknown[] | undefined) ?? [];
+        const arr = (vivaAntes as unknown[] | undefined) ?? [];
 
         /* ⭐ DOS FORMAS DE LISTA, Y HAY QUE DISTINGUIRLAS.
            Una lista de TEXTOS sueltos (`tags`, `hoy`, `conSistema`, `canales`) no tiene campos con
@@ -990,15 +1132,15 @@ export function aplicarOperacionesDeDocumento(
         let nuevo: unknown;
         if (items?.type === "string") {
           if (o.valores && Object.keys(o.valores).length) {
-            rechazar(o, `«${o.lista}» es una lista de textos: el texto va en \`valor\``);
+            rechazar(o, `«${lista}» es una lista de textos: el texto va en \`valor\``);
             break;
           }
           const texto = (o.valor ?? "").trim();
-          if (!texto) { rechazar(o, `«${o.lista}» lleva un texto, y llegó vacío`); break; }
+          if (!texto) { rechazar(o, `«${lista}» lleva un texto, y llegó vacío`); break; }
           nuevo = o.valor;
         } else {
           if (o.valor !== undefined && !o.valores) {
-            rechazar(o, `los ítems de «${o.lista}» llevan campos con nombre: van en \`valores\``);
+            rechazar(o, `los ítems de «${lista}» llevan campos con nombre: van en \`valores\``);
             break;
           }
           /* Solo entran las propiedades que el schema declara: una key de más se descartaría
@@ -1041,7 +1183,7 @@ export function aplicarOperacionesDeDocumento(
            mismo canal que los demás. */
         const completar = completadores?.[o.key];
         if (completar) {
-          const r = completar(o.lista, nuevo as Record<string, unknown>, s.data);
+          const r = completar(lista, nuevo as Record<string, unknown>, s.data);
           if ("error" in r) { rechazar(o, r.error); break; }
           nuevo = r.ok;
         }
@@ -1050,8 +1192,11 @@ export function aplicarOperacionesDeDocumento(
         next.splice(pos, 0, nuevo);
         /* `-1`: nació en este lote, así que ningún `posicion` de una operación posterior lo puede
            nombrar por su índice original — y eso es correcto, porque no tenía. */
-        indicesDe(o.key, o.lista, arr.length).splice(pos, 0, -1);
-        s.data[o.lista] = next;
+        if (!ponerListaEnLaData(s.data, lista, next)) {
+          rechazar(o, `«${lista}» está adentro de un ítem que no existe`);
+          break;
+        }
+        indicesDe(o.key, lista, arr.length).splice(pos, 0, -1);
         tocadas.add(o.key);
         break;
       }
@@ -1068,8 +1213,17 @@ export function aplicarOperacionesDeDocumento(
           rechazar(o, "no se pudo resolver qué ítem tocar: falta `lista`+`posicion` o una `cita` que exista");
           break;
         }
-        const arr = s.data[o.lista] as unknown[] | undefined;
-        if (!Array.isArray(arr)) { rechazar(o, `«${o.lista}» no es una lista de esa sección`); break; }
+        const reubicada = reubicarLista(s.schema, s.data, o.lista, o.anclaDelItem);
+        if (!reubicada.ok) { rechazar(o, reubicada.motivo); break; }
+        const lista = reubicada.lista;
+        const arr = listaEnLaData(s.data, lista) as unknown[] | undefined;
+        /* Una lista anidada (`items.0.hacemos`) solo vale si el esquema la declara; la de primer nivel
+           sigue como siempre (hay secciones sin esquema, como las personalizadas). */
+        const anidadaSinEsquema = lista.includes(".") && !nodoDeLista(s.schema, lista);
+        if (!Array.isArray(arr) || anidadaSinEsquema) {
+          rechazar(o, `«${lista}» no es una lista de esa sección`);
+          break;
+        }
         /* ⚠ `Number.isInteger` primero: sin él, un `posicion` ausente atravesaba las dos
            comparaciones (`undefined < 0` y `undefined >= n` son ambas `false`) y llegaba al
            `splice`, que borra el ítem 0. Hoy lo frenaba el ancla; el día que el ancla se calcule
@@ -1097,7 +1251,7 @@ export function aplicarOperacionesDeDocumento(
          * sería escribir en el equivocado en silencio — el mismo criterio que la cita, donde la
          * ambigüedad es rechazo y nunca «el más parecido».
          */
-        const itemsDeLaLista = schemaDeItemsDe(s.schema, o.lista);
+        const itemsDeLaLista = schemaDeItemsDe(s.schema, lista);
         /* ⛔ MIGRACIÓN, con fecha: el ancla viaja PERSISTIDA dentro de cada acuerdo del hilo.
            Un pendiente acordado antes del 2026-08-23 lleva la identidad vieja —«58dc6158-…», el
            primer string crudo— y la nueva devuelve «Martes 11:00». Sin aceptar las dos, todos los
@@ -1111,7 +1265,7 @@ export function aplicarOperacionesDeDocumento(
         /* ⭐ La búsqueda manda cuando es INEQUÍVOCA; si no, el número se traduce por su índice de
            origen. Sobre una lista que este lote no tocó, la traducción es la identidad — o sea que
            el camino de siempre no cambia en nada. Ver `origenes`. */
-        const idxOrigen = indicesDe(o.key, o.lista, arr.length);
+        const idxOrigen = indicesDe(o.key, lista, arr.length);
         const pos =
           coincidencias.length === 1
             ? coincidencias[0]
@@ -1132,8 +1286,8 @@ export function aplicarOperacionesDeDocumento(
            determinar cómo se llama el ítem que está en esa posición, no se toca. Volverlo
            condicional —«si hay ancla y no coincide»— es la edición que parece natural y apaga la
            protección para toda operación que la app olvidó anclar. */
-        const actual = anclaDeItem(s.data, o.lista, pos, s.schema);
-        if (actual !== o.ancla && anclaDeItem(s.data, o.lista, pos) !== o.ancla) {
+        const actual = anclaDeItem(s.data, lista, pos, s.schema);
+        if (actual !== o.ancla && anclaDeItem(s.data, lista, pos) !== o.ancla) {
           rechazar(o, `«${o.ancla}» ya no está en esa posición: alguien reordenó la lista`);
           break;
         }
@@ -1149,7 +1303,7 @@ export function aplicarOperacionesDeDocumento(
           const [orig] = idxOrigen.splice(pos, 1);
           idxOrigen.splice(destino, 0, orig);
         }
-        s.data[o.lista] = next;
+        ponerListaEnLaData(s.data, lista, next);
         tocadas.add(o.key);
         break;
       }
@@ -1490,11 +1644,21 @@ export function verificarOperacionesDeDocumento(
       case "seccion.item.agregar": {
         const s = porKey.get(o.key);
         if (!s || !o.lista) break;
-        const arr = (s.data as Record<string, unknown> | undefined)?.[o.lista];
-        if (!Array.isArray(arr)) break;
+        /* Si el mismo lote le cambió el título al ítem, su ancla ya no lo encuentra: se mira la
+           posición, que es donde se escribió. */
+        const ubicada = reubicarLista(s.schema, s.data, o.lista, o.anclaDelItem);
+        const enLaLista = ubicada.ok ? ubicada.lista : o.lista;
+        const arr = listaEnLaData(s.data, enLaLista);
+        /* Una lista anidada que no aparece al releer es un cambio que no quedó (los casos generados
+           antes del 2026-11-30 nacen sin «Qué hacemos»): decirlo, no callarlo. */
+        if (!Array.isArray(arr)) {
+          const pd = padreDeLista(o.lista);
+          if (pd) noQuedo(`«${labelFor(pd.campo)}» no quedó en «${s.label}»`);
+          break;
+        }
         /* La app reescribe el ítem: no se puede afirmar nada sobre su identidad. Ver arriba. */
         if (tieneCompletador?.(o.key)) break;
-        const esquemaDeItems = schemaDeItemsDe(s.schema, o.lista);
+        const esquemaDeItems = schemaDeItemsDe(s.schema, enLaLista);
         /* ⛔ La identidad se calcula con la MISMA función y el MISMO esquema que la del ítem vivo.
            Antes salía de `Object.values(o.valores)`, o sea del orden en que el modelo escribió las
            claves: con `{role:"CSE", name:"Elías"}` buscaba «CSE» mientras la identidad viva era
@@ -1525,9 +1689,11 @@ export function verificarOperacionesDeDocumento(
       case "seccion.item.borrar": {
         const s = porKey.get(o.key);
         if (!s || !o.lista || !o.ancla) break;
-        const arr = (s.data as Record<string, unknown> | undefined)?.[o.lista];
+        const ubicada = reubicarLista(s.schema, s.data, o.lista, o.anclaDelItem);
+        const lista = ubicada.ok ? ubicada.lista : o.lista;
+        const arr = listaEnLaData(s.data, lista);
         if (!Array.isArray(arr)) break;
-        const esquemaDeItems = schemaDeItemsDe(s.schema, o.lista);
+        const esquemaDeItems = schemaDeItemsDe(s.schema, lista);
         if (arr.some((it) => identidadDeItem(it, false, esquemaDeItems) === o.ancla)) {
           noQuedo(`«${o.ancla}» sigue en «${s.label}»`);
         }
@@ -1615,8 +1781,25 @@ export function describirOperacionesDeDocumento(
   /* ⭐ El rótulo HUMANO de la lista, no su key. Pedido de Elías el 2026-08-22: sobre la
      comparación del kickoff, «se agrega X a hoy» y «se agrega X a conSistema» son la misma frase
      para quien lee — y son las dos columnas del cuadro. Sin el rótulo, aprobar no es decidir. */
-  const lista = (key: string, l: string | undefined) =>
-    `«${porKey.get(key)?.rotulosDeListas?.[l ?? ""] ?? l ?? "(sin nombre)"}»`;
+  const lista = (key: string, l: string | undefined, anclaDelItem?: string) => {
+    const sec = porKey.get(key);
+    const rotulos = sec?.rotulosDeListas;
+    /* Una lista adentro de un ítem (`items.0.hacemos`) se dice con su campo y el NOMBRE del ítem:
+       «Hacemos» de «Estandarizar el proceso comercial». Con «del ítem 1 de items», quien aprueba
+       dieciocho líneas no sabe a qué caso va cada una (revisión del 2026-11-30). */
+    const p = padreDeLista(l);
+    if (p) {
+      /* El caso al que VA el cambio: el que ubica su ancla, que es el que va a usar el ejecutor. Si ya
+         no se ubica, el nombre con que se acordó. */
+      const ubicada = l ? reubicarLista(sec?.schema, sec?.data, l, anclaDelItem) : null;
+      const delItem = ubicada?.ok
+        ? anclaDelItemDeLista(sec?.schema, sec?.data, ubicada.lista, true)
+        : (anclaDelItem ?? null);
+      const dondeVa = delItem ? `«${recortar(delItem)}»` : `el ítem ${p.posicion + 1} de «${rotulos?.[p.madre] ?? p.madre}»`;
+      return `«${rotulos?.[l ?? ""] ?? labelFor(p.campo)}» de ${dondeVa}`;
+    }
+    return `«${rotulos?.[l ?? ""] ?? l ?? "(sin nombre)"}»`;
+  };
   /* ⛔ El ancla puede faltar: el modelo NO la emite (no está en su herramienta) y la calcula la
      app. Si por lo que sea llega vacía, la línea nombra la posición en vez de interpolar
      `undefined` — que es lo que se leyó en pantalla el 2026-08-22: «Se quita «undefined»…». */
@@ -1653,11 +1836,16 @@ export function describirOperacionesDeDocumento(
     lista: string | undefined,
     ancla: string | undefined,
     posicion: number | undefined,
+    anclaDelItem?: string,
   ) => {
-    const arr = (porKey.get(key)?.data as Record<string, unknown> | undefined)?.[lista ?? ""];
+    const sec = porKey.get(key);
+    /* En una lista anidada, el renglón se lee en el caso al que va el cambio (ver `reubicarLista`). */
+    const ubicada = lista ? reubicarLista(sec?.schema, sec?.data, lista, anclaDelItem) : null;
+    const enLaLista = ubicada?.ok ? ubicada.lista : lista;
+    const arr = listaEnLaData(sec?.data, enLaLista);
     const vivo =
       Array.isArray(arr) && typeof posicion === "number"
-        ? identidadDeItem(arr[posicion], true, schemaDeItemsDe(porKey.get(key)?.schema, lista))
+        ? identidadDeItem(arr[posicion], true, schemaDeItemsDe(sec?.schema, enLaLista))
         : null;
     if (vivo) return `«${recortar(vivo)}»`;
     return ancla?.trim() ? `«${ancla}»` : `el ítem ${(posicion ?? 0) + 1}`;
@@ -1699,12 +1887,12 @@ export function describirOperacionesDeDocumento(
       }
       case "seccion.item.agregar": {
         const texto = o.valor ?? Object.values(o.valores ?? {}).find((v) => v?.trim()) ?? "";
-        return `Se agrega «${recortar(texto)}» a la lista ${lista(o.key, o.lista)} de «${nombre(o.key)}»${avisoDeConversion(o)}`;
+        return `Se agrega «${recortar(texto)}» a la lista ${lista(o.key, o.lista, o.anclaDelItem)} de «${nombre(o.key)}»${avisoDeConversion(o)}`;
       }
       case "seccion.item.borrar":
-        return `Se quita ${itemDicho(o.key, o.lista, o.ancla, o.posicion)} de la lista ${lista(o.key, o.lista)} de «${nombre(o.key)}»`;
+        return `Se quita ${itemDicho(o.key, o.lista, o.ancla, o.posicion, o.anclaDelItem)} de la lista ${lista(o.key, o.lista, o.anclaDelItem)} de «${nombre(o.key)}»`;
       case "seccion.item.mover":
-        return `${itemDicho(o.key, o.lista, o.ancla, o.posicion)} pasa al lugar ${(o.a ?? 0) + 1} de la lista ${lista(o.key, o.lista)} en «${nombre(o.key)}»`;
+        return `${itemDicho(o.key, o.lista, o.ancla, o.posicion, o.anclaDelItem)} pasa al lugar ${(o.a ?? 0) + 1} de la lista ${lista(o.key, o.lista, o.anclaDelItem)} en «${nombre(o.key)}»`;
       case "seccion.texto": {
         /* ⭐ La línea lleva el TEXTO NUEVO, como todas las de contenido: «se reescribe el cuerpo»
            no alcanza para aprobar nada. Y dice que reemplaza TODO el texto, porque eso es lo que

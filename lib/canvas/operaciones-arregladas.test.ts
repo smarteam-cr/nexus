@@ -15,8 +15,10 @@ import {
   describirOperacionesDeDocumento,
   prepararOperacionesDeDocumento,
   validarOperacionDeDocumento,
+  verificarOperacionesDeDocumento,
   type SeccionActual,
 } from "./operaciones-de-documento";
+import { USE_CASES_DEF } from "@/components/landing/configs/shared-sections.defs";
 
 const TODO_PERMITIDO = { puedeOcultar: true, puedeCrear: true };
 
@@ -209,5 +211,206 @@ describe("lo degenerado no entra al acuerdo", () => {
     const r = aplicarOperacionesDeDocumento([derivada], [{ op: "seccion.vaciar", key: "cronograma" }], TODO_PERMITIDO);
     expect(r.plan).toHaveLength(0);
     expect(r.rechazadas[0].motivo).toContain("se dibuja desde el proyecto");
+  });
+});
+
+/**
+ * «Casos de uso incluidos» de la propuesta de Líneas Hospitalarias, 2026-11-30. Elías le pidió al chat
+ * «rellena esta sección con la info» y la respuesta fue, textual: «No registré 18 de los cambios:
+ * «items.0.hacemos» no es una lista de esa sección · «items.0.logras» no es una lista de esa sección …».
+ * La ruta era la correcta: el ejecutor solo sabía llegar a listas de primer nivel.
+ * La edición que lo pone en rojo: volver a leer la lista con `data[o.lista]`.
+ */
+describe("las listas adentro de un ítem se llenan por su ruta", () => {
+  const CASOS: SeccionActual = {
+    id: "s9",
+    key: "casos_de_uso",
+    label: "Casos de uso incluidos",
+    // Generada antes del deploy: los casos todavía no traen sus listas.
+    data: {
+      items: [
+        { title: "Estandarizar el proceso comercial", detail: "Un mismo proceso.", price: "10,500,650" },
+        { title: "Montar el proceso de marketing", detail: "Sabes de dónde viene cada lead.", price: "" },
+      ],
+    },
+    schema: USE_CASES_DEF.schema,
+    oculta: false,
+    esCreada: false,
+    movible: true,
+  };
+  const LOTE = [
+    { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.hacemos", valor: "Mapear el proceso de ventas actual" },
+    { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.hacemos", valor: "Diseñar el proceso de ventas en HubSpot" },
+    { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.logras", valor: "Ningún lead se pierde." },
+    { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.1.logras", valor: "Sabes cuánto te cuesta cada canal." },
+  ];
+
+  it("⭐ el dry-run las acepta y aplicarlas escribe cada lista en su caso", () => {
+    const prep = prepararOperacionesDeDocumento([CASOS], LOTE, TODO_PERMITIDO);
+    expect(prep.rechazadas.map((r) => r.motivo).join(" · ")).not.toContain("no es una lista de esa sección");
+    expect(prep.aceptadas).toHaveLength(4);
+    const r = aplicarOperacionesDeDocumento([CASOS], prep.aceptadas, TODO_PERMITIDO);
+    expect(r.rechazadas, JSON.stringify(r.rechazadas)).toHaveLength(0);
+    const escrito = r.plan.find((e) => e.tipo === "data");
+    const items = (escrito && escrito.tipo === "data" ? (escrito.data as { items: Record<string, unknown>[] }) : null)?.items;
+    expect(items?.[0].hacemos).toEqual(["Mapear el proceso de ventas actual", "Diseñar el proceso de ventas en HubSpot"]);
+    expect(items?.[0].logras).toEqual(["Ningún lead se pierde."]);
+    expect(items?.[1].logras).toEqual(["Sabes cuánto te cuesta cada canal."]);
+    // Lo demás del caso no se toca, y el original tampoco (el ejecutor trabaja sobre una copia).
+    expect(items?.[0].price).toBe("10,500,650");
+    expect(((CASOS.data as { items: Record<string, unknown>[] }).items)[0]).not.toHaveProperty("hacemos");
+  });
+
+  it("quitar y mover también llegan a la lista anidada, y la línea la nombra por su campo y su caso", () => {
+    const conListas: SeccionActual = {
+      ...CASOS,
+      data: { items: [{ title: "Caso", detail: "", price: "", hacemos: ["Uno", "Dos", "Tres"] }] },
+    };
+    const prep = prepararOperacionesDeDocumento(
+      [conListas],
+      [
+        { op: "seccion.item.borrar", key: "casos_de_uso", lista: "items.0.hacemos", posicion: 1 },
+        { op: "seccion.item.mover", key: "casos_de_uso", lista: "items.0.hacemos", posicion: 2, a: 0 },
+      ],
+      TODO_PERMITIDO,
+    );
+    expect(prep.rechazadas, JSON.stringify(prep.rechazadas)).toHaveLength(0);
+    const r = aplicarOperacionesDeDocumento([conListas], prep.aceptadas, TODO_PERMITIDO);
+    const escrito = r.plan.find((e) => e.tipo === "data");
+    const items = (escrito && escrito.tipo === "data" ? (escrito.data as { items: Record<string, unknown>[] }) : null)?.items;
+    expect(items?.[0].hacemos).toEqual(["Tres", "Uno"]);
+    const [linea] = describirOperacionesDeDocumento([conListas], prep.aceptadas);
+    expect(linea).toContain("«Dos»");
+    // El caso se nombra por su título: aprobar dieciocho líneas con «ítem 1» no es decidir.
+    expect(linea).toContain("de «Caso»");
+    expect(linea).not.toContain("items.0.hacemos");
+  });
+
+  it("⛔ si el mismo pedido quita un caso, lo agregado al siguiente sigue a SU caso, no a su número", () => {
+    /* «quita el primer caso y agrega X a Qué hacemos del segundo»: el modelo nombra `items.1` contra
+       el documento de antes; borrado el primero, ese número ya es el tercero. Antes caía ahí, en
+       silencio. La edición que lo pone en rojo: sacar `reubicarLista` del ejecutor. */
+    const tres: SeccionActual = {
+      ...CASOS,
+      data: { items: [{ title: "Uno", detail: "", price: "" }, { title: "Dos", detail: "", price: "" }, { title: "Tres", detail: "", price: "" }] },
+    };
+    const prep = prepararOperacionesDeDocumento(
+      [tres],
+      [
+        { op: "seccion.item.borrar", key: "casos_de_uso", lista: "items", posicion: 0 },
+        { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.1.hacemos", valor: "Para el dos" },
+      ],
+      TODO_PERMITIDO,
+    );
+    expect(prep.rechazadas, JSON.stringify(prep.rechazadas)).toHaveLength(0);
+    const r = aplicarOperacionesDeDocumento([tres], prep.aceptadas, TODO_PERMITIDO);
+    const escrito = r.plan.find((e) => e.tipo === "data");
+    const items = (escrito && escrito.tipo === "data" ? (escrito.data as { items: Record<string, unknown>[] }) : null)?.items;
+    expect(items?.map((i) => i.title)).toEqual(["Dos", "Tres"]);
+    expect(items?.[0].hacemos).toEqual(["Para el dos"]);
+    expect(items?.[1]).not.toHaveProperty("hacemos");
+  });
+
+  it("⛔ si alguien reordena o quita el caso entre acordar y aplicar, lo sigue o se rechaza, nunca cae en otro", () => {
+    const prep = prepararOperacionesDeDocumento(
+      [CASOS],
+      [{ op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.hacemos", valor: "Mapear" }],
+      TODO_PERMITIDO,
+    );
+    const [a, b] = (CASOS.data as { items: Record<string, unknown>[] }).items;
+    const reordenada: SeccionActual = { ...CASOS, data: { items: [b, a] } };
+    const r = aplicarOperacionesDeDocumento([reordenada], prep.aceptadas, TODO_PERMITIDO);
+    const escrito = r.plan.find((e) => e.tipo === "data");
+    const items = (escrito && escrito.tipo === "data" ? (escrito.data as { items: Record<string, unknown>[] }) : null)?.items;
+    expect(items?.[1].hacemos).toEqual(["Mapear"]);
+    expect(items?.[0]).not.toHaveProperty("hacemos");
+    const sinElCaso: SeccionActual = { ...CASOS, data: { items: [b] } };
+    const r2 = aplicarOperacionesDeDocumento([sinElCaso], prep.aceptadas, TODO_PERMITIDO);
+    expect(r2.rechazadas[0]?.motivo).toContain("ya no está donde estaba");
+  });
+
+  const itemsEscritos = (r: ReturnType<typeof aplicarOperacionesDeDocumento>) => {
+    const e = r.plan.find((x) => x.tipo === "data");
+    return (e && e.tipo === "data" ? (e.data as { items: Record<string, unknown>[] }) : null)?.items;
+  };
+
+  it("crear un caso arriba y llenarle la lista en el mismo pedido llena el NUEVO", () => {
+    const prep = prepararOperacionesDeDocumento(
+      [CASOS],
+      [
+        { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items", posicion: 0, valores: { title: "Nuevo" } },
+        { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.hacemos", valor: "Para el nuevo" },
+      ],
+      TODO_PERMITIDO,
+    );
+    expect(prep.rechazadas, JSON.stringify(prep.rechazadas)).toHaveLength(0);
+    const items = itemsEscritos(aplicarOperacionesDeDocumento([CASOS], prep.aceptadas, TODO_PERMITIDO));
+    expect(items?.[0].title).toBe("Nuevo");
+    expect(items?.[0].hacemos).toEqual(["Para el nuevo"]);
+    expect(items?.[1]).not.toHaveProperty("hacemos");
+  });
+
+  it("renombrar el caso y llenarle la lista en el mismo pedido entra, y al releer no avisa en falso", () => {
+    const prep = prepararOperacionesDeDocumento(
+      [CASOS],
+      [
+        { op: "seccion.campo", key: "casos_de_uso", campo: "items.0.title", valor: "Otro título" },
+        { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.hacemos", valor: "Mapear" },
+      ],
+      TODO_PERMITIDO,
+    );
+    expect(prep.rechazadas, JSON.stringify(prep.rechazadas)).toHaveLength(0);
+    const r = aplicarOperacionesDeDocumento([CASOS], prep.aceptadas, TODO_PERMITIDO);
+    const items = itemsEscritos(r);
+    expect(items?.[0]).toMatchObject({ title: "Otro título", hacemos: ["Mapear"] });
+    expect(verificarOperacionesDeDocumento([{ ...CASOS, data: { items } }], prep.aceptadas)).toEqual([]);
+  });
+
+  it("la línea nombra el caso al que VA el cambio, aunque alguien haya reordenado antes de aprobar", () => {
+    const prep = prepararOperacionesDeDocumento(
+      [CASOS],
+      [{ op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.hacemos", valor: "Mapear" }],
+      TODO_PERMITIDO,
+    );
+    const [a, b] = (CASOS.data as { items: Record<string, unknown>[] }).items;
+    const [linea] = describirOperacionesDeDocumento([{ ...CASOS, data: { items: [b, a] } }], prep.aceptadas);
+    expect(linea).toContain("de «Estandarizar el proceso comercial»");
+  });
+
+  it("⛔ un espacio de más en el nombre de la lista no esquiva el «solo corregir»", () => {
+    const soloCorregir: SeccionActual = { ...CASOS, listasSoloEdicion: ["items.0.hacemos"] };
+    const r = aplicarOperacionesDeDocumento(
+      [soloCorregir],
+      [{ op: "seccion.item.agregar", key: "casos_de_uso", lista: " items.0.hacemos ", valor: "x" }],
+      TODO_PERMITIDO,
+    );
+    expect(r.rechazadas[0]?.motivo).toContain("no se le agregan ítems");
+  });
+
+  it("al releer, una lista anidada que no quedó se avisa en vez de callarse", () => {
+    const [o] = prepararOperacionesDeDocumento(
+      [CASOS],
+      [{ op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.hacemos", valor: "Mapear" }],
+      TODO_PERMITIDO,
+    ).aceptadas;
+    expect(verificarOperacionesDeDocumento([CASOS], [o])[0]).toContain("no quedó");
+  });
+
+  it("⛔ una lista anidada que no existe se sigue rechazando: ni un campo inventado ni un caso que no está", () => {
+    const prep = prepararOperacionesDeDocumento(
+      [CASOS],
+      [
+        { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.inventada", valor: "x" },
+        { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.0.title", valor: "x" },
+        { op: "seccion.item.agregar", key: "casos_de_uso", lista: "items.7.hacemos", valor: "x" },
+      ],
+      TODO_PERMITIDO,
+    );
+    expect(prep.aceptadas).toHaveLength(0);
+    expect(prep.rechazadas.map((r) => r.motivo)).toEqual([
+      "«items.0.inventada» no es una lista de esa sección",
+      "«items.0.title» no es una lista de esa sección",
+      "«items.7.hacemos» está adentro de un ítem que no existe",
+    ]);
   });
 });
