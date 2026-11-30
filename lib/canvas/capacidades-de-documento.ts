@@ -44,7 +44,7 @@ import {
 export const REGLAS_DURAS_DEL_DOCUMENTO = `- Cada operación toca UN campo, UN ítem o UNA sección: la que nombra. Lo que no nombras no cambia. No existe "reescribir la sección entera" — si hay que cambiar tres campos, son tres operaciones.
 - Los campos se nombran por su RUTA dentro de la sección: \`intro\`, \`items.2.title\`, \`filas.0.celdas.1\`. Los índices arrancan en 0 y tienen que existir hoy.
 - Solo se pueden escribir campos que el esquema de la sección declara, y solo si son de TEXTO. Lo que no está en el esquema es contenido que curó una persona: es inalcanzable a propósito, no por olvido.
-- Una lista no se escribe como texto: se le agregan, quitan o mueven ÍTEMS.
+- Una lista no se escribe como texto: se le agregan, quitan o mueven ÍTEMS. Una lista que vive adentro de un ítem se nombra por su ruta, con el índice del ítem: \`items.0.hacemos\`.
 - Un campo marcado con \`?\` en la firma es OPCIONAL: omitirlo es seguro y la app lo completa sola. ⛔ No preguntes por un campo opcional: propón el cambio sin él y dilo en una línea.
 - Las secciones se nombran por su KEY, la que va entre paréntesis en el contexto. Nunca por su título: dos documentos pueden tener secciones con el mismo nombre.
 - Puedes moverla, renombrarla y vaciarla. BORRAR solo alcanza a las que creó una persona: las del documento se ocultan.
