@@ -9,8 +9,8 @@
      Cómo se regenera: la skill regenerar-roadmap. -->
 ```ejecutivo
 {
- "corte": "2026-11-30",
- "produccion": "60a21c5b",
+ "corte": "2026-12-01",
+ "produccion": "99b4029b",
  "arriba": [
   "En producción desde el 27 nov: las reuniones de Zoom y Teams con quién estuvo, la página del cronograma que ve el cliente, el Diagnóstico de rendimiento ordenado por el trabajo y la empresa arriba de sus unidades (TEC y Grupo Teamnet).",
   "En curso: nada corriendo; el plan de kölbi espera que Valentina lo publique.",
@@ -729,8 +729,8 @@
      regenera: la skill regenerar-roadmap. Lo hecho nuevo entra SOLO acá, con su «tema»; el Resumen lo toma de aquí. -->
 ```linea
 {
- "hoy": "2026-11-30",
- "produccion": "60a21c5b",
+ "hoy": "2026-12-01",
+ "produccion": "99b4029b",
  "temasHechoHasta": "2026-10-29",
  "iniciativas": [
   {
@@ -2335,6 +2335,18 @@
     "3849f9a1",
     "469892ac"
    ]
+  },
+  {
+   "fecha": "2026-12-01",
+   "iniciativa": "preventa",
+   "titulo": "Lo que sumas a la preventa lleva fecha y se ordena con las demás reuniones",
+   "que": "Al sumar un material a la preventa o a la exploración del proyecto hay que poner de cuándo es, y uno viejo sin fecha ya no pasa por «la última reunión». En Líneas Hospitalarias, el descubrimiento (13 ago) y el demo de HubSpot (24 ago) quedaron como sesiones 1 y 2.",
+   "paraQuien": "Ventas y CS",
+   "prod": "si",
+   "tema": 2,
+   "commits": [
+    "784aa292"
+   ]
   }
  ],
  "sigue": [
@@ -2851,7 +2863,7 @@
 <!-- El resumen se arma con este bloque. Cómo se regenera: «Cómo se mantiene este roadmap» y la skill regenerar-roadmap. -->
 ```temas
 {
- "dondeVamos": "Todo está en producción (60a21c5b, 30 nov): los casos de uso de la propuesta con «Qué hacemos» y «Qué logras», las reuniones de Zoom y Teams con quién estuvo, la página del cronograma que ve el cliente, la parte de arriba del Diagnóstico de rendimiento y la empresa arriba de sus unidades (TEC y Grupo Teamnet). Lo próximo: tu OK para Cemaco, el Resumen de TEC · AE y que Valentina publique el plan de kölbi.",
+ "dondeVamos": "Todo está en producción (99b4029b, 1 dic): la fecha obligatoria en lo que se suma a la preventa, los casos de uso de la propuesta con «Qué hacemos» y «Qué logras», las reuniones de Zoom y Teams con quién estuvo, la página del cronograma que ve el cliente, la parte de arriba del Diagnóstico de rendimiento y la empresa arriba de sus unidades (TEC y Grupo Teamnet). Lo próximo: tu OK para Cemaco, el Resumen de TEC · AE y que Valentina publique el plan de kölbi.",
  "temas": [
   {
    "n": 4,
@@ -3623,7 +3635,7 @@ Que Nexus amarre los puntos: entrar a un cliente y ver todo lo que Smarteam est�
 
 | Qué | Cómo está |
 |---|---|
-| Producción | Corre `60a21c5b` (todo `main`) desde el 30 nov: los casos de uso de la propuesta en filas con «Qué hacemos» y «Qué logras», las transcripciones de Fireflies con quién habló, eliminar cualquier sesión y «Sesión interna» sugerida en la preventa, la preventa con sesión interna recomendada, pegar transcripción y «Quién estuvo» en una «i», las reuniones de Zoom y Teams con «Quién estuvo» arriba de cada sesión, la página del cronograma que ve el cliente (avance por semana y editable desde adentro), el Diagnóstico de rendimiento ordenado por el trabajo, la empresa arriba de sus unidades (TEC y Grupo Teamnet; Cemaco espera tu OK), el diagnóstico que se valida propuesta por propuesta, Unidades de negocio, el plan general como pieza de la cuenta (kölbi con su fase «00 · Transversal», sin publicar), «Diagnóstico de rendimiento», interlocutores por unidad, Stratosphere separado de Teamnet, 15.000 caracteres en el chat y La escala, «Guardarlo como nota» solo con lo contado, el chat «Nexus» de La escala en una sola conversación, «Ubicar» con las notas del equipo, La escala interna más limpia, La escala sin Resumen con «Responder con Nexus», la página del chat «Nexus» en Documentación, un Resumen de La escala que no pierde las cifras de la empresa, las franjas del kickoff, un solo chat «Nexus» en toda la app con una sola conversación en la preventa, el Resumen de La escala con «Diagnóstico de rendimiento» y reuniones enteras, La escala de un cliente con lo que ya sabemos, la pantalla limpia de La escala, el registro de los cambios de base, Hablar con Nexus (etapas 0 y 1), el historial de versiones, las lecturas de reuniones con guarda y el conector de Claude apagado. Lo que entró desde el 29 oct está en la pestaña «Línea de tiempo». |
+| Producción | Corre `99b4029b` (todo `main`) desde el 1 dic: la fecha obligatoria en lo que se suma a la preventa, los casos de uso de la propuesta en filas con «Qué hacemos» y «Qué logras», las transcripciones de Fireflies con quién habló, eliminar cualquier sesión y «Sesión interna» sugerida en la preventa, la preventa con sesión interna recomendada, pegar transcripción y «Quién estuvo» en una «i», las reuniones de Zoom y Teams con «Quién estuvo» arriba de cada sesión, la página del cronograma que ve el cliente (avance por semana y editable desde adentro), el Diagnóstico de rendimiento ordenado por el trabajo, la empresa arriba de sus unidades (TEC y Grupo Teamnet; Cemaco espera tu OK), el diagnóstico que se valida propuesta por propuesta, Unidades de negocio, el plan general como pieza de la cuenta (kölbi con su fase «00 · Transversal», sin publicar), «Diagnóstico de rendimiento», interlocutores por unidad, Stratosphere separado de Teamnet, 15.000 caracteres en el chat y La escala, «Guardarlo como nota» solo con lo contado, el chat «Nexus» de La escala en una sola conversación, «Ubicar» con las notas del equipo, La escala interna más limpia, La escala sin Resumen con «Responder con Nexus», la página del chat «Nexus» en Documentación, un Resumen de La escala que no pierde las cifras de la empresa, las franjas del kickoff, un solo chat «Nexus» en toda la app con una sola conversación en la preventa, el Resumen de La escala con «Diagnóstico de rendimiento» y reuniones enteras, La escala de un cliente con lo que ya sabemos, la pantalla limpia de La escala, el registro de los cambios de base, Hablar con Nexus (etapas 0 y 1), el historial de versiones, las lecturas de reuniones con guarda y el conector de Claude apagado. Lo que entró desde el 29 oct está en la pestaña «Línea de tiempo». |
 | Por desplegar | Nada. **Sin aplicar, a propósito:** la carga inicial de los datos de la empresa (espera a la CSL) y las banderas `EMPRESA_HUBSPOT_ESCRITURA` y `EMPRESA_HUBSPOT_COPIA` («Lo que configuras tú»). |
 | En rojo en producción | Por datos de antes, ninguno nuevo (28 oct): 16 reuniones colgadas de proyectos de otro cliente (INV1) y 9 tareas que citan una reunión de otro cliente (INV42), las que ordena el plan de dominio compartido; el pipeline de Secure Title (INV11: 2 proyectos y 6 en una etapa desconocida); «TEC- AE» fusionada en HubSpot (INV13 e INV54: ya solo ella, kölbi quedó bien); una reunión de Meet leída antes de ocurrir (INV16a), y el corte de cartera de hace 96 días (INV32). |
 | Pruebas | 30 para ti (pestaña «Pruebas para personas»; desde el 20 oct solo las que piden tu criterio), 83 que valida el equipo al usarlas, 77 con IA sobre los datos y 48 ya validadas por ti. |
