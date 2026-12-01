@@ -75,11 +75,11 @@ export const EMPRESAS_ARRIBA: Readonly<Record<string, EmpresaArriba>> = {
   faco: {
     clave: "faco",
     nombre: "Grupo FACO",
-    unidades: [FACO, HONDA_FACO],
+    unidades: [FACO, HONDA_FACO, "cmx58mjde0000rcij3pa5gdn4" /* FACO · Leapmotor, creada por el paso 1 el 1 dic */],
     desde: FACO,
     dominiosCompartidos: ["facocr.com"],
     empresaDeHubspot: "45945447173",
-    sueltasAntes: [HONDA_FACO],
+    sueltasAntes: [],
     esperaOk: "FACO lo usa el equipo de CS a diario (SmartLoop e Integración Intelisis). Elías da el OK antes de aplicar.",
   },
 };

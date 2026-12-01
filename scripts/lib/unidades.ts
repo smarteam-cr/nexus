@@ -83,7 +83,51 @@ export const EMPRESAS_EN_UNIDADES: Readonly<Record<string, SeparacionEnUnidades>
     principal: { clave: "FACO", id: FACO, nombre: "Faco", siglas: ["Integración", "Intelisis", "Gerencia"], esperaDominio: "facocr.com" },
     unidades: [
       { clave: "HONDA", id: HONDA_FACO, nombre: "FACO · Honda", siglas: ["Usados"], dominios: HONDA_DOMINIOS, soltarEmpresaDeHubspot: HONDA_SUELTA },
-      { clave: "LEAP", nombre: "FACO · Leapmotor", siglas: ["Leapmotors"] },
+      { clave: "LEAP", id: "cmx58mjde0000rcij3pa5gdn4", nombre: "FACO · Leapmotor", siglas: ["Leapmotors"] }, // creada por el paso 1 (1 dic)
     ],
+    /* Elías, 1 dic, aprobó el reparto recomendado: lo del grupo, las que nombran Honda y Leapmotor a la vez y
+       «NUEVOS: RevOps» a Faco; «LEAPMOTOR: RevOps» a Leapmotor; las 3 vinculadas al SmartLoop a FACO · Honda. */
+    aMano: {
+      reuniones: {
+        gmeet_4ubm3nq9leujk4dg0rei4c0k4r: "LEAP", // Soporte: Propiedad «modelo de interés» | LEAPMOTORS (25 feb; lo pidió el simulacro del paso 2)
+        gmeet_0v9ejt7q1olq6hv2rc4ru2k2rv: "FACO", // Demo Pipelines Autos Usados | LEAPMOTOR (13 feb; nombra las dos marcas)
+        gmeet_3em47mcuee1jd24jlhrjk3m450: "FACO", // Capacitación pipeline Leapmotor | Honda & Smarteam (2026-01-09)
+        gmeet_063fnq52cj5mg6d1orffojli42: "FACO", // Honda FACO: Leads página Leapmotor (2026-03-26)
+        gmeet_1dnef8ehgvg53eqco4vfrj8p96: "FACO", // Alineación de cronograma de ventas para gerencias | FACO & SMARTEAM (2026-05-05)
+        gmeet_0t90n11nuicgb660uqtgdivrr1: "FACO", // Alineación y diagnóstico | Faco & Smarteam (2026-07-08)
+        gmeet_q6p8tbfuo2plu2vlsht7thieqc: "FACO", // Revisión de Diagnóstico de Rendimiento | Smarteam (2026-08-17)
+        gmeet_38q1n15t23rmj5g910vc0a09qu: "FACO", // Sales & Service Handoff | FACO (2026-09-07)
+        gmeet_6k5nqm7087pme6a5cmqh8870km: "LEAP", // LEAPMOTOR: RevOps (2026-09-10)
+        gmeet_3mb8c542hd39lpuuc4jec1t5v9: "FACO", // NUEVOS: RevOps (2026-09-10)
+        gmeet_00f953khjdqnepovucpan035no: "FACO", // Sobre FACO - proximos pasos (2026-09-14)
+        gmeet_5tc7a050junnp9etb36621ildu_20260929T150000Z: "HONDA", // FACO Recurrente (2026-09-29)
+        gmeet_76v83mfki8s13q7p404g7jtkfo: "FACO", // FACO capacitación marketing - Creación de campañas en HubSpot (2026-10-02)
+        gmeet_030fdhb27muq14mj4mu36r7q1c_20261002T190000Z: "HONDA", // FACO Informe de avances de Septiembre (2026-10-02)
+        gmeet_0jemeseg3b6vannelcr5rmrgag: "HONDA", // FACO (2026-10-05)
+        gmeet_vdunkuaaksl739rq4ttsiksu7c: "FACO", // Randall Vega and Andrés Pinzón (2026-10-08)
+        gmeet_6umhgkbkr81vr4qq302ug73qgb: "FACO", // FACO: Demo Agente de Prospección (2026-10-12)
+        gmeet_5tc7a050junnp9etb36621ildu_20261013T150000Z: "FACO", // FACO Recurrente (2026-10-13)
+        gmeet_2vsl0hmg8l40019sibqc31d2vk: "FACO", // Campaña correot 75 años FACO (2026-10-14)
+        gmeet_5tc7a050junnp9etb36621ildu_20261020T150000Z: "FACO", // FACO Recurrente (2026-10-20)
+        gmeet_78b9hh6osjcl55v2sc8id5ms9t: "FACO", // Capacitación FACO Ventas - Recepción (2026-10-21)
+        gmeet_5ln754o78g473muaubfj9fq3p5: "FACO", // FACO - Capacitación Ventas 1 (2026-10-22)
+        gmeet_322bgrhd2s0q8i5f8ddq94tf8q: "FACO", // FACO - Capacitación Ventas 2 (2026-10-22)
+        gmeet_6nge0v2kduf7hg8d08ndba3q6m: "FACO", // FACO - Capacitación Ventas 3 (2026-10-22)
+        gmeet_5tc7a050junnp9etb36621ildu_20261027T150000Z: "FACO", // FACO Recurrente (2026-10-28)
+        gmeet_7771enns7mogcq7npcqibtfuj8: "FACO", // FACO - Capacitación Ventas 5 (2026-10-29)
+        gmeet_7sturtg632sd5rjtd06tgsreoi: "FACO", // FACO - Capacitación Ventas 4 (2026-10-29)
+        gmeet_5tc7a050junnp9etb36621ildu_20261103T150000Z: "FACO", // FACO Recurrente (2026-11-03)
+        gmeet_30a23i7n1a9qnqb7lulv2af2sn: "FACO", // FACO (2026-11-10)
+        gmeet_5tc7a050junnp9etb36621ildu_20261110T150000Z: "FACO", // FACO Recurrente (2026-11-12)
+        gmeet_5tc7a050junnp9etb36621ildu_20261117T150000Z: "FACO", // FACO Recurrente (2026-11-17)
+        gmeet_60pmuld74v5j0al94fcu9sm71g: "FACO", // Proyecto FACO (2026-11-18)
+        gmeet_1igesaaji1rppf85uvdae1j0sr: "FACO", // FACO (2026-11-18)
+        gmeet_5tc7a050junnp9etb36621ildu_20261124T150000Z: "FACO", // FACO Recurrente (2026-11-27)
+        gmeet_5k2rsa1nrldgf5t2rrmcrp3jjr: "FACO", // FACO (2026-11-30)
+        gmeet_6r839edogi0qt3sqe2nr79btuj_20261130T200000Z: "FACO", // FACO Honda y Leapmotor - Recurrente (2026-11-30)
+        gmeet_5tc7a050junnp9etb36621ildu_20261201T150000Z: "FACO", // FACO Recurrente (2026-12-01)
+        gmeet_10ja3jnas7o5vo4cf208c0oaic: "FACO", // Capacitación FACO - Email Marketing (2026-12-02)
+      },
+    },
   },
 };
