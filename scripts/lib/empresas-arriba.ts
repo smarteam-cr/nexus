@@ -13,7 +13,7 @@ const EC = "cmw9te90j00001kijroc16578";
 const SUKASA = "cmwmi31wr071r08ngq7028ii2";
 const TEAMNET = "cmoiswxin0000tcijn8zlam3d";
 const STRATOSPHERE = "cmrf4x0ea00b27gijovbb0asx";
-/** La ficha «Faco» de hoy (facocr.com): en el paso 1 pasa a «FACO · Corporativo». */
+/** La ficha «Faco» (facocr.com): se queda con ese nombre como la unidad de lo del grupo. */
 const FACO = "cmvsggc1u015o07rlu0r4u46r";
 /** La ficha «Honda Costa Rica» de hoy (hondafaco.com): en el paso 1 pasa a «FACO · Honda». */
 const HONDA_FACO = "cmpc0e6pi00c2xgijxhc4o92z";
@@ -63,17 +63,18 @@ export const EMPRESAS_ARRIBA: Readonly<Record<string, EmpresaArriba>> = {
   /**
    * FACO (PROPUESTA del 1 dic, ⛔ SIN el OK de Elías; simulacro y preguntas en docs/faco-empresa-simulacro.md). PASO 2:
    * corre DESPUÉS del --apply de scripts/separar-en-unidades.ts --empresa faco (paso 1), que reparte las reuniones,
-   * renombra las fichas y crea «FACO · Usados» y «FACO · Leapmotor». facocr.com (el correo de toda la gente) y la empresa
-   * de HubSpot suben desde «FACO · Corporativo» (la ficha «Faco» de hoy). «FACO · Honda» se queda hondafaco.com (su sitio).
+   * renombra «Honda Costa Rica» a «FACO · Honda» y crea «FACO · Leapmotor». La empresa se llama «Grupo FACO» para no
+   * llamarse igual que la unidad «Faco» (Elías, 1 dic: lo del grupo se queda en «Faco», con ese nombre). facocr.com (el
+   * correo de toda la gente) y la empresa de HubSpot suben desde «Faco». «FACO · Honda» se queda hondafaco.com (su sitio).
    * Hoy está escrito con las DOS fichas que existen, para que el plan se pueda simular. ⚠ Antes de su --apply: sumar a
-   * `unidades` los ids de Usados y Leapmotor que creó el paso 1 y quitar HONDA de `sueltasAntes` (después del paso 1
-   * cuelga de Corporativo). Si no, el plan falla cerrado: «hoy cuelga de otra ficha: no va en sueltasAntes».
+   * `unidades` el id de «FACO · Leapmotor», que creó el paso 1, y quitar HONDA de `sueltasAntes`
+   * (después del paso 1 cuelga de la ficha «Faco» de hoy). Si no, el plan falla cerrado: «hoy cuelga de otra ficha: no va en sueltasAntes».
    * HubSpot: 45945447173 (la de Faco) y 50330391639 (la de Honda) se fusionaron el 8 nov en 60822951236; la de Faco
    * responde con los datos de la que sigue. Pasarla a 60822951236 es aparte (R7b), no lo hace este script.
    */
   faco: {
     clave: "faco",
-    nombre: "FACO",
+    nombre: "Grupo FACO",
     unidades: [FACO, HONDA_FACO],
     desde: FACO,
     dominiosCompartidos: ["facocr.com"],

@@ -11,6 +11,13 @@
  */
 import type { SeparacionEnUnidades } from "@/lib/sessions/separar-en-unidades";
 
+/** FACO (1 dic): la ficha «Faco» de hoy (facocr.com) y la de «Honda Costa Rica» (hondafaco.com). */
+const FACO = "cmvsggc1u015o07rlu0r4u46r";
+const HONDA_FACO = "cmpc0e6pi00c2xgijxhc4o92z";
+const HONDA_DOMINIOS = ["hondafaco.com", "hondacostarica.com"];
+const HONDA_SUELTA =
+  "la suya (50330391639) y la de Faco (45945447173) se fusionaron el 8 nov en 60822951236: responden con la misma empresa, que sube a «FACO»";
+
 export const EMPRESAS_EN_UNIDADES: Readonly<Record<string, SeparacionEnUnidades>> = {
   /**
    * El TEC (decidido el 29 oct): la vieja «TEC» es TAE, con los dominios y la empresa de HubSpot del ITCR; «TEC- AE»
@@ -59,31 +66,23 @@ export const EMPRESAS_EN_UNIDADES: Readonly<Record<string, SeparacionEnUnidades>
   },
 
   /**
-   * FACO (PROPUESTA del 1 dic, ⛔ SIN el OK de Elías todavía; simulacro en docs/faco-empresa-simulacro.md). Elías: FACO es
-   * el grupo y Honda es una de sus marcas, junto a Usados y Leapmotor. Es el PASO 1: reparte las reuniones entre las
-   * marcas; el paso 2 (scripts/lib/empresas-arriba.ts › faco) sube facocr.com y la empresa de HubSpot a la ficha «FACO».
-   * - La ficha «Faco» (facocr.com, Integración Intelisis y el proyecto de Desarrollo «FACO») queda como la unidad de lo
-   *   que es de todo el grupo: «FACO · Corporativo». La empresa nunca tiene proyectos: estos dos son de la gerencia y TI.
-   * - «Honda Costa Rica» pasa a «FACO · Honda»: comparte la marca con las otras (como «Cemaco · Sukasa»). Se queda
-   *   hondafaco.com y hondacostarica.com (su sitio). Suelta su empresa de HubSpot: la suya (50330391639) y la de Faco
-   *   (45945447173) se fusionaron el 8 nov en 60822951236 (FusionDeHubspot); las dos responden con la misma empresa.
-   * - Usados y Leapmotor nacen sin dominio propio: toda la gente es @facocr.com. Sus reuniones las separa el título
-   *   («FACO Usados - Recurrente», «FACO Leapmotors - Recurrente»).
+   * FACO (PROPUESTA del 1 dic, ⛔ SIN el OK de Elías para aplicar; simulacro en docs/faco-empresa-simulacro.md). Elías,
+   * 1 dic: «las unidades son Honda Y Leapmotor, que son las 2 marcas que distribuye FACO. Eso de usados pertenece a Honda»;
+   * lo de todo el grupo se queda en «Faco» («Faco, quita lo de corporativo»). Es el PASO 1: reparte las reuniones; el
+   * paso 2 (scripts/lib/empresas-arriba.ts › faco) crea «Grupo FACO» arriba y le sube facocr.com y la empresa de HubSpot.
+   * - «Faco» (facocr.com, Integración Intelisis y el proyecto «FACO») conserva su nombre y es la unidad de lo del grupo
+   *   (gerencia, TI, marketing, capacitaciones). Sus siglas «Integración», «Intelisis» y «Gerencia» valen solo junto a
+   *   «FACO» en el título: la marca del grupo (categorize.ts › siglasQueValenEnElTitulo).
+   * - «Honda Costa Rica» pasa a «FACO · Honda» (comparte la marca, como «Cemaco · Sukasa»), con la sigla «Usados». Se
+   *   queda hondafaco.com y hondacostarica.com (su sitio). Suelta su empresa de HubSpot: la suya (50330391639) y la de
+   *   Faco (45945447173) se fusionaron el 8 nov en 60822951236 (FusionDeHubspot) y responden con la misma.
+   * - «FACO · Leapmotor» nace nueva, sin dominio propio (toda la gente es @facocr.com): la separa el título.
    */
   faco: {
     empresa: "FACO",
-    principal: { clave: "CORP", id: "cmvsggc1u015o07rlu0r4u46r", nombre: "FACO · Corporativo", siglas: ["Integración", "Intelisis", "Gerencia"], esperaDominio: "facocr.com" },
+    principal: { clave: "FACO", id: FACO, nombre: "Faco", siglas: ["Integración", "Intelisis", "Gerencia"], esperaDominio: "facocr.com" },
     unidades: [
-      {
-        clave: "HONDA",
-        id: "cmpc0e6pi00c2xgijxhc4o92z",
-        nombre: "FACO · Honda",
-        siglas: [],
-        dominios: ["hondafaco.com", "hondacostarica.com"],
-        soltarEmpresaDeHubspot:
-          "la suya (50330391639) y la de Faco (45945447173) se fusionaron el 8 nov en 60822951236: responden con la misma empresa, que sube a «FACO»",
-      },
-      { clave: "USADOS", nombre: "FACO · Usados", siglas: [] },
+      { clave: "HONDA", id: HONDA_FACO, nombre: "FACO · Honda", siglas: ["Usados"], dominios: HONDA_DOMINIOS, soltarEmpresaDeHubspot: HONDA_SUELTA },
       { clave: "LEAP", nombre: "FACO · Leapmotor", siglas: ["Leapmotors"] },
     ],
   },
