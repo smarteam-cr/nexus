@@ -57,4 +57,34 @@ export const EMPRESAS_EN_UNIDADES: Readonly<Record<string, SeparacionEnUnidades>
       },
     },
   },
+
+  /**
+   * FACO (PROPUESTA del 1 dic, ⛔ SIN el OK de Elías todavía; simulacro en docs/faco-empresa-simulacro.md). Elías: FACO es
+   * el grupo y Honda es una de sus marcas, junto a Usados y Leapmotor. Es el PASO 1: reparte las reuniones entre las
+   * marcas; el paso 2 (scripts/lib/empresas-arriba.ts › faco) sube facocr.com y la empresa de HubSpot a la ficha «FACO».
+   * - La ficha «Faco» (facocr.com, Integración Intelisis y el proyecto de Desarrollo «FACO») queda como la unidad de lo
+   *   que es de todo el grupo: «FACO · Corporativo». La empresa nunca tiene proyectos: estos dos son de la gerencia y TI.
+   * - «Honda Costa Rica» pasa a «FACO · Honda»: comparte la marca con las otras (como «Cemaco · Sukasa»). Se queda
+   *   hondafaco.com y hondacostarica.com (su sitio). Suelta su empresa de HubSpot: la suya (50330391639) y la de Faco
+   *   (45945447173) se fusionaron el 8 nov en 60822951236 (FusionDeHubspot); las dos responden con la misma empresa.
+   * - Usados y Leapmotor nacen sin dominio propio: toda la gente es @facocr.com. Sus reuniones las separa el título
+   *   («FACO Usados - Recurrente», «FACO Leapmotors - Recurrente»).
+   */
+  faco: {
+    empresa: "FACO",
+    principal: { clave: "CORP", id: "cmvsggc1u015o07rlu0r4u46r", nombre: "FACO · Corporativo", siglas: ["Integración", "Intelisis", "Gerencia"], esperaDominio: "facocr.com" },
+    unidades: [
+      {
+        clave: "HONDA",
+        id: "cmpc0e6pi00c2xgijxhc4o92z",
+        nombre: "FACO · Honda",
+        siglas: [],
+        dominios: ["hondafaco.com", "hondacostarica.com"],
+        soltarEmpresaDeHubspot:
+          "la suya (50330391639) y la de Faco (45945447173) se fusionaron el 8 nov en 60822951236: responden con la misma empresa, que sube a «FACO»",
+      },
+      { clave: "USADOS", nombre: "FACO · Usados", siglas: [] },
+      { clave: "LEAP", nombre: "FACO · Leapmotor", siglas: ["Leapmotors"] },
+    ],
+  },
 };
