@@ -823,6 +823,32 @@ describe("Preventa (2026-10-06): industria, hipótesis con su origen y la conver
     // Al preparar no hay reunión que leer: no se pregunta.
     expect(leerLaRespuesta(respuesta({}), ctx({ modo: "preparar" }), "run_1", AHORA).tecnica).toBeUndefined();
   });
+
+  it("un material sin fecha nunca sostiene «la última reunión se puso técnica» (Líneas Hospitalarias, 30 nov)", () => {
+    const DEMO = "David: les mostramos la integración por API con el ERP y la migración de datos desde Excel.";
+    const fuentes = [
+      ...FUENTES,
+      { id: "M1", etiqueta: "Lo que sumó el vendedor (sin fecha: no es la reunión más reciente): Demo de HubSpot con David y Brayan (resumen)", texto: DEMO },
+    ];
+    const reuniones = [
+      { fuente: "S1", etiqueta: "Reunión del 1 oct" },
+      { fuente: "M1", etiqueta: fuentes[2].etiqueta, sinFecha: true as const },
+    ];
+    const leer = (citas: { id: string; cita: string }[]) =>
+      leerLaRespuesta(respuesta({ conversacionTecnica: { tecnica: true, temas: ["API"], fuentes: citas } }), ctx({ fuentes, reuniones }), "run_1", AHORA).tecnica;
+    // Citada solo la demo sin fecha: la alerta guardada no se toca.
+    expect(leer([{ id: "M1", cita: "la integración por API con el ERP" }])).toBeUndefined();
+    // Con la reunión de verdad citada también, la alerta habla de ella y no de la demo.
+    expect(leer([{ id: "M1", cita: "la integración por API con el ERP" }, { id: "S1", cita: "nadie sabe en qué etapa va cada negocio" }])?.reunion).toBe("Reunión del 1 oct");
+    // El mismo material CON fecha sí puede ser la más reciente.
+    const conFecha = leerLaRespuesta(
+      respuesta({ conversacionTecnica: { tecnica: true, temas: ["API"], fuentes: [{ id: "M1", cita: "la integración por API con el ERP" }] } }),
+      ctx({ fuentes, reuniones: [reuniones[0], { fuente: "M1", etiqueta: "Lo que sumó el vendedor (sesión del 27 nov): Demo" }] }),
+      "run_1",
+      AHORA,
+    ).tecnica;
+    expect(conFecha?.cita).toBe("la integración por API con el ERP");
+  });
 });
 
 describe("⭐ las instrucciones adicionales, una por pieza (2026-10-06; por pieza desde el 2026-10-07)", () => {

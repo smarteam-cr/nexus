@@ -95,6 +95,8 @@ import { duracionDeLaSesion, tarjetasParaLaGuia, textoDeConQuien } from "./conte
 import { conLoDeLaExploracion, FALTA_EL_OBJETIVO_DE_LA_SESION, objetivoAceptado, objetivoDeSmarteam } from "./objetivo-y-hallazgos";
 import { textoDeComoLlego } from "./como-llego";
 import { retomarParaLaGuia, ultimaReunionLeida } from "./despues-de-la-sesion";
+import { reunionMasReciente, sinLosMaterialesSinFecha } from "./reunion-mas-reciente";
+import { listarDocumentos } from "./documentos";
 import { insumosDelAnalisisParaLaGuia } from "@/lib/analizador-venta/para-la-guia-server";
 import {
   contextoDeLaGuia,
@@ -1509,6 +1511,10 @@ export async function contextoParaLaGuia(exploracionId: string) {
   /* En un prospecto, las reuniones que entraron solas como sesión y ya pasaron cuentan para el número de
      la próxima (no son `SesionPlaneada`). En un cliente o un proyecto nada entra solo. */
   const automaticas = !fila.projectId && fila.client.kind === "PROSPECTO";
+  // Los materiales sin fecha (filas de antes del 30 nov): no compiten por «la última reunión leída» (reunion-mas-reciente.ts).
+  const documentosSinFecha = Object.keys(estado.propuesta.lecturas).some((k) => k.startsWith("documento:"))
+    ? new Set((await listarDocumentos(exploracionId).catch(() => [])).filter((d) => !d.fecha).map((d) => d.id))
+    : new Set<string>();
   const clavesDeLasSesiones = Object.keys(lecturasDeLaExploracion(estado.propuesta.lecturas, estado.contenido.sesiones, { automaticas, fuera: estado.contenido.fuera }));
   /* En un proyecto, la guía pregunta desde lo que ya se sabe: el handoff, los cuestionarios, el kickoff, lo que Nexus sabe
      de la cuenta (la ficha, lo aprendido en la preventa, las notas y los correos de HubSpot) y lo que estimó la preventa.
@@ -1640,8 +1646,9 @@ export async function contextoParaLaGuia(exploracionId: string) {
     ...retomarParaLaGuia(
       estado.contenido.sesiones,
       proximaSesion?.id ?? null,
-      // La última reunión leída de la exploración (sesión o reunión que entró sola) y su sesión, como las une la pantalla.
-      ultimaReunionLeida(lecturasDeLaExploracion(estado.propuesta.lecturas, estado.contenido.sesiones, { automaticas, fuera: estado.contenido.fuera }), (r) => {
+      /* La última reunión leída de la exploración (sesión o reunión que entró sola) y su sesión, como las une la pantalla.
+         Sin los materiales sin fecha (30 nov): su fecha es el día en que se sumaron (reunion-mas-reciente.ts). */
+      ultimaReunionLeida(sinLosMaterialesSinFecha(lecturasDeLaExploracion(estado.propuesta.lecturas, estado.contenido.sesiones, { automaticas, fuera: estado.contenido.fuera }), documentosSinFecha), (r) => {
         const como = { id: r.id, origen: r.origen as ReunionDeLaExploracion["origen"], titulo: r.lectura.titulo ?? r.lectura.etiqueta, fecha: r.fecha, leida: true };
         return estado.contenido.sesiones.find((s) => reunionDeLaSesion(s, [como]) !== null) ?? null;
       }),
@@ -1686,7 +1693,11 @@ function planDeLaLectura(
 ): Pick<ContextoDelPedido, "reuniones" | "planeado"> {
   const reuniones = leido.reunionesLeidas ?? [];
   if (!reuniones.length) return {};
-  const ultima = [...reuniones].sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  // K11: con qué equipo fue cada reunión (el de su sesión, como la liga la pantalla: fuentes.ts › `leerFuentes`).
+  const lasReuniones = reuniones.map((r) => ({ fuente: r.fuente, etiqueta: r.etiqueta, ...(r.equipo ? { equipo: r.equipo } : {}), ...(r.sinFecha ? { sinFecha: r.sinFecha } : {}) }));
+  // Por fecha real: un material sin fecha nunca es la más reciente (reunion-mas-reciente.ts). Sin ninguna con fecha, no hay plan.
+  const ultima = reunionMasReciente(reuniones);
+  if (!ultima) return { reuniones: lasReuniones };
   const comoReunion = { id: ultima.id, titulo: ultima.titulo, fecha: ultima.fecha, origen: ultima.origen, leida: true };
   const sesion = estado.contenido.sesiones.find((s) => reunionDeLaSesion(s, [comoReunion]) !== null) ?? null;
   const guia = guiaDeAntesDeLaReunion(estado.propuesta, sesion?.id ?? null, ultima.fecha);
@@ -1698,9 +1709,8 @@ function planDeLaLectura(
     .filter((p) => p.tipo !== "abierto")
     .slice(0, 16)
     .map((p) => ({ para: p.para, pregunta: (p.tema ? `${p.tema}: ${p.pregunta}` : p.pregunta).slice(0, 400) }));
-  // K11: con qué equipo fue cada reunión (el de su sesión, como la liga la pantalla: fuentes.ts › `leerFuentes`).
   return {
-    reuniones: reuniones.map((r) => ({ fuente: r.fuente, etiqueta: r.etiqueta, ...(r.equipo ? { equipo: r.equipo } : {}) })),
+    reuniones: lasReuniones,
     planeado: { objetivo: sesion?.objetivo ?? guia?.objetivo ?? null, preguntas },
   };
 }
@@ -1719,7 +1729,7 @@ function lecturasDeLaCorrida(
   },
 ): Record<string, LecturaDeReunion> {
   const reuniones = o.leido.reunionesLeidas ?? [];
-  const ultima = [...reuniones].sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  const ultima = reunionMasReciente(reuniones);
   // En un proyecto, lo listo es la estrategia (avance-del-proyecto.ts), no «lista para proponer».
   const listosAntes = o.sinListosAntes
     ? null
@@ -1729,7 +1739,7 @@ function lecturasDeLaCorrida(
   const en = new Date().toISOString();
   /* La misma reunión puede llegar por Meet y por HubSpot (empiezan a menos de dos horas): la pestaña
      muestra una sola, así que las dos llevan lo respondido de cualquiera de ellas. */
-  const deLaUltima = new Set(reuniones.filter((r) => !!ultima && mismaReunion(r.fecha, ultima.fecha)).map((r) => r.fuente));
+  const deLaUltima = new Set(reuniones.filter((r) => !!ultima && !r.sinFecha && mismaReunion(r.fecha, ultima.fecha)).map((r) => r.fuente));
   const cobertura = juntarCobertura(dichas.filter((d) => deLaUltima.has(d.fuente)).map((d) => d.cobertura));
   const out: Record<string, LecturaDeReunion> = {};
   for (const d of dichas) {

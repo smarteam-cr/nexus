@@ -52,6 +52,7 @@ export default function SumarFuente({
   abiertoAlInicio = false,
   boton = "Sumar",
   tituloObligatorio = false,
+  fechaObligatoria = false,
   minimo = 1,
   ocupado = false,
   notaAlPegar = "Lo que no quedó en ninguna reunión: una minuta, un correo, una decisión. Con la fecha, si es de una sesión.",
@@ -74,6 +75,11 @@ export default function SumarFuente({
   boton?: string;
   /** Si «De qué es» hace falta para pegar (la preventa lo pide: es el nombre de la sesión). */
   tituloObligatorio?: boolean;
+  /**
+   * Si la fecha hace falta para sumar, pegado o archivo (la preventa y la exploración del proyecto, 30 nov: un material
+   * sin fecha pasaba por la reunión más reciente). El campo arranca vacío: nada que se pueda pasar por alto.
+   */
+  fechaObligatoria?: boolean;
   /** Caracteres mínimos del texto pegado. */
   minimo?: number;
   /** Un agente trabajando: no se suma hasta que termine. */
@@ -94,10 +100,17 @@ export default function SumarFuente({
   const largo = texto.trim().length;
   const pasaDelTope = modo === "pegar" && !!tope && largo > tope;
   const faltaElTitulo = tituloObligatorio && !deLaSesion && titulo.trim().length === 0;
-  const listo = modo === "pegar" ? !faltaElTitulo && largo >= minimo && !pasaDelTope : !!archivo;
+  const faltaLaFecha = fechaObligatoria && !fecha && !fechaDeLaSesion;
+  const listo = !faltaLaFecha && (modo === "pegar" ? !faltaElTitulo && largo >= minimo && !pasaDelTope : !!archivo);
   // Por qué el botón no se puede usar todavía, dicho (antes quedaba apagado sin explicación).
   const porQueNo =
-    modo !== "pegar" || !largo ? null : faltaElTitulo ? "Escribe de qué es." : largo < minimo ? null : pasaDelTope ? `Tiene ${conEspacios(largo)} caracteres y lo máximo para pegar es ${conEspacios(tope!)}: súbelo como archivo o divídelo en dos.` : null;
+    modo === "pegar" && largo && faltaElTitulo
+      ? "Escribe de qué es."
+      : modo === "pegar" && largo >= minimo && pasaDelTope
+        ? `Tiene ${conEspacios(largo)} caracteres y lo máximo para pegar es ${conEspacios(tope!)}: súbelo como archivo o divídelo en dos.`
+        : faltaLaFecha && (largo || archivo)
+          ? "Falta la fecha (arriba, junto a «De qué es»)."
+          : null;
 
   const limpiar = () => {
     setTitulo("");
@@ -162,21 +175,27 @@ export default function SumarFuente({
           )}
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
-          <Input
-            value={titulo}
-            onChange={(e) => setTitulo(e.target.value)}
-            placeholder={modo === "pegar" ? "De qué es (por ejemplo, Llamada de Gong con Ana)" : "De qué es (si no, el nombre del archivo)"}
-            aria-label="De qué es"
-            maxLength={120}
-          />
-          <Input
-            type="date"
-            value={fecha}
-            onChange={(e) => setFecha(e.target.value)}
-            aria-label="Fecha de la sesión (si es una sesión)"
-            title="Fecha de la sesión, si es una sesión"
-          />
+        <div className="space-y-1">
+          <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+            <Input
+              value={titulo}
+              onChange={(e) => setTitulo(e.target.value)}
+              placeholder={modo === "pegar" ? "De qué es (por ejemplo, Llamada de Gong con Ana)" : "De qué es (si no, el nombre del archivo)"}
+              aria-label="De qué es"
+              maxLength={120}
+            />
+            <Input
+              type="date"
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+              aria-label={fechaObligatoria ? "¿De cuándo es?" : "Fecha de la sesión (si es una sesión)"}
+              title={fechaObligatoria ? "¿De cuándo es? La fecha de la sesión o del documento" : "Fecha de la sesión, si es una sesión"}
+              required={fechaObligatoria}
+            />
+          </div>
+          {fechaObligatoria && (
+            <p className={`text-right text-2xs ${fecha ? "text-fg-muted" : "text-warn-ink"}`}>¿De cuándo es? Así lo ordeno con las demás reuniones.</p>
+          )}
         </div>
       )}
       {modo === "pegar" ? (

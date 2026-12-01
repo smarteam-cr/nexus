@@ -115,6 +115,7 @@ export default function SumarAMano({ abiertoAlInicio = false }: { abiertoAlInici
           abiertoAlInicio={abiertoAlInicio}
           boton="Sumar y que el agente lo lea"
           tituloObligatorio
+          fechaObligatoria
           minimo={40}
           ocupado={corriendo}
           notaAlPegar="Al menos unas líneas: el agente necesita de dónde sacar."

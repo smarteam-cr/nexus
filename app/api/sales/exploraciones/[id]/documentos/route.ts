@@ -1,12 +1,14 @@
 /**
  * GET  /api/sales/exploraciones/[id]/documentos — las sesiones y los documentos sumados a mano (sin el texto).
  * POST /api/sales/exploraciones/[id]/documentos — sumar uno. Tres formas del cuerpo (JSON siempre):
- *   · `{ titulo, texto, fecha? }` — el texto pegado.
- *   · `{ accion: "preparar", nombre, tipo, tamano, titulo?, fecha? }` — permiso para subir un archivo
+ *   · `{ titulo, texto, fecha }` — el texto pegado.
+ *   · `{ accion: "preparar", nombre, tipo, tamano, titulo?, fecha }` — permiso para subir un archivo
  *     DIRECTO a Supabase: el nginx del VPS corta todo cuerpo de más de 1 MB (lib/storage/subida-directa.ts).
- *   · `{ accion: "confirmar", path, nombre, titulo?, fecha? }` — valida lo subido y saca el texto. De la
+ *   · `{ accion: "confirmar", path, nombre, titulo?, fecha }` — valida lo subido y saca el texto. De la
  *     exploración se guarda el texto (lib/exploraciones/documentos.ts); el ARCHIVO queda en Información
  *     del cliente › Documentos, a nivel de empresa (2026-10-07: antes se borraba).
+ * La fecha (AAAA-MM-DD, de la sesión o del documento) es obligatoria desde el 30 nov: sin ella, 400 con `MENSAJE_SIN_FECHA`
+ * (lib/exploraciones/reunion-mas-reciente.ts dice por qué).
  * Al sumarlo, el agente lo lee en segundo plano, ENTERO: nada se recorta. Más largo de lo que el agente lee de una
  * reunión (minuta-de-la-sesion.ts) se rechaza con un mensaje que lo dice.
  *
@@ -18,7 +20,7 @@ import { guardDeLaExploracion } from "@/lib/exploraciones/guardia";
 import { confirmarDocumento, guardarEnLosDocumentosDeLaEmpresa, prepararDocumento } from "@/lib/documents/subida-de-documento";
 import { lanzarCorrida } from "@/lib/exploraciones/agente";
 import { crearDocumento, listarDocumentos, type OrigenDelDocumento } from "@/lib/exploraciones/documentos";
-import { DocumentoPegadoSchema, DocumentoSubidoSchema } from "@/lib/exploraciones/esquemas";
+import { DocumentoPegadoSchema, DocumentoSubidoSchema, FechaDelMaterialSchema, MENSAJE_SIN_FECHA } from "@/lib/exploraciones/esquemas";
 import { MAX_TEXTO_DEL_ARCHIVO, MENSAJE_DE_ARCHIVO_LARGO } from "@/lib/exploraciones/minuta-de-la-sesion";
 import { MAX_EXTRACTED_CHARS } from "@/lib/documents/extract-text";
 import { leerExploracion } from "@/lib/exploraciones/servidor";
@@ -56,10 +58,14 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   let datos: { titulo: string; texto: string; fecha?: string; origen: OrigenDelDocumento; nombreArchivo: string | null };
   if (cuerpo.accion === "preparar") {
+    // La fecha se pide ANTES de subir (30 nov): sin ella el archivo no se sube, y no queda a medias entre los documentos.
+    const fecha = FechaDelMaterialSchema.safeParse(cuerpo.fecha);
+    if (!fecha.success) return NextResponse.json({ error: MENSAJE_SIN_FECHA }, { status: 400 });
     const permiso = await prepararDocumento(carpetaDe(id), { nombre: cuerpo.nombre, tipo: cuerpo.tipo, tamano: cuerpo.tamano });
     if (!permiso.ok) return NextResponse.json({ error: permiso.error }, { status: permiso.status });
     return NextResponse.json({ signedUrl: permiso.signedUrl, path: permiso.path });
   } else if (cuerpo.accion === "confirmar") {
+    if (!FechaDelMaterialSchema.safeParse(cuerpo.fecha).success) return NextResponse.json({ error: MENSAJE_SIN_FECHA }, { status: 400 });
     // Se extrae hasta lo que lee el agente y uno más (no el tope de 50.000 de extract-text): así se sabe si no entra.
     const subido = await confirmarDocumento(carpetaDe(id), cuerpo.path, cuerpo.nombre, MAX_TEXTO_DEL_ARCHIVO + 1);
     if (!subido.ok) return NextResponse.json({ error: subido.error }, { status: subido.status });
@@ -84,7 +90,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     if (subido.contenido.length > MAX_TEXTO_DEL_ARCHIVO) {
       return NextResponse.json({ error: `${MENSAJE_DE_ARCHIVO_LARGO} El archivo quedó en Información del cliente › Documentos.` }, { status: 422 });
     }
-    const r = DocumentoSubidoSchema.safeParse({ titulo: titulo.slice(0, 120), texto: subido.contenido, fecha: cuerpo.fecha || undefined });
+    const r = DocumentoSubidoSchema.safeParse({ titulo: titulo.slice(0, 120), texto: subido.contenido, fecha: cuerpo.fecha });
     if (!r.success) return cuerpoInvalido(r.error);
     datos = { ...r.data, origen: "archivo", nombreArchivo: subido.nombre.slice(0, 200) };
   } else {
