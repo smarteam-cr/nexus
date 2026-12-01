@@ -49,6 +49,7 @@ import {
   type ResultadoDeReunion,
 } from "./hubspot";
 import { documentosParaLeer, listarDocumentos } from "./documentos";
+import { materialComoReunion } from "./reunion-mas-reciente";
 import { entraEnLaLectura, MAX_TEXTO_DE_UNA_REUNION } from "./minuta-de-la-sesion";
 
 /** Cuánto de las notas del vendedor va al agente. */
@@ -148,6 +149,8 @@ export interface ReunionLeida {
   titulo: string;
   /** K11: con qué equipo del cliente fue, el de su sesión en la pantalla (guia.ts › `equiposDeLasReuniones`). */
   equipo?: ClaveDeEquipo;
+  /** Un material sumado sin fecha (filas de antes del 30 nov): nunca es la más reciente (reunion-mas-reciente.ts). */
+  sinFecha?: true;
 }
 
 const fecha = diaConAnio;
@@ -770,20 +773,13 @@ export async function leerFuentes(opts: {
           : { cuantos: 3 },
       );
   docs.forEach((d, i) => {
-    const etiqueta = `Lo que sumó el vendedor${d.fecha ? ` (sesión del ${fecha(d.fecha)})` : ""}: ${d.titulo}`;
+    // Sin fecha (filas viejas): el rótulo se lo dice al agente, y nunca cuenta como la reunión más reciente.
+    const leida = materialComoReunion(d, `M${i + 1}`, fecha);
     if (!entra(d.texto.length)) return;
-    fuentes.push({ id: `M${i + 1}`, etiqueta, texto: d.texto.slice(0, MAX) });
+    fuentes.push({ id: leida.fuente, etiqueta: leida.etiqueta, texto: d.texto.slice(0, MAX) });
     if (marcar) {
       leidas.documentos.push(d.id);
-      reunionesLeidas.push({
-        fuente: `M${i + 1}`,
-        clave: `documento:${d.id}`,
-        etiqueta,
-        id: d.id,
-        origen: "documento",
-        fecha: d.fecha ?? d.createdAt.toISOString(),
-        titulo: d.titulo,
-      });
+      reunionesLeidas.push(leida);
     }
   });
 

@@ -93,6 +93,7 @@ import {
 import type { Fuente } from "./fuentes-tipos";
 import { leerTarjetasDelAgente, MAX_PREGUNTAS_DE_LA_TARJETA, type TarjetaDeLaDimension } from "./tarjetas-de-la-escala";
 import { ROTULO_PARA_LOS_CASOS } from "./lo-que-confirmo-el-equipo";
+import { fuentesSinFecha } from "./reunion-mas-reciente";
 
 export const MODELO_DE_LA_EXPLORACION = "claude-sonnet-4-6";
 export const NOMBRE_DE_LA_HERRAMIENTA = "proponer";
@@ -141,7 +142,7 @@ export interface ContextoDelPedido {
    * y lo que se planeó preguntar en la más reciente (rediseño de las sesiones, 2026-10-07). `equipo` (K11, 2026-10-28):
    * con qué equipo del cliente fue, el de su sesión. Lo que dice ese equipo va a las dimensiones de su área.
    */
-  reuniones?: { fuente: string; etiqueta: string; equipo?: ClaveDeEquipo; deTrabajo?: true }[];
+  reuniones?: { fuente: string; etiqueta: string; equipo?: ClaveDeEquipo; deTrabajo?: true; sinFecha?: true }[];
   planeado?: { objetivo: string | null; preguntas: { para: string; pregunta: string }[] };
   /**
    * Los nombres del equipo de Smarteam (TeamMember): el pedido se los dice al agente y lo que proponga
@@ -483,7 +484,7 @@ export function herramienta(ctx: ContextoDelPedido): Anthropic.Messages.Tool {
     properties.conversacionTecnica = {
       type: "object",
       description:
-        "Solo de la reunión MÁS RECIENTE que lees: ¿la conversación se puso técnica? Técnica = se habló en detalle de integraciones, APIs, migración de datos, arquitectura, seguridad, desarrollo a la medida o configuración avanzada, más allá de lo que el vendedor puede responder solo. Mencionar una herramienta no alcanza.",
+        "Solo de la reunión MÁS RECIENTE que lees, por su fecha (un material sin fecha nunca es la más reciente): ¿la conversación se puso técnica? Técnica = se habló en detalle de integraciones, APIs, migración de datos, arquitectura, seguridad, desarrollo a la medida o configuración avanzada, más allá de lo que el vendedor puede responder solo. Mencionar una herramienta no alcanza.",
       properties: {
         tecnica: { type: "boolean" },
         temas: { type: "array", items: { type: "string" }, description: "De qué se habló, en pocas palabras cada uno (máximo 4)." },
@@ -1157,7 +1158,7 @@ export function leerLaRespuesta(respuesta: Anthropic.Messages.Message, ctx: Cont
   return {
     items,
     descartadas,
-    ...(ctx.modo === "leer" ? { tecnica: laConversacionTecnica(input.conversacionTecnica, citar), ...conReuniones(lasReuniones(input.reuniones, ctx)) } : {}),
+    ...(ctx.modo === "leer" ? { tecnica: laConversacionTecnica(input.conversacionTecnica, citar, fuentesSinFecha(ctx.reuniones)), ...conReuniones(lasReuniones(input.reuniones, ctx)) } : {}),
     ...(ctx.conHipotesis ? { tarjetas: leerTarjetasDelAgente(input.tarjetas, dims) } : {}),
   };
 }
@@ -1227,10 +1228,12 @@ function lasReuniones(x: unknown, ctx: Pick<ContextoDelPedido, "reuniones" | "pl
  * La alerta de conversación técnica: solo de una reunión (S) o de lo que sumó el vendedor (M), y
  * solo con la frase literal que lo muestra. Sin frase, no se afirma ni se niega (undefined).
  */
-function laConversacionTecnica(x: unknown, citar: (x: unknown) => FuenteCitada[]): Lectura["tecnica"] {
+function laConversacionTecnica(x: unknown, citar: (x: unknown) => FuenteCitada[], sinFecha: ReadonlySet<string>): Lectura["tecnica"] {
   if (!esObjeto(x) || typeof x.tecnica !== "boolean") return undefined;
   if (!x.tecnica) return null;
-  const deReunion = citar(x.fuentes).find((f) => /^[SM]\d/.test(f.id) && f.cita);
+  /* Un material sin fecha nunca es «la reunión más reciente» (reunion-mas-reciente.ts): citado solo él, la alerta
+     guardada no se toca (Líneas Hospitalarias, 30 nov: una demo de agosto le ganó a la reunión del 27 nov). */
+  const deReunion = citar(x.fuentes).find((f) => /^[SM]\d/.test(f.id) && f.cita && !sinFecha.has(f.id));
   if (!deReunion) return undefined;
   const temas = (Array.isArray(x.temas) ? x.temas : [])
     .map(str)

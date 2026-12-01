@@ -35,15 +35,15 @@ describe("una transcripción larga (Ulacit, 2026-11-17): entra entera, sin quita
   });
 
   it("pegado de más se rechaza diciéndolo y mandando a subirlo como archivo, no se corta", () => {
-    const r = DocumentoPegadoSchema.safeParse({ titulo: "x", texto: "a".repeat(MAX_TEXTO_PEGADO + 1) });
+    const r = DocumentoPegadoSchema.safeParse({ titulo: "x", texto: "a".repeat(MAX_TEXTO_PEGADO + 1), fecha: "2026-11-13" });
     expect(r.success).toBe(false);
     expect(r.error?.issues[0]?.message).toBe(MENSAJE_DE_PEGADO_LARGO);
     expect(MENSAJE_DE_PEGADO_LARGO).toMatch(/súbelo como archivo/);
   });
 
   it("un archivo admite lo que el agente lee de una reunión, y más largo se rechaza diciéndolo", () => {
-    expect(DocumentoSubidoSchema.safeParse({ titulo: "x", texto: "a".repeat(MAX_TEXTO_PEGADO + 1) }).success).toBe(true);
-    const r = DocumentoSubidoSchema.safeParse({ titulo: "x", texto: "a".repeat(MAX_TEXTO_DEL_ARCHIVO + 1) });
+    expect(DocumentoSubidoSchema.safeParse({ titulo: "x", texto: "a".repeat(MAX_TEXTO_PEGADO + 1), fecha: "2026-11-13" }).success).toBe(true);
+    const r = DocumentoSubidoSchema.safeParse({ titulo: "x", texto: "a".repeat(MAX_TEXTO_DEL_ARCHIVO + 1), fecha: "2026-11-13" });
     expect(r.success).toBe(false);
     expect(r.error?.issues[0]?.message).toBe(MENSAJE_DE_ARCHIVO_LARGO);
   });

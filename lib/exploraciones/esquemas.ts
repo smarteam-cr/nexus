@@ -938,6 +938,23 @@ const GuiaSchema: z.ZodType<GuiaDeLaSesion> = z.object({
   cierre: textoDeGuia(400).nullable(),
 });
 
+/** Qué dice la ruta cuando un material llega sin su fecha (o con una que no existe). */
+export const MENSAJE_SIN_FECHA = "Falta la fecha: ¿de cuándo es? Con ella lo ordeno con las demás reuniones.";
+
+/**
+ * La fecha de un material sumado a mano, OBLIGATORIA desde el 30 nov (Elías: «cuando uno agrega información, debes pedir
+ * la fecha para acomodarlo bien siempre»). Sin ella, el resumen de una demo de agosto pasó por la reunión más reciente
+ * (reunion-mas-reciente.ts). La columna sigue nullable: las filas de antes no la tienen.
+ */
+export const FechaDelMaterialSchema = z
+  .string({ error: MENSAJE_SIN_FECHA })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, MENSAJE_SIN_FECHA)
+  // Que exista (no un 31 de febrero). Con un texto que no es fecha, Date.parse da NaN y no se llega a toISOString.
+  .refine((f) => {
+    const ms = Date.parse(`${f}T12:00:00Z`);
+    return !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(f);
+  }, MENSAJE_SIN_FECHA);
+
 /** Una sesión o un documento que el vendedor pega a mano (lib/exploraciones/documentos.ts). */
 export const DocumentoPegadoSchema = z.object({
   titulo: textoLleno(120),
@@ -947,10 +964,7 @@ export const DocumentoPegadoSchema = z.object({
     .trim()
     .min(40, "Pega al menos unas líneas: con tan poco el agente no tiene qué leer.")
     .max(MAX_TEXTO_PEGADO, MENSAJE_DE_PEGADO_LARGO),
-  fecha: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
+  fecha: FechaDelMaterialSchema,
 });
 
 /** El texto de un archivo subido: va directo al almacenamiento, sin el corte de 1 MB, así que admite lo que el agente lee de una reunión. */
