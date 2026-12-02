@@ -21,11 +21,20 @@
  * PURO: sin Prisma, sin red. Client-safe: lo usa el editor de la Inversión.
  */
 import { formatRango, parseMonto, type Rango } from "./money";
-import { esRecurrente, montoDeLinea, type Contrato, type LineaInversion } from "./inversion";
+import { cadenciaDe, esRecurrente, montoDeLinea, type Contrato, type LineaInversion } from "./inversion";
 
 /** Las claves internas de una línea. ⚠ Sumar una acá es lo que hace que `sinLoInterno` la saque. */
 export const CLAVES_INTERNAS_DE_LINEA = ["costoLista", "costoMoneda", "costoCada", "quienFactura"] as const;
 export type ClaveInternaDeLinea = (typeof CLAVES_INTERNAS_DE_LINEA)[number];
+
+/**
+ * Lo interno que deja «Enviar a la propuesta» (2026-12-02, lib/business-cases/casos-a-la-propuesta.ts): el precio mínimo de
+ * la línea de un caso y, en la sección, el tipo de cambio con que se convirtió. Van aparte de las cuatro del costo porque
+ * no los escribe el renglón del costo; la frontera los saca igual.
+ */
+export const CLAVES_INTERNAS_DE_LOS_CASOS = ["minimo"] as const;
+export const CLAVES_INTERNAS_DE_LA_SECCION = ["tipoDeCambio"] as const;
+const INTERNAS_DE_LINEA: readonly string[] = [...CLAVES_INTERNAS_DE_LINEA, ...CLAVES_INTERNAS_DE_LOS_CASOS];
 
 /** Los grupos de líneas de la sección donde puede haber claves internas. */
 const GRUPOS_CON_LINEAS = ["lineas", "licencias", "extras", "recurrentes"] as const;
@@ -56,7 +65,8 @@ export function quienFacturaDe(l: CostoInternoDeLinea | null | undefined): Quien
 export function cadaCostoDe(l: LineaConCosto | null | undefined): CadaCosto {
   const v = (l?.costoCada ?? "").trim().toLowerCase();
   if (v === "mensual" || v === "anual" || v === "unica") return v;
-  return esRecurrente(l) ? "mensual" : "unica";
+  const cadencia = cadenciaDe(l); // una línea anual (2026-12-02) paga su costo por año
+  return cadencia === "anual" ? "anual" : esRecurrente(l) ? "mensual" : "unica";
 }
 
 export interface CostoDeLinea {
@@ -130,7 +140,8 @@ export function margenDeLinea(l: LineaConCosto | null | undefined, monedaSeccion
     periodo = "unico";
   } else {
     if (costo.cada === "unica") return { estado: "periodicidad-distinta", lineaRecurrente: true, cada: costo.cada };
-    periodo = contrato === "anual" ? "año" : "mes";
+    // Una línea anual (2026-12-02) cobra por año en cualquier contrato: se compara contra el costo de un año.
+    periodo = contrato === "anual" || cadenciaDe(l) === "anual" ? "año" : "mes";
     if (periodo === "mes") costoEnPeriodo = costo.cada === "mensual" ? costo.monto : costo.monto / 12;
     else costoEnPeriodo = costo.cada === "anual" ? costo.monto : costo.monto * 12;
   }
@@ -172,9 +183,9 @@ export function textoDeMargen(m: MargenDeLinea, moneda: string): string {
 function lineaSinLoInterno(item: unknown): unknown {
   if (!item || typeof item !== "object" || Array.isArray(item)) return item;
   const o = item as Record<string, unknown>;
-  if (!CLAVES_INTERNAS_DE_LINEA.some((k) => k in o)) return item;
+  if (!INTERNAS_DE_LINEA.some((k) => k in o)) return item;
   const limpio: Record<string, unknown> = { ...o };
-  for (const k of CLAVES_INTERNAS_DE_LINEA) delete limpio[k];
+  for (const k of INTERNAS_DE_LINEA) delete limpio[k];
   return limpio;
 }
 
@@ -188,6 +199,12 @@ export function sinLoInterno<T>(data: T): T {
   const d = data as Record<string, unknown>;
   let cambio = false;
   const out: Record<string, unknown> = { ...d };
+  for (const k of CLAVES_INTERNAS_DE_LA_SECCION) {
+    if (k in out) {
+      delete out[k];
+      cambio = true;
+    }
+  }
   for (const g of GRUPOS_CON_LINEAS) {
     const ls = d[g];
     if (!Array.isArray(ls)) continue;
@@ -210,6 +227,7 @@ export function tieneLoInterno(data: unknown): boolean {
   if (!data || typeof data !== "object") return false;
   if (Array.isArray(data)) return data.some(tieneLoInterno);
   const o = data as Record<string, unknown>;
-  if (CLAVES_INTERNAS_DE_LINEA.some((k) => k in o)) return true;
+  if (INTERNAS_DE_LINEA.some((k) => k in o)) return true;
+  if (CLAVES_INTERNAS_DE_LA_SECCION.some((k) => k in o)) return true;
   return Object.values(o).some(tieneLoInterno);
 }

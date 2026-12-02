@@ -15,7 +15,7 @@ import { leerPosicion } from "@/lib/escala/posicion";
 import { contenidoVacio, propuestaVacia, type EstadoDeExploracion } from "./contenido";
 import { escalaParaElLienzo, type EscalaDelLienzo } from "./escala-del-lienzo";
 import { bloqueParaElHandoff, internoParaElCse, TOPE_DEL_BLOQUE_DEL_HANDOFF } from "./para-el-handoff";
-import { bloqueParaLaPropuesta, casosElegidosParaLaPropuesta, posicionDesdeElChequeo } from "./para-la-propuesta";
+import { bloqueParaLaPropuesta, casosElegidosParaLaPropuesta, fuentesDeLosCasos, posicionDesdeElChequeo } from "./para-la-propuesta";
 
 const general = parsearEscala(leerArchivoDeLaEscala("escala"));
 const PERFIL = { cierre: "con equipo" as const, despues: "continua" as const };
@@ -172,6 +172,18 @@ describe("el bloque de contexto para la generación", () => {
     expect(b).not.toMatch(/\b\d\.\d\b/);
   });
 
+  it("la fuente del «Por qué» para el cliente (2026-12-02): nada de lo de quien vende; el lugar en el plan, solo para traducirlo", () => {
+    // Lo que lee el agente que escribe el «Por qué» (lib/business-cases/porque-de-los-casos.ts). `despuesDe` SÍ entra: es lo
+    // que Elías pidió traducir («por qué va aquí»), lo escribe la llamada de los casos (la que no lee lo interno) y nunca
+    // llega crudo a la propuesta: la propuesta lleva lo que escribe el agente, con su filtro de cifras.
+    const f = fuentesDeLosCasos(e.contenido, undefined, () => ["Mapeamos"], () => []);
+    expect(Object.keys(f[0]).sort()).toEqual(["actividades", "casoId", "conexiones", "despuesDe", "detalle", "hacemos", "logras", "razon", "titulo"]);
+    expect(f[0].despuesDe).toBe("ORDEN_INTERNO");
+    const texto = JSON.stringify(f);
+    for (const interno of ["PORQUE_INTERNO", "COMO_INTERNO", "VALOR_INTERNO", "DATO_INTERNO", "FALTA_INTERNA", "CAMBIO_INTERNO", "HIPOTESIS_INTERNA", "PRESUPUESTO_INTERNO", "PERSONA_INTERNA"]) {
+      expect(texto).not.toContain(interno);
+    }
+  });
   it("sin nada que aportar, no hay bloque: la generación no puede contar un encabezado como fuente", () => {
     const vacia = estadoCon({}, { casillas: { hipotesis: ["Creemos que HIPOTESIS_INTERNA"], presupuesto: "PRESUPUESTO_INTERNO" } });
     expect(bloqueParaLaPropuesta({ estado: vacia, escala, chequeo: chequeoDe(escala, vacia), conEscala: true })).toBe("");

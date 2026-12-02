@@ -55,6 +55,9 @@ export default function BusinessCaseLanding({
           // La forma de pago reparte la Inversión del snapshot: la misma que el cliente ve arriba.
           propuesta: {
             inversion: inversionDelDocumento(data.sections.map((s) => ({ key: s.key, data: s.blocks[0]?.data ?? null }))),
+            // La fecha y el responsable de la versión subida (2026-12-02): las condiciones y el cierre.
+            emitidaEl: data.emitidaEl ?? null,
+            responsable: data.responsable ?? null,
           },
         }}
         sections={data.sections.map((s) => ({

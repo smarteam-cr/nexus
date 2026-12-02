@@ -19,7 +19,7 @@
  * una versión nueva. La escribe SOLO `POST /api/business-cases/[id]/descuento`, que calcula el porcentaje en el
  * servidor. Vale mientras el descuento no suba por encima de lo aprobado.
  */
-import { adoptarRecurrentes, adoptarShapeNuevo, esInversionLegacy, esLineaActiva, esRecurrente, gruposDeInversion, montoDeLinea, type InversionData } from "@/lib/landing/inversion";
+import { adoptarRecurrentes, adoptarShapeNuevo, cadenciaDe, esInversionLegacy, esLineaActiva, esRecurrente, gruposDeInversion, montoDeLinea, type InversionData } from "@/lib/landing/inversion";
 
 /** Por encima de este porcentaje de descuento (contra la primera propuesta del trato, a 12 meses), lo aprueba dirección. */
 export const UMBRAL_DE_APROBACION = 10;
@@ -80,8 +80,10 @@ export function descuentoDeServicios(data: unknown): DescuentoDeServicios {
     const neto = m.rango.min;
     const quitado = m.bruto ? Math.max(0, m.bruto.min - neto) : 0;
     if (esRecurrente(l)) {
-      mensual += neto;
-      descontadoMensual += quitado;
+      // Una línea anual (2026-12-02) dice su precio por año: al mes es /12.
+      const porMes = cadenciaDe(l) === "anual" ? 12 : 1;
+      mensual += neto / porMes;
+      descontadoMensual += quitado / porMes;
     } else {
       unico += neto;
       descontadoUnico += quitado;

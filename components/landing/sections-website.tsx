@@ -43,8 +43,11 @@ import {
   esLineaActiva,
   esRecurrente,
   montoDeLinea,
+  cadenciaDe,
+  sinCostoDe,
   type Contrato,
 } from "@/lib/landing/inversion";
+import { debajoDelMinimo, textoDelMinimo } from "@/lib/business-cases/casos-a-la-propuesta";
 import { ivaDelCierre, modoIvaDe, TASA_IVA_CR, type DesgloseIva, type ModoIva } from "@/lib/landing/iva";
 import { NOMBRE_DE_LA_FUENTE, type PaisDelCliente } from "@/lib/business-cases/pais-del-cliente";
 import { UMBRAL_DE_APROBACION, descuentoContraLaPrimera, estadoDeLaAprobacion, textoPorcentaje } from "@/lib/business-cases/descuento";
@@ -388,6 +391,43 @@ export const WebMethodologySection: FC<SectionProps<WebMethodologyData>> = ({ da
 // DOS. Las reglas viven en `lib/landing/inversion.ts` y la aritmética en `lib/landing/money.ts`
 // (puras y testeadas); acá solo está el markup.
 
+/**
+ * La aritmética de una línea calculada, como la lee el cliente (2026-12-02, la «Arquitectura de licenciamiento» de
+ * referencia): una licencia mensual por usuario en un contrato anual dice «13 × $300,000 al mes × 12»; una anual,
+ * «2 × $1,200 al año»; una mensual, «13 × $300,000 al mes». El precio anual escrito a mano manda y se lee «al año».
+ */
+function aritmeticaDeLaLinea(
+  l: WebInvestLine,
+  cantidad: number,
+  unitario: { min: number; max: number },
+  contrato: Contrato,
+  moneda: string,
+  lang: LandingLang,
+): string {
+  const cadencia = cadenciaDe(l);
+  if (cadencia === "mensual" && contrato === "anual" && !(l.precioAnual ?? "").trim()) {
+    const mes = { min: unitario.min / 12, max: unitario.max / 12 };
+    return `${cantidad} × ${formatRango(mes, moneda)} ${t(lang, "alMes")} × 12`;
+  }
+  const sufijo = cadencia === "anual" || (cadencia === "mensual" && contrato === "anual") ? ` ${t(lang, "alAno")}` : cadencia === "mensual" ? ` ${t(lang, "alMes")}` : "";
+  return `${cantidad} × ${formatRango(unitario, moneda)}${sufijo}`;
+}
+
+/** El descuento en los dos: «−10% · −$9,328,000» (o «−$200 · −5%»). Sin poder leer la resta, solo el tag de siempre. */
+function descuentoEnLosDos(
+  d: NonNullable<ReturnType<typeof montoDeLinea>["descuento"]>,
+  bruto: { min: number; max: number },
+  neto: { min: number; max: number } | null,
+  moneda: string,
+): string {
+  const tag = textoDescuento(d, moneda);
+  if (!neto || bruto.min !== bruto.max || neto.min !== neto.max || bruto.min <= 0) return tag;
+  const rebaja = bruto.min - neto.min;
+  if (d.tipo === "pct") return `${tag} · −${formatRango({ min: rebaja, max: rebaja }, moneda)}`;
+  const pct = Math.round((rebaja / bruto.min) * 1000) / 10;
+  return `${tag} · −${pct.toLocaleString("en-US")}%`;
+}
+
 /** Monedas frecuentes del negocio (el select ofrece además "Otra…" con código libre). */
 const CURRENCIES = ["USD", "CRC", "MXN", "COP", "PEN", "CLP", "GTQ", "DOP", "EUR"];
 
@@ -496,7 +536,8 @@ function GrupoTabla({
                 set(replaceAt(lineas, i, { ...l, monto: v, precioUnitario: "", precioAnual: "" }));
                 return;
               }
-              const campo = contrato === "anual" && esRecurrente(l) ? "precioAnual" : "precioUnitario";
+              // La misma regla que `montoDeLinea`: el precio anual solo existe para una MENSUAL con contrato anual (una anual ya es por año).
+              const campo = contrato === "anual" && cadenciaDe(l) === "mensual" ? "precioAnual" : "precioUnitario";
               set(replaceAt(lineas, i, { ...l, [campo]: formatRango(unit, moneda) }));
             };
             return (
@@ -568,30 +609,54 @@ function GrupoTabla({
                         placeholder="dcto (15% o $200)" onCommit={(v) => set(replaceAt(lineas, i, { ...l, descuento: v }))} />
                       <select
                         className="stl-inv-recur"
-                        value={esRecurrente(l) ? "mensual" : "unica"}
+                        value={cadenciaDe(l)}
                         onChange={(e) => set(replaceAt(lineas, i, { ...l, recurrencia: e.target.value }))}
+                        aria-label="Cada cuánto se cobra"
                       >
                         <option value="unica">cobro único</option>
                         <option value="mensual">mensual</option>
+                        <option value="anual">anual (el monto es por año)</option>
                       </select>
-                      {contrato === "anual" && esRecurrente(l) && (
+                      {/* «Bonificado» / «Sin costo» (2026-12-02): suma cero y lo dice, como los créditos de IA de la propuesta
+                          de referencia. Vacío = se cobra como siempre. */}
+                      <select
+                        className="stl-inv-recur"
+                        value={sinCostoDe(l) ?? ""}
+                        onChange={(e) => set(replaceAt(lineas, i, { ...l, sinCosto: e.target.value || undefined }))}
+                        aria-label="Si tiene costo"
+                      >
+                        <option value="">con precio</option>
+                        <option value="bonificado">bonificado</option>
+                        <option value="sin-costo">sin costo</option>
+                      </select>
+                      {contrato === "anual" && cadenciaDe(l) === "mensual" && (
                         <Editable as="span" className="stl-inv-num" editable value={l.precioAnual ?? ""}
                           placeholder="precio anual (opc.)" onCommit={(v) => set(replaceAt(lineas, i, { ...l, precioAnual: v }))} />
                       )}
                     </span>
                   ) : (
-                    calc.calculada && calc.unitario && (
+                    calc.calculada && calc.unitario && !sinCostoDe(l) ? (
                       <span className="stl-inv-calc">
-                        {`${calc.cantidad} × ${formatRango(calc.unitario, moneda)}`}
-                        {/* El descuento ya NO se repite acá: vive en la celda del monto, al
-                            lado del precio tachado, que es donde se puede verificar la resta. */}
-                        {esRecurrente(l) && ` · ${t(lang, contrato === "anual" ? "alAno" : "alMes")}`}
+                        {aritmeticaDeLaLinea(l, calc.cantidad, calc.unitario, contrato, moneda, lang)}
                       </span>
-                    )
+                    ) : esRecurrente(l) && !sinCostoDe(l) && (calc.rango || calc.sucio) ? (
+                      /* Una línea recurrente escrita a mano TAMBIÉN dice cada cuánto se cobra (2026-12-02: «no dice si las
+                         licencias son mensuales o anuales»). */
+                      <span className="stl-inv-calc">
+                        {t(lang, cadenciaDe(l) === "anual" || contrato === "anual" ? "alAno" : "alMes")}
+                      </span>
+                    ) : null
                   )}
                   {/* Solo-editor, igual que "⚠ no suma": el cliente ve la línea tal cual la
                       dejó Ventas, no nuestra opinión sobre ella. */}
                   {aviso && <span className="stl-inv-aviso">⚠ {aviso}</span>}
+                  {/* El precio mínimo de un caso de la preventa (2026-12-02): solo en el editor. Por debajo se puede,
+                      pero se nota. `minimo` no llega al cliente (`sinLoInterno`). */}
+                  {editable && (l.minimo ?? "").trim() && (
+                    debajoDelMinimo(l, moneda, calc.rango?.min ?? null)
+                      ? <span className="stl-inv-aviso">{`⚠ por debajo del mínimo (${textoDelMinimo(l, moneda)})`}</span>
+                      : <span className="stl-inv-eco">{`mínimo ${textoDelMinimo(l, moneda)}`}</span>
+                  )}
                   {/* INTERNO: lo que se le paga al proveedor y el margen. Solo en edición y solo en licencias;
                       lo que guarda lo saca `sinLoInterno` de todo lo que ve el cliente. */}
                   {editable && grupo.clave === "licencias" && (
@@ -601,6 +666,9 @@ function GrupoTabla({
                 </div>
 
                 <div className="stl-inv-cell">
+                  {sinCostoDe(l) ? (
+                    <span className="stl-inv-amount">{t(lang, sinCostoDe(l) === "bonificado" ? "bonificado" : "sinCosto")}</span>
+                  ) : (<>
                   {/* LA REBAJA, a la par del monto: tag del descuento + el precio de lista
                       TACHADO. Sin esto el descuento se aplicaba en silencio y el cliente veía
                       un número más chico sin saber por qué — no podía verificar la resta, que
@@ -609,7 +677,8 @@ function GrupoTabla({
                       afirma una rebaja que no se pudo leer. */}
                   {calc.descuento && calc.bruto && (
                     <span className="stl-inv-rebaja">
-                      <span className="stl-inv-dcto">{textoDescuento(calc.descuento, moneda)}</span>
+                      {/* En porcentaje Y en monto (2026-12-02): «−10% · −$9,328,000». */}
+                      <span className="stl-inv-dcto">{descuentoEnLosDos(calc.descuento, calc.bruto, calc.rango, moneda)}</span>
                       <s className="stl-inv-bruto">{formatRango(calc.bruto, moneda)}</s>
                     </span>
                   )}
@@ -652,6 +721,7 @@ function GrupoTabla({
                        tiene que estar más firme. */
                     <span className="stl-inv-amount stl-inv-amount--vacio">—</span>
                   )}
+                  </>)}
                 </div>
               </div>
             );
@@ -888,6 +958,21 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
               </select>
             </label>
           )}
+          {/* El tipo de cambio (2026-12-02): con otra moneda que USD, convierte el precio mínimo de los casos, que sale en
+              dólares. INTERNO: no llega al cliente (`sinLoInterno`). */}
+          {editable && (d.moneda ?? "").trim() && (d.moneda ?? "").trim().toUpperCase() !== "USD" && (
+            <label className="stl-inv-currency stl-inv-currency--edit" title="Para convertir el precio mínimo de los casos, que sale en dólares. El cliente no lo ve.">
+              1 USD =
+              <input
+                className="stl-inv-tdc"
+                value={d.tipoDeCambio ?? ""}
+                placeholder="tipo de cambio"
+                inputMode="decimal"
+                onChange={(e) => set({ tipoDeCambio: e.target.value })}
+              />
+              {d.moneda}
+            </label>
+          )}
           {!editable && leyendaIva && <span className="stl-inv-currency">{leyendaIva}</span>}
           {avisoIva && <span className="stl-inv-iva-aviso">⚠ {avisoIva}</span>}
         </div>
@@ -965,7 +1050,7 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
           mensualidad no se suman —es plata de naturalezas distintas— así que el gran total se
           apaga y en su lugar van los dos. Solo aparece cuando alguna línea se declara
           recurrente, o sea nunca en lo ya publicado. */}
-      {g.hayRecurrentes && (g.unico || g.recurrente) && (
+      {g.hayRecurrentes && (g.unico || g.recurrente || g.porAno) && (
         <div className="stl-inv-cierre">
           {/* Los DOS con el mismo tratamiento (píldora naranja, mismo tamaño): son los dos
               números que se firman y ninguno manda sobre el otro. Antes el pago único era
@@ -993,6 +1078,15 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
                 <span className="stl-inv-total-pill">{formatRango(g.recurrente, moneda)}</span>
               </div>
               {cierreIva.recurrente && <DesgloseDelIva desglose={cierreIva.recurrente} lang={lang} moneda={moneda} />}
+            </div>
+          )}
+          {/* Las líneas que se cobran POR AÑO con un contrato mensual (2026-12-02): su propio número, al lado. */}
+          {g.porAno && (
+            <div className="stl-inv-sum stl-inv-sum--total stl-inv-sum--par">
+              <div className="stl-inv-sum-label">{rotIva(t(lang, "porAno"))}</div>
+              <div className="stl-inv-sum-amount">
+                <span className="stl-inv-total-pill">{formatRango(g.porAno, moneda)}</span>
+              </div>
             </div>
           )}
         </div>

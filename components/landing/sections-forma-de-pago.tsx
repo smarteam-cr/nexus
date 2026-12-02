@@ -16,7 +16,16 @@ import { landingLang, t } from "./i18n";
 import type { SectionProps } from "./types";
 import { formatRango } from "@/lib/landing/money";
 import { modoIvaDe } from "@/lib/landing/iva";
-import { cuotasDe, MAX_CUOTAS, planDePago, type FormaDePagoData, type PagoDeLaForma } from "@/lib/landing/forma-de-pago";
+import {
+  CLAVES_DE_LAS_CONDICIONES,
+  cuotasDe,
+  fechaCompleta,
+  MAX_CUOTAS,
+  planDePago,
+  type CondicionesDeLaPropuesta,
+  type FormaDePagoData,
+  type PagoDeLaForma,
+} from "@/lib/landing/forma-de-pago";
 
 const dosDigitos = (n: number) => String(n).padStart(2, "0");
 
@@ -222,7 +231,7 @@ export const FormaDePagoSection: FC<SectionProps<FormaDePagoData>> = ({ data, ct
           {r.monto && (
             <span className="stl-fp-recurrente-monto">
               <b>{dinero(r.monto)}</b>
-              <span>{`${plan.moneda ? `${plan.moneda} ` : ""}/ ${t(lang, "fpMes")}`}</span>
+              <span>{`${plan.moneda ? `${plan.moneda} ` : ""}/ ${r.cada === "año" ? t(lang, "fpAno") : t(lang, "fpMes")}`}</span>
             </span>
           )}
         </div>
@@ -245,11 +254,12 @@ export const FormaDePagoSection: FC<SectionProps<FormaDePagoData>> = ({ data, ct
                 <span className="stl-fp-punto">↻</span>
                 <b>{`${t(lang, "fpDesde")} ${plan.recurrenteDesde}`}</b>
                 <span>
-                  {plan.recurrentes.every((r) => r.monto)
+                  {/* Se suman solo si todas son de la misma cadencia: un mes y un año no se suman. */}
+                  {plan.recurrentes.every((r) => r.monto) && plan.recurrentes.every((r) => r.cada === plan.recurrentes[0].cada)
                     ? `${dinero({
                         min: plan.recurrentes.reduce((a, r) => a + (r.monto?.min ?? 0), 0),
                         max: plan.recurrentes.reduce((a, r) => a + (r.monto?.max ?? 0), 0),
-                      })} / ${t(lang, "fpMes")}`
+                      })} / ${plan.recurrentes[0].cada === "año" ? t(lang, "fpAno") : t(lang, "fpMes")}`
                     : t(lang, "fpMensual")}
                 </span>
               </li>
@@ -257,6 +267,15 @@ export const FormaDePagoSection: FC<SectionProps<FormaDePagoData>> = ({ data, ct
           </ol>
         </div>
       )}
+
+      <CondicionesDeLaPropuestaVista
+        condiciones={d.condiciones ?? {}}
+        lang={lang}
+        editable={editable}
+        modoIva={modoIva}
+        emitidaEl={ctx.propuesta?.emitidaEl ?? null}
+        onCambio={(c) => set({ condiciones: c })}
+      />
 
       {(d.nota || editable) && (
         <Editable
@@ -271,3 +290,94 @@ export const FormaDePagoSection: FC<SectionProps<FormaDePagoData>> = ({ data, ct
     </div>
   );
 };
+
+/**
+ * Las condiciones de la propuesta (2026-12-02, DECISIONS «La propuesta toma los casos aceptados…»): plazo del contrato,
+ * facturación, plazo de pago, vigencia con la fecha completa, impuestos y renovación, más la fecha de la propuesta (la de
+ * «Subir al cliente»). Las escribe Ventas. Fuera del editor solo salen las que tienen algo; el IVA, si no se escribió otra
+ * cosa, lo dice el modo de la Inversión. La vigencia se elige con un calendario y se lee «31 de diciembre de 2026».
+ */
+function CondicionesDeLaPropuestaVista({
+  condiciones,
+  lang,
+  editable,
+  modoIva,
+  emitidaEl,
+  onCambio,
+}: {
+  condiciones: CondicionesDeLaPropuesta;
+  lang: "es" | "en";
+  editable?: boolean;
+  modoIva: ReturnType<typeof modoIvaDe>;
+  emitidaEl: string | null;
+  onCambio: (c: CondicionesDeLaPropuesta) => void;
+}) {
+  const rotulo: Record<(typeof CLAVES_DE_LAS_CONDICIONES)[number], Parameters<typeof t>[1]> = {
+    plazo: "condPlazo",
+    facturacion: "condFacturacion",
+    plazoDePago: "condPlazoDePago",
+    vigencia: "condVigencia",
+    impuestos: "condImpuestos",
+    renovacion: "condRenovacion",
+  };
+  const ejemplo: Record<(typeof CLAVES_DE_LAS_CONDICIONES)[number], string> = {
+    plazo: "12 meses",
+    facturacion: "Anual, por adelantado",
+    plazoDePago: "30 días después de la factura",
+    vigencia: "",
+    impuestos: "",
+    renovacion: "Se renueva cada año, con aviso de 30 días",
+  };
+  const ivaDeLaInversion = modoIva === "mas" ? t(lang, "condMasIva") : modoIva === "incluido" ? t(lang, "condIvaIncluido") : "";
+  const valor = (k: (typeof CLAVES_DE_LAS_CONDICIONES)[number]): string => {
+    const v = (condiciones[k] ?? "").trim();
+    if (k === "vigencia") return v ? fechaCompleta(v, lang) : "";
+    if (k === "impuestos") return v || ivaDeLaInversion;
+    return v;
+  };
+  const emitida = emitidaEl ? fechaCompleta(emitidaEl.slice(0, 10), lang) : "";
+  const filas = CLAVES_DE_LAS_CONDICIONES.filter((k) => editable || valor(k));
+  if (!filas.length && !emitida && !editable) return null;
+  const set = (k: (typeof CLAVES_DE_LAS_CONDICIONES)[number], v: string) => onCambio({ ...condiciones, [k]: v });
+
+  return (
+    <div className="stl-fp-condiciones">
+      <span className="stl-fp-card-label">{t(lang, "condiciones")}</span>
+      <dl className="stl-fp-cond-lista">
+        {(emitida || editable) && (
+          <div className="stl-fp-cond">
+            <dt>{t(lang, "condEmitida")}</dt>
+            <dd>{emitida || (editable ? "Se pone sola al subirla al cliente" : "")}</dd>
+          </div>
+        )}
+        {filas.map((k) => (
+          <div key={k} className="stl-fp-cond">
+            <dt>{t(lang, rotulo[k])}</dt>
+            <dd>
+              {k === "vigencia" && editable ? (
+                <>
+                  <input
+                    type="date"
+                    className="stl-fp-cond-fecha"
+                    value={(condiciones.vigencia ?? "").slice(0, 10)}
+                    onChange={(e) => set("vigencia", e.target.value)}
+                    aria-label="Hasta cuándo vale la propuesta"
+                  />
+                  {valor("vigencia") && <span className="stl-fp-cond-eco">{valor("vigencia")}</span>}
+                </>
+              ) : (
+                <Editable
+                  as="span"
+                  value={editable ? (condiciones[k] ?? "") : valor(k)}
+                  editable={editable}
+                  placeholder={k === "impuestos" ? ivaDeLaInversion || "IVA, retenciones…" : ejemplo[k]}
+                  onCommit={(v) => set(k, v)}
+                />
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}

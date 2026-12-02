@@ -23,7 +23,7 @@
  * ⚠ Que entre al equilibrio NO cambia qué cuenta como ingreso: aplica la regla ya decidida (`SOLO_SERVICIO` o lo que
  * dirección elija en «Para decidir», lib/finanzas/licencias.ts), igual que un contrato cargado a mano.
  */
-import { adoptarRecurrentes, adoptarShapeNuevo, esLineaActiva, esRecurrente, gruposDeInversion, montoDeLinea, type InversionData, type LineaInversion } from "@/lib/landing/inversion";
+import { adoptarRecurrentes, adoptarShapeNuevo, cadenciaDe, esLineaActiva, esRecurrente, gruposDeInversion, montoDeLinea, type InversionData, type LineaInversion } from "@/lib/landing/inversion";
 import { costoDeLinea, margenDeLinea, quienFacturaDe, type LineaConCosto, type MargenDeLinea, type QuienFactura } from "@/lib/landing/inversion-costo";
 import { rigeEn, type LicenciaDeContrato } from "./licencias";
 
@@ -116,7 +116,10 @@ function baseDeLinea(l: LineaInversion, moneda: string, contrato: "mensual" | "a
   if (!m.rango || m.sucio) return { base: null, rango: false };
   const b = cero();
   const v = m.rango.min;
-  if (esRecurrente(l)) b.mensual = contrato === "anual" ? v / 12 : v;
+  /* Una línea ANUAL (2026-12-02) ya dice su precio por año en cualquier contrato: al mes es /12. Una mensual con
+     contrato anual viene ×12 de `montoDeLinea`. */
+  if (cadenciaDe(l) === "anual") b.mensual = v / 12;
+  else if (esRecurrente(l)) b.mensual = contrato === "anual" ? v / 12 : v;
   else b.unico = v;
   return { base: b, rango: m.rango.min !== m.rango.max };
 }

@@ -97,7 +97,14 @@ const ADAPTADOR_BUSINESS_CASE: Adaptador = {
   config: (keys, templateId) => configForCanvas(templateId, keys.map((key) => ({ key }))),
   sections: (rows) => rows.map((r) => ({ key: r.key, data: r.blocks[0]?.data ?? null })),
   // La forma de pago reparte la Inversión del MISMO documento, igual que en el editor y en el link.
-  ctx: (sections) => ({ propuesta: { inversion: inversionDelDocumento(sections) } }),
+  ctx: (sections, ctx) => ({
+    propuesta: {
+      inversion: inversionDelDocumento(sections),
+      // La fecha de la última subida y el responsable (2026-12-02): las condiciones y el cierre, como en el link.
+      emitidaEl: ctx.propuesta?.emitidaEl ?? null,
+      responsable: ctx.propuesta?.responsable ?? null,
+    },
+  }),
 };
 
 /* El cronograma tampoco necesita adaptador propio: su orden es FIJO (portada + Gantt) y su

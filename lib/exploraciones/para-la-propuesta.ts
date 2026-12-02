@@ -12,6 +12,7 @@
  */
 import { casoDeLaPreventa } from "@/lib/casos-de-uso/en-la-preventa";
 import { enOrdenDelPlan, type ActividadDelCaso } from "@/lib/casos-de-uso/armado";
+import type { FuenteDelCaso } from "@/lib/business-cases/casos-a-la-propuesta";
 import { capaDelCaso, conexionesEnLaLista, planDeLosCasos } from "@/lib/casos-de-uso/capas";
 import { casaConLoPendiente } from "./casos-de-uso";
 import type { ResultadoDelChequeo } from "@/lib/escala/chequeo";
@@ -262,6 +263,51 @@ export function casosElegidosParaLaPropuesta(
       price: "",
       ...(hacemos.length ? { hacemos } : {}),
       ...(logras.length ? { logras } : {}),
+    };
+  });
+}
+
+/**
+ * Los casos elegidos como FUENTE de «Enviar a la propuesta» (2026-12-02, lib/business-cases/casos-a-la-propuesta.ts): lo
+ * mismo que `casosElegidosParaLaPropuesta` más lo que el agente que escribe el «Por qué» para el cliente puede leer —la
+ * razón del caso, por qué va después del anterior y sus conexiones, que escribe la llamada de los casos (la que NO lee lo
+ * interno)— y sus actividades, solo para contar horas. Nunca `paraVentas` ni el valor de venta.
+ */
+export function fuentesDeLosCasos(
+  c: Pick<ContenidoDeExploracion, "casosDeUso">,
+  conLaCasa: { estado: EstadoDeExploracion; escala: EscalaDelLienzo } | undefined,
+  queHacemosDe: (catalogoId: string | null, propias: readonly ActividadDelCaso[] | undefined) => string[],
+  actividadesDe: (catalogoId: string | null, propias: readonly ActividadDelCaso[] | undefined) => ActividadDelCaso[],
+): FuenteDelCaso[] {
+  const enOrden = casosEnOrden(c.casosDeUso, conLaCasa);
+  const tituloDe = (id: string) => {
+    const k = c.casosDeUso[id];
+    return k ? tituloParaLaPropuesta(id, k) : null;
+  };
+  return enOrden.map(([id, k]) => {
+    const delCatalogo = casoDeLaPreventa(id);
+    const catalogoId = delCatalogo?.id ?? null;
+    return {
+      casoId: id,
+      titulo: tituloParaLaPropuesta(id, k),
+      detalle: delCatalogo?.promesa ?? k.descripcion ?? "",
+      hacemos: queHacemosDe(catalogoId, k.actividades),
+      logras: (delCatalogo?.obtienes ?? []).map((o) => o.trim()).filter(Boolean),
+      razon: (k.razon ?? "").trim(),
+      despuesDe: (k.plan?.despuesDe ?? "").trim(),
+      conexiones: (k.conexiones ?? [])
+        .map((x) => {
+          const otro = tituloDe(x.con);
+          const porQue = (x.porQue ?? "").trim();
+          return otro && porQue ? `${otro}: ${porQue}` : "";
+        })
+        .filter(Boolean),
+      actividades: actividadesDe(catalogoId, k.actividades).map((a) => ({
+        actividadId: a.actividadId,
+        veces: a.veces,
+        ...(a.partes ? { partes: a.partes } : {}),
+        ...(a.sobreQue ? { sobreQue: a.sobreQue } : {}),
+      })),
     };
   });
 }

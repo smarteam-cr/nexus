@@ -38,6 +38,15 @@ const reventa = {
   ],
 };
 
+describe("una licencia ANUAL (2026-12-02, revisión de «Enviar a la propuesta»)", () => {
+  it("cuenta por mes su doceava parte, con contrato mensual y con anual", () => {
+    for (const contrato of ["mensual", "anual"]) {
+      const v = leerLoVendido(propuesta({ moneda: "USD", contrato, licencias: [{ concepto: "Sales Hub", hub: "sales_hub", monto: "$1,200", recurrencia: "anual", quienFactura: "smarteam" }] }));
+      expect(v.licenciasFacturadas).toEqual({ mensual: 100, unico: 0 });
+    }
+  });
+});
+
 describe("lo vendido de una propuesta", () => {
   it("separa servicio y licencia, con el margen de cada licencia", () => {
     const v = leerLoVendido(propuesta(reventa));

@@ -1844,6 +1844,8 @@ cargado y el match por dominio es difuso. `hs_merged_object_ids` es un hecho que
   DECLARA con un chip **"No incluido"** — sin eso, explorar se leería como que ya está
   incluido, que es la única forma en que esta sección podría mentirle a un prospecto. En el
   **PDF salen solo los vendidos**: el documento formal no lista lo que nadie compró.
+  *Corregido el 2026-12-02 (Elías, «lista 6 hubs y cobra 3»):* en la propuesta publicada las píldoras son solo las de
+  los Hubs vendidos; ver «La propuesta toma los casos aceptados…».
 - **`activos` se SIEMBRA desde los tags en cada generación completa** (`generate/route.ts`,
   junto a `__lang`). Los tags son la declaración del vendedor de qué se vendió, así que
   agregar uno y regenerar tiene que encenderlo; el ajuste fino con las píldoras del editor
@@ -8509,6 +8511,8 @@ formato y la moneda de la Inversión del mismo documento (sin precio, fuera del 
   `UseCase`, sin actividades) salen sin listas, como antes. La data vieja sin listas renderiza igual.
 - Las dos listas están en el esquema de la sección (`USE_CASES_DEF`): sin eso, el chat o «Mejorar con IA» las borraban
   al tocar la sección (lo cuida `casos-para-la-propuesta.test.ts`).
+- *2026-12-02:* el precio de un caso de la preventa ya no se escribe en la fila: sale de su línea de la Inversión, con el
+  precio mínimo, y la fila suma «Por qué para ti» y «Por qué en este paso» (ver «La propuesta toma los casos aceptados…»).
 
 ## Servicios recurrentes: el ciclo con los documentos de siempre (2026-10-12)
 
@@ -18442,3 +18446,94 @@ tokens de peligro que ya existían.
   del equipo por el título). *Por qué no un valor del equipo:* ninguna guía ni lectura sabría qué hacer con «interna».
 - **El «sugerido» del equipo no se rompió**: sale solo cuando el título de la sesión, el del calendario o el objetivo
   nombran un equipo («CAMOSA | Sesión de Marketing» → Marketing); los de Líneas Hospitalarias no nombran ninguno.
+
+## La propuesta toma los casos aceptados, y su parte económica se ordena (2026-12-02)
+
+> Elías con la propuesta de Líneas Hospitalarias (2 dic): tres casos con el mismo precio (la inversión partida en tres),
+> resultados genéricos y jerga interna («Context Home»); el impacto en USD y el precio en COP; licencias sin decir si son
+> por mes o por año; seis Hubs a la vista y tres cobrados; sin fecha, vigencia, IVA, plazo de pago ni responsable.
+
+- **Los casos aceptados en la preventa pasan a la propuesta activa, en su orden** (el de `casosEnOrden`, el mismo del paso
+  «Casos de uso»). El «Generar» los escribe como siempre; después, si en la preventa se acepta, quita, reordena o rearma un
+  caso, el editor de la propuesta muestra «Enviar a la propuesta» con lo que cambió. Nada se pisa solo: lo que el vendedor
+  editó en la propuesta sigue ahí hasta que él aprieta el botón, y lo que el botón escribe pasa por el mismo guardado del
+  editor (Ctrl+Z lo deshace). *Cómo se sabe qué cambió:* cada fila guarda `casoId` y la `huella` de lo que la preventa
+  decía de ese caso cuando se envió (título, descripción, actividades, resultados, el porqué y su lugar en el plan); la
+  huella sale de la fuente, no de la fila, así que editar la fila a mano no cuenta como novedad
+  (lib/business-cases/casos-a-la-propuesta.ts).
+- **El precio de un caso vive en UN lugar: su línea de la Inversión** (`LineaInversion.caso` = el `casoId`). La fila del caso
+  lo lee de ahí (`ctx.propuesta.inversion`, el canal que ya arman el editor, el link y el PDF) y en el editor dice que se
+  cambia en la Inversión. *Por qué:* con el precio escrito en las dos secciones, una edición deja dos números distintos
+  para lo mismo, y el cliente los vería. Una fila de antes o del checklist, sin `casoId`, sigue usando su `price`.
+- **Precio mínimo = horas × tarifa del segmento** (`precioMinimo`, lib/casos-de-uso/armado.ts), en la moneda de la
+  propuesta. Las actividades de la venta entera (`comparte: "venta"`: kickoff, base del portal, auditorías, entrega) no se
+  reparten entre los casos: van en una línea propia, «Arranque y entrega del proyecto», con sus nombres de la biblioteca en
+  el detalle; lo que se comparte «sobre lo mismo» se cobra en el primer caso que lo trae. Así la suma de las líneas es el
+  total del paso «Casos de uso» (`horasDeLaVenta`), sin contar dos veces el kickoff.
+- **El vendedor puede subir el precio; bajarlo del mínimo se puede, pero se nota**: ⚠ en la línea y en la fila (solo en el
+  editor) y un aviso ámbar en «Antes de subir». No frena: hay ventas estratégicas. El mínimo viaja en la línea (`minimo`) y
+  es interno (`CLAVES_INTERNAS_DE_LINEA`): `sinLoInterno` lo saca del snapshot, del PDF y del link. Al volver a enviar, una
+  línea cuyo monto era el mínimo anterior toma el nuevo; una que el vendedor cambió se queda con lo suyo.
+- **«Por qué para ti» y «Por qué en este paso», escritos para el cliente.** Un agente (`porque-de-los-casos.ts`, una llamada
+  por envío, Sonnet) traduce el porqué del caso y su lugar en el plan a dos frases en tuteo, sin jerga, y reescribe «Qué
+  hacemos» en palabras del cliente, una actividad por una (misma cantidad y orden; si no, quedan los nombres curados).
+  *Lo que lee:* solo lo que la propuesta ya podía leer — la razón del caso, su descripción, su lugar en el plan y sus
+  conexiones (escritos por la llamada de los casos, la que NO lee lo interno), «Qué hacemos» y «Qué logras». Nunca
+  `paraVentas`, el valor de venta, las notas ni las reuniones. Una oración con una cifra que no está en lo que leyó se
+  descarta, y nada de precios. Sin respuesta del agente, los casos llegan igual, sin esas frases. Corre al «Enviar a la
+  propuesta»; el «Generar» escribe los casos sin esas frases y el editor ofrece completarlas con el mismo botón.
+- **Una sola moneda por propuesta: la de la Inversión.** Arranca en USD (la tarifa del segmento está en dólares). Otra
+  moneda pide el tipo de cambio (`tipoDeCambio`, «1 USD = …», al lado de la moneda en la Inversión; interno como el mínimo)
+  para convertir los mínimos; sin él, las líneas nuevas nacen sin monto y el aviso lo dice. El «Generar» le dice al agente
+  en qué moneda van el impacto y el ROI, y «Antes de subir» avisa si el hero, los dolores, el antes y después o el ROI
+  nombran otra moneda (solo con la moneda declarada).
+- **Cada línea dice cada cuánto se cobra: cobro único, mensual o anual.** `recurrencia: "anual"` es nuevo: el monto ya es
+  por año y no se multiplica. Con contrato mensual el cierre suma una tercera cifra, «Por año», al lado de «Pago único» y
+  «Por mes»; con contrato anual las mensuales ×12 y las anuales van juntas en «Por año». Lo publicado no tiene ninguna
+  anual, así que su cierre no cambia. La «Recurrente» que pidió Elías es la mensual y la anual: las dos se repiten; se
+  decide si hace falta una cuarta cuando haya un cobro que no sea ni por mes ni por año.
+- **Las licencias por usuario se leen como en la propuesta de referencia** (hs-demo «Arquitectura de licenciamiento»): con
+  cantidad y precio de lista, la fila dice «13 × $300.000 al mes × 12» en un contrato anual, y el monto es el total anual.
+  Una línea puede ser **«Bonificado» o «Sin costo»** (`sinCosto`): suma cero y lo dice en vez de un monto; no cuenta como
+  licencia sin precio.
+- **El descuento se lee en porcentaje y en monto** («−10 % · −$9.328.000»), al lado del precio de lista tachado.
+- **Condiciones de la propuesta**, en «Forma de pago» (`condiciones`): plazo del contrato, facturación, plazo de pago,
+  vigencia con la fecha completa (año incluido), impuestos y renovación. El IVA sale del modo de la Inversión si no se
+  escribe otra cosa. La fecha de emisión es la de «Subir al cliente» (`publishedAt`); en el editor dice que se pone al
+  subirla. Sin vigencia, o con la vigencia antes de hoy, «Antes de subir» lo avisa. Las condiciones las escribe Ventas: no
+  entran al esquema del agente, así que regenerar la sección no las inventa ni las borra.
+- **El responsable comercial cierra la propuesta**, en la banda «Sobre Smarteam»: nombre y correo de quien lleva la
+  preventa (si no, quien creó la propuesta), de `TeamMember`. Se congela al subirla (`snapshot.responsable`).
+- **El cliente ve los Hubs que se cobran.** *Corrige «Hay una columna por CADA Hub» (2026-08-12):* en la propuesta publicada
+  las píldoras son solo las de los Hubs vendidos (`activos`); las otras columnas siguen escritas y el editor las ofrece
+  para prenderlas. «Antes de subir» avisa en las dos direcciones: un Hub vendido sin licencia y una licencia de un Hub que
+  no está en «Qué se implementa».
+- **Lo que no entró: el payback.** La pérdida validada no llega a la propuesta por decisión del 20 nov («⛔ La pérdida no
+  llega a la propuesta…», con su prueba en `negocio-y-embudo.test.ts`), y cruzarla con la inversión pide además su moneda y
+  su período. No es barato con lo que existe: queda para cuando se rediseñe esa sección.
+- **Lo que cambió con la revisión del mismo día** (`/revisar`, nivel normal):
+  - *La mezcla la hace el editor, no el servidor.* El agente tarda 20-40 s; lo que el vendedor escribía mientras tanto se
+    perdía. Ahora el servidor devuelve solo los casos, sus horas y los textos del agente, y el editor arma las dos secciones
+    con lo que tiene en pantalla al llegar la respuesta (`enviarALaPropuesta`).
+  - *La moneda deducida nunca se escribe.* Para leer, la regla de la tabla (`monedaDeLaPropuesta`: la declarada; si no,
+    la de las líneas; si no, USD). Para escribir los mínimos, solo la DECLARADA, o USD si la Inversión no tiene ningún
+    monto (`monedaParaLosMinimos`); con montos y sin moneda («$ 10.500.000» puede ser COP) no se escribe ni rótulo ni
+    mínimo, y el aviso pide elegir la moneda. Con la primera regla, una propuesta en colones quedaba marcada USD.
+  - *Un envío a la vez* (`hayUnEnvioEnCurso`, 409): dos pestañas pagaban dos veces el agente. Son dos guardados (casos e
+    Inversión): deshacerlo es Ctrl+Z dos veces, y el aviso lo dice.
+  - *Pendiente a sabiendas:* el total «Por año» (líneas anuales con contrato mensual) no muestra el desglose del IVA que
+    sí muestran «Pago único» y «Por mes» (`ivaDelCierre` no lo calcula todavía).
+  - *Reenviar solo cambia el monto que nadie tocó*: el descuento, el precio anual y una línea cotizada con cantidad ×
+    precio se conservan; antes el descuento se borraba y el cliente volvía a ver el precio de lista.
+  - *El «Por qué» no se pide en bucle*: `porQue: ""` dice que el agente ya lo intentó (o que el vendedor lo borró); solo
+    una fila sin la clave (el «Generar», o el agente que falló) lo pide.
+  - *Una línea anual fuera de la propuesta*: «Lo vendido» (Cobranza, Equilibrio, metas, comisiones), el descuento de
+    servicios y el margen de una licencia la cuentan por año (al mes, /12); antes la tomaban como mensual (×12 de más).
+  - *La regla de lo compartido vive en un solo lugar*, `repartoDeLaVenta` (lib/casos-de-uso/armado.ts): el total del
+    paso «Casos de uso» y las líneas de la Inversión la comparten.
+  - *El lugar en el plan (`despuesDe`) llega solo al agente del «Por qué»*, nunca crudo a la propuesta (lo cuida
+    `para-la-propuesta.test.ts`, con la lista exacta de lo que lee). Al agente de la propuesta se le dice que no escriba
+    el tipo de cambio.
+  - *Medido en producción antes de cerrar*: de 155 inversiones vivas y 66 publicadas, ninguna tiene una línea «anual» ni
+    «sin costo»: los números de lo publicado no se mueven. Lo que SÍ cambia en lo publicado: las píldoras de «Qué se
+    implementa» (solo las vendidas) y, en las que tengan recurrentes escritas a mano, el rótulo «al mes» bajo la línea.

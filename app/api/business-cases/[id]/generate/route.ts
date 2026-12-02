@@ -50,10 +50,22 @@ import { seccionesDelServicio } from "@/lib/servicios/propuesta";
 import { KEYS_DEL_CATALOGO } from "@/components/landing/configs/recurrente.defs";
 import { isBlank } from "@/lib/landing/is-blank";
 import {
+  esInversionLegacy,
   INVERSION_SECTION_KEY,
   sembrarLicenciasIniciales,
   type InversionData,
 } from "@/lib/landing/inversion";
+import {
+  filasDeLosCasos,
+  leerTipoDeCambio,
+  lineasConLosCasos,
+  monedaDeLaPropuesta,
+  preciosDeLosCasos,
+  repartirLasHoras,
+  type FilaDeCaso,
+} from "@/lib/business-cases/casos-a-la-propuesta";
+import { bibliotecaPorId } from "@/lib/casos-de-uso/armado-server";
+import { tarifaDe } from "@/lib/casos-de-uso/armado";
 
 /** Tope del bloque de conocimiento por Hub. Los 6 documentos sembrados suman ~11k, así que
  *  entran todos incluso vendiendo la suite completa; el margen deja lugar a que el equipo
@@ -106,7 +118,7 @@ export async function POST(
       // QUIÉN es la propuesta: hasta el 2026-08-14 no entraba al prompt y el agente tenía
       // que deducirlo del transcript — medido, se equivoca (en REMPRO escribió "Smarteam
       // acompaña a O4Bi", que es el ERP que se nombra en la sesión, no el prospecto).
-      client: { select: { name: true, notes: true, industry: true, kind: true, ficha: true } },
+      client: { select: { name: true, notes: true, industry: true, kind: true, ficha: true, segmento: true } },
       // La exploración de venta de la que nació (lib/exploraciones): su fuente principal.
       exploracionId: true,
     },
@@ -324,6 +336,29 @@ export async function POST(
   /* PRECIO (nuestro, prohibido) vs IMPACTO (del cliente, es el argumento). El texto y su
      historia viven en lib/business-cases/money-brief.ts — un route.ts no puede exportarlo
      y el arnés de validación necesita el MISMO string, no una copia. */
+  /* UNA moneda en todo el documento (2026-12-02, DECISIONS «La propuesta toma los casos aceptados…»): la de la Inversión,
+     que la elige Ventas. El impacto y el ROI van en ella; sin tipo de cambio, una cifra en otra moneda no se convierte. */
+  {
+    const invPrevia = await prisma.canvasBlock
+      .findFirst({
+        where: { section: { key: INVERSION_SECTION_KEY, canvas: { businessCaseId: id, isActive: true } } },
+        orderBy: { order: "asc" },
+        select: { data: true },
+      })
+      .catch(() => null);
+    const datosPrevios = (invPrevia?.data ?? null) as InversionData | null;
+    const moneda = monedaDeLaPropuesta(datosPrevios);
+    const tdc = moneda === "USD" ? null : leerTipoDeCambio(datosPrevios?.tipoDeCambio);
+    preamble.push(
+      `# La moneda de esta propuesta: ${moneda}\nTodo monto de IMPACTO que escribas (dolores, antes y después, ROI) va en ${moneda}, ` +
+        `con su código o su símbolo: el cliente lee una sola moneda en todo el documento.` +
+        (moneda === "USD"
+          ? ` Si una cifra de las fuentes está en otra moneda, no la conviertas: escríbela sin el monto (en porcentaje o en unidades).`
+          : tdc
+            ? ` Si una cifra de las fuentes está en dólares, conviértela con 1 USD = ${tdc.toLocaleString("en-US")} ${moneda} y di que es aproximada, sin escribir el tipo de cambio: es un dato interno.`
+            : ` Si una cifra de las fuentes está en otra moneda, no la conviertas: escríbela sin el monto (en porcentaje o en unidades).`),
+    );
+  }
   preamble.push(escalaPropuesta.texto);
   preamble.push(MONEY_RULE_BRIEF);
   const contextForAgent = preamble.length ? `${preamble.join("\n\n")}\n\n---\n\n${context}` : context;
@@ -571,6 +606,39 @@ export async function POST(
       }
     }
 
+    /* Los casos ACEPTADOS en la preventa (2026-12-02, lib/business-cases/casos-a-la-propuesta.ts): cada fila con su
+       `casoId` y la huella de su fuente (así el editor sabe qué cambia después), y —solo si la Inversión no tiene líneas de
+       servicios— una línea por caso con su precio mínimo, más la del arranque. Con líneas escritas no se toca nada: el
+       editor ofrece «Enviar a la propuesta». El «Por qué» para el cliente lo escribe ese botón (corre un agente aparte);
+       acá se conserva el de la versión anterior mientras la fuente del caso no haya cambiado. */
+    let itemsDeCasos: unknown[] = seccionDeCasos.items;
+    const fuentes = seccionDeCasos.origen === "preventa" ? (exploracion?.fuentes ?? []) : [];
+    if (fuentes.length) {
+      const reparto = repartirLasHoras(fuentes, bibliotecaPorId());
+      const previos = prevDataByKey.get(USE_CASES_SECTION_KEY) as { items?: unknown } | null | undefined;
+      const anteriores = (Array.isArray(previos?.items) ? previos.items : []) as FilaDeCaso[];
+      itemsDeCasos = filasDeLosCasos(fuentes, reparto.porCaso, undefined, anteriores);
+      if (defsByKey[INVERSION_SECTION_KEY] && !skipKeys.has(INVERSION_SECTION_KEY)) {
+        const invGen = generated.find((g) => g.key === INVERSION_SECTION_KEY);
+        const base = (invGen?.data ?? prevDataByKey.get(INVERSION_SECTION_KEY) ?? defsByKey[INVERSION_SECTION_KEY]?.empty) as InversionData | null;
+        const conLineas = (base?.lineas ?? []).some(
+          (l) => !!(l?.concepto ?? "").trim() || !!(l?.monto ?? "").trim() || !!(l?.precioUnitario ?? "").trim() || !!l?.caso,
+        );
+        if (base && typeof base === "object" && !esInversionLegacy(base) && !conLineas) {
+          const moneda = monedaDeLaPropuesta(base);
+          const precios = preciosDeLosCasos(fuentes, reparto, {
+            usdPorHora: tarifaDe(bc.client.segmento).usdPorHora,
+            moneda,
+            tipoDeCambio: moneda === "USD" ? null : leerTipoDeCambio(base.tipoDeCambio),
+            lang: gen.lang?.toLowerCase().startsWith("en") ? "en" : "es",
+          });
+          const next = lineasConLosCasos(base, precios).inversion;
+          if (invGen) invGen.data = next;
+          else generated.push({ key: INVERSION_SECTION_KEY, data: next });
+        }
+      }
+    }
+
     /* La posición en la Escala de una propuesta que nació de una exploración: desde su chequeo, en
        el idioma de esta corrida. Si la sección está oculta, manda lo oculto (se arrastra lo anterior). */
     if (posicionDeLaExploracion && !skipKeys.has(SECCION_DE_ESCALA.propuesta)) {
@@ -646,7 +714,7 @@ export async function POST(
       await writeSection(
         USE_CASES_SECTION_KEY,
         // Lo del checklist sale igual que antes (título, detalle y precio exactos); se le suma lo de la preventa o lo sugerido.
-        { items: seccionDeCasos.items } as unknown as Prisma.InputJsonValue,
+        { items: itemsDeCasos } as unknown as Prisma.InputJsonValue,
       );
       // Idioma ≠ español: el agente tradujo los títulos/eyebrows de sección →
       // se aplican como overrides de cara al cliente (editables después como siempre).

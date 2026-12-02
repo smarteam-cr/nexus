@@ -152,7 +152,14 @@ export const USE_CASES_DEF: BCSectionDef = {
     type: "object",
     /* `hacemos`/`logras` (2026-11-30) DENTRO del schema: `coerceToSchema` borra lo que no esté
        declarado dentro de `items[]` (ver la nota de PROCESS_MAPPING_SCHEMA más abajo). */
-    properties: { items: arrayOf({ title: str, detail: str, price: str, hacemos: strArray, logras: strArray }, ["title"]) },
+    /* `casoId`/`huella`/`porQue`/`porQueAqui` (2026-12-02, lib/business-cases/casos-a-la-propuesta.ts) también: sin ellas,
+       tocar la sección por chat desligaba el caso de su línea de la Inversión y borraba su «Por qué». */
+    properties: {
+      items: arrayOf(
+        { title: str, detail: str, price: str, hacemos: strArray, logras: strArray, casoId: str, huella: str, porQue: str, porQueAqui: str },
+        ["title"],
+      ),
+    },
     required: ["items"],
   },
   agentHint: "(No la genera el agente: se llena con el checklist del catálogo.)",

@@ -34,6 +34,20 @@ export function queHacemosDelCaso(catalogoId: string | null, propias?: readonly 
   });
 }
 
+/**
+ * Las actividades de un caso elegido para contar sus horas (2026-12-02, «Enviar a la propuesta»): las suyas si las tiene; si
+ * no, las de su ficha. Un caso libre sin actividades no tiene horas.
+ */
+export function actividadesDelElegidoServidor(catalogoId: string | null, propias?: readonly ActividadDelCaso[]): ActividadDelCaso[] {
+  if (propias) return [...propias]; // como `actividadesDelElegido`: una lista vacía también es suya
+  return catalogoId ? actividadesPorDefectoDelCaso(catalogoId) : [];
+}
+
+/** La biblioteca de actividades sin lo que pesa, por id: con ella se cuentan las horas de los casos. */
+export function bibliotecaPorId(): Map<string, ActividadLigera> {
+  return new Map(bibliotecaLigera(bibliotecaDeActividades()).map((a) => [a.id, a]));
+}
+
 export async function armadoParaLaPreventa(clientId: string): Promise<ArmadoParaLaPreventa> {
   const empresa = await prisma.client.findUnique({ where: { id: clientId }, select: { segmento: true } });
   const porDefecto: Record<string, ActividadDelCaso[]> = {};

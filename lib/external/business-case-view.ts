@@ -56,6 +56,10 @@ export type BusinessCaseLandingData = {
   /** Template con el que se publicó (snapshots nuevos). Ausente = hubspot (legacy). */
   templateId?: string;
   sections: BusinessCaseLandingSection[];
+  /** Cuándo se subió la versión que se ve (2026-12-02): la fecha de la propuesta. */
+  emitidaEl?: string | null;
+  /** El responsable comercial, congelado al subirla. Ausente en lo subido antes del 2026-12-02. */
+  responsable?: { nombre: string; correo: string | null } | null;
 };
 
 /** Estado de aprobación que ve el prospecto en la landing (shape client-safe). */
@@ -150,6 +154,11 @@ export async function resolveBusinessCaseAccess(token: string): Promise<Business
       clientLogoDarkUrl: snap.clientLogoDarkUrl ?? bc.client.logoDarkUrl,
       clientLogoScale: snap.clientLogoScale ?? bc.client.logoScale,
       templateId: typeof snap.templateId === "string" ? snap.templateId : undefined,
+      emitidaEl: bc.publishedAt.toISOString(),
+      responsable:
+        snap.responsable && typeof snap.responsable === "object" && typeof snap.responsable.nombre === "string"
+          ? { nombre: snap.responsable.nombre, correo: typeof snap.responsable.correo === "string" ? snap.responsable.correo : null }
+          : null,
       /* ⛔ Fail-closed: el snapshot se congela ya sin lo interno de las líneas (publish), y se vuelve a limpiar al leer
          por si una propuesta se publicó por otro camino. lib/landing/inversion-costo.ts. */
       sections: seccionesSinLoInterno(snap.sections),
