@@ -254,6 +254,8 @@ export interface CasosFase2Data {
   items: CasoFase2Item[];
   /** Debajo del total. Vacía = la nota por defecto (el precio se confirma al cerrar el diagnóstico de la fase 1). */
   nota?: string;
+  /** Antes del total (2026-12-02): lo que también se puede sumar y se cotiza después. NO entra al total. */
+  tambien?: string;
 }
 
 // ── Template SITIO WEB (estructura RIGORA de 8 secciones) ────────────────────

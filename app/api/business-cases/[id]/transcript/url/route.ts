@@ -71,7 +71,7 @@ export async function POST(
     content = page.content ?? "";
     if (!content.trim()) {
       return NextResponse.json(
-        { error: "La página no devolvió texto legible. Alternativa: copiá el texto de la página y pegalo como fuente manual." },
+        { error: "La página no devolvió texto legible. Alternativa: copia el texto de la página y pégalo como fuente manual." },
         { status: 422 },
       );
     }
@@ -82,7 +82,7 @@ export async function POST(
       };
       const suffix =
         err.code === "EMPTY"
-          ? " Alternativa: copiá el texto de la página y pegalo como fuente manual."
+          ? " Alternativa: copia el texto de la página y pégalo como fuente manual."
           : "";
       return NextResponse.json({ error: err.message + suffix }, { status: statusMap[err.code] });
     }

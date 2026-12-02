@@ -311,7 +311,7 @@ export async function POST(
     if (conocimientoHubs.count > 0) {
       preamble.push(
         `# Qué hace cada Hub (base de conocimiento de Smarteam)\n` +
-          `Material de referencia INTERNO y genérico. NO lo copies: traducí cada capacidad al ` +
+          `Material de referencia INTERNO y genérico. NO lo copies: traduce cada capacidad al ` +
           `negocio de esta industria y a lo que el cliente dijo en las fuentes. Si una capacidad ` +
           `no se puede respaldar con el contexto, no la escribas — una propuesta con promesas que ` +
           `nadie pidió se cae en la primera reunión.\n\n${conocimientoHubs.text}`,
@@ -319,14 +319,14 @@ export async function POST(
     } else {
       preamble.push(
         `# Sin base de conocimiento de Hubs\nNo hay documentos publicados sobre los Hubs. ` +
-          `Derivá lo que se implementa SOLO de las fuentes del prospecto; no enumeres capacidades ` +
+          `Deriva lo que se implementa SOLO de las fuentes del prospecto; no enumeres capacidades ` +
           `de HubSpot de memoria.`,
       );
     }
   }
   if (selectedUseCases.length) {
     preamble.push(
-      `# Casos de uso seleccionados por el vendedor (catálogo Smarteam)\nEl vendedor marcó estos casos de uso para incluir en la propuesta. Tenelos en cuenta al redactar (mencionalos donde aporten, NO inventes otros casos de uso del catálogo NI alteres sus precios — la sección de casos de uso se arma aparte con los datos exactos):\n${selectedUseCases
+      `# Casos de uso seleccionados por el vendedor (catálogo Smarteam)\nEl vendedor marcó estos casos de uso para incluir en la propuesta. Tenlos en cuenta al redactar (menciónalos donde aporten, NO inventes otros casos de uso del catálogo NI alteres sus precios — la sección de casos de uso se arma aparte con los datos exactos):\n${selectedUseCases
         .map((u) => `- ${u.title}${u.price ? ` — ${u.price}` : ""}\n  ${u.description}`)
         .join("\n")}`,
     );
@@ -459,7 +459,7 @@ export async function POST(
     const gen = await withTimeout(
       generateCanvasSections(contextForAgent, briefsByKey, resolved.templateId, skipDeLaGeneracion), // LLM, FUERA de la tx
       GEN_TIMEOUT_MS,
-      "La generación con IA superó los 3 minutos — reintentá.",
+      "La generación con IA superó los 3 minutos — reintenta.",
     );
     await setPhase("Guardando el caso…");
     const generated = gen.sections;

@@ -26,7 +26,7 @@ export default function PropuestaCaducada({ contactEmail }: { contactEmail?: str
           Esta propuesta caducó
         </h1>
         <p style={{ marginTop: 10, fontSize: 14, lineHeight: 1.6, color: "#6b7280" }}>
-          El enlace tenía una fecha de vencimiento y ya pasó. Escribile a tu contacto en
+          El enlace tenía una fecha de vencimiento y ya pasó. Escríbele a tu contacto en
           Smarteam y te comparte una versión al día.
         </p>
         {contactEmail && (

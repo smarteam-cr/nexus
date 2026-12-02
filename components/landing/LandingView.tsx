@@ -81,7 +81,7 @@ function LegacyNotice() {
       }}
     >
       Contenido del formato anterior — se muestra tal cual se escribió y no se edita por
-      campos. Si regenerás el documento con IA, esta sección se reemplaza.
+      campos. Si regeneras el documento con IA, esta sección se reemplaza.
     </div>
   );
 }

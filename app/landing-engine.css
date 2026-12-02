@@ -524,6 +524,7 @@
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 14px;
   margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--border-strong);
 }
+.stl .stl-fase2-tambien { margin: 16px 0 0; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
 .stl .stl-fase2-total-k { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--text-2); text-transform: uppercase; }
 .stl .stl-inv-nota.stl-fase2-nota { margin-left: auto; } /* debajo de su total, a la derecha (le gana a `.stl-inv-nota`) */
 .stl .stl-caso-listas .stl-cmp-future .stl-plain-li { color: var(--text); }

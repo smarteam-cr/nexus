@@ -278,9 +278,16 @@ export function montoParaLectura(
  * Moneda vacía → `$`, que es el comportamiento histórico. Cambiarlo movería el render de
  * los documentos viejos que nunca eligieron moneda.
  */
+/**
+ * Las monedas en pesos se escriben sin decimales (Elías, 2 dic, con Líneas Hospitalarias: «en pesos colombianos no van
+ * decimales»): sus montos se muestran al peso y las cuotas se reparten al peso (lib/landing/forma-de-pago.ts).
+ */
+export const MONEDAS_SIN_DECIMALES: ReadonlySet<string> = new Set(["COP", "CLP", "MXN", "ARS", "UYU", "DOP", "CUP", "PHP"]);
+export const sinDecimales = (moneda?: string | null) => MONEDAS_SIN_DECIMALES.has((moneda ?? "").trim().toUpperCase());
+
 export function formatMonto(n: number, moneda?: string | null): string {
   const codigo = (moneda ?? "").trim().toUpperCase();
-  const cifra = n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const cifra = n.toLocaleString("en-US", { maximumFractionDigits: sinDecimales(codigo) ? 0 : 2 });
   if (!codigo) return `$${cifra}`;
   const simbolo = SIMBOLO[codigo];
   return simbolo ? `${simbolo}${cifra}` : `${codigo} ${cifra}`;

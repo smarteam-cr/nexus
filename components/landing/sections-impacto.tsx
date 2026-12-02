@@ -126,7 +126,7 @@ export const ImpactoSection: FC<SectionProps<ImpactoData>> = ({ data, editable, 
         <div className="stl-kpi-propuestas">
           <p className="stl-kpi-propuestas-titulo">
             Nexus encontró {propuestos.length} {propuestos.length === 1 ? "número" : "números"} en las reuniones.
-            Revisá la cita antes de aceptar — al cliente solo le llega lo que aceptes.
+            Revisa la cita antes de aceptar — al cliente solo le llega lo que aceptes.
           </p>
           {propuestos.map((k, i) => (
             <div key={`${k.label}-${i}`} className="stl-kpi-propuesta">

@@ -250,7 +250,7 @@ export const CasosFase2Section: FC<SectionProps<CasosFase2Data>> = ({ data, ctx,
             <div className="stl-item stl-field-card stl-caso">
               {handle}
               {/* Al quitar el último caso se van también la intro y la nota: la sección queda vacía y no se publica. */}
-              {editable && <RemoveBtn onClick={() => set(items.length === 1 ? { items: [], intro: "", nota: "" } : { items: removeAt(items, i) })} />}
+              {editable && <RemoveBtn onClick={() => set(items.length === 1 ? { items: [], intro: "", nota: "", tambien: "" } : { items: removeAt(items, i) })} />}
               <div className={`stl-caso-head${editable ? " is-editable" : ""}`}>
                 <div className="stl-caso-textos">
                   <Editable as="h3" className="stl-card-title" editable={editable} value={it.title}
@@ -281,6 +281,12 @@ export const CasosFase2Section: FC<SectionProps<CasosFase2Data>> = ({ data, ctx,
           <AddBtn label="Agregar a mano" onClick={() => set({ items: appendItem(items, { title: "", detail: "", price: "" }) })} />
           {faltaTipoDeCambio && <span className="stl-inv-warn">⚠ Pon el tipo de cambio en «Inversión» para que el caso traiga su precio.</span>}
         </div>
+      )}
+      {/* Lo que también se puede sumar y se cotiza después (2026-12-02): antes del total y FUERA de él. */}
+      {items.length > 0 && ((data.tambien ?? "").trim() || editable) && (
+        <Editable as="p" className="stl-fase2-tambien" editable={editable} value={data.tambien ?? ""}
+          placeholder="Lo que también se puede sumar y se cotiza después (opcional, no suma al total)…"
+          onCommit={(v) => set({ tambien: v })} />
       )}
       {items.length > 0 && (total.texto || editable) && (
         <div className="stl-fase2-total">

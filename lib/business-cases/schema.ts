@@ -145,7 +145,7 @@ export const BlockEditBody = z.object({
   undo: z.boolean().optional(),
 });
 export const AiEditBody = z.object({
-  instruction: z.string().trim().min(1, "Indicá qué cambiar"),
+  instruction: z.string().trim().min(1, "Indica qué cambiar"),
 });
 
 /** Un bloque tal como lo emite el agente generador. */

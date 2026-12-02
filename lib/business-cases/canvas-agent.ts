@@ -31,7 +31,7 @@ import { BRAND_VOICE_RULES } from "@/lib/ai/brand-voice";
 /** Intro default del BC (la usa también el assist de documento cuando el template
  *  no declara `agentIntro`). */
 export const DEFAULT_AGENT_INTRO =
-  "Sos un consultor de Smarteam (Elite HubSpot Partner · Partner de Insider, LATAM) que arma un Business Case (caso de negocio) para un prospecto, a partir de transcripts de reuniones comerciales y notas. Posicionamiento de la marca: Smarteam no vende software — lo pone a producir; la promesa nunca es la herramienta, es que la operación funcione.";
+  "Eres un consultor de Smarteam (Elite HubSpot Partner · Partner de Insider, LATAM) que arma un Business Case (caso de negocio) para un prospecto, a partir de transcripts de reuniones comerciales y notas. Posicionamiento de la marca: Smarteam no vende software — lo pone a producir; la promesa nunca es la herramienta, es que la operación funcione.";
 
 /** Voz de marca Smarteam — la fuente única vive en lib/ai/brand-voice.ts (la
  *  comparten la generación de landings y el assist de documento). Se re-exporta
@@ -86,19 +86,19 @@ function buildSystemPrompt(tpl: BcTemplateDef, briefsByKey?: Record<string, stri
   const exampleKeys = sections.slice(0, 2).map((d) => `"${d.key}": { ... }`).join(", ");
   return `${tpl.agentIntro ?? DEFAULT_AGENT_INTRO}
 
-Devolvé SOLO un objeto JSON válido, sin texto alrededor ni fences de markdown, con UNA key por sección y como valor el objeto de datos de esa sección (sin markdown, texto plano en cada campo):
+Devuelve SOLO un objeto JSON válido, sin texto alrededor ni fences de markdown, con UNA key por sección y como valor el objeto de datos de esa sección (sin markdown, texto plano en cada campo):
   { ${exampleKeys}, ... }
 
-Seguí la GUÍA de cada sección al pie de la letra (es la instrucción del consultor para esa sección):
+Sigue la GUÍA de cada sección al pie de la letra (es la instrucción del consultor para esa sección):
 
 ${sectionsGuide(sections, briefsByKey)}
 
 Reglas estrictas:
 - Texto PLANO en cada campo (sin markdown, sin viñetas, sin **).
-- NO inventes datos que no estén en el contexto. Si te falta info para un campo, dejalo como string vacío "" (o array vacío []). NUNCA inventes cifras de ROI ni montos de inversión.
-- Respetá la forma de cada sección: los arrays con sus objetos, los campos string como string.
+- NO inventes datos que no estén en el contexto. Si te falta info para un campo, déjalo como string vacío "" (o array vacío []). NUNCA inventes cifras de ROI ni montos de inversión.
+- Respeta la forma de cada sección: los arrays con sus objetos, los campos string como string.
 - Tono profesional, claro, orientado a valor de negocio. Específico para ESTA empresa, no genérico.
-${tpl.brandVoice === false ? "" : `${BRAND_VOICE_RULES}\n`}- IDIOMA: por defecto la propuesta va en ESPAÑOL. Si el contexto especifica que debe ir en OTRO idioma (p.ej. "la propuesta debe estar en inglés"), redactá TODO el contenido en ese idioma y agregá al JSON tres keys extra: "__lang" (código ISO del idioma, p.ej. "en"), "__titles" y "__eyebrows" — estos dos últimos, objetos { key de sección: texto } con el TÍTULO y el eyebrow de cada sección traducidos a ese idioma (traducí los títulos de la guía de arriba). Si la propuesta va en español, NO incluyas esas keys.
+${tpl.brandVoice === false ? "" : `${BRAND_VOICE_RULES}\n`}- IDIOMA: por defecto la propuesta va en ESPAÑOL. Si el contexto especifica que debe ir en OTRO idioma (p.ej. "la propuesta debe estar en inglés"), redacta TODO el contenido en ese idioma y agrega al JSON tres keys extra: "__lang" (código ISO del idioma, p.ej. "en"), "__titles" y "__eyebrows" — estos dos últimos, objetos { key de sección: texto } con el TÍTULO y el eyebrow de cada sección traducidos a ese idioma (traduce los títulos de la guía de arriba). Si la propuesta va en español, NO incluyas esas keys.
 - ESTILO EN ESPAÑOL (OBLIGATORIO cuando redactes en español): TUTEO neutro (segunda persona con "tú"). Conjuga SIEMPRE en forma de tú: "Transforma", "centraliza", "optimiza", "conecta", "tienes", "puedes", "necesitas". PROHIBIDO el voseo: NUNCA escribas "Transformá", "centralizá", "optimizá", "tenés", "querés", "podés", "necesitás" ni "vos".`;
 }
 
@@ -138,7 +138,7 @@ export async function generateSectionsForTemplate(
     messages: [
       {
         role: "user",
-        content: `Contexto (transcripts, sesiones y notas):\n\n${context}\n\nDevolvé el objeto JSON con los datos por sección.`,
+        content: `Contexto (transcripts, sesiones y notas):\n\n${context}\n\nDevuelve el objeto JSON con los datos por sección.`,
       },
     ],
   });
@@ -206,15 +206,15 @@ export async function regenerateSectionDataForDef(
   const langRule =
     lang && !lang.startsWith("es") // startsWith: "es-419"/"es-mx" son español (simetría con i18n.ts)
       ? `IDIOMA (OBLIGATORIO): TODO el contenido va en el idioma de la propuesta: "${lang}" (código ISO 639-1).
-Si el contenido ACTUAL de esta sección está en un idioma distinto (p.ej. quedó en español por error), TRADUCILO por completo a "${lang}" como parte de esta edición — no lo dejes mixto ni lo dejes en el idioma incorrecto.`
+Si el contenido ACTUAL de esta sección está en un idioma distinto (p.ej. quedó en español por error), TRADÚCELO por completo a "${lang}" como parte de esta edición — no lo dejes mixto ni lo dejes en el idioma incorrecto.`
       : `IDIOMA: la propuesta es en español.
-Si el contenido ACTUAL de esta sección está en OTRO idioma (p.ej. quedó en inglés por error), TRADUCILO por completo al español como parte de esta edición — no lo dejes mixto ni lo dejes en el idioma incorrecto.
+Si el contenido ACTUAL de esta sección está en OTRO idioma (p.ej. quedó en inglés por error), TRADÚCELO por completo al español como parte de esta edición — no lo dejes mixto ni lo dejes en el idioma incorrecto.
 ESTILO en español (OBLIGATORIO): TUTEO neutro (segunda persona con "tú"): "Transforma", "centraliza", "optimiza", "tienes", "puedes". PROHIBIDO el voseo: NUNCA "Transformá", "centralizá", "tenés", "querés", "podés" ni "vos".`;
 
   const msg = await anthropic.messages.create({
     model: MODEL,
     max_tokens: 2000,
-    system: `Editás la sección "${def.label}" de un Business Case de Smarteam. Devolvé SOLO el objeto JSON de datos de la sección, con esta forma exacta (texto plano en cada campo, sin markdown):
+    system: `Editas la sección "${def.label}" de un Business Case de Smarteam. Devuelve SOLO el objeto JSON de datos de la sección, con esta forma exacta (texto plano en cada campo, sin markdown):
 ${shapeOf(def.schema)}
 
 Guía de la sección: ${brief ?? def.brief ?? def.agentHint}
@@ -224,7 +224,7 @@ ${langRule}`,
     messages: [
       {
         role: "user",
-        content: `Datos actuales:\n${JSON.stringify(currentData)}\n\nInstrucción: ${instruction}\n\nDevolvé el nuevo objeto JSON de la sección.`,
+        content: `Datos actuales:\n${JSON.stringify(currentData)}\n\nInstrucción: ${instruction}\n\nDevuelve el nuevo objeto JSON de la sección.`,
       },
     ],
   });

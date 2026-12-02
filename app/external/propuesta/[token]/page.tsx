@@ -23,6 +23,7 @@
  * `noindex` porque la URL circula por correo y no tiene otra puerta que la proteja.
  */
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import BusinessCaseLanding from "@/components/external/BusinessCaseLanding";
 import PropuestaCaducada from "@/components/external/PropuestaCaducada";
@@ -32,12 +33,32 @@ import { resolveBusinessCaseAccess } from "@/lib/external/business-case-view";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  // Título genérico A PROPÓSITO: el título de la pestaña viaja en historiales y capturas —
-  // que no diga de qué empresa es la propuesta ni cuánto sale.
-  title: "Smarteam",
-  robots: { index: false, follow: false },
-};
+/* Una sola lectura por render: la metadata y la página piden lo mismo (`cache` de React dura lo que la petición). */
+const accesoDe = cache(resolveBusinessCaseAccess);
+
+/**
+ * La vista previa del link (2026-12-02, Elías): al compartirlo por WhatsApp o correo salía la descripción de Nexus
+ * («planifica y ejecuta tu implementación de HubSpot con IA»). Ahora dice de quién es la propuesta: «Propuesta Smarteam
+ * para Líneas Hospitalarias». Antes el título era genérico a propósito (que la pestaña no dijera de qué empresa es);
+ * Elías decidió lo contrario para el enlace que se comparte. Nunca montos: solo el nombre del cliente. Un enlace que no
+ * abre (revocado, sin publicar, caducado) sigue diciendo solo «Smarteam».
+ */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const generica: Metadata = { title: "Smarteam", description: "Propuesta de Smarteam", robots: { index: false, follow: false } };
+  const { token } = await params;
+  const state = await accesoDe(token).catch(() => null);
+  if (state?.kind !== "ok") return generica;
+  const cliente = (state.data.clientName ?? "").trim();
+  const title = cliente ? `Propuesta Smarteam para ${cliente}` : "Propuesta Smarteam";
+  const description = "La propuesta de Smarteam, partner Elite de HubSpot: el plan, los casos de uso y la inversión.";
+  return {
+    ...generica,
+    title,
+    description,
+    openGraph: { title, description, siteName: "Smarteam", type: "website" },
+    twitter: { card: "summary", title, description },
+  };
+}
 
 export default async function PropuestaPublicaPage({
   params,
@@ -46,7 +67,7 @@ export default async function PropuestaPublicaPage({
 }) {
   const { token } = await params;
   const [state, brandLogos] = await Promise.all([
-    resolveBusinessCaseAccess(token),
+    accesoDe(token),
     getBrandLogos(),
   ]);
 

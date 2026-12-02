@@ -696,7 +696,7 @@ function GrupoTabla({
                       <Editable as="span" className={`stl-inv-amount${calc.sucio ? " stl-inv-amount--libre" : ""}`}
                         editable value={m.texto} placeholder="$0" onCommit={escribirMonto} />
                       {calc.sucio && (
-                        <span className="stl-inv-warn" title="Revisá el precio o el descuento: la línea no entra en el total.">
+                        <span className="stl-inv-warn" title="Revisa el precio o el descuento: la línea no entra en el total.">
                           ⚠ no suma
                         </span>
                       )}
@@ -709,7 +709,7 @@ function GrupoTabla({
                       {/* El aviso de "no suma" es SOLO del editor: el cliente ve el monto tal
                           cual lo escribió Ventas, no nuestra opinión sobre él. */}
                       {m.libre && (
-                        <span className="stl-inv-warn" title="Este monto no entra en el total: dejá solo el número o el rango.">
+                        <span className="stl-inv-warn" title="Este monto no entra en el total: deja solo el número o el rango.">
                           ⚠ no suma
                         </span>
                       )}
@@ -910,7 +910,7 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
               {rec.faltan.length === 1 ? "Agregar la licencia" : `Agregar las ${rec.faltan.length} licencias`}
             </button>
             {hayGenerica && (
-              <span className="stl-inv-asist-warn">Revisá la línea general: su monto puede quedar duplicado.</span>
+              <span className="stl-inv-asist-warn">Revisa la línea general: su monto puede quedar duplicado.</span>
             )}
           </>
         ) : (

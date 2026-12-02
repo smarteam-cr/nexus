@@ -30,7 +30,7 @@ import {
   type InversionData,
   type LineaInversion,
 } from "./inversion";
-import type { Rango } from "./money";
+import { sinDecimales, type Rango } from "./money";
 
 /** El tope de cuotas. «Normalmente 3 o 4, hasta 5» (Elías). */
 export const MAX_CUOTAS = 5;
@@ -176,14 +176,19 @@ function conceptoCorto(s: string): string {
 
 const redondear = (n: number) => Math.round(n * 100) / 100;
 
+/** Las monedas en pesos se cobran sin decimales: la lista vive con el formato de los montos (lib/landing/money.ts). */
+export { MONEDAS_SIN_DECIMALES } from "./money";
+
 /**
- * Reparte un rango en porcentajes. Cada pago se redondea a centavos y el ÚLTIMO absorbe la
- * diferencia: la suma de los pagos tiene que dar el total exacto, no 12.499,99.
+ * Reparte un rango en porcentajes. Cada pago se redondea (al peso en las monedas sin decimales, a centavos en las otras)
+ * y el ÚLTIMO absorbe la diferencia: la suma de los pagos tiene que dar el total exacto, no 12.499,99. Con pagos iguales,
+ * todos menos el último salen idénticos.
  */
-function repartir(total: number, porcentajes: number[]): number[] {
-  const out = porcentajes.map((p) => redondear((total * p) / 100));
+export function repartir(total: number, porcentajes: number[], moneda = ""): number[] {
+  const r = sinDecimales(moneda) ? (n: number) => Math.round(n) : redondear;
+  const out = porcentajes.map((p) => r((total * p) / 100));
   const suma = out.slice(0, -1).reduce((a, b) => a + b, 0);
-  if (out.length) out[out.length - 1] = redondear(total * (porcentajes.reduce((a, b) => a + b, 0) / 100) - suma);
+  if (out.length) out[out.length - 1] = r(total * (porcentajes.reduce((a, b) => a + b, 0) / 100) - suma);
   return out;
 }
 
@@ -258,9 +263,12 @@ export function planDePago(
   }
 
   // Con algo pendiente, un total parcial sería un número que nadie cotizó: no se reparte.
-  const total: Rango | null = alguno && pendientes === 0 ? { min: redondear(min), max: redondear(max) } : null;
-  const pagosMin = total ? repartir(total.min, porcentajes) : null;
-  const pagosMax = total ? repartir(total.max, porcentajes) : null;
+  /* En pesos, el total también va al peso (revisión: con un descuento en % quedaba «$29,907,459.95» y las cuotas al peso
+     sumaban 5 centavos más que el total que lee el cliente). */
+  const r = sinDecimales(moneda) ? (x: number) => Math.round(x) : redondear;
+  const total: Rango | null = alguno && pendientes === 0 ? { min: r(min), max: r(max) } : null;
+  const pagosMin = total ? repartir(total.min, porcentajes, moneda) : null;
+  const pagosMax = total ? repartir(total.max, porcentajes, moneda) : null;
 
   const pagos: PagoCalculado[] = porcentajes.map((p, i) => {
     const def = momentoPorDefecto(i, lang);

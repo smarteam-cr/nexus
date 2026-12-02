@@ -205,7 +205,7 @@ function ClientLogoEditor({
           />
           <p style={{ fontSize: 11, color: "#6b7280", margin: "8px 0 0" }}>
             {value === null
-              ? `Sigue el tamaño del cliente (${base}%). Movelo para ajustarlo solo acá.`
+              ? `Sigue el tamaño del cliente (${base}%). Muévelo para ajustarlo solo aquí.`
               : `Solo en este documento. El del cliente es ${base}%.`}
           </p>
         </div>

@@ -47,8 +47,8 @@ export function textoDe(msg: RespuestaDelModelo): string {
 }
 
 const MENSAJE_HUMANO: Record<MotivoDeFallo, string> = {
-  max_tokens: "la generación se cortó por límite de tokens — reintentá (si persiste, reducí las fuentes de contexto)",
-  json_invalido: "el agente no devolvió un JSON válido — reintentá la generación",
+  max_tokens: "la generación se cortó por límite de tokens — reintenta (si persiste, reduce las fuentes de contexto)",
+  json_invalido: "el agente no devolvió un JSON válido — reintenta la generación",
 };
 
 function diagnostico(motivo: MotivoDeFallo, stopReason: string | null, textoLength: number): DiagnosticoDeGeneracion {

@@ -179,7 +179,7 @@ const STRINGS = {
   // equivocado se lee como un formulario ajeno pegado al final.
   aprobarTitulo: { es: "¿Avanzamos con esta propuesta?", en: "Ready to move forward?" },
   aprobarBajada: {
-    es: "Dejanos tu correo y queda registrada tu aprobación. No hace falta crear ninguna cuenta.",
+    es: "Déjanos tu correo y queda registrada tu aprobación. No hace falta crear ninguna cuenta.",
     en: "Leave your email and your approval is recorded. No account needed.",
   },
   aprobarCorreo: { es: "Tu correo", en: "Your email" },
@@ -193,9 +193,9 @@ const STRINGS = {
     es: "Tu equipo de Smarteam ya lo ve. Se pondrán en contacto para los próximos pasos.",
     en: "Your Smarteam contact can already see it and will reach out with next steps.",
   },
-  aprobarCorreoInvalido: { es: "Revisá el correo, no parece válido.", en: "That email doesn't look valid." },
+  aprobarCorreoInvalido: { es: "Revisa el correo, no parece válido.", en: "That email doesn't look valid." },
   aprobarFallo: {
-    es: "No se pudo registrar la aprobación. Probá de nuevo en unos segundos.",
+    es: "No se pudo registrar la aprobación. Prueba de nuevo en unos segundos.",
     en: "We couldn't record the approval. Please try again in a few seconds.",
   },
   // La posición en la Escala de Rendimiento (`sections-escala.tsx`). Los NOMBRES de los niveles no

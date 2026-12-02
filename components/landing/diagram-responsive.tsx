@@ -60,7 +60,7 @@ export const DiagramaResponsive: FC<{
             color: "var(--text-muted)",
           }}
         >
-          Deslizá el diagrama para verlo completo.
+          Desliza el diagrama para verlo completo.
         </p>
       </div>
     );

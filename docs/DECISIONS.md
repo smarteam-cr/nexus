@@ -18629,3 +18629,12 @@ tokens de peligro que ya existían.
     propuestas nuevas y la versión que nace de «Generar»; la única vieja que la tiene es la de Líneas Hospitalarias,
     puesta a mano. `scripts/sumar-fase-2-a-propuestas.ts` queda para cuando se decida otra cosa (56 versiones activas el
     2 dic); no se corrió.
+- **Lo que también se puede sumar** (`tambien`, 2 dic): una línea antes del total de la Fase 2 para necesidades sin caso en
+  el catálogo («la visita médica y el canal de dispensación… las cotizamos al cerrar el diagnóstico»). No suma.
+- **Las cuotas en pesos van sin decimales** (`MONEDAS_SIN_DECIMALES`, lib/landing/forma-de-pago.ts): COP, CLP, MXN, ARS,
+  UYU, DOP, CUP y PHP se reparten al peso; todas las cuotas menos la última salen iguales y la última ajusta para que la
+  suma dé el total exacto. Las otras monedas siguen a centavos.
+- **La vista previa del link de la propuesta dice de quién es** («Propuesta Smarteam para Líneas Hospitalarias»,
+  `generateMetadata` de app/external/propuesta/[token]): al compartirlo por WhatsApp o correo salía la descripción de
+  Nexus. Supera el título genérico «Smarteam» que se había elegido para que la pestaña no dijera la empresa: Elías
+  prefirió que el enlace que se comparte diga para quién es. Nunca montos. Un enlace que no abre sigue diciendo «Smarteam».

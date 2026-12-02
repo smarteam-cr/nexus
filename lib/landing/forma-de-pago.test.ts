@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cuotasDe, inversionDelDocumento, nombreDelPago, planDePago } from "./forma-de-pago";
+import { MONEDAS_SIN_DECIMALES, cuotasDe, inversionDelDocumento, nombreDelPago, planDePago, repartir } from "./forma-de-pago";
 import type { InversionData } from "./inversion";
 
 /** La Inversión de ABG tal como está en producción (2026-10-07). */
@@ -104,5 +104,35 @@ describe("cuotasDe y los nombres", () => {
   });
   it("la Inversión del documento se busca por su key", () => {
     expect(inversionDelDocumento([{ key: "hero", data: {} }, { key: "inversion", data: ABG }])).toBe(ABG);
+  });
+});
+
+describe("las cuotas en pesos van sin decimales (Líneas Hospitalarias, 2 dic)", () => {
+  it("cinco cuotas de 35.185.248 COP: cuatro iguales al peso y la última ajusta, la suma da exacto", () => {
+    const plan = planDePago(
+      { cuotas: "5", pagos: [] },
+      { moneda: "COP", lineas: [{ concepto: "Implementación", monto: "35,185,248" }] },
+    );
+    const montos = plan.pagos.map((p) => p.monto!.min);
+    expect(montos.every(Number.isInteger)).toBe(true);
+    expect(montos.slice(0, 4)).toEqual([7037050, 7037050, 7037050, 7037050]);
+    expect(montos.reduce((a, b) => a + b, 0)).toBe(35185248);
+  });
+
+  it("en dólares sigue a centavos", () => {
+    expect(repartir(100, [100 / 3, 100 / 3, 100 / 3], "USD")).toEqual([33.33, 33.33, 33.34]);
+    expect(MONEDAS_SIN_DECIMALES.has("USD")).toBe(false);
+  });
+});
+
+describe("en pesos, el total también va al peso (revisión)", () => {
+  it("con un descuento en %, el total y las cuotas suman lo mismo y sin centavos", () => {
+    const plan = planDePago(
+      { cuotas: "3", pagos: [] },
+      { moneda: "COP", lineas: [{ concepto: "Implementación", monto: "35,185,247", descuento: "15%" }] },
+    );
+    const total = plan.total!.min;
+    expect(Number.isInteger(total)).toBe(true);
+    expect(plan.pagos.reduce((a, p) => a + p.monto!.min, 0)).toBe(total);
   });
 });

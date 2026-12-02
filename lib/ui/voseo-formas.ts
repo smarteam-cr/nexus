@@ -64,11 +64,17 @@ export const NO_SON_VOSEO: ReadonlySet<string> = new Set([
   // Tercera persona y subjuntivo
   "permite", "admite", "repite", "compite", "transmite", "compromete", "promete", "equivale", "imprime", "congela",
   "congele", "revela", "señala", "iguala", "cancela", "asimila", "vigila", "necesite", "habilite", "interprete",
+  // …y el imperativo del tuteo, igual a la tercera persona («comprime la cuenta», el brief de los dolores, 2026-12-02)
+  "comprime",
   // Inglés del código (propiedades de HubSpot, parámetros, métodos de Odoo, nombres de archivo)
   "create", "update", "delete", "generate", "regenerate", "template", "private", "profile", "rotate", "translate",
   "estimate", "estate", "rationale", "realtime", "datetime", "filename", "website", "iframe", "infinite", "polite",
   "authenticate", "createdate", "closedate", "dealname", "lastmodifieddate", "lastactivitydate", "assigneddate",
   "firstname", "lastname", "reconcile",
+  // El rótulo en inglés de una propuesta (`modPlazo.en`, components/landing/i18n.ts, 2026-12-02)
+  "timeframe",
+  // El texto en inglés de la forma de pago («once the implementation is complete», sections-forma-de-pago.tsx, 2026-12-02)
+  "complete",
   // El evento del navegador al ir «Atrás» o «Adelante» (el enlace de cada sesión, components/exploraciones/LienzoDeExploracion.tsx)
   "popstate",
   // Nombres de herramientas (los alias del cruce de gastos con Mercury, lib/finanzas/gastos-mercury.ts)

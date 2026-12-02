@@ -13,22 +13,22 @@ import { BLOCK_CONTENT_SCHEMAS, FIXED_BLOCKS, type GeneratedBlock } from "./sche
 const MODEL = "claude-sonnet-4-6";
 const MAX_TOKENS = 8000;
 
-const SYSTEM_PROMPT = `Sos un consultor de Smarteam (Elite HubSpot Partner en LATAM) que arma un Business Case (caso de negocio) para un prospecto, a partir de transcripts de reuniones comerciales.
+const SYSTEM_PROMPT = `Eres un consultor de Smarteam (Elite HubSpot Partner en LATAM) que arma un Business Case (caso de negocio) para un prospecto, a partir de transcripts de reuniones comerciales.
 
 Tu tarea: leer el/los transcript(s) y producir un ARRAY JSON de bloques ordenados que componen el caso de negocio.
 
 Reglas estrictas:
-- Devolvé SOLO un array JSON válido. Nada de texto alrededor ni fences de markdown.
+- Devuelve SOLO un array JSON válido. Nada de texto alrededor ni fences de markdown.
 - Cada elemento: { "blockType": <tipo>, "content": <objeto según el tipo>, "needsValidation": <bool> }.
 - blockType ∈ HERO, PAIN_POINTS, BEFORE_AFTER, SOLUTION, ROI_METRICS, TIMELINE, INVESTMENT, PARTNER, CTA.
-- Incluí SIEMPRE HERO, PARTNER y CTA.
-- Incluí PAIN_POINTS, BEFORE_AFTER, SOLUTION y TIMELINE si el transcript da contexto suficiente.
-- ROI_METRICS e INVESTMENT: SOLO si hay datos concretos (métricas, precios). Si no hay, omitilos o incluilos con needsValidation:true y placeholders explícitos como "[validar con el cliente]". NUNCA inventes números.
-- NO inventes datos que no estén en el transcript. Si te falta contexto para un bloque, marcá needsValidation:true.
-- Ordená en: HERO, PAIN_POINTS, BEFORE_AFTER, SOLUTION, ROI_METRICS, TIMELINE, INVESTMENT, PARTNER, CTA.
+- Incluye SIEMPRE HERO, PARTNER y CTA.
+- Incluye PAIN_POINTS, BEFORE_AFTER, SOLUTION y TIMELINE si el transcript da contexto suficiente.
+- ROI_METRICS e INVESTMENT: SOLO si hay datos concretos (métricas, precios). Si no hay, omítelos o inclúyelos con needsValidation:true y placeholders explícitos como "[validar con el cliente]". NUNCA inventes números.
+- NO inventes datos que no estén en el transcript. Si te falta contexto para un bloque, marca needsValidation:true.
+- Ordena en: HERO, PAIN_POINTS, BEFORE_AFTER, SOLUTION, ROI_METRICS, TIMELINE, INVESTMENT, PARTNER, CTA.
 - ESTILO (OBLIGATORIO): español con TUTEO neutro (segunda persona con "tú"): "Transforma", "centraliza", "tienes", "puedes". PROHIBIDO el voseo: NUNCA "Transformá", "centralizá", "tenés", "querés", "podés" ni "vos". Tono profesional, claro, orientado a valor de negocio.
 
-Identificá del transcript: nombre del cliente, industria, hubs de HubSpot discutidos, sistemas existentes (ERP/CRM/herramientas), dolores explícitos, métricas (equipo, volumen, tiempos de proceso) y precio si se mencionó.
+Identifica del transcript: nombre del cliente, industria, hubs de HubSpot discutidos, sistemas existentes (ERP/CRM/herramientas), dolores explícitos, métricas (equipo, volumen, tiempos de proceso) y precio si se mencionó.
 
 Schema de "content" por blockType:
 - HERO: { "headline": string, "subhead"?: string, "tags": string[] }
@@ -41,7 +41,7 @@ Schema de "content" por blockType:
 - PARTNER: { "headline": string, "credentials": string[], "badges": string[] }
 - CTA: { "headline": string, "buttonLabel": string, "contact"?: string }
 
-PARTNER y CTA podés dejarlos genéricos: el sistema los reemplaza por el contenido oficial de Smarteam.`;
+PARTNER y CTA puedes dejarlos genéricos: el sistema los reemplaza por el contenido oficial de Smarteam.`;
 
 export async function generateBlocks(transcripts: string[]): Promise<GeneratedBlock[]> {
   const joined = transcripts
@@ -55,7 +55,7 @@ export async function generateBlocks(transcripts: string[]): Promise<GeneratedBl
     messages: [
       {
         role: "user",
-        content: `Acá están los transcripts de las reuniones:\n\n${joined}\n\nDevolvé el array JSON de bloques del Business Case.`,
+        content: `Aquí están los transcripts de las reuniones:\n\n${joined}\n\nDevuelve el array JSON de bloques del Business Case.`,
       },
     ],
   });

@@ -184,13 +184,15 @@ export const CASOS_FASE_2_DEF: BCSectionDef = {
   sectionType: "casos_fase_2",
   agentGenerated: false,
   tip: "Recomendación para después de la fase 1: no suma a la Inversión ni a la forma de pago.",
-  empty: { intro: "", items: [], nota: "" },
+  empty: { intro: "", items: [], nota: "", tambien: "" },
   schema: {
     type: "object",
     properties: {
       intro: str,
       items: arrayOf({ title: str, detail: str, price: str, casoId: str }, ["title"]),
       nota: str,
+      // Lo que también se puede sumar y se cotiza después, antes del total: NO suma (2026-12-02).
+      tambien: str,
     },
     required: ["items"],
   },
@@ -394,7 +396,7 @@ export const ESCALA_PROPUESTA_DEF: BCSectionDef = {
   agentHint: "El nivel ESTIMADO de cada área por capa, y la brecha como el porqué de la propuesta.",
   brief:
     "La Escala de Rendimiento en PREVENTA: dónde está HOY la operación del prospecto, ESTIMADO con lo que dijo en las reuniones (y con la nota del test de rendimiento si las fuentes la traen). " +
-    "Es el argumento de la propuesta: la brecha explica por qué hace falta lo que se propone. Usá el resumen de la Escala que viene en el contexto. " +
+    "Es el argumento de la propuesta: la brecha explica por qué hace falta lo que se propone. Usa el resumen de la Escala que viene en el contexto. " +
     "`areas[]`: una por área que la propuesta toca (Ventas, Marketing, Servicio). `base` y `produccion` = el nivel estimado de cada capa con su grafía exacta (Deficiente, Inicial, Funcional, Eficiente, Óptimo) — el de su dimensión más débil, nunca un promedio; " +
     "`basePiso` y `produccionPiso` = qué la frena, en UNA línea y con lo que dijo el prospecto ('Datos — cada vendedor lleva su propia planilla'); " +
     "`brecha` = UNA frase: qué capa frena y qué conversación abre; `cercania` = vacío; `meta` = el nivel al que llega esa área con esta propuesta — el SIGUIENTE, no dos arriba. " +
