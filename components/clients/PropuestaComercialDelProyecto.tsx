@@ -94,19 +94,6 @@ export default function PropuestaComercialDelProyecto({ projectId, visible }: { 
           <p className="text-xs text-fg-muted">
             {p.ganado ? "Del último negocio ganado" : "Del negocio abierto más próximo a cerrarse"}, en «Propuesta aceptada (enlace)».
           </p>
-          {p.borradorEnNexus && (
-            <p className="text-xs text-fg-muted">
-              En Nexus hay una propuesta sin enlace vigente para el cliente:{" "}
-              {p.borradorEnNexus.href ? (
-                <a href={p.borradorEnNexus.href} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand hover:text-brand-light">
-                  {p.borradorEnNexus.nombre}
-                </a>
-              ) : (
-                <span className="font-semibold text-fg-secondary">{p.borradorEnNexus.nombre}</span>
-              )}
-              .
-            </p>
-          )}
         </div>
         <Abrir href={p.href}>Ver la propuesta</Abrir>
       </div>
@@ -123,10 +110,10 @@ export default function PropuestaComercialDelProyecto({ projectId, visible }: { 
           {actual.fallo
             ? "Vuelve a abrir el resumen en un momento."
             : hubspotFallo
-            ? "En Nexus no hay una propuesta de esta empresa. Vuelve a abrir el resumen en un momento para revisar HubSpot."
+            ? "En Nexus no hay una propuesta compartida con esta empresa. Vuelve a abrir el resumen en un momento para revisar HubSpot."
             : sinEnlace
-              ? `No hay una propuesta en Nexus, y el negocio «${sinEnlace.nombre}»${sinEnlace.etapa ? ` (${sinEnlace.etapa})` : ""} no tiene cargada la «Propuesta aceptada (enlace)» en HubSpot.`
-              : "No hay una propuesta en Nexus ni un negocio en HubSpot con la «Propuesta aceptada (enlace)»."}
+              ? `No hay una propuesta compartida en Nexus, y el negocio «${sinEnlace.nombre}»${sinEnlace.etapa ? ` (${sinEnlace.etapa})` : ""} no tiene cargada la «Propuesta aceptada (enlace)» en HubSpot.`
+              : "No hay una propuesta compartida en Nexus ni un negocio en HubSpot con la «Propuesta aceptada (enlace)»."}
         </p>
       </div>
     );

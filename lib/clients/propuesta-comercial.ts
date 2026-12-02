@@ -7,10 +7,9 @@
  *      si la hay.
  *   2. En HubSpot: la propiedad «Propuesta aceptada (enlace)» de un negocio de la empresa. El negocio sale de
  *      `elegirNegocio`: el último GANADO; sin ganados, el ABIERTO con la fecha de cierre más cercana a hoy.
- *   3. En Nexus, la ACTIVA (el borrador más reciente), que solo se abre por dentro. Va DESPUÉS de HubSpot: un borrador
- *      nunca lo vio el cliente, y la aceptada sí (Cuprica: dos borradores en Nexus y la aceptada en HubSpot). Si
- *      HubSpot gana, la tarjeta nombra el borrador abajo.
- *   4. Nada: la tarjeta lo dice.
+ *   3. Nada: la tarjeta lo dice. Un borrador de Nexus (sin enlace vigente para el cliente) NUNCA sale en la tarjeta, ni
+ *      como respaldo ni como nota: el cliente no lo vio (Elías, 2 dic 2026, Cuprica: dos borradores sin compartir y la
+ *      aceptada en HubSpot).
  *
  * Todo lo que decide vive acá, sin Prisma ni HubSpot, para que la regla tenga su prueba (propuesta-comercial.test.ts).
  * La lectura: lib/clients/propuesta-comercial-server.ts.
@@ -153,8 +152,6 @@ export type PropuestaComercial =
       etapa: string | null;
       ganado: boolean;
       href: string;
-      /** Un borrador de Nexus de la misma empresa, que no se publicó. */
-      borradorEnNexus: { nombre: string; href: string | null } | null;
     }
   | {
       fuente: "ninguna";
@@ -198,7 +195,7 @@ export function propuestaDeNexus(
 export type LecturaDeHubspot = ReturnType<typeof propuestaDeHubspot> | "fallo" | "sin-empresa";
 
 /**
- * El orden del encabezado: la publicada de Nexus > la aceptada de HubSpot > el borrador de Nexus > nada. Con
+ * El orden del encabezado: la publicada de Nexus > la aceptada de HubSpot > nada (`borrador` no se usa: un borrador nunca sale). Con
  * `publicada`, HubSpot ni se consulta (quien llama pasa `"sin-empresa"`).
  */
 export function armarPropuesta(a: {
@@ -215,10 +212,8 @@ export function armarPropuesta(a: {
       etapa: h.negocio.etapa,
       ganado: h.negocio.ganado,
       href: h.negocio.enlace,
-      borradorEnNexus: a.borrador ? { nombre: a.borrador.nombre, href: a.borrador.href } : null,
     };
   }
-  if (a.borrador) return a.borrador;
   const sinEnlace = typeof h === "object" ? h.sinEnlace : null;
   return {
     fuente: "ninguna",

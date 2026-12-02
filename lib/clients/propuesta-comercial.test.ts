@@ -117,7 +117,7 @@ describe("elegirPropuestaDeNexus", () => {
   });
 });
 
-describe("armarPropuesta: publicada de Nexus > aceptada de HubSpot > borrador de Nexus > nada", () => {
+describe("armarPropuesta: publicada de Nexus > aceptada de HubSpot > nada (un borrador nunca sale)", () => {
   const publicada = { fuente: "nexus", nombre: "P", estado: "publicada", aprobada: false, href: "/external/propuesta/t" } as const;
   const borrador = { fuente: "nexus", nombre: "B", estado: "activa", aprobada: false, href: "/business-cases/b" } as const;
   const enHubspot = propuestaDeHubspot(
@@ -129,15 +129,15 @@ describe("armarPropuesta: publicada de Nexus > aceptada de HubSpot > borrador de
     expect(armarPropuesta({ publicada, borrador: null, hubspot: enHubspot })).toBe(publicada);
   });
 
-  it("la aceptada de HubSpot gana al borrador de Nexus, y lo nombra (Cuprica)", () => {
+  it("la aceptada de HubSpot gana al borrador de Nexus, y el borrador no se nombra (Cuprica)", () => {
     const r = armarPropuesta({ publicada: null, borrador, hubspot: enHubspot });
     expect(r.fuente).toBe("hubspot");
-    expect(r.fuente === "hubspot" && r.borradorEnNexus).toEqual({ nombre: "B", href: "/business-cases/b" });
+    expect(JSON.stringify(r)).not.toContain("business-cases");
   });
 
-  it("sin enlace en HubSpot, o si HubSpot falla, queda el borrador", () => {
-    expect(armarPropuesta({ publicada: null, borrador, hubspot: { sinEnlace: null } })).toBe(borrador);
-    expect(armarPropuesta({ publicada: null, borrador, hubspot: "fallo" })).toBe(borrador);
+  it("sin enlace en HubSpot, o si HubSpot falla, el borrador tampoco sale", () => {
+    expect(armarPropuesta({ publicada: null, borrador, hubspot: { sinEnlace: null } }).fuente).toBe("ninguna");
+    expect(armarPropuesta({ publicada: null, borrador, hubspot: "fallo" }).fuente).toBe("ninguna");
   });
 
   it("sin nada: dice si HubSpot falló o qué negocio no tiene el enlace", () => {
