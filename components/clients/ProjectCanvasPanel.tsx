@@ -58,6 +58,7 @@ import { AVISO_DESACTUALIZADA_LARGO } from "@/lib/pieces/piece-staleness";
 import { pieceReadiness } from "@/lib/flow/piece-readiness";
 import { ExternalAccessButton } from "./ExternalAccessPanel";
 import ProjectHandoffSection from "./ProjectHandoffSection";
+import PropuestaComercialDelProyecto from "./PropuestaComercialDelProyecto";
 import { WorkspaceSkeleton } from "./skeletons";
 import { useWorkspace } from "./WorkspaceContext";
 import { useToast } from "@/components/ui/Toast";
@@ -1233,12 +1234,16 @@ export default function ProjectCanvasPanel({
       {enResumen && accesoAlPortal && <AlertaDeAccesoAlPortal projectId={projectId} acceso={accesoAlPortal} onCambio={setAccesoAlPortal} />}
       <div hidden={!enResumen} className="grid items-start gap-4 lg:grid-cols-2">
         <ProjectGPS projectId={projectId} clientId={clientId} />
-        <ProjectHandoffSection
-          projectId={projectId}
-          clientId={clientId}
-          visible={enResumen}
-          servicio={esRecurrente ? (resolvePipeline(hubspotPipelineId ?? null)?.label ?? null) : null}
-        />
+        {/* La propuesta que se vendió, a un clic, encima del handoff (2 dic 2026). */}
+        <div className="flex flex-col gap-4">
+          <PropuestaComercialDelProyecto projectId={projectId} visible={enResumen} />
+          <ProjectHandoffSection
+            projectId={projectId}
+            clientId={clientId}
+            visible={enResumen}
+            servicio={esRecurrente ? (resolvePipeline(hubspotPipelineId ?? null)?.label ?? null) : null}
+          />
+        </div>
       </div>
       </ProveedorDelResumen>
 
