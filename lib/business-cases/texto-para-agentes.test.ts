@@ -50,6 +50,13 @@ describe("textoDeLaPropuestaParaElHandoff", () => {
     expect(t).toContain("[… la propuesta sigue; se cortó acá]");
   });
 
+  it("la fase 2 recomendada se lee rotulada como NO vendida, no con su título de cara al cliente", () => {
+    const foto = { sections: [{ key: "casos_fase_2", label: "Fase 2", blocks: [{ data: { items: [{ title: "Integrar Seven ERP", detail: "", price: "4,340,000" }] } }] }] };
+    const t = textoDeLaPropuestaParaElHandoff({ nombre: "LH", trato: null, publishedSnapshot: foto });
+    expect(t).toContain("### Fase 2 recomendada: NO es parte de lo vendido");
+    expect(t).toContain("Integrar Seven ERP");
+  });
+
   it("textoDeHtml junta los espacios y respeta los saltos de bloque", () => {
     expect(textoDeHtml("<div>uno</div><div>dos &amp; tres</div>")).toBe("uno\ndos & tres");
   });

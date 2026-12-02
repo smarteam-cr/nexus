@@ -17,6 +17,7 @@
 import type { BCSectionDef } from "./business-case.defs";
 import { BC_SECTION_DEFS } from "./business-case.defs";
 import {
+  CASOS_FASE_2_DEF,
   ESCALA_PROPUESTA_DEF,
   FORMA_DE_PAGO_DEF,
   makeDiagramArchitectureDef,
@@ -78,6 +79,9 @@ export const BC_TEMPLATES: Record<string, BcTemplateDef> = {
       ESCALA_PROPUESTA_DEF,
       ...BC_SECTION_DEFS.slice(2, 4), // antes_despues · solucion
       USE_CASES_DEF,
+      // La fase 2 (2026-12-02): pegada a los casos incluidos, para que se lea el contraste de un vistazo —lo que se
+      // aprueba arriba, lo que se recomienda para después abajo— y antes de la Inversión, que no la suma.
+      CASOS_FASE_2_DEF,
       ...despuesDeLaInversion(BC_SECTION_DEFS.slice(4)), // roi · cronograma · inversion · forma_de_pago · partner · cta
       // Motor de diagramas interactivo (la data vieja de tech_architecture se
       // convierte lazy en el renderer — sin migración de DB).

@@ -168,6 +168,38 @@ export const USE_CASES_DEF: BCSectionDef = {
 };
 
 /**
+ * «FASE 2: SIGUIENTE ETAPA RECOMENDADA» (2026-12-02, Elías con Líneas Hospitalarias). Casos del MISMO catálogo que se
+ * recomiendan para después de la fase 1, con qué resuelve cada uno y su precio. Va después de «Casos de uso incluidos» y
+ * antes de la Inversión, y se lee de un vistazo como recomendación: NO suma a la Inversión ni a la forma de pago (esas
+ * dos solo leen la sección `inversion`), lleva su propio total y una nota fija (lib/business-cases/fase-2.ts).
+ * La llena Ventas desde el editor (el selector del catálogo trae el precio mínimo) o a mano: el agente no la escribe.
+ * Vacía = invisible, en el editor y para el cliente.
+ */
+export const CASOS_FASE_2_DEF: BCSectionDef = {
+  key: "casos_fase_2",
+  canvasLabel: "Fase 2",
+  label: "Fase 2: siguiente etapa recomendada",
+  eyebrow: "Lo que sigue",
+  theme: "light",
+  sectionType: "casos_fase_2",
+  agentGenerated: false,
+  tip: "Recomendación para después de la fase 1: no suma a la Inversión ni a la forma de pago.",
+  empty: { intro: "", items: [], nota: "" },
+  schema: {
+    type: "object",
+    properties: {
+      intro: str,
+      items: arrayOf({ title: str, detail: str, price: str, casoId: str }, ["title"]),
+      nota: str,
+    },
+    required: ["items"],
+  },
+  agentHint: "(No la genera el agente: la elige Ventas del catálogo.)",
+  brief:
+    "Fase 2: casos de uso del catálogo que se recomiendan para después de la fase 1. NO la escribe el agente: la elige Ventas desde el catálogo (con su precio mínimo) o a mano. Cada caso: título, qué resuelve en una frase y precio. No suma a la Inversión ni a la forma de pago; muestra su propio total como referencia para reservar en el presupuesto.",
+};
+
+/**
  * ⭐ LOS TITULARES DE MEDIA LÍNEA EXISTEN EN TODOS LOS DOCUMENTOS — decisión de Elías, 2026-08-23.
  *
  * ── POR QUÉ CAMBIÓ, Y EL RAZONAMIENTO VIEJO, QUE ERA BUENO ───────────────────────────────────

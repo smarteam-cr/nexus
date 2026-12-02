@@ -9,14 +9,15 @@
  * sections.tsx: vista pulida en lectura + edición inline en modo `editable`.
  */
 import { Fragment, type FC } from "react";
-import { Editable, RemoveBtn, AddBtn, replaceAt, removeAt, appendItem } from "./inline";
+import { Editable, RemoveBtn, AddBtn, InlineSelect, replaceAt, removeAt, appendItem } from "./inline";
 import { SortableItems } from "./sortable";
 import { ConIntro } from "./partes";
 import { landingLang, t } from "./i18n";
 import { formatRango, montoParaLectura } from "@/lib/landing/money";
 import { contratoDe, esLineaActiva, montoDeLinea, sinCostoDe, type InversionData } from "@/lib/landing/inversion";
-import { debajoDelMinimo, monedaDeLaPropuesta, textoDelMinimo } from "@/lib/business-cases/casos-a-la-propuesta";
-import type { SectionProps, TechArchitectureData, ProcessMappingData, UseCasesData, UseCaseItem } from "./types";
+import { debajoDelMinimo, leerTipoDeCambio, monedaDeLaPropuesta, textoDelMinimo } from "@/lib/business-cases/casos-a-la-propuesta";
+import { filaDeLaFase2, totalDeLaFase2 } from "@/lib/business-cases/fase-2";
+import type { SectionProps, TechArchitectureData, ProcessMappingData, UseCasesData, UseCaseItem, CasosFase2Data, CasoFase2Item } from "./types";
 
 // ── Arquitectura tecnológica / de conexión — CADENA con flechas ─────────────
 export const TechArchitectureSection: FC<SectionProps<TechArchitectureData>> = ({ data, ctx, editable, onChange }) => {
@@ -200,6 +201,102 @@ export const UseCasesSection: FC<SectionProps<UseCasesData>> = ({ data, ctx, edi
       </SortableItems>
       {editable && (
         <AddBtn label="Agregar caso de uso" onClick={() => set({ items: appendItem(items, { title: "", detail: "", price: "", hacemos: [], logras: [] }) })} />
+      )}
+    </>
+  );
+};
+
+// ── Fase 2: siguiente etapa recomendada (2026-12-02, lib/business-cases/fase-2.ts) ─────────────────────────────────
+// Casos del catálogo que se recomiendan para DESPUÉS de la fase 1. Se lee de un vistazo como recomendación: la marca
+// arriba, sus filas con qué resuelve y su precio, y un total propio con la nota fija. No suma a la Inversión ni a la
+// forma de pago (esas dos solo leen la sección `inversion`). En el editor, un selector del catálogo agrega un caso con
+// su precio mínimo en la moneda de la propuesta; después se retoca a mano.
+export const CasosFase2Section: FC<SectionProps<CasosFase2Data>> = ({ data, ctx, editable, onChange }) => {
+  const lang = landingLang(ctx.lang);
+  const items = data.items ?? [];
+  const set = (next: Partial<CasosFase2Data>) => onChange?.({ ...data, ...next });
+  const setItem = (i: number, it: CasoFase2Item) => set({ items: replaceAt(items, i, it) });
+  const inversion = ctx.propuesta?.inversion;
+  const moneda = monedaDeLaPropuesta(inversion);
+  const total = totalDeLaFase2(items, moneda);
+  const nota = (data.nota ?? "").trim() || t(lang, "fase2Nota");
+
+  // El selector del catálogo (solo el editor): los que ya están no se ofrecen otra vez. Los de la fase 1 ya los saca el
+  // editor al armar `catalogoFase2` (BusinessCaseWorkspace): un caso no se cobra y se recomienda a la vez.
+  const catalogo = editable ? (ctx.propuesta?.catalogoFase2 ?? []) : [];
+  const yaEstan = new Set(items.map((x) => x.casoId).filter(Boolean));
+  const opciones = catalogo.filter((c) => !yaEstan.has(c.casoId)).map((c) => ({ value: c.casoId, label: c.titulo }));
+  const tipoDeCambio = moneda === "USD" ? null : leerTipoDeCambio(inversion?.tipoDeCambio);
+  const faltaTipoDeCambio = editable && moneda !== "USD" && !tipoDeCambio && catalogo.length > 0;
+  const agregarDelCatalogo = (casoId: string) => {
+    const c = catalogo.find((x) => x.casoId === casoId);
+    if (c) set({ items: appendItem(items, filaDeLaFase2(c, moneda, tipoDeCambio)) });
+  };
+
+  return (
+    <>
+      <p className="stl-fase2-badge">{t(lang, "fase2Badge")}</p>
+      {/* Sin casos no hay intro: una intro sola publicaría la sección con la marca y nada debajo (la sección está «vacía»
+          solo si todos sus textos lo están, lib/landing/is-blank.ts). */}
+      {items.length > 0 && ((data.intro ?? "").trim() || editable) && (
+        <Editable as="p" className="stl-intro" editable={editable} value={data.intro ?? ""}
+          placeholder="Por qué esta es la siguiente etapa, en una o dos frases (opcional)…" onCommit={(v) => set({ intro: v })} />
+      )}
+      <SortableItems items={items} disabled={!editable} onReorder={(next) => set({ items: next })}
+        container={(nodes) => <div className="stl-casos stl-fase2">{nodes}</div>}>
+        {(it, i, handle) => {
+          const precio = editable ? (it.price ?? "") : montoParaLectura(it.price, moneda).texto;
+          return (
+            <div className="stl-item stl-field-card stl-caso">
+              {handle}
+              {/* Al quitar el último caso se van también la intro y la nota: la sección queda vacía y no se publica. */}
+              {editable && <RemoveBtn onClick={() => set(items.length === 1 ? { items: [], intro: "", nota: "" } : { items: removeAt(items, i) })} />}
+              <div className={`stl-caso-head${editable ? " is-editable" : ""}`}>
+                <div className="stl-caso-textos">
+                  <Editable as="h3" className="stl-card-title" editable={editable} value={it.title}
+                    placeholder="Caso de uso…" onCommit={(v) => setItem(i, { ...it, title: v })} />
+                  {(it.detail || editable) && (
+                    <p className="stl-card-detail">
+                      <span className="stl-fase2-k">{t(lang, "queResuelve")}: </span>
+                      <Editable as="span" editable={editable} value={it.detail ?? ""}
+                        placeholder="Qué resuelve, en una frase…" onCommit={(v) => setItem(i, { ...it, detail: v })} />
+                    </p>
+                  )}
+                </div>
+                {(precio || editable) && (
+                  <Editable as="span" className="stl-invest-amount stl-caso-precio" editable={editable} value={precio}
+                    placeholder="Precio…" onCommit={(v) => setItem(i, { ...it, price: v })} />
+                )}
+              </div>
+            </div>
+          );
+        }}
+      </SortableItems>
+      {editable && (
+        <div className="stl-fase2-agregar">
+          {opciones.length > 0 && (
+            <InlineSelect editable value="" options={opciones} placeholder="Agregar un caso del catálogo…"
+              ariaLabel="Agregar un caso del catálogo a la fase 2" onCommit={(v) => { if (v) agregarDelCatalogo(v); }} />
+          )}
+          <AddBtn label="Agregar a mano" onClick={() => set({ items: appendItem(items, { title: "", detail: "", price: "" }) })} />
+          {faltaTipoDeCambio && <span className="stl-inv-warn">⚠ Pon el tipo de cambio en «Inversión» para que el caso traiga su precio.</span>}
+        </div>
+      )}
+      {items.length > 0 && (total.texto || editable) && (
+        <div className="stl-fase2-total">
+          <span className="stl-fase2-total-k">{t(lang, "fase2Total")}</span>
+          <span className="stl-invest-amount">{total.texto || "—"}</span>
+          {editable && total.pendientes > 0 && <span className="stl-inv-warn">⚠ {total.pendientes} sin un monto que se pueda sumar</span>}
+        </div>
+      )}
+      {items.length > 0 && (
+        <p className="stl-inv-nota stl-fase2-nota">
+          {editable ? (
+            <Editable as="span" editable value={data.nota ?? ""} placeholder={t(lang, "fase2Nota")} onCommit={(v) => set({ nota: v })} />
+          ) : (
+            nota
+          )}
+        </p>
       )}
     </>
   );

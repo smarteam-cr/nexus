@@ -109,6 +109,8 @@ export interface InversionData {
   /** Costos mensuales: se muestran, NO suman (un OpEx no entra a una inversión única). */
   recurrentes?: LineaInversion[];
   nota?: string;
+  /** Debajo del total de licencias (2026-12-02): quién las factura y qué falta confirmar. */
+  notaLicencias?: string;
   anchoRecurrente?: string;
   /** "anual" = las líneas recurrentes se cotizan por año. PRESENTACIÓN (`NO_CONTENIDO`): el
    *  switch lo escribe apenas alguien lo toca, y una sección donde SOLO se eligió el plazo no

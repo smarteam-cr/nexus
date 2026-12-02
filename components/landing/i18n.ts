@@ -31,6 +31,14 @@ const STRINGS = {
   // Los casos de la preventa en la propuesta (2026-12-02, lib/business-cases/casos-a-la-propuesta.ts).
   porQueParaTi: { es: "Por qué para ti", en: "Why it matters to you" },
   porQueEnEstePaso: { es: "Por qué en este paso", en: "Why at this step" },
+  // «Fase 2: siguiente etapa recomendada» (2026-12-02, lib/business-cases/fase-2.ts).
+  fase2Badge: { es: "Recomendación · no incluida en esta inversión", en: "Recommendation · not included in this investment" },
+  fase2Total: { es: "Referencia de la fase 2", en: "Phase 2 reference" },
+  fase2Nota: {
+    es: "Referencia para reservar en el presupuesto. El precio final de cada caso se confirma al cerrar el diagnóstico de la fase 1.",
+    en: "A reference to reserve in the budget. The final price of each case is confirmed when the phase 1 diagnosis closes.",
+  },
+  queResuelve: { es: "Qué resuelve", en: "What it solves" },
   bonificado: { es: "Bonificado", en: "Included at no cost" },
   sinCosto: { es: "Sin costo", en: "No cost" },
   porUsuarioAlMes: { es: "al mes", en: "per month" },

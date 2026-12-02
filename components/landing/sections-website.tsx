@@ -1045,6 +1045,12 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
           onSet={set}
         />
       )}
+      {/* Debajo del total de licencias (2026-12-02, Líneas Hospitalarias): quién las factura y qué falta confirmar. */}
+      {(hayLicencias || editable) && ((d.notaLicencias ?? "").trim() || editable) && (
+        <Editable as="p" className="stl-inv-licnota" editable={editable} value={d.notaLicencias ?? ""}
+          placeholder="Nota de las licencias (quién las factura, qué falta confirmar)…"
+          onCommit={(v) => set({ notaLicencias: v })} />
+      )}
 
       {/* Cierre con recurrencia: DOS números que sí se pueden firmar. Un cobro único y una
           mensualidad no se suman —es plata de naturalezas distintas— así que el gran total se

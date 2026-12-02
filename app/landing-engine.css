@@ -510,6 +510,22 @@
 .stl .stl-caso-listas.is-una { grid-template-columns: 1fr; }
 .stl .stl-caso-listas .stl-plain-li { color: inherit; }
 .stl .stl-caso-listas .stl-cmp-now .stl-plain-li { color: var(--text-2); }
+/* Fase 2: siguiente etapa recomendada (2026-12-02, lib/business-cases/fase-2.ts). Tiene que leerse de un vistazo como
+   RECOMENDACIÓN y no como parte de lo que se aprueba: la marca arriba, las tarjetas con borde punteado y un total propio
+   («Referencia de la fase 2»), separado del de la Inversión. */
+.stl .stl-fase2-badge {
+  display: inline-block; margin: 0 0 16px; padding: 5px 12px; border-radius: 999px;
+  background: var(--blue-soft); color: var(--blue); font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+}
+.stl .stl-fase2 .stl-caso { border-style: dashed; }
+.stl .stl-fase2-k { font-weight: 600; color: var(--text); }
+.stl .stl-fase2-agregar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.stl .stl-fase2-total {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 14px;
+  margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--border-strong);
+}
+.stl .stl-fase2-total-k { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--text-2); text-transform: uppercase; }
+.stl .stl-inv-nota.stl-fase2-nota { margin-left: auto; } /* debajo de su total, a la derecha (le gana a `.stl-inv-nota`) */
 .stl .stl-caso-listas .stl-cmp-future .stl-plain-li { color: var(--text); }
 .stl .stl-caso-listas .stl-cmp-future .stl-plain-li::before { background: var(--teal-dark); }
 @media (max-width: 560px) {
@@ -1305,6 +1321,8 @@
   color: #92400E; font-size: 12.5px; line-height: 1.55; font-weight: 500; max-width: 78ch;
 }
 .stl .stl-inv-nota-k { font-weight: 700; letter-spacing: 0.06em; margin-right: 6px; }
+/* La nota de las licencias (2026-12-02): letra chica justo debajo de su total, sin caja: es una aclaración, no un aviso. */
+.stl .stl-inv-licnota { margin: 8px 0 0; color: var(--text-2); font-size: 12.5px; line-height: 1.5; text-align: right; }
 .stl .stl-inv-nota-k::before {
   content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
   background: #F59E0B; margin-right: 7px; vertical-align: middle;

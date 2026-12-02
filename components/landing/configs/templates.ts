@@ -39,7 +39,7 @@ import {
   PartnerSection,
   CtaSection,
 } from "../sections";
-import { TechArchitectureSection, ProcessMappingSection, UseCasesSection } from "../sections-shared";
+import { TechArchitectureSection, ProcessMappingSection, UseCasesSection, CasosFase2Section } from "../sections-shared";
 import { DiagramSection } from "../sections-diagram";
 import { HubsClienteSection } from "../sections-hubs";
 import { EscalaPosicionSection } from "../sections-escala";
@@ -83,6 +83,8 @@ export const SECTION_COMPONENTS: Record<string, FC<SectionProps<any>>> = {
   tech_architecture: TechArchitectureSection,
   process_mapping: ProcessMappingSection,
   use_cases: UseCasesSection,
+  // La fase 2 recomendada (2026-12-02): no suma a la Inversión.
+  casos_fase_2: CasosFase2Section,
   // La posición en la Escala de Rendimiento: la comparten Propuesta, Kickoff, Diagnóstico y Entrega.
   escala_posicion: EscalaPosicionSection,
   // Motor de diagramas interactivo (FlowchartViewer como sección) — cualquier

@@ -20,6 +20,7 @@ import { HUBSPOT_TEMPLATE_ID } from "@/lib/business-cases/case-types";
 import { buildTemplateMetaEntry } from "@/lib/business-cases/template-meta";
 import { esCustomKey } from "@/lib/landing/custom-sections";
 import { customDef } from "@/lib/landing/catalogo-de-secciones";
+import { ordenConLoPrevio } from "@/lib/canvas/orden-de-secciones";
 import { piecesCreatedWithProject } from "@/lib/pieces/registry";
 import { resolvePipeline } from "@/lib/projects/kind";
 
@@ -213,16 +214,10 @@ export async function createBusinessCaseCanvas(
   const allSections = [...tpl.sections, ...customs.map((c) => customDef(c.key, c.label))];
   const metaByKey = new Map(customs.map((c) => [c.key, c]));
 
-  // Orden efectivo: el del canvas previo si existe; secciones sin posición previa
-  // (nuevas en el template) al final, manteniendo su orden relativo del template.
-  const prevIdx = new Map((meta?.orderedKeys ?? []).map((k, i) => [k, i]));
-  const orderedSections = prevIdx.size
-    ? [...allSections].sort((a, b) => {
-        const av = prevIdx.get(a.key) ?? 1000 + allSections.findIndex((s) => s.key === a.key);
-        const bv = prevIdx.get(b.key) ?? 1000 + allSections.findIndex((s) => s.key === b.key);
-        return av - bv;
-      })
-    : allSections;
+  // Orden efectivo: el del canvas previo si existe. Una sección sin posición previa (nueva en el template) va justo
+  // detrás de la que la precede en el template (2026-12-02, la «Fase 2»: al final quedaba debajo del cierre, lejos de
+  // «Casos de uso incluidos»); sin ninguna antes, al principio. Varias nuevas seguidas conservan su orden del template.
+  const orderedSections = ordenConLoPrevio(allSections, meta?.orderedKeys);
 
   // Desactivar versiones anteriores (la nueva queda como la activa/editable).
   await db.projectCanvas.updateMany({

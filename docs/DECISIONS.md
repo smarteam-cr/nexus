@@ -18587,3 +18587,36 @@ tokens de peligro que ya existían.
   - *Medido en producción antes de cerrar*: de 155 inversiones vivas y 66 publicadas, ninguna tiene una línea «anual» ni
     «sin costo»: los números de lo publicado no se mueven. Lo que SÍ cambia en lo publicado: las píldoras de «Qué se
     implementa» (solo las vendidas) y, en las que tengan recurrentes escritas a mano, el rótulo «al mes» bajo la línea.
+
+## La fase 2 de una propuesta es una recomendación que no suma (2026-12-02)
+
+> Elías con la propuesta de Líneas Hospitalarias (2 dic): la integración con el ERP, la liquidación de comisiones y otras
+> necesidades quedaban prometidas o sueltas dentro de la fase 1. Pidió una sección «Fase 2: siguiente etapa recomendada»
+> que se lea de un vistazo como recomendación.
+
+- **Una sección propia, `casos_fase_2`**, en la propuesta de HubSpot: justo después de «Casos de uso incluidos» (para que
+  se lea el contraste entre lo que se aprueba y lo que se recomienda) y antes de la Inversión. Cada caso: título, «Qué
+  resuelve» en una frase y precio. Arriba, la marca «Recomendación · no incluida en esta inversión»; abajo, su propio
+  total («Referencia de la fase 2») y la nota fija «Referencia para reservar en el presupuesto. El precio final de cada
+  caso se confirma al cerrar el diagnóstico de la fase 1.» (editable por documento).
+- **No suma a la Inversión ni a la forma de pago.** Esas dos leen solo la sección `inversion` (`inversionDelDocumento`);
+  la prueba `lib/business-cases/fase-2.test.ts` lo fija.
+- **Los casos salen del mismo catálogo**, con un selector en el editor que trae el precio mínimo de las actividades por
+  defecto (horas × tarifa del segmento, `GET /api/business-cases/[id]/fase-2`) convertido a la moneda de la propuesta con
+  su tipo de cambio. Sin tipo de cambio, el caso entra sin precio y el editor lo dice. Se puede agregar un caso a mano:
+  una necesidad sin caso en el catálogo no se inventa como caso del catálogo.
+- **La escribe una persona** (`agentGenerated: false`): el agente no la genera y «Generar» la arrastra a la versión nueva,
+  como la Inversión. Vacía no se ve. Solo la propuesta de HubSpot la trae; las otras dos plantillas no.
+- **Nota de las licencias** (`notaLicencias` en la Inversión): una línea debajo del total de licencias para decir quién
+  las factura y qué falta confirmar. Antes la única nota era la general, al pie de la sección.
+- **Lo que se ajustó con la revisión del mismo día:**
+  - *El selector no ofrece lo que ya está en la fase 1* (por `casoId` o por el mismo título): un caso no se cobra y se
+    recomienda a la vez (`casosParaLaFase2`).
+  - *Sin casos no hay sección*: la intro solo se escribe con un caso, y al quitar el último se van la intro y la nota. Una
+    sección con solo su intro se publicaba como la marca sin nada debajo.
+  - *El handoff la lee rotulada como NO vendida* (`textoDeLaPropuestaParaElHandoff`): sin eso, el agente podía contar la
+    fase 2 en el alcance o en el monto de lo vendido.
+  - *Una sección nueva del template, al «Generar» sobre una versión vieja, va detrás de la que la precede en el template*
+    (`ordenConLoPrevio`, lib/canvas/orden-de-secciones.ts). Antes iba al final, debajo del cierre.
+  - *Las propuestas que ya existían* la reciben vacía con `scripts/sumar-fase-2-a-propuestas.ts` (solo la versión activa
+    de las de HubSpot; vacía no se ve ni se publica).

@@ -55,6 +55,12 @@ function textosDe(v: unknown, clave = "", out: string[] = []): string[] {
 export const MAX_LARGO_DE_UNA_PROPUESTA = 10_000;
 
 /**
+ * La «Fase 2: siguiente etapa recomendada» (2026-12-02, lib/business-cases/fase-2.ts) es una RECOMENDACIÓN que no se
+ * compró: el handoff la lee rotulada así, para que no la cuente en el alcance ni en el monto de lo vendido.
+ */
+const TITULO_DE_LA_FASE_2 = "Fase 2 recomendada: NO es parte de lo vendido (no cuenta en el alcance ni en el monto)";
+
+/**
  * ⭐ El texto de una propuesta publicada: el nombre, el trato y cada sección con su título y su contenido. "" si la foto
  * no tiene secciones legibles.
  */
@@ -69,7 +75,10 @@ export function textoDeLaPropuestaParaElHandoff(i: {
   const partes: string[] = [];
   for (const s of secciones) {
     if (!esObjeto(s)) continue;
-    const titulo = typeof s.titleOverride === "string" && s.titleOverride.trim() ? s.titleOverride : typeof s.label === "string" ? s.label : "";
+    const titulo =
+      s.key === "casos_fase_2"
+        ? TITULO_DE_LA_FASE_2
+        : typeof s.titleOverride === "string" && s.titleOverride.trim() ? s.titleOverride : typeof s.label === "string" ? s.label : "";
     const bloques = Array.isArray(s.blocks) ? s.blocks : [];
     const texto = bloques
       .flatMap((b) => (esObjeto(b) ? [...textosDe(b.data), ...(typeof b.content === "string" ? [b.content.trim()] : [])] : []))

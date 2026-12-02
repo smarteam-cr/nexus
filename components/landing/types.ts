@@ -239,6 +239,23 @@ export interface UseCaseItem {
 }
 export interface UseCasesData { items: UseCaseItem[] }
 
+// «Fase 2: siguiente etapa recomendada» (2026-12-02, lib/business-cases/fase-2.ts): casos del catálogo que se
+// recomiendan para después. NO suman a la Inversión ni a la forma de pago; llevan su propio total y una nota.
+export interface CasoFase2Item {
+  title: string;
+  /** Qué resuelve, en una frase. */
+  detail: string;
+  price: string;
+  /** El id del caso en el catálogo, si salió de ahí. */
+  casoId?: string;
+}
+export interface CasosFase2Data {
+  intro?: string;
+  items: CasoFase2Item[];
+  /** Debajo del total. Vacía = la nota por defecto (el precio se confirma al cerrar el diagnóstico de la fase 1). */
+  nota?: string;
+}
+
 // ── Template SITIO WEB (estructura RIGORA de 8 secciones) ────────────────────
 
 // 2) Diagnóstico y contexto — retos (cards de una línea) a la izquierda + panel
@@ -341,6 +358,8 @@ export interface WebInvestmentData {
   extras: WebInvestLine[];
   recurrentes: WebInvestLine[];
   nota: string; // exclusiones ("impuestos no contemplados") — badge arriba
+  /** Debajo del total de licencias (2026-12-02): quién las factura y qué falta confirmar. */
+  notaLicencias?: string;
   /** "anual" = las líneas recurrentes se cotizan por año (switch de la tabla). */
   contrato?: string;
   /** IVA de Costa Rica: "mas" = los montos son sin impuesto · "incluido" = ya lo traen ·
@@ -546,6 +565,11 @@ export interface LandingContext {
      * en el PDF el control no existe y el modo viaja dentro del `data` (`iva`).
      */
     pais?: import("@/lib/business-cases/pais-del-cliente").PaisDelCliente | null;
+    /**
+     * Los casos del catálogo con su precio mínimo, para elegir los de «Fase 2» (2026-12-02, lib/business-cases/fase-2.ts).
+     * SOLO lo arma el editor: el link del cliente y el PDF pintan lo que ya quedó en la sección.
+     */
+    catalogoFase2?: import("@/lib/business-cases/fase-2").CasoParaLaFase2[];
     /**
      * La aprobación de un descuento grande (2026-10-18, lib/business-cases/descuento.ts). SOLO lo arma el editor: la
      * franja que la pide es chrome de edición y no existe en la propuesta publicada ni en el PDF.

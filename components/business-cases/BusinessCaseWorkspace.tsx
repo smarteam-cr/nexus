@@ -37,6 +37,7 @@ import { hubsVendidosDe, SOLUCION_SECTION_KEY } from "@/lib/landing/hubs-solucio
 import { inversionDelDocumento } from "@/lib/landing/forma-de-pago";
 import type { PaisDelCliente } from "@/lib/business-cases/pais-del-cliente";
 import type { AprobacionDeDescuento } from "@/lib/business-cases/descuento";
+import { casosParaLaFase2, type CasoParaLaFase2 } from "@/lib/business-cases/fase-2";
 import { useCanvasSections, type SectionWithBlocks } from "@/components/canvas/useCanvasSections";
 import { defsForCanvas } from "@/components/landing/configs/templates.defs";
 import { useEjecutarOperacionesDelChat } from "@/components/asistente/ejecutar-operaciones";
@@ -182,6 +183,17 @@ export default function BusinessCaseWorkspace({
   useEffect(() => {
     void cargarPreventa();
   }, [cargarPreventa]);
+
+  // Los casos del catálogo con su precio mínimo, para el selector de «Fase 2» (lib/business-cases/fase-2.ts). Si falla, la
+  // sección se sigue llenando a mano.
+  const [catalogoFase2, setCatalogoFase2] = useState<CasoParaLaFase2[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    fetchJson<{ casos: CasoParaLaFase2[] }>(`/api/business-cases/${bcId}/fase-2`)
+      .then((r) => { if (vivo) setCatalogoFase2(r.casos); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [bcId]);
 
   /** Aprueba el descuento de la versión que se está viendo. El porcentaje lo calcula el servidor con lo guardado. */
   const aprobarDescuento = useCallback(async () => {
@@ -807,6 +819,7 @@ export default function BusinessCaseWorkspace({
                       hubsVendidos,
                       inversion: inversionDelDocumento(sectionsData),
                       pais: paisDelCliente ?? null,
+                      catalogoFase2: casosParaLaFase2(catalogoFase2, sectionsData),
                       // El cierre muestra a quién llamar, como lo verá el cliente al subirla.
                       responsable: casosDeLaPreventa.datos?.responsable ?? null,
                       descuento: descuento

@@ -457,6 +457,8 @@ describe("un renderer, un contrato de datos", () => {
     // ── Módulos de canvas: propios de UNA pieza.
     kickoff_equipo: "modulo",
     kickoff_horarios: "modulo",
+    /* La fase 2 recomendada (2026-12-02, Elías con Líneas Hospitalarias): solo la propuesta de HubSpot. */
+    casos_fase_2: "modulo",
     kickoff_canales: "modulo",
     kickoff_procesos: "modulo",
     kickoff_compara: "modulo",
@@ -626,8 +628,9 @@ describe("BC_TEMPLATES: toda def resuelve renderer y las keys están congeladas"
 
   it("snapshot de keys por template (cambiarlas = decisión de producto)", () => {
     // `posicion_escala` (2026-09-12, Elías): la Escala posiciona desde la propuesta.
+    // `casos_fase_2` (2026-12-02, Elías con Líneas Hospitalarias): la siguiente etapa recomendada, que no suma.
     expect(BC_TEMPLATES.hubspot_v1.sections.map((d) => d.key)).toEqual([
-      "hero", "dolores", "posicion_escala", "antes_despues", "solucion", "casos_de_uso", "roi",
+      "hero", "dolores", "posicion_escala", "antes_despues", "solucion", "casos_de_uso", "casos_fase_2", "roi",
       "cronograma", "inversion", "forma_de_pago", "partner", "cta", "arquitectura_tecnologica", "mapeo_procesos",
     ]);
     expect(BC_TEMPLATES.website_v1.sections.map((d) => d.key)).toEqual([
