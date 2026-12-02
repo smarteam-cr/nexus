@@ -29,6 +29,7 @@ import DocumentAssist from "@/components/ai/DocumentAssist";
 import DownloadPdfButton from "@/components/business-cases/DownloadPdfButton";
 import { MarcoDelDocumento } from "@/components/clients/MarcoDelDocumento";
 import type { VersionMeta } from "@/components/business-cases/bc-workspace-shared";
+import { cambiosSinSubirEnElServidor, type SubidaAlCliente } from "@/lib/business-cases/cambios-sin-subir";
 import LandingView, { type LandingSectionData } from "@/components/landing/LandingView";
 import { catalogoLegible, TIPO_POR_DEFECTO } from "@/lib/landing/catalogo-de-secciones";
 import { ElegirModulo } from "./BibliotecaDeModulos";
@@ -133,6 +134,8 @@ export default function BusinessCaseWorkspace({
   const [published, setPublished] = useState(!!publishedAt);
   const [subidaEn, setSubidaEn] = useState<string | null>(publishedAt);
   const [dirty, setDirty] = useState(!publishedAt);
+  // Lo subido según el servidor (canvas-meta): con qué versión y a qué hora, para «Cambios sin subir» (2026-12-02).
+  const [subida, setSubida] = useState<SubidaAlCliente | null>(null);
   const [accessNonce, setAccessNonce] = useState(0);
   // Títulos marcados en los casos de uso (los reporta el Contexto; null = no montado). Solo para el aviso al subir.
   const [ucSelectedTitles, setUcSelectedTitles] = useState<string[] | null>(null);
@@ -156,8 +159,9 @@ export default function BusinessCaseWorkspace({
   const loadMeta = useCallback(
     async (preferCanvasId?: string) => {
       try {
-        const m = await fetchJson<{ activeCanvasId: string | null; versions: VersionMeta[] }>(`/api/business-cases/${bcId}/canvas-meta`);
+        const m = await fetchJson<{ activeCanvasId: string | null; versions: VersionMeta[]; subida?: SubidaAlCliente | null }>(`/api/business-cases/${bcId}/canvas-meta`);
         setVersions(m.versions);
+        setSubida(m.subida ?? null);
         setCanvasId((prev) =>
           preferCanvasId ?? (prev && m.versions.some((v) => v.canvasId === prev) ? prev : (m.activeCanvasId ?? "")),
         );
@@ -172,6 +176,7 @@ export default function BusinessCaseWorkspace({
   useEffect(() => {
     void loadMeta();
   }, [loadMeta]);
+
 
   const cargarPreventa = useCallback(async () => {
     try {
@@ -409,6 +414,8 @@ export default function BusinessCaseWorkspace({
       setPublished(true);
       setSubidaEn(new Date().toISOString());
       setDirty(false);
+      // Lo subido ahora es esta versión, con la hora del servidor (la del navegador puede ir atrasada).
+      void loadMeta(canvasId);
       setAccessNonce((n) => n + 1);
       toast.success("Subida. El cliente ya ve esta propuesta.");
     } catch (e) {
@@ -423,7 +430,11 @@ export default function BusinessCaseWorkspace({
   const isTemplate = activeVersion === 0;
   const generadas = versions.filter((v) => v.version > 0);
   const ultima = generadas.reduce((m, v) => Math.max(m, v.version), 0);
-  const unpublished = !published || dirty;
+  /* Lo que el cliente no ve: lo editado en esta pestaña (`dirty`) o, según el servidor, otra versión que la subida o una
+     edición posterior por otro camino. Derivado: al volver a la versión subida y al día, se apaga solo. */
+  const cambiosFuera = published && !isTemplate && cambiosSinSubirEnElServidor(canvasId, versions, subida);
+  const hayCambios = dirty || cambiosFuera;
+  const unpublished = !published || hayCambios;
 
   const deleteCanvas = async (cid: string) => {
     try {
@@ -478,7 +489,7 @@ export default function BusinessCaseWorkspace({
             ? { nota: "Sin generar", tono: "vacio" }
             : !published
               ? { nota: `Propuesta ${ultima} · sin subir`, tono: "pendiente" }
-              : dirty
+              : hayCambios
                 ? { nota: "Cambios sin subir", tono: "pendiente" }
                 : { nota: "Subida, al día", tono: "listo" },
     compartir: !compartida
@@ -649,7 +660,7 @@ export default function BusinessCaseWorkspace({
                     unpublished ? "border-warn-line bg-warn-surface text-warn-ink" : "border-success-line bg-success-surface text-success-ink",
                   )}
                 >
-                  {!published ? "Sin subir" : dirty ? "Cambios sin subir" : "Subida, al día"}
+                  {!published ? "Sin subir" : hayCambios ? "Cambios sin subir" : "Subida, al día"}
                 </span>
               )}
             </div>

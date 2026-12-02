@@ -142,6 +142,8 @@ export async function POST(
   const responsable = await responsableDeLaPropuesta(id).catch(() => null);
 
   const snapshot = {
+    // Qué versión se subió (2026-12-02): el editor la compara con la que se mira para decir «Cambios sin subir».
+    canvasId: canvas.id,
     name: bc.name,
     clientName: bc.client.name,
     clientLogoUrl: bc.client.logoUrl,
