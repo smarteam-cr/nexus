@@ -13,11 +13,14 @@ import { diaConAnio } from "./fechas";
 import { reunionesDeLaExploracion } from "./fuentes";
 import { claveDeReunion } from "./guia";
 import { leerLoLeido } from "./lo-leido";
+import { reunionesConElDemoPrimero, ROTULO_DEL_DEMO } from "@/lib/casos-de-uso/reglas-de-la-sugerencia";
 import type { FilaDeExploracion } from "./servidor";
 
 /** Cuántas reuniones recientes lee y cuánto de cada minuta: alcanza para el contexto sin inflar el pedido. */
 const REUNIONES_QUE_LEE = 6;
 const LARGO_DE_UNA_MINUTA = 1500;
+/** El demo va con más de su minuta: es lo que el cliente vio. */
+const LARGO_DE_LA_MINUTA_DEL_DEMO = 3000;
 
 /** Lo de la fila que hace falta para saber cuáles son las reuniones de la preventa. */
 export type FilaParaLasReuniones = Pick<FilaDeExploracion, "id" | "clientId" | "projectId" | "createdAt" | "test">;
@@ -42,18 +45,24 @@ export async function minutasRecientes(fila: FilaParaLasReuniones, estado: Estad
     fuera: estado.contenido.fuera,
     elegidas: estado.contenido.reunionesElegidas,
   }).catch(() => []);
-  const reuniones = todas
-    .filter((r) => r.origen === "meet" && !r.legado && !r.puertasAdentro && !fuera.has(claveDeReunion(r)))
-    .sort((a, b) => b.fecha.localeCompare(a.fecha))
-    .slice(0, REUNIONES_QUE_LEE)
-    .map((r) => ({ id: r.id, title: r.titulo, date: r.fecha }));
-  if (!reuniones.length) return "";
+  const candidatas = todas.filter((r) => r.origen === "meet" && !r.legado && !r.puertasAdentro && !fuera.has(claveDeReunion(r)));
+  if (!candidatas.length) return "";
+  /* Los participantes, para reconocer el demo de HubSpot (2026-12-02). Son reuniones que ya salieron del chokepoint:
+     esto solo les lee una columna más. */
+  const conParticipantes = await prisma.firefliesSession
+    .findMany({ where: { id: { in: candidatas.map((r) => r.id) } }, select: { id: true, participants: true } })
+    .catch(() => []);
+  const participantes = new Map(conParticipantes.map((s) => [s.id, s.participants]));
+  const reuniones = reunionesConElDemoPrimero(candidatas, participantes, REUNIONES_QUE_LEE);
   const minutas = await prisma.sessionMinute
-    .findMany({ where: { sessionId: { in: reuniones.map((r) => r.id) } }, select: { sessionId: true, summary: true } })
+    .findMany({ where: { sessionId: { in: reuniones.map((x) => x.reunion.id) } }, select: { sessionId: true, summary: true } })
     .catch(() => []);
   return reuniones
-    .map((r) => ({ r, m: minutas.find((x) => x.sessionId === r.id)?.summary?.trim() }))
+    .map((x) => ({ ...x, m: minutas.find((m) => m.sessionId === x.reunion.id)?.summary?.trim() }))
     .filter((x) => x.m)
-    .map((x) => `- ${x.r.title} (${diaConAnio(x.r.date)}): ${x.m!.slice(0, LARGO_DE_UNA_MINUTA)}`)
+    .map(
+      (x) =>
+        `- ${x.demo ? `${ROTULO_DEL_DEMO} ` : ""}${x.reunion.titulo} (${diaConAnio(x.reunion.fecha)}): ${x.m!.slice(0, x.demo ? LARGO_DE_LA_MINUTA_DEL_DEMO : LARGO_DE_UNA_MINUTA)}`,
+    )
     .join("\n");
 }

@@ -394,6 +394,8 @@ export const CasoDeUsoElegidoSchema: z.ZodType<CasoDeUsoElegido> = z.object({
     .array(z.object({ con: ID_CASO_DE_USO, tipo: z.enum(TIPOS_DE_CONEXION), porQue: texto(MAX_LARGO_DEL_PORQUE_DE_LA_CONEXION + 20).optional() }))
     .max(MAX_CONEXIONES_POR_CASO)
     .optional(),
+  // 2026-12-02 (lib/casos-de-uso/reglas-de-la-sugerencia.ts): el vendedor lo renombró; ningún agente pisa ese título.
+  renombrado: z.object({ antes: textoLleno(200), en: z.string().min(10).max(40) }).optional(),
 });
 
 /** La lectura del consultor que miró el agente al generar (lib/casos-de-uso/lectura-del-consultor.ts). */

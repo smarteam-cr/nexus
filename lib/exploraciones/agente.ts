@@ -29,8 +29,9 @@ import { huellaDeLoQueLee, type RevisionDeLosCasos } from "@/lib/casos-de-uso/pe
 import type { OrdenDeLosCasos } from "@/lib/casos-de-uso/orden";
 import { casaParaElAgente, casosQueNoCalzanConSuCrm } from "@/lib/casos-de-uso/capas";
 import type { LecturaDelConsultor } from "@/lib/casos-de-uso/lectura-del-consultor";
+import { cupoDeCasos, MAX_CASOS_DE_LA_PREVENTA } from "@/lib/casos-de-uso/reglas-de-la-sugerencia";
 import { CARACTERES_DE_LA_LECTURA, leerLaLectura, pedidoDeLaLectura, SESIONES_DE_LA_LECTURA, type ContextoDeLaLectura } from "./lectura-del-consultor-pedido";
-import type { FilaParaLasReuniones } from "./minutas-de-la-preventa";
+import { minutasRecientes, type FilaParaLasReuniones } from "./minutas-de-la-preventa";
 import { ordenarLosCasos } from "./orden-de-los-casos";
 import { leerLaRevision, porQueDelCaso } from "./personalizar-pedido";
 import { humanizeAgentError } from "@/lib/agents/anthropic-error";
@@ -954,7 +955,8 @@ async function armarElPosicionamiento(
 /**
  * Los casos de uso: el agente parte del catálogo de Smarteam (lib/casos-de-uso, los que tocan las áreas en juego)
  * y propone uno propio solo si ninguno calza, a partir de dónde parece estar cada equipo, lo que le falta y sus
- * metas. Cada tanda no repite lo que ya está ni lo que el vendedor descartó. No lee HubSpot ni las reuniones.
+ * metas. Cada tanda no repite lo que ya está ni lo que el vendedor descartó. No lee HubSpot. Desde el 2026-12-02 lee las
+ * minutas de la preventa, con el demo de HubSpot primero, y trae como mucho los casos que faltan para el tope de 6.
  * Desde el 2026-11-08 arma cada caso con actividades de la biblioteca y propone el argumento de valor, con lo que ya se
  * leyó de las reuniones (sus resúmenes), los hallazgos y «Lo que ya sabemos». Con `regenerar`, vuelve a armar los elegidos.
  */
@@ -976,8 +978,15 @@ async function proponerCasos(
   await fase(runId, "Mirando dónde está cada equipo…");
   const regenerar = opts.regenerar === true;
   const revisar = !regenerar && opts.revisar === true;
-  // Lo que confirmó el equipo y lo que aceptó el cliente (23 nov): pesa más que lo estimado.
-  const ctx = { ...contextoDeLosCasos(ex, { regenerar, revisar }), confirmado: await loConfirmadoParaLosCasos(exploracionId, ex.fila.clientId) };
+  /* Lo que confirmó el equipo y lo que aceptó el cliente (23 nov): pesa más que lo estimado. Y desde el 2026-12-02 las
+     minutas de la preventa, con el demo de HubSpot primero (minutasRecientes, del chokepoint de sesiones: invariante 1). */
+  const [confirmado, reuniones] = await Promise.all([loConfirmadoParaLosCasos(exploracionId, ex.fila.clientId), minutasRecientes(ex.fila, ex.estado)]);
+  const ctx = { ...contextoDeLosCasos(ex, { regenerar, revisar }), confirmado, reuniones };
+  if (!regenerar && !revisar && cupoDeCasos(ctx.ocupados ?? 0) === 0) {
+    throw new FalloDeLaExploracion(
+      `La lista ya tiene ${MAX_CASOS_DE_LA_PREVENTA} casos, el tope. Quita o descarta uno para pedir otra sugerencia, o usa «Revisar» para ver si alguno cambió.`,
+    );
+  }
   await fase(
     runId,
     regenerar ? "Volviendo a armar los casos con la biblioteca de actividades…" : revisar ? "Revisando los casos con lo que se sabe hoy…" : "Pensando qué casos de uso sugerir y por qué…",
@@ -1197,6 +1206,9 @@ export function contextoDeLosCasos(
       return casaParaElAgente(casa, hubspot, (l) => ex.escala.niveles.find((n) => n.letra === l)?.nombre ?? l);
     })(),
     negocio: negocioParaLosCasos(ex.estado),
+    // 2026-12-02 (reglas-de-la-sugerencia.ts): el tope de 6 cuenta los elegidos y los sugeridos que siguen (al regenerar,
+    // `pendientesQueSiguen` ya deja afuera las sugerencias sin armar, que quedan aparte).
+    ocupados: new Set([...Object.keys(ex.estado.contenido.casosDeUso), ...pendientesQueSiguen.map((it) => (it.destino as { useCaseId: string }).useCaseId)]).size,
     enLaLista: candidatosAlOrden(ex.estado, ex.escala, pendientes, []).map((c) => ({ id: c.id, titulo: c.titulo })),
     catalogo,
     ...(regenerar ? { biblioteca: bibliotecaLigera(bibliotecaDeActividades()), porDefecto } : {}),
@@ -1205,7 +1217,8 @@ export function contextoDeLosCasos(
       ? {
           rearmar: Object.entries(ex.estado.contenido.casosDeUso).map(([id, c]) => ({
             id,
-            titulo: c.tituloDelCatalogo ? c.titulo : (casoDeLaPreventa(id)?.titulo ?? tituloVigente(c.titulo)),
+            // Renombrado por el vendedor (2026-12-02), su nombre se queda.
+            titulo: c.tituloDelCatalogo || c.renombrado ? c.titulo : (casoDeLaPreventa(id)?.titulo ?? tituloVigente(c.titulo)),
             ...(c.tituloDelCatalogo ? { tituloDelCatalogo: c.tituloDelCatalogo } : {}),
             areaId: c.areaId,
             actividades: actividadesDelElegido(c, porDefecto[casoDeLaPreventa(id)?.id ?? ""]),

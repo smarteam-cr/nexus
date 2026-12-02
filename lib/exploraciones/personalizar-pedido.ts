@@ -26,6 +26,7 @@ import {
 } from "@/lib/casos-de-uso/armado";
 import { laPersonalizacionSeUsaSola, validarCambiosDelAgente, validarRevisionDelAgente, type CambioDeLaRevision, type Personalizacion } from "@/lib/casos-de-uso/personalizar";
 import { REGLAS_DE_LAS_ACTIVIDADES } from "@/lib/casos-de-uso/orden";
+import { ROTULO_DEL_DEMO } from "@/lib/casos-de-uso/reglas-de-la-sugerencia";
 import {
   actividadesParaElAgente,
   armarConLaBiblioteca,
@@ -122,6 +123,8 @@ Reglas:
 
 ${REGLAS_DE_LAS_ACTIVIDADES}
 
+- Los pasos que la empresa necesita y que son parte de este caso (el paso de los leads de Marketing a Ventas, las cadencias o secuencias de seguimiento, medir los canales con reportes) entran AQUÍ como actividades: no son otro caso.
+- Si una reunión abre con ${ROTULO_DEL_DEMO}, es el demo que HubSpot le hizo al prospecto: lo que vio ahí y le gustó pesa más que lo de las otras reuniones.
 - «cambios» es lo primero que lee el vendedor: de una a tres líneas de 15 palabras como mucho, cada una con lo que cambió y el hecho que lo explica («Sin importar datos: ya trabajan en HubSpot.»). Solo lo que de verdad hiciste en «actividades».
 - En los textos, las actividades van por su NOMBRE («Limpiar los datos»), nunca por su id («limpiar-los-datos»): el id va solo en «actividadId».
 - Para subir el ticket: los números del cliente copiados tal cual de abajo, con su fuente. Si no hay números para la cuenta, NO inventes ni estimes una cifra: en «falta» van las preguntas para conseguirlos.

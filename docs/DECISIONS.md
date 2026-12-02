@@ -8489,6 +8489,53 @@ le pregunta a la persona del cliente.
     US$ 0,08 y 13-16 s (24 mil de entrada: dos transcripciones), en paralelo, solo si el consultor escribió; ordenar
     US$ 0,037 y 10-11 s (0,035 y 12 s); aceptar uno US$ 0,06 y 29-32 s (0,054 y 26 s). Una vuelta con lectura, unos
     US$ 0,20 (antes 0,11) en el mismo minuto.
+- **2026-12-02 (Elías, después de revisar los sugeridos de Líneas Hospitalarias, donde estuvo en una reunión): menos casos
+  y mejores, el demo de HubSpot primero, y renombrar.** Fallaba así: «Integrar el ERP Seven con HubSpot para Salud en
+  Casa» hablaba de una app del marketplace que nadie nombró (se habló de una API); «Entregar a Ventas los leads de
+  campañas calificados a tiempo» y «Automatizar la cadencia de seguimiento a clínicas e IPS» eran pasos de otros casos;
+  «Medir cuánto cuesta cada venta por canal» se justificaba con el presupuesto que aprueba la junta, que es justo lo que
+  arman estos casos; y salían casos para llenar. Reemplaza lo de arriba donde lo contradice
+  (`lib/casos-de-uso/reglas-de-la-sugerencia.ts`):
+  - **Un caso es un resultado que el cliente compra, con un equipo que lo usa.** Lo que es un paso de otro caso (el paso
+    de los leads a Ventas, las cadencias o secuencias, medir los canales con reportes) entra como ACTIVIDAD de ese caso.
+    Tres casos del catálogo lo dicen en su ficha (`esPasoDe`): «Automatizar la cadencia de seguimiento a prospectos» es
+    paso del proceso comercial; «Entregar a Ventas los leads calificados a tiempo», del de marketing o del comercial; y
+    «Medir cuánto cuesta cada venta por canal», del de marketing. Con su caso en la lista (elegido, sugerido, o uno de
+    esta respuesta que QUEDÓ: los pasos se leen al final, para no perder los dos si su caso se cae por otra regla), el
+    código lo descarta como sugerencia del agente y lo saca de los que sugiere la escala; sin él, puede ir solo (un cliente que ya tiene marketing en HubSpot y quiere solo la cadencia). Lo ya elegido
+    no se toca. El pedido de la personalización también lo dice: esos pasos van como actividades del caso que se acepta.
+  - **Tope de 6 casos en la lista del agente** (elegidos más sugeridos que siguen; `MAX_CASOS_DE_LA_PREVENTA`), sin
+    obligación de llegar: una tanda nueva tiene el cupo que queda, y con la lista llena «Sugerir» responde que está en el
+    tope (sin gastar; «Revisar» sigue). El tope por área (4) sigue. *Por
+    qué en el código:* el pedido ya decía «menos es mejor» y salían igual siete.
+  - **Nada de herramientas que no se nombraron.** El agente no puede escribir una app del marketplace, un conector, un
+    plugin ni una plataforma de integración (Zapier, Make, n8n, Data Hub…) que no aparezca en lo que leyó («app» sola no
+    cuenta: «la app de WhatsApp Business» es un canal del cliente; sí «app del marketplace», «app de HubSpot»); si se habló de
+    API, la integración se describe como integración por API (con middleware si hace falta). El código lo verifica con
+    una lista de esas palabras (`herramientasNoHabladas`): en un caso del catálogo, el título o la descripción que las
+    traen vuelven a los de su ficha; en uno propio, o si están en la razón, el caso se descarta. ⚠ Solo cubre esa lista:
+    un nombre propio inventado (otro producto) no lo caza el código, solo el pedido.
+  - **Prohibido justificar un caso con el presupuesto o con la aprobación de la propuesta misma** (razonamiento
+    circular). El pedido lo dice y el código descarta el caso cuya razón, descripción o porqué junta el presupuesto, o
+    «esta propuesta» o «esta inversión», con aprobarla o justificarla (`justificaConLaPropuesta`). Estrecha a propósito:
+    «no pueden justificar la inversión en pauta» o «cada propuesta comercial la aprueba el gerente» son necesidades del
+    cliente y quedan.
+  - **El demo de HubSpot pesa más que las otras reuniones:** es lo que el cliente vio y le gustó. Es la reunión de la
+    preventa con alguien de `@hubspot.com` entre los participantes o con «demo» y «HubSpot» en el título
+    (`esElDemoDeHubspot`; una reunión pegada a mano trae solo el título, así que se nombra «Demo HubSpot …»). Sus minutas van PRIMERO y marcadas, aunque no esté entre las 6 más
+    recientes (`minutasRecientes`, que leen el que sugiere, el que ordena, el que personaliza y «Mejorar con IA»), y el
+    pedido de cada uno lo dice. **El agente que sugiere ahora lee las minutas de la preventa** (antes no leía reuniones):
+    sin ellas no podía saber qué herramientas se nombraron ni qué mostró el demo. Lo que escribe lo ve el cliente, así
+    que el pedido le dice que de las reuniones tome lo que el cliente necesita, lo que vio y lo que nombró, nunca el
+    presupuesto, quién decide ni opiniones; y la verificación de cifras de lo que es para el vendedor las suma a lo que
+    se sabe. La huella de novedades no cambia (las minutas van aparte de `exploracion`).
+  - **Renombrar un caso elegido desde la pantalla** («Renombrar» en su fila: `renombrarCaso` arma el caso y va por la op `casoDeUso` de siempre). El nombre del vendedor
+    queda con `renombrado` (el título de antes y cuándo): ningún agente lo pisa después. «Usar la nueva» de una
+    personalización o de «Regenerar» trae el título viejo de cuando se pidió, así que al usarla se queda el nombre del
+    vendedor (`conElNombreDelVendedor`); el orden no titula los elegidos; «Regenerar» ya conservaba el título de lo
+    elegido. El título de antes sigue contando como el mismo caso para que el agente no lo vuelva a proponer
+    (`titulosDelCaso`). *Dueño del título:* el agente que sugiere titula los casos que propone y el que ordena, solo los
+    de la escala sin elegir; una vez elegido, el título es del vendedor. Se deshace con el aviso o Ctrl+Z.
 
 ### Los casos de uso en la propuesta: una fila por caso, con «Qué hacemos» y «Qué logras» (2026-11-30)
 

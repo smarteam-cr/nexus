@@ -48,6 +48,7 @@ import { vuelveASugeridos, type Personalizacion, type RevisionDeLosCasos } from 
 import type { OrdenDeLosCasos } from "@/lib/casos-de-uso/orden";
 import type { CapaDelCaso, ConexionDelCaso } from "@/lib/casos-de-uso/capas";
 import type { LecturaDelConsultor } from "@/lib/casos-de-uso/lectura-del-consultor";
+import { conElNombreDelVendedor, type CasoRenombrado } from "@/lib/casos-de-uso/reglas-de-la-sugerencia";
 import { CLAVE_DE_LA_PAGINA, MAX_TEXTO_DE_LA_PAGINA, MAX_TEXTOS_DE_LA_PAGINA } from "@/lib/external/textos-de-la-pagina";
 import {
   definicionDe,
@@ -188,6 +189,11 @@ export interface CasoDeUsoElegido {
   capa?: CapaDelCaso;
   /** 2026-11-09: los casos de esta preventa en los que se apoya o a los que alimenta (los propone el agente). Va después de ellos. */
   conexiones?: ConexionDelCaso[];
+  /**
+   * 2026-12-02 (lib/casos-de-uso/reglas-de-la-sugerencia.ts): el vendedor lo renombró (el título de antes y cuándo). Ningún
+   * agente pisa ese título: al usar una versión nueva del caso se queda el suyo (`conElNombreDelVendedor`).
+   */
+  renombrado?: CasoRenombrado;
 }
 
 /** El id de un caso de uso que propuso el agente sin el catálogo: sale del título. */
@@ -1521,7 +1527,14 @@ function usarUna(
   const previo = usadasAntes.find((u) => u.siguiente === item.id)?.id ?? lista[posicion - 1]?.id ?? null;
   const siguiente = usadasAntes.find((u) => u.previo === item.id)?.id ?? lista[posicion + 1]?.id ?? null;
   const antes = lugarDe(estado, item);
-  const r0 = aplicarAlDestino(estado, item.destino, x.valor === undefined ? item.valor : x.valor, validez, validador);
+  const entrante = x.valor === undefined ? item.valor : x.valor;
+  /* 2026-12-02 (reglas-de-la-sugerencia.ts): la versión nueva de un caso que el vendedor renombró trae el título de
+     cuando se pidió; se queda el nombre del vendedor. */
+  const valor =
+    item.destino.tipo === "casoDeUso" && esObjeto(entrante) && typeof entrante.titulo === "string"
+      ? conElNombreDelVendedor(estado.contenido.casosDeUso[item.destino.useCaseId], entrante as unknown as CasoDeUsoElegido)
+      : entrante;
+  const r0 = aplicarAlDestino(estado, item.destino, valor, validez, validador);
   if (!r0.ok) return r0;
   // El nivel de una parte guarda quién lo validó (26 nov), ANTES de tomar `despues`: deshacer compara con lo que quedó.
   const r = item.destino.tipo === "nivel" ? { ...r0, estado: conQuienLaValido(r0.estado, item.destino.dimensionId, quien) } : r0;

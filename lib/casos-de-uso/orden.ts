@@ -36,12 +36,13 @@ Buenos:
 - «Estandarizar el proceso comercial de tus servicios SaaS»
 - «Estructurar el centro de ayuda de tu equipo de soporte»
 - «Registrar las conversaciones de WhatsApp en HubSpot»
-- «Medir cuánto cuesta cada venta por canal»
+- «Integrar los pedidos de tu ERP con HubSpot por API»
 Malos (y cómo quedarían):
 - «Vende con el mismo guion y un seguimiento que no se olvida» → no dice qué compra, metáfora y dos ideas: «Estandarizar el proceso comercial de tus servicios SaaS».
-- «Seguimiento a prospectos con la misma cadencia para todos» → describe un efecto, no lo que compra: «Automatizar la cadencia de seguimiento a tus prospectos».
+- «Seguimiento a prospectos con la misma cadencia para todos» → describe un efecto, no lo que compra; y la cadencia es un paso del proceso comercial, no un caso aparte: va como actividad de «Estandarizar el proceso comercial de tus servicios SaaS».
 - «Integra WhatsApp y unifica tus conversaciones en HubSpot» → dos verbos para lo mismo: «Registrar las conversaciones de WhatsApp en HubSpot».
-- «Configuración de secuencias en HubSpot» → el nombre técnico del trabajo: «Automatizar la cadencia de seguimiento a tus prospectos».
+- «Configuración de secuencias en HubSpot» → el nombre técnico del trabajo: «Estandarizar el proceso comercial en HubSpot» (las secuencias van como actividad).
+- «Integrar el ERP con HubSpot con una app del marketplace» → nombra una app que nadie mencionó; si se habló de una API: «Integrar los pedidos de tu ERP con HubSpot por API».
 - «Cada asesor vende en el CRM y ves en qué va cada negocio» → dos ideas unidas con «y», y no dice qué compra: «Estandarizar el proceso comercial en HubSpot».`;
 
 /**
@@ -53,6 +54,7 @@ Malos (y cómo quedarían):
 export const REGLAS_DE_LAS_ACTIVIDADES = `El NOMBRE de cada actividad dice el trabajo concreto con lo de ESTA empresa: qué datos, qué proceso, qué regla o qué canal. Nunca el nombre general de la biblioteca solo («Configurar en HubSpot», «Consensuar una configuración», «Importar datos»): ese va en «actividadId».
 - Empieza con el verbo de la actividad y nombra el objeto de esta empresa: sus cuentas, sus marcas, su cotización, su canal.
 - Es la MISMA actividad de la biblioteca, con el mismo tiempo: el nombre no la agranda.
+- Ninguna herramienta, app del marketplace, conector ni plataforma de integración que no se haya nombrado en lo que tienes (2026-12-02): si se habló de una API, la actividad dice «por API» (con un middleware si hace falta), nunca «instalar la app» ni «configurar el conector».
 - En la base de un área (la implementación del proceso) de una empresa que todavía no trabaja en HubSpot, trae lo que ya tiene: sus cuentas o su cartera con el dueño de cada una (Importar datos), salvo que la venta ya lleve la migración desde otro CRM.
 Por ejemplo, en una empresa que vende un software por suscripción a hoteles, con tres marcas, el caso «Estandarizar el proceso comercial de tus servicios SaaS» lleva:
 - «Importar las cuentas de hospedajes con su ejecutivo» (Importar datos)
