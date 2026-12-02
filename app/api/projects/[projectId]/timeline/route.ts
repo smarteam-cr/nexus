@@ -78,6 +78,7 @@ import type { ProjectSummary } from "@/lib/portfolio/summary";
 import { limitesDeLaFila, type LimitesDelCronograma } from "@/lib/timeline/limites";
 import { SELECT_LIMITES, conSemanaCeroDelPipeline } from "@/lib/timeline/limites-servidor";
 import { semanasQueCaben } from "@/lib/timeline/weeks";
+import { publicadoConTareas } from "@/lib/timeline/foto-publicada";
 // Auditoría del deshacer (2026-10-05): la versión de la foto (T2), recrear lo borrado (T1) y el borrado
 // explícito de la persona (T5). Puro, con sus tests en lib/timeline/guardado-del-cronograma.test.ts.
 import {
@@ -191,6 +192,9 @@ interface TimelineResponse {
    *  Persiste aunque se despublique → distingue 1ra publicación (sin modal de motivo, #3) de
    *  re-publicación, y bloquea "Generar cronograma" sobre un cronograma ya vivo (#2). */
   hasPublishedOnce: boolean;
+  /** Publicado Y con tareas en la foto que ve el cliente (lib/timeline/foto-publicada.ts). Sin esto, «Generar
+   *  cronograma» se ofrece aunque esté publicado (Total Finco, 2 dic 2026). */
+  publicadoConTareas: boolean;
   /**
    * Las particularidades que el cliente REALMENTE está leyendo hoy — las del `publishedSnapshot`
    * congelado, NO las que tienen `visibleExternal` en vivo.
@@ -458,6 +462,7 @@ async function loadTimeline(projectId: string): Promise<TimelineResponse | { exi
     detailConfirmedAt: tl.detailConfirmedAt?.toISOString() ?? null,
     timelinePublishedAt: proyecto.timelinePublishedAt?.toISOString() ?? null,
     hasPublishedOnce: tl.publishedSnapshot != null,
+    publicadoConTareas: publicadoConTareas(tl.publishedSnapshot),
     publicadas: readPublishedParticularidades(tl.publishedSnapshot),
     kickoffSessionDate: kickoffDate?.toISOString() ?? null,
     pendingProposal: (tl.pendingProposal as PutBody | null) ?? null,

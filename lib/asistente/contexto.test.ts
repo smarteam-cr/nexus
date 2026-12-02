@@ -380,7 +380,7 @@ describe("el contexto del cronograma dice lo que el chat necesita para hablar de
     const tramo = src.slice(i, src.indexOf("const fases = timeline.phases", i));
     expect(tramo).toContain('t.source === "AGENT" || t.source === "MODIFIED"');
     expect(tramo, "la línea dejó de salir del armador que sigue a la pantalla").toContain("lineaParaRehacerTodo({");
-    expect(tramo, "la línea dejó de saber si el cronograma ya se subió").toContain("publicadoAlgunaVez: publicaciones > 0");
+    expect(tramo, "la línea dejó de saber si el cronograma ya se subió").toContain("publicadoAlgunaVez: publicadoConTareas(fotoPublicada)");
     expect(tramo, "la línea dejó de saber si hay cambios de fases sin decidir").toContain(
       "cambiosDeFasesSinDecidir: propuestasPendientes > 0",
     );
@@ -391,6 +391,28 @@ describe("el contexto del cronograma dice lo que el chat necesita para hablar de
       "prisma.projectTimeline.count({ where: { projectId, pendingProposal: { not: Prisma.DbNull } } })",
     );
     expect(src, "la línea del botón dejó de entrar al contexto").toContain('["", paraRehacerTodo]');
+  });
+
+  it("⛔ publicado SIN NINGUNA tarea vuelve a ofrecer «Generar cronograma» (Total Finco, 2 dic 2026)", () => {
+    /* Total Finco se subió al cliente solo con sus fases y quedó sin ningún botón: «Generar» pedía
+       nunca publicado y «Regenerar» pedía tareas de la IA. Publicado sin ninguna tarea no tiene fechas ni
+       avance que perder. Se mira la FOTO que ve el cliente, no las tareas en pantalla (revisión: borrar las
+       tareas de un publicado no puede reabrir «Generar»). Las ediciones que la ponen en rojo: volver a
+       esconder «Generar» por haberse publicado, o decidir con lo que hay en pantalla en vez de la foto.
+       Los casos de la regla: lib/timeline/foto-publicada.test.ts. */
+    const canvas = soloCodigo(fs.readFileSync(path.join(RAIZ, "components/canvas/CronogramaCanvas.tsx"), "utf8"));
+    expect(canvas).toContain("setPublicadoConTareas(!!data.publicadoConTareas);");
+    expect(canvas, "la pantalla volvió a decidir con las tareas en pantalla").not.toMatch(/publicadoConTareas = hasPublishedOnce/);
+    const ruta = fs.readFileSync(path.join(RAIZ, "app/api/projects/[projectId]/timeline/route.ts"), "utf8");
+    expect(ruta, "la ruta dejó de decir si la foto publicada tiene tareas").toContain("publicadoConTareas: publicadoConTareas(tl.publishedSnapshot),");
+    expect(canvas, "el botón «Generar cronograma» dejó de mirar las tareas").toContain("!publicadoConTareas && !hasAiDetail ? (");
+    expect(canvas, "el aviso «Genera las tareas» dejó de mirar las tareas").toContain(
+      "{canEdit && !hasAiDetail && !publicadoConTareas && canGenerateTimeline",
+    );
+    expect(canvas, "queda un botón escondido solo por haberse publicado").not.toMatch(/!hasPublishedOnce && !hasAiDetail|!hasAiDetail && !hasPublishedOnce/);
+    // El chat dice lo mismo: publicado sin tareas = puede generar.
+    const sinTareasPublicado = lineaParaRehacerTodo({ conDetalleDeLaIA: false, publicadoAlgunaVez: false, cambiosDeFasesSinDecidir: false });
+    expect(sinTareasPublicado).toContain("«Generar cronograma»");
   });
 
   it("⛔ la línea «PARA REHACER TODO» nunca recomienda un botón que la pantalla no muestra", () => {

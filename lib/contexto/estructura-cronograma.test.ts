@@ -957,7 +957,7 @@ describe("G12 · la pantalla: la oferta de las tareas y lo que no puede perderse
     /* ⚠ ACTUALIZADA en la revisión de E4 (#5a), con esta razón: miraba `!hayBorrador`, y con una propuesta que no
        se sabe leer el cartel ofrecía «Genera las tareas», que terminaba en «resuélvela» sin barra donde hacerlo.
        Ahora `!proposal` (cualquier propuesta guardada). Volver a `!hayBorrador` la pone en rojo. */
-    const iCartel = src.indexOf("{canEdit && !hasAiDetail && !hasPublishedOnce && canGenerateTimeline && !proposal && !ofrecerTareas && (");
+    const iCartel = src.indexOf("{canEdit && !hasAiDetail && !publicadoConTareas && canGenerateTimeline && !proposal && !ofrecerTareas && (");
     expect(iCartel, "el cartel «Genera las tareas» se ofrece encima de una propuesta (legible o no)").toBeGreaterThan(-1);
     expect(src, "el cartel volvió a mirar solo lo que se sabe leer").not.toContain(
       "canGenerateTimeline && !hayBorrador && !ofrecerTareas && (",
@@ -1126,7 +1126,7 @@ describe("G12 · la pantalla: la oferta de las tareas y lo que no puede perderse
     expect(textoDeLaLineaDeTareas("ofrecer", null, null, false, true)?.secundaria).toBe("Ahora no");
     // ⚠ ACTUALIZADA en la revisión de E4 (#5a): `!proposal` en vez de `!hayBorrador` (la guarda, más arriba).
     expect(src, "el cartel ámbar dobla la oferta").toContain(
-      "{canEdit && !hasAiDetail && !hasPublishedOnce && canGenerateTimeline && !proposal && !ofrecerTareas && (",
+      "{canEdit && !hasAiDetail && !publicadoConTareas && canGenerateTimeline && !proposal && !ofrecerTareas && (",
     );
     // (4) Descartar lee si era de una fase y se lo dice al núcleo.
     const descartar = tramo("const discardProposal = async (", "const aplicarBorrador = async (");

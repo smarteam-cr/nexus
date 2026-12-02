@@ -452,6 +452,8 @@ export default function CronogramaCanvas({
   // ¿Se publicó al menos una vez? (publishedSnapshot != null). Gobierna: primera publicación
   // sin modal (#3) + bloquear "Generar cronograma" sobre un cronograma ya vivo (#2).
   const [hasPublishedOnce, setHasPublishedOnce] = useState(false);
+  // Publicado con tareas en lo que ve el cliente (lib/timeline/foto-publicada.ts): lo que esconde «Generar cronograma».
+  const [publicadoConTareas, setPublicadoConTareas] = useState(false);
   // Gate del detalle: las tareas por semana solo cruzan al cliente si esto != null. Antes se
   // seteaba SOLO como efecto oculto de "Subir al cliente" — ahora el CSE lo confirma explícito
   // ("Confirmar detalle") sin verse obligado a publicar (son dos decisiones distintas).
@@ -924,6 +926,7 @@ export default function CronogramaCanvas({
         setKickoffDate(data.kickoffSessionDate ? String(data.kickoffSessionDate).slice(0, 10) : "");
         setPublishedAt(data.timelinePublishedAt ?? null);
         setHasPublishedOnce(!!data.hasPublishedOnce);
+        setPublicadoConTareas(!!data.publicadoConTareas);
         setDetailConfirmedAt(data.detailConfirmedAt ?? null);
         setParticularidades((data.particularidades as GanttParticularidad[] | undefined) ?? []);
         setSugerencias((data.sugerencias as SugerenciaItem[] | undefined) ?? []);
@@ -985,6 +988,7 @@ export default function CronogramaCanvas({
         setPendingParticularidades(null);
         setPublishedAt(null);
         setHasPublishedOnce(false);
+        setPublicadoConTareas(false);
         setDetailConfirmedAt(null);
         setParticularidades([]);
         setSugerencias([]);
@@ -4002,10 +4006,10 @@ export default function CronogramaCanvas({
           )}
           {/* CTA bi-estado (#2): sin tareas (y nunca publicado) → "Generar cronograma" (crea las
               tareas iniciales); ya con tareas o publicado → "Chequear avance" (D.2). El gate
-              !hasPublishedOnce evita regenerar sobre un cronograma vivo (borraría fechas/avance),
-              aun si se borraron las tareas post-publicación. */}
+              !publicadoConTareas evita regenerar sobre un cronograma vivo (borraría fechas/avance).
+              Publicado sin ninguna tarea (Total Finco, 2 dic 2026) no tiene nada que perder: sí se ofrece. */}
           {canEdit && phases.length > 0 && !propuestaIlegible && (
-            !hasPublishedOnce && !hasAiDetail ? (
+            !publicadoConTareas && !hasAiDetail ? (
               // Cronograma VIRGEN: "Generar cronograma" solo si tiene el permiso; si no,
               // no mostrar nada (NO caer al botón de avance — no hay avance que chequear
               // sobre un esqueleto sin tareas y el usuario no puede generarlas).
@@ -4508,7 +4512,7 @@ export default function CronogramaCanvas({
               línea que ofrece las tareas (dos llamados a lo mismo). Revisión de E4 (#5a): ni con una que no se
               sabe leer (`!proposal`; el botón de arriba tampoco se ofrece): el enlace terminaba en «resuélvela»
               sin barra donde resolverla. */}
-          {canEdit && !hasAiDetail && !hasPublishedOnce && canGenerateTimeline && !proposal && !ofrecerTareas && (
+          {canEdit && !hasAiDetail && !publicadoConTareas && canGenerateTimeline && !proposal && !ofrecerTareas && (
             <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-700/50 text-amber-200">
               <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
               <p className="text-xs leading-relaxed">

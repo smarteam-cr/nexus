@@ -69,6 +69,7 @@ import { cierreParaMostrar, computePhaseRanges, etiquetaDeSemana, projectedEnd }
 import { canvasOf } from "@/lib/pieces/canvas-query";
 import { datosDeSeccion, formatoDeSeccion, markdownDeBloques } from "@/lib/landing/formato-de-seccion";
 import { handleDeTarea } from "@/lib/timeline/handle-de-tarea";
+import { publicadoConTareas } from "@/lib/timeline/foto-publicada";
 import { avisoDeLimites, limitesDeLaFila, revisarLimites } from "@/lib/timeline/limites";
 import { SELECT_LIMITES, conSemanaCeroDelPipeline } from "@/lib/timeline/limites-servidor";
 import type { EstadoDelVacio } from "@/lib/timeline/borrador";
@@ -238,7 +239,8 @@ export interface ContextoDelAsistente {
 export interface EstadoParaRehacerTodo {
   /** Hay tareas AGENT o MODIFIED: el `hasAiDetail` de la pantalla. */
   conDetalleDeLaIA: boolean;
-  /** Se subió al cliente al menos una vez (`publishedSnapshot`): el `hasPublishedOnce` de la pantalla. */
+  /** Se subió al cliente al menos una vez (`publishedSnapshot`) Y tiene alguna tarea: el `publicadoConTareas` de la
+   *  pantalla. Publicado sin ninguna tarea cuenta como no publicado: ahí «Generar cronograma» sí sale. */
   publicadoAlgunaVez: boolean;
   /** Hay cambios de fases guardados sin decidir (`pendingProposal`, del handoff o del paso 1). */
   cambiosDeFasesSinDecidir: boolean;
@@ -260,7 +262,7 @@ export interface EstadoParaRehacerTodo {
  * y las notas elegidas, o que hoy no hay ninguno.
  *
  * Sigue las MISMAS condiciones que los botones de arriba del Gantt (CronogramaCanvas.tsx):
- *   · «Generar cronograma»: sin tareas de la IA y NUNCA publicado. Una propuesta guardada
+ *   · «Generar cronograma»: sin tareas de la IA y NUNCA publicado (o publicado sin ninguna tarea). Una propuesta guardada
  *     (`hayBorrador`) no lo esconde.
  *   · «Regenerar todo el cronograma»: con tareas de la IA y SIN ninguna propuesta pendiente.
  *   · Publicado y sin tareas de la IA: ninguno de los dos (la pantalla muestra «Chequear avance»).
@@ -612,9 +614,17 @@ export async function contextoDeCronograma(projectId: string): Promise<ContextoD
   );
   /* Revisión de E4 (#5b): lo que no es un v1 solo se descarta; las dos líneas lo dicen así. */
   const ilegible = propuesta?.porQue === "ilegible";
+  /* Total Finco (2 dic 2026): la foto publicada se lee solo si existe (pesa lo que el cronograma entero), para
+     decidir con la MISMA regla que la pantalla (`publicadoConTareas`, lib/timeline/foto-publicada.ts). */
+  const fotoPublicada =
+    publicaciones > 0
+      ? (await prisma.projectTimeline.findUnique({ where: { projectId }, select: { publishedSnapshot: true } }))?.publishedSnapshot
+      : null;
   const paraRehacerTodo = lineaParaRehacerTodo({
     conDetalleDeLaIA,
-    publicadoAlgunaVez: publicaciones > 0,
+    /* Total Finco (2 dic 2026): publicado con una foto SIN tareas cuenta como no publicado, igual que en la
+       pantalla: ahí «Generar cronograma» sí sale. */
+    publicadoAlgunaVez: publicadoConTareas(fotoPublicada),
     cambiosDeFasesSinDecidir: propuestasPendientes > 0,
     armandoTareas: vacio === "armando",
     tareasFallaron: vacio === "fallo",
