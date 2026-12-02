@@ -18618,5 +18618,7 @@ tokens de peligro que ya existían.
     fase 2 en el alcance o en el monto de lo vendido.
   - *Una sección nueva del template, al «Generar» sobre una versión vieja, va detrás de la que la precede en el template*
     (`ordenConLoPrevio`, lib/canvas/orden-de-secciones.ts). Antes iba al final, debajo del cierre.
-  - *Las propuestas que ya existían* la reciben vacía con `scripts/sumar-fase-2-a-propuestas.ts` (solo la versión activa
-    de las de HubSpot; vacía no se ve ni se publica).
+  - *Las propuestas que ya existían NO la reciben* (Elías, 2 dic: «solo para las propuestas nuevas»). La traen las
+    propuestas nuevas y la versión que nace de «Generar»; la única vieja que la tiene es la de Líneas Hospitalarias,
+    puesta a mano. `scripts/sumar-fase-2-a-propuestas.ts` queda para cuando se decida otra cosa (56 versiones activas el
+    2 dic); no se corrió.
