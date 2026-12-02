@@ -68,7 +68,7 @@ async function main() {
         await tx.canvasSection.updateMany({ where: { canvasId: c.id, order: { gte: orden } }, data: { order: { increment: 1 } } });
         const sec = await tx.canvasSection.create({ data: { canvasId: c.id, key: KEY, label: LABEL, order: orden } });
         await tx.canvasBlock.create({
-          data: { sectionId: sec.id, blockType: "CARD", content: null, data: CASOS_FASE_2_DEF.empty as Prisma.InputJsonValue, order: 0, source: "HUMAN" },
+          data: { sectionId: sec.id, blockType: "CARD", content: null, data: CASOS_FASE_2_DEF.empty as Prisma.InputJsonValue, order: 0, source: "HUMAN", status: "CONFIRMED" },
         });
         const json = Array.isArray(c.sections) ? (c.sections as Entrada[]) : [];
         if (!json.some((e) => e?.key === KEY)) {
