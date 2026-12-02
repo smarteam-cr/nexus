@@ -22,6 +22,7 @@ import {
   type TextosParaElCliente,
 } from "./casos-a-la-propuesta";
 import { leerElPorQue, pedidoDelPorQue } from "./porque-de-los-casos";
+import { responsableParaElCliente } from "./responsable-de-la-propuesta";
 
 export interface CasosDeLaPreventa {
   exploracionId: string;
@@ -140,5 +141,5 @@ export async function responsableDeLaPropuesta(businessCaseId: string): Promise<
   const correo = (dePreventa ?? bc.createdByEmail ?? "").trim().toLowerCase();
   if (!correo) return null;
   const tm = await prisma.teamMember.findFirst({ where: { email: { equals: correo, mode: "insensitive" } }, select: { name: true, email: true } }).catch(() => null);
-  return tm?.name ? { nombre: tm.name, correo: tm.email } : null;
+  return responsableParaElCliente(tm ? { nombre: tm.name, correo: tm.email } : null);
 }
