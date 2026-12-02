@@ -26,6 +26,7 @@ import { esCopia, nombreDelArtefacto, tipoDelDocumento } from "@/lib/artefactos/
 import { getBrandLogos, brandLogoMap } from "@/lib/external/smarteam-logo";
 import { hiddenKeysFrom } from "@/lib/business-cases/section-briefs";
 import { sinLoInterno } from "@/lib/landing/inversion-costo";
+import { responsableDeLaPropuesta } from "@/lib/business-cases/casos-a-la-propuesta-server";
 import {
   kickoffHiddenKey,
   comparaSectionHasContent,
@@ -112,6 +113,8 @@ export interface PrintDocPayload {
      * cuarta columna del problema) lo arma la vista con `ctxDelDiagnostico`, como el editor.
      */
     diagnostico?: Pick<CtxDelDiagnostico, "resultados" | "lineaDelDocumento">;
+    /** Solo PROPUESTA (2026-12-02): la fecha de la última subida y el responsable comercial, para las condiciones y el cierre. */
+    propuesta?: { emitidaEl: string | null; responsable: { nombre: string; correo: string | null } | null };
   };
 }
 
@@ -489,6 +492,7 @@ async function cargarCasoDeNegocio(
       caseType: true,
       caseSubtype: true,
       language: true,
+      publishedAt: true,
       client: { select: { name: true, logoUrl: true, logoDarkUrl: true, logoScale: true } },
     },
   });
@@ -563,6 +567,10 @@ async function cargarCasoDeNegocio(
       clientLogoScale: bc.client.logoScale,
       smarteamLogoUrl: logos.smarteam ?? null,
       brandLogos: brandLogoMap(logos),
+      propuesta: {
+        emitidaEl: bc.publishedAt?.toISOString() ?? null,
+        responsable: await responsableDeLaPropuesta(bc.id).catch(() => null),
+      },
     },
   };
 }

@@ -24,9 +24,11 @@ import {
   esInversionLegacy,
   esLineaActiva,
   esRecurrente,
+  cadenciaDe,
   gruposDeInversion,
   montoDeLinea,
   type InversionData,
+  type LineaInversion,
 } from "./inversion";
 import type { Rango } from "./money";
 
@@ -56,6 +58,51 @@ export interface FormaDePagoData {
   recurrenteDesde?: string;
   /** Condiciones (impuestos, facturación). */
   nota?: string;
+  /** Las condiciones de la propuesta (2026-12-02), una por renglón. Las escribe Ventas: no están en el esquema del agente. */
+  condiciones?: CondicionesDeLaPropuesta;
+}
+
+/** Las condiciones de la propuesta, en «Forma de pago» (2026-12-02). Todo texto; la vigencia, «AAAA-MM-DD». */
+export interface CondicionesDeLaPropuesta {
+  /** «12 meses», «36 meses con precio congelado». */
+  plazo?: string;
+  /** «Anual anticipada», «Mensual, al inicio de cada mes». */
+  facturacion?: string;
+  /** «Neto 30 días después de la factura». */
+  plazoDePago?: string;
+  /** Hasta cuándo vale la propuesta: «2026-12-31». Se muestra con la fecha completa. */
+  vigencia?: string;
+  /** Impuestos. Vacío = lo dice el modo de IVA de la Inversión. */
+  impuestos?: string;
+  /** «Se renueva cada año con aviso de 30 días». */
+  renovacion?: string;
+}
+
+/** Las claves de las condiciones, en el orden en que se muestran. */
+export const CLAVES_DE_LAS_CONDICIONES = ["plazo", "facturacion", "plazoDePago", "vigencia", "impuestos", "renovacion"] as const;
+
+/** «2026-12-31» → «31 de diciembre de 2026» (en inglés, «December 31, 2026»). Una fecha que no se entiende sale tal cual. */
+export function fechaCompleta(iso: string | null | undefined, lang: "es" | "en"): string {
+  const t = (iso ?? "").trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (!m) return t;
+  const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const MESES_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return t;
+  return lang === "en" ? `${MESES_EN[mes - 1]} ${dia}, ${anio}` : `${dia} de ${MESES_ES[mes - 1]} de ${anio}`;
+}
+
+/**
+ * Lo que dicen las condiciones, para «Antes de subir»: sin vigencia, o vencida (antes de `hoy`, «AAAA-MM-DD»). null = está
+ * bien o no hay sección.
+ */
+export function problemaDeLaVigencia(data: unknown, hoy: string): string | null {
+  const c = (data as FormaDePagoData | null | undefined)?.condiciones;
+  const v = (c?.vigencia ?? "").trim();
+  if (!v) return "la propuesta no dice hasta cuándo vale (vigencia, en «Forma de pago»).";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v < hoy) return `la vigencia ya pasó (${fechaCompleta(v, "es")}).`;
+  return null;
 }
 
 export interface PagoCalculado {
@@ -81,7 +128,8 @@ export interface PlanDePago {
   pagos: PagoCalculado[];
   /** Todos los pagos son iguales (para decir «Iguales y consecutivos»). */
   iguales: boolean;
-  recurrentes: { concepto: string; detalle: string; monto: Rango | null }[];
+  /** Lo que se cobra después, cada cuánto: «mes» o «año» (una línea anual, o todo con contrato anual). */
+  recurrentes: { concepto: string; detalle: string; monto: Rango | null; cada: "mes" | "año" }[];
   /** Desde cuándo corren las mensualidades, ya resuelto («mes 5»). */
   recurrenteDesde: string;
   /** Algo no cierra (los porcentajes fijos pasan del 100 %, o no llegan sin pagos libres). */
@@ -164,6 +212,9 @@ export function planDePago(
   const g = inversion ? gruposDeInversion(inversion) : null;
   const moneda = g?.moneda ?? "";
   const contrato = g?.contrato ?? "mensual";
+  /* Cada cuánto se cobra lo de después (2026-12-02): una línea anual es por año; con contrato anual, todo lo recurrente
+     ya viene ×12 (por año). Antes decía siempre «/ mes», también con el contrato anual. */
+  const cadaDe = (l: LineaInversion): "mes" | "año" => (cadenciaDe(l) === "anual" || contrato === "anual" ? "año" : "mes");
 
   let min = 0;
   let max = 0;
@@ -177,7 +228,7 @@ export function planDePago(
     const m = montoDeLinea(l, moneda, contrato);
     if (esRecurrente(l)) {
       if ((l.concepto ?? "").trim() || m.rango) {
-        recurrentes.push({ concepto: (l.concepto ?? "").trim(), detalle: (l.detalle ?? "").trim(), monto: m.rango });
+        recurrentes.push({ concepto: (l.concepto ?? "").trim(), detalle: (l.detalle ?? "").trim(), monto: m.rango, cada: cadaDe(l) });
       }
       continue;
     }
@@ -202,7 +253,7 @@ export function planDePago(
     if (!esLineaActiva(l) || !esRecurrente(l) || (l.hub ?? "").trim()) continue;
     const m = montoDeLinea(l, moneda, contrato);
     if ((l.concepto ?? "").trim() || m.rango) {
-      recurrentes.push({ concepto: (l.concepto ?? "").trim(), detalle: (l.detalle ?? "").trim(), monto: m.rango });
+      recurrentes.push({ concepto: (l.concepto ?? "").trim(), detalle: (l.detalle ?? "").trim(), monto: m.rango, cada: cadaDe(l) });
     }
   }
 

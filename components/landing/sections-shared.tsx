@@ -13,7 +13,9 @@ import { Editable, RemoveBtn, AddBtn, replaceAt, removeAt, appendItem } from "./
 import { SortableItems } from "./sortable";
 import { ConIntro } from "./partes";
 import { landingLang, t } from "./i18n";
-import { montoParaLectura } from "@/lib/landing/money";
+import { formatRango, montoParaLectura } from "@/lib/landing/money";
+import { contratoDe, esLineaActiva, montoDeLinea, sinCostoDe, type InversionData } from "@/lib/landing/inversion";
+import { debajoDelMinimo, monedaDeLaPropuesta, textoDelMinimo } from "@/lib/business-cases/casos-a-la-propuesta";
 import type { SectionProps, TechArchitectureData, ProcessMappingData, UseCasesData, UseCaseItem } from "./types";
 
 // ── Arquitectura tecnológica / de conexión — CADENA con flechas ─────────────
@@ -130,7 +132,9 @@ export const UseCasesSection: FC<SectionProps<UseCasesData>> = ({ data, ctx, edi
           const hacemos = listaDeTexto(it.hacemos, !editable);
           const logras = listaDeTexto(it.logras, !editable);
           // La moneda es la de la Inversión del mismo documento: «1500000» en una propuesta en CRC es ₡, no $.
-          const precio = editable ? (it.price ?? "") : montoParaLectura(it.price, ctx.propuesta?.inversion?.moneda).texto;
+          // Un caso de la preventa (2026-12-02) lee su precio de SU línea de la Inversión: un solo número para lo mismo.
+          const linea = precioDeLaLinea(it.casoId, ctx.propuesta?.inversion, lang);
+          const precio = linea ? linea.texto : editable ? (it.price ?? "") : montoParaLectura(it.price, ctx.propuesta?.inversion?.moneda).texto;
           const conHacemos = hacemos.length > 0 || !!editable;
           const conLogras = logras.length > 0 || !!editable;
           return (
@@ -146,11 +150,36 @@ export const UseCasesSection: FC<SectionProps<UseCasesData>> = ({ data, ctx, edi
                       placeholder="Para qué le sirve al cliente, en una frase…" onCommit={(v) => setItem(i, { ...it, detail: v })} />
                   )}
                 </div>
-                {(precio || editable) && (
+                {linea ? (
+                  <span className="stl-caso-precio-col">
+                    {linea.texto && <span className="stl-invest-amount stl-caso-precio">{linea.texto}</span>}
+                    {/* Solo el editor: el cliente ve el precio, no de dónde sale ni el mínimo. */}
+                    {editable && <span className="stl-caso-precio-nota">{linea.texto ? "Se cambia en «Inversión»" : "Ponle precio en «Inversión»"}</span>}
+                    {editable && linea.bajoMinimo && <span className="stl-inv-warn">⚠ por debajo del mínimo ({linea.minimo})</span>}
+                  </span>
+                ) : (precio || editable) && (
                   <Editable as="span" className="stl-invest-amount stl-caso-precio" editable={editable} value={precio}
                     placeholder="Precio…" onCommit={(v) => setItem(i, { ...it, price: v })} />
                 )}
               </div>
+              {/* «Por qué para ti» y «Por qué en este paso» (2026-12-02): escritos para el cliente al enviar los casos de la
+                  preventa. Sin texto, fuera del editor no se pinta nada. */}
+              {((it.porQue ?? "").trim() || (editable && it.casoId)) && (
+                <div className="stl-caso-porque">
+                  <span className="stl-cmp-label">{t(lang, "porQueParaTi")}</span>
+                  <Editable as="p" className="stl-caso-porque-texto" editable={editable} value={it.porQue ?? ""}
+                    placeholder="Por qué este caso, para esta empresa (lo escribe «Enviar a la propuesta»)…"
+                    onCommit={(v) => setItem(i, { ...it, porQue: v })} />
+                </div>
+              )}
+              {((it.porQueAqui ?? "").trim() || (editable && it.casoId)) && (
+                <div className="stl-caso-porque is-paso">
+                  <span className="stl-cmp-label">{t(lang, "porQueEnEstePaso")}</span>
+                  <Editable as="p" className="stl-caso-porque-texto" editable={editable} value={it.porQueAqui ?? ""}
+                    placeholder="Por qué va en este lugar del plan…"
+                    onCommit={(v) => setItem(i, { ...it, porQueAqui: v })} />
+                </div>
+              )}
               {(conHacemos || conLogras) && (
                 <div className={`stl-cmp stl-caso-listas${conHacemos && conLogras ? "" : " is-una"}`}>
                   {conHacemos && (
@@ -175,6 +204,27 @@ export const UseCasesSection: FC<SectionProps<UseCasesData>> = ({ data, ctx, edi
     </>
   );
 };
+
+/**
+ * El precio de un caso de la preventa, leído de SU línea de la Inversión (`caso`). null = la fila no es de la preventa o
+ * su línea no está (entonces manda el `price` de la fila, como antes). Una línea apagada o sin monto da texto vacío.
+ */
+function precioDeLaLinea(
+  casoId: string | undefined,
+  inversion: InversionData | null | undefined,
+  lang: ReturnType<typeof landingLang>,
+): { texto: string; bajoMinimo: boolean; minimo: string } | null {
+  if (!casoId || !inversion) return null;
+  const l = (inversion.lineas ?? []).find((x) => x?.caso === casoId);
+  if (!l) return null;
+  const moneda = monedaDeLaPropuesta(inversion);
+  if (!esLineaActiva(l)) return { texto: "", bajoMinimo: false, minimo: "" };
+  const sinCosto = sinCostoDe(l);
+  if (sinCosto) return { texto: t(lang, sinCosto === "bonificado" ? "bonificado" : "sinCosto"), bajoMinimo: false, minimo: "" };
+  const m = montoDeLinea(l, moneda, contratoDe(inversion));
+  if (!m.rango || m.sucio) return { texto: m.sucio ? (l.monto ?? "").trim() : "", bajoMinimo: false, minimo: "" };
+  return { texto: formatRango(m.rango, moneda), bajoMinimo: debajoDelMinimo(l, moneda, m.rango.min), minimo: textoDelMinimo(l, moneda) };
+}
 
 /** Solo los textos de verdad: la data viene de la base y de la IA, y los tipos no existen en ejecución. */
 function listaDeTexto(xs: unknown, sinVacias: boolean): string[] {

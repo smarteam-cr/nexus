@@ -53,6 +53,9 @@ import PasosDeLaPropuesta, { type EstadoDelPaso, type PasoDeLaPropuesta } from "
 import type { PreventaDeLaPropuesta } from "@/components/propuestas/ColumnaPreventa";
 import { useAccesoDeLaPropuesta } from "@/components/propuestas/useAccesoDeLaPropuesta";
 import PanelLateral from "@/components/ui/PanelLateral";
+import EnviarCasosALaPropuesta, { useCasosDeLaPreventa } from "@/components/propuestas/EnviarCasosALaPropuesta";
+import { SECCION_DE_CASOS, type FilaDeCaso } from "@/lib/business-cases/casos-a-la-propuesta";
+import { INVERSION_SECTION_KEY, type InversionData } from "@/lib/landing/inversion";
 
 const ROTULO = "text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted";
 const BOTON_AZUL =
@@ -137,6 +140,8 @@ export default function BusinessCaseWorkspace({
   const [preventa, setPreventa] = useState<PreventaDeLaPropuesta | null>(null);
   const [preventaOcupada, setPreventaOcupada] = useState(false);
   const { acceso, linkVivo, ajustar, revocar } = useAccesoDeLaPropuesta(bcId, accessNonce);
+  // Los casos aceptados de la preventa y el responsable comercial (2026-12-02): el aviso «Enviar a la propuesta» y el cierre.
+  const casosDeLaPreventa = useCasosDeLaPreventa(bcId, preventa?.exploracionId);
   const [aprobaciones, setAprobaciones] = useState<AprobacionDeDescuento[]>(descuento?.aprobaciones ?? []);
 
   const setPaso = useCallback((p: PasoDeLaPropuesta) => {
@@ -739,6 +744,21 @@ export default function BusinessCaseWorkspace({
             </div>
           )}
 
+          {/* Los casos de la preventa que cambiaron desde que se enviaron (2026-12-02): nada se pisa solo. */}
+          {!isTemplate && hasCanvas && !hook.loading && (
+            <EnviarCasosALaPropuesta
+              bcId={bcId}
+              datos={casosDeLaPreventa.datos}
+              casos={(sectionByKey.get(SECCION_DE_CASOS)?.blocks[0]?.data as { items?: FilaDeCaso[] } | null | undefined) ?? null}
+              inversion={(sectionByKey.get(INVERSION_SECTION_KEY)?.blocks[0]?.data as InversionData | null | undefined) ?? null}
+              puedeEditar={puedeEditar}
+              onAplicar={(casos, inversion) => {
+                onSectionChange(SECCION_DE_CASOS, casos);
+                onSectionChange(INVERSION_SECTION_KEY, inversion);
+              }}
+            />
+          )}
+
           {hook.error && (
             <div className="flex items-center gap-3 rounded-xl border border-danger-line bg-danger-surface px-4 py-3 text-danger-ink">
               <span className="flex-1 text-sm font-medium">{hook.error}</span>
@@ -787,6 +807,8 @@ export default function BusinessCaseWorkspace({
                       hubsVendidos,
                       inversion: inversionDelDocumento(sectionsData),
                       pais: paisDelCliente ?? null,
+                      // El cierre muestra a quién llamar, como lo verá el cliente al subirla.
+                      responsable: casosDeLaPreventa.datos?.responsable ?? null,
                       descuento: descuento
                         ? {
                             aprobaciones,

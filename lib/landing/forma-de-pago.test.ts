@@ -34,7 +34,7 @@ describe("planDePago — el caso de ABG", () => {
   });
 
   it("la mensualidad del conector NO se reparte: va aparte, desde el mes siguiente al último pago", () => {
-    expect(p.recurrentes).toEqual([{ concepto: "Conector de la integración ABG - Hubspot", detalle: "", monto: { min: 300, max: 300 } }]);
+    expect(p.recurrentes).toEqual([{ concepto: "Conector de la integración ABG - Hubspot", detalle: "", monto: { min: 300, max: 300 }, cada: "mes" }]);
     expect(p.recurrenteDesde).toBe("mes 5");
   });
 

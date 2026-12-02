@@ -599,6 +599,25 @@ export const PartnerSection: FC<SectionProps<PartnerData>> = ({
               placeholder="Cliente de referencia en industria similar…" onCommit={(v) => set({ referenciaSectorial: v })} />
           </div>
         )}
+
+        {/* El responsable comercial cierra la propuesta (2026-12-02): quien lleva la preventa o creó la propuesta,
+            congelado al subirla. Solo la propuesta arma `ctx.propuesta`: en los otros documentos no aparece. */}
+        {ctx.propuesta?.responsable?.nombre && (
+          <div className="stl-partner-dato">
+            <span className="stl-partner-dato-lbl">{t(lang, "tuContacto")}</span>
+            <p className="stl-partner-dato-val">
+              {ctx.propuesta.responsable.nombre}
+              {ctx.propuesta.responsable.correo && (
+                <>
+                  {" · "}
+                  <a className="stl-partner-contacto" href={`mailto:${ctx.propuesta.responsable.correo}`}>
+                    {ctx.propuesta.responsable.correo}
+                  </a>
+                </>
+              )}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="stl-partner-badges">

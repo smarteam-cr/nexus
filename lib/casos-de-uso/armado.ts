@@ -289,21 +289,41 @@ export function precioMinimo(horas: number, tarifa: Pick<TarifaDeLaEmpresa, "usd
  * se comparte «sobre lo mismo», una vez por «sobre qué» (sin decirlo, en cada caso); lo demás, en cada caso.
  */
 export function horasDeLaVenta(casos: readonly (readonly ActividadDelCaso[])[], porId: ReadonlyMap<string, ActividadLigera>): number {
-  const compartidas = new Map<string, number>();
-  let horas = 0;
-  for (const acts of casos)
-    for (const a of acts) {
+  const r = repartoDeLaVenta(casos.map((actividades, i) => ({ id: String(i), actividades })), porId);
+  return Object.values(r.porCaso).reduce((s, h) => s + h, 0) + r.compartidas.horas;
+}
+
+/**
+ * Las horas de la venta, caso por caso, con la regla de lo compartido en UN solo lugar (2026-12-02: la usan el total del
+ * paso «Casos de uso» y las líneas de la Inversión de la propuesta, que tienen que sumar lo mismo). Lo de la venta entera
+ * (`comparte: "venta"`) va aparte, con las veces del caso que más trae; lo «sobre lo mismo» (mismo `sobreQue`, escrito
+ * igual: la regla de la ficha, `horasCompartidas`) se cuenta en el PRIMER caso que lo trae, con las veces del que más
+ * trae; lo demás, en cada caso.
+ */
+export function repartoDeLaVenta(
+  casos: readonly { id: string; actividades: readonly Pick<ActividadDelCaso, "actividadId" | "veces" | "partes" | "sobreQue">[] }[],
+  porId: ReadonlyMap<string, ActividadLigera>,
+): { porCaso: Record<string, number>; compartidas: { horas: number; ids: string[] } } {
+  const porCaso: Record<string, number> = {};
+  const venta = new Map<string, number>();
+  const sobre = new Map<string, { id: string; horas: number }>();
+  for (const c of casos) {
+    porCaso[c.id] ??= 0;
+    for (const a of c.actividades) {
       const lib = porId.get(a.actividadId);
       if (!lib) continue;
-      const h = horasDeLaActividad(a, lib);
-      // Sobre lo mismo, escrito igual: la misma regla que la ficha del catálogo (`horasCompartidas`).
-      const sobre = (a.sobreQue ?? "").trim();
-      const clave = lib.comparte === "venta" ? a.actividadId : lib.comparte === "sobreQue" && sobre ? `${a.actividadId}|${sobre}` : null;
-      if (!clave) horas += h;
-      else compartidas.set(clave, Math.max(compartidas.get(clave) ?? 0, h));
+      const h = horasDeLaActividad({ ...a, nombre: "" }, lib);
+      const s = (a.sobreQue ?? "").trim();
+      if (lib.comparte === "venta") venta.set(a.actividadId, Math.max(venta.get(a.actividadId) ?? 0, h));
+      else if (lib.comparte === "sobreQue" && s) {
+        const clave = `${a.actividadId}|${s}`;
+        const ya = sobre.get(clave);
+        sobre.set(clave, { id: ya?.id ?? c.id, horas: Math.max(ya?.horas ?? 0, h) });
+      } else porCaso[c.id] += h;
     }
-  for (const h of compartidas.values()) horas += h;
-  return horas;
+  }
+  for (const { id, horas } of sobre.values()) porCaso[id] += horas;
+  return { porCaso, compartidas: { horas: [...venta.values()].reduce((s, h) => s + h, 0), ids: [...venta.keys()] } };
 }
 
 // ── Quitar y poner actividades ────────────────────────────────────────────────────────────────────

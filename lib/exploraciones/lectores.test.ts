@@ -360,6 +360,10 @@ const CENSO: Record<string, { destino: Destino; motivo: string }> = {
   },
   "app/api/business-cases/preventas/route.ts": { destino: "ventas", motivo: "Ofrecer las preventas de la empresa al crear una propuesta." },
   "app/api/business-cases/[id]/generate/route.ts": { destino: "propuesta-al-cliente", motivo: "La exploración como fuente de la propuesta y su posición en la escala." },
+  "lib/business-cases/casos-a-la-propuesta-server.ts": {
+    destino: "propuesta-al-cliente",
+    motivo: "«Enviar a la propuesta» (2026-12-02): los casos aceptados con lo que la propuesta puede leer, por `paraLaPropuesta`.",
+  },
   "app/api/business-cases/[id]/canvas-sections/[sectionId]/blocks/regenerate/route.ts": {
     destino: "propuesta-al-cliente",
     motivo: "Regenerar la sección de la escala desde el chequeo.",

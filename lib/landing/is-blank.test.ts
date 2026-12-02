@@ -70,7 +70,9 @@ describe("el vocabulario de lo que no es contenido", () => {
   it("está declarado y es corto — agregar una clave es una decisión, no un atajo", () => {
     expect([...NO_CONTENIDO].sort()).toEqual([
       "__forma", "__lang", "__moduloId", "__partes", "__porQueVacia", "activa", "altoEmbed", "anchoRecurrente", "avisoFase1", "buttonTarget",
-      "contrato", "hub", "iva", "kpisPropuestos", "logoScale", "moneda", "objetivosPropuestos", "recurrencia",
+      // 2026-12-02: lo que deja «Enviar a la propuesta» (lib/business-cases/casos-a-la-propuesta.ts).
+      "caso", "casoId", "contrato", "hub", "huella", "iva", "kpisPropuestos", "logoScale", "minimo", "moneda", "objetivosPropuestos", "recurrencia",
+      "tipoDeCambio",
     ]);
   });
 

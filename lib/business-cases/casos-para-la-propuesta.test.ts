@@ -59,7 +59,9 @@ describe("la sección de casos de uso", () => {
 
   it("el esquema de la sección conserva «Qué hacemos» y «Qué logras» (el chat y «Mejorar con IA» pasan por él)", () => {
     const item = { title: "Caso", detail: "Para qué", price: "$1", hacemos: ["Una"], logras: ["Otra"] };
-    expect(coerceToSchema(USE_CASES_DEF.schema, { items: [item] })).toEqual({ items: [item] });
+    // 2026-12-02: también el caso de la preventa, su huella y su «Por qué» (sin ellos, el chat desligaba el caso).
+    const delCaso = { casoId: "cat-x", huella: "abc", porQue: "Porque sí.", porQueAqui: "Va primero." };
+    expect(coerceToSchema(USE_CASES_DEF.schema, { items: [{ ...item, ...delCaso }] })).toEqual({ items: [{ ...item, ...delCaso }] });
   });
 
   it("sin nada, la sección queda vacía y el preámbulo no dice nada", () => {

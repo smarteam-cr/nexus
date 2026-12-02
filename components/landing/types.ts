@@ -221,7 +221,22 @@ export interface DiagramSectionData {
 // el agente jamás la llena. Editable inline como cualquier sección.
 // `hacemos` (las actividades del caso, sin horas) y `logras` (lo que obtiene el cliente, del
 // catálogo) nacen el 2026-11-30: la data de antes no los trae y la fila se ve sin listas.
-export interface UseCaseItem { title: string; detail: string; price: string; hacemos?: string[]; logras?: string[] }
+export interface UseCaseItem {
+  title: string;
+  detail: string;
+  price: string;
+  hacemos?: string[];
+  logras?: string[];
+  /** El caso de la preventa (2026-12-02, lib/business-cases/casos-a-la-propuesta.ts). Con él, el precio sale de la línea
+   *  de la Inversión con el mismo `caso`, no de `price`. */
+  casoId?: string;
+  /** La huella de lo que la preventa decía del caso al enviarlo: si cambia, el editor ofrece «Enviar a la propuesta». */
+  huella?: string;
+  /** «Por qué para ti», escrito para el cliente. */
+  porQue?: string;
+  /** «Por qué en este paso», escrito para el cliente. */
+  porQueAqui?: string;
+}
 export interface UseCasesData { items: UseCaseItem[] }
 
 // ── Template SITIO WEB (estructura RIGORA de 8 secciones) ────────────────────
@@ -304,6 +319,12 @@ export interface WebInvestLine {
   recurrencia?: string;
   /** "no" = apagada. En el editor persiste; en la propuesta publicada el check es efímero. */
   activa?: string;
+  /** El caso de la preventa que cobra esta línea (2026-12-02). */
+  caso?: string;
+  /** Su precio mínimo. INTERNO: no llega al cliente (`sinLoInterno`). */
+  minimo?: string;
+  /** "bonificado" · "sin-costo": suma cero y lo dice. */
+  sinCosto?: string;
 }
 /**
  * La sección de INVERSIÓN, una sola para los dos templates (antes convivían dos shapes
@@ -325,6 +346,8 @@ export interface WebInvestmentData {
   /** IVA de Costa Rica: "mas" = los montos son sin impuesto · "incluido" = ya lo traen ·
    *  ausente = no se dice nada (lib/landing/iva.ts). Presentación, como `contrato`. */
   iva?: string;
+  /** «1 USD = …» en la moneda de la sección, para convertir los mínimos de los casos. INTERNO. */
+  tipoDeCambio?: string;
   /** Ancho de la card de recurrente mensual — "ancho" ocupa 2 columnas del grid. */
   anchoRecurrente?: "normal" | "ancho";
   // ── Shape v1 de HubSpot: se LEE para la rama legacy y nunca se escribe (patrón
@@ -502,6 +525,13 @@ export interface LandingContext {
    */
   propuesta?: {
     hubsVendidos?: string[];
+    /**
+     * Cuándo se emitió la propuesta (2026-12-02): la fecha de «Subir al cliente». En el link y en el PDF, la de la versión
+     * subida; en el editor, ausente (la condición dice que se pone al subirla).
+     */
+    emitidaEl?: string | null;
+    /** Quién la lleva en Smarteam, para el cierre (se congela al subirla). */
+    responsable?: { nombre: string; correo: string | null } | null;
     /**
      * La sección «Inversión» del MISMO documento (2026-10-07), para la «Forma de pago»: reparte su
      * total entre los pagos en vivo. A diferencia de `hubsVendidos`, este SÍ lo arman las tres

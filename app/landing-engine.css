@@ -497,6 +497,15 @@
 /* El precio, en UNA línea y sin achicarse: un contentEditable trae `overflow-wrap: break-word` del
    navegador, y en una fila flex eso partía «3000» en «300 / 0» (captura de Salud en Casa). */
 .stl .stl-caso-precio { flex: 0 0 auto; white-space: nowrap; overflow-wrap: normal; word-break: keep-all; font-size: 20px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+/* Los casos de la preventa (2026-12-02): el precio sale de la Inversión (en el editor, con su nota y el aviso del mínimo)
+   y debajo del título van «Por qué para ti» y «Por qué en este paso». */
+.stl .stl-caso-precio-col { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.stl .stl-caso-precio-nota { font-size: 11.5px; color: var(--text-2); }
+.stl .stl-caso-porque { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--bg-soft); }
+.stl .stl-caso-porque.is-paso { margin-top: 8px; background: transparent; padding: 0 14px; }
+.stl .stl-caso-porque .stl-cmp-label { display: block; margin-bottom: 4px; }
+.stl .stl-caso-porque-texto { margin: 0; color: var(--text); font-size: 15px; line-height: 1.55; }
+.stl .stl-caso-porque.is-paso .stl-caso-porque-texto { color: var(--text-2); font-size: 14px; }
 .stl .stl-caso-listas { margin-top: 16px; }
 .stl .stl-caso-listas.is-una { grid-template-columns: 1fr; }
 .stl .stl-caso-listas .stl-plain-li { color: inherit; }
@@ -505,6 +514,7 @@
 .stl .stl-caso-listas .stl-cmp-future .stl-plain-li::before { background: var(--teal-dark); }
 @media (max-width: 560px) {
   .stl .stl-caso-head { flex-direction: column; gap: 8px; }
+  .stl .stl-caso-precio-col { align-items: flex-start; text-align: left; }
 }
 
 /* Plan (fases) */
@@ -830,6 +840,7 @@
   text-transform: uppercase; color: var(--dark-text-2); margin-bottom: 5px;
 }
 .stl .stl-partner-dato-val { margin: 0; font-size: 15px; line-height: 1.6; color: var(--dark-text); }
+.stl .stl-partner-contacto { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 /* La tarjeta clara: es lo que despega las insignias del fondo y las deja legibles — los PNG
    oficiales vienen sobre blanco y sobre el navy quedarían recortados en un rectángulo. */
 .stl .stl-partner-badges {
@@ -1215,6 +1226,7 @@
   font-variant-numeric: tabular-nums lining-nums; text-decoration-thickness: 1px;
 }
 /* Solo-editor: "así lo va a ver el cliente" / "esta línea no suma". NUNCA en lectura. */
+.stl .stl-inv-tdc { width: 92px; margin: 0 6px; font: inherit; padding: 2px 6px; border: 1px solid var(--line, #d6deee); border-radius: 6px; background: #fff; }
 .stl .stl-inv-eco {
   font-size: 11.5px; font-weight: 600; color: var(--blue);
   font-variant-numeric: tabular-nums lining-nums;
@@ -2964,6 +2976,15 @@
 .stl .stl-fp-linea li.is-recurrente .stl-fp-punto { background: var(--dark-bg); }
 .stl .stl-fp-linea b { font-size: 12px; }
 .stl .stl-fp-linea span:last-child { font-size: 11px; color: var(--text-muted); }
+/* Las condiciones de la propuesta (2026-12-02): una lista de dos columnas, rótulo y valor. */
+.stl .stl-fp-condiciones { margin-top: 28px; padding: 18px 20px; border: 1px solid var(--line, #d6deee); border-radius: 12px; background: #fff; }
+.stl .stl-fp-cond-lista { margin: 10px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; }
+.stl .stl-fp-cond { margin: 0; }
+.stl .stl-fp-cond dt { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--text-2); margin: 0 0 2px; }
+.stl .stl-fp-cond dd { margin: 0; font-size: 15px; line-height: 1.45; color: var(--text); }
+.stl .stl-fp-cond-fecha { font: inherit; padding: 2px 6px; border: 1px solid var(--line, #d6deee); border-radius: 6px; }
+.stl .stl-fp-cond-eco { margin-left: 8px; font-size: 13px; color: var(--text-2); }
+@media (max-width: 560px) { .stl .stl-fp-cond-lista { grid-template-columns: 1fr; } }
 .stl .stl-fp-nota { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
 
 @media (max-width: 720px) {

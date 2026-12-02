@@ -19,6 +19,7 @@ import { defsForCanvas } from "@/components/landing/configs/templates.defs";
 import { isBlank } from "@/lib/landing/is-blank";
 import { INVERSION_SECTION_KEY, licenciasDeHubSinMonto } from "@/lib/landing/inversion";
 import { sinLoInterno } from "@/lib/landing/inversion-costo";
+import { responsableDeLaPropuesta } from "@/lib/business-cases/casos-a-la-propuesta-server";
 
 /* El predicado de "sección en blanco" es `lib/landing/is-blank.ts`, el MISMO que usa el
    render. Acá vivía una copia sin `NO_CONTENIDO`, y esa divergencia hacía que una sección
@@ -137,6 +138,8 @@ export async function POST(
      desaparecería SOLO en la propuesta publicada — la superficie que abre el prospecto,
      y la única donde nadie de Smarteam mira. */
   const defsByKey = defsForCanvas(resolved.templateId, filled);
+  // Quién cierra la propuesta (2026-12-02): se congela con lo subido, como el logo. Sin poder leerlo, no se pinta.
+  const responsable = await responsableDeLaPropuesta(id).catch(() => null);
 
   const snapshot = {
     name: bc.name,
@@ -149,6 +152,7 @@ export async function POST(
     templateId: resolved.templateId,
     caseType: resolved.caseType,
     caseSubtype: resolved.caseSubtype,
+    responsable,
     sections: filled.map((s) => {
       const def = defsByKey[s.key];
       return {

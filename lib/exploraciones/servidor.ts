@@ -26,8 +26,8 @@ import { hoyEnCostaRica } from "./fechas";
 import type { ReunionSinLeer } from "./lectura";
 import { chequeoConfirmado } from "./mapa";
 import { leerLoLeido, type LoLeidoDeHubspot } from "./lo-leido";
-import { bloqueParaLaPropuesta, casosElegidosParaLaPropuesta, posicionDesdeElChequeo } from "./para-la-propuesta";
-import { queHacemosDelCaso } from "@/lib/casos-de-uso/armado-server";
+import { bloqueParaLaPropuesta, casosElegidosParaLaPropuesta, fuentesDeLosCasos, posicionDesdeElChequeo } from "./para-la-propuesta";
+import { actividadesDelElegidoServidor, queHacemosDelCaso } from "@/lib/casos-de-uso/armado-server";
 import type { PosicionEnLaEscala } from "@/lib/escala/posicion";
 import type { ViaDelCongelado } from "@/lib/handoff/congelado";
 import { DE_LA_PREVENTA, marcoDe, type ClaveDeMarco } from "./marco";
@@ -336,6 +336,10 @@ export async function paraLaPropuesta(
   posicion: (lang: string | null | undefined) => PosicionEnLaEscala;
   /** Los casos de uso elegidos en la preventa, como líneas de la sección «Casos de uso» (sin lo interno). */
   casos: ReturnType<typeof casosElegidosParaLaPropuesta>;
+  /** Los mismos casos como fuente de «Enviar a la propuesta» (lib/business-cases/casos-a-la-propuesta.ts). */
+  fuentes: ReturnType<typeof fuentesDeLosCasos>;
+  /** Quién lleva la preventa (su correo): el responsable comercial que cierra la propuesta (2026-12-02). */
+  responsableEmail: string | null;
   /** Las áreas en juego, en el orden en que se eligieron (para sugerir casos cuando no hay elegidos). */
   areas: string[];
 } | null> {
@@ -343,6 +347,8 @@ export async function paraLaPropuesta(
   if (!datos) return null;
   return {
     casos: casosElegidosParaLaPropuesta(datos.estado.contenido, datos, queHacemosDelCaso),
+    fuentes: fuentesDeLosCasos(datos.estado.contenido, datos, queHacemosDelCaso, actividadesDelElegidoServidor),
+    responsableEmail: datos.estado.responsableEmail ?? null,
     areas: [...datos.estado.areas],
     bloque: bloqueParaLaPropuesta({ ...datos, conEscala }),
     posicion: (lang) => posicionDesdeElChequeo(datos.chequeo, datos.escala, lang),

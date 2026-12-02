@@ -10,7 +10,8 @@
  * | superficie        | la píldora…                       | estado inicial              |
  * |-------------------|-----------------------------------|-----------------------------|
  * | editor            | elige qué Hubs van (`activos`)    | los guardados               |
- * | cliente (externo) | explora: abre y cierra la columna | todas las activas, abiertas |
+ * | cliente (externo) | abre y cierra la columna de un    | todas las activas, abiertas |
+ *                     Hub VENDIDO (2026-12-02: solo esas)
  * | PDF               | NO se pinta                       | todas las activas, abiertas |
  *
  * La regla del PDF es la que evita el peor bug posible: una píldora que esconde
@@ -139,10 +140,10 @@ export const HubsClienteSection: FC<SectionProps<HubsClienteData>> = (props) => 
 
       {!ctx.pdfMode && columnas.length > 0 && (
         <div className="stl-hubs-pills">
-          {/* SIEMPRE todas: en el editor para poder prender cualquier Hub sin volver a
-              la tira de tags, y en la propuesta para que el cliente explore lo que no
-              compró. Lo vendido es lo que arranca encendido, no lo único que existe. */}
-          {columnas.map((c) => {
+          {/* En el editor, TODAS: para poder prender cualquier Hub sin volver a la tira de tags.
+              En la propuesta, solo las VENDIDAS (2026-12-02, Elías: «lista 6 hubs y cobra 3»): el
+              cliente ve los Hubs que se le cobran. Sin `activos` (nadie dijo qué se vendió), todas. */}
+          {(editable ? columnas : activas).map((c) => {
             const key = columnaKey(c);
             const { label, icon } = hubVisual(c.hub);
             const on = editable ? activasKeys.has(key) : abiertas.includes(key);

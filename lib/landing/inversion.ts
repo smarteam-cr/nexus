@@ -83,6 +83,15 @@ export interface LineaInversion {
    *  línea cuyo concepto y monto quedaron vacíos no puede mantener viva a la sección solo
    *  porque alguien la apagó. */
   activa?: string;
+
+  // ── Lo de los casos de la preventa (2026-12-02, lib/business-cases/casos-a-la-propuesta.ts) ──
+  /** El id del caso de la preventa que esta línea cobra (o `__arranque`). IDENTIDAD: la fila del caso lee su precio de acá. */
+  caso?: string;
+  /** El precio mínimo (horas × tarifa del segmento, en la moneda de la sección). INTERNO: `sinLoInterno` lo saca de todo
+   *  lo que ve el cliente. Sirve para avisar cuando el monto queda por debajo. */
+  minimo?: string;
+  /** "bonificado" · "sin-costo": la línea suma cero y lo dice en vez de un monto (como «Créditos de IA · Bonificado»). */
+  sinCosto?: string;
 }
 
 /** El shape unificado. `licencias` es la ÚNICA key nueva — por eso las propuestas de sitio
@@ -108,6 +117,9 @@ export interface InversionData {
   /** Cómo se presentan los montos ante el IVA de Costa Rica: `mas` · `incluido` · ausente = como
    *  siempre (lib/landing/iva.ts). PRESENTACIÓN (`NO_CONTENIDO`), igual que `contrato`. */
   iva?: string;
+  /** Cuánto vale UN dólar en la moneda de la sección («4,150»), para convertir el precio mínimo de los casos (que sale en
+   *  dólares). INTERNO, como `minimo`: lo saca `sinLoInterno`. Vacío con moneda USD. */
+  tipoDeCambio?: string;
   // Shape viejo de HubSpot — solo lectura, para la rama legacy.
   licenciasHubspot?: { monto?: string; detalle?: string };
   implementacion?: { monto?: string; detalle?: string };
@@ -132,9 +144,23 @@ export function esLineaActiva(l: LineaInversion | null | undefined): boolean {
   return (l?.activa ?? "").trim().toLowerCase() !== "no";
 }
 
-/** ¿Se cobra todos los períodos? Lo escrito manda; ausente cae al default de su GRUPO. */
+/** Cada cuánto se cobra una línea (2026-12-02: suma «anual», el monto ya es por año). Ausente = cobro único. */
+export type Cadencia = "unica" | "mensual" | "anual";
+export function cadenciaDe(l: LineaInversion | null | undefined): Cadencia {
+  const v = (l?.recurrencia ?? "").trim().toLowerCase();
+  return v === "mensual" || v === "anual" ? v : "unica";
+}
+
+/** ¿Se cobra todos los períodos? Lo escrito manda; ausente cae al default de su GRUPO. Mensual y anual se repiten. */
 export function esRecurrente(l: LineaInversion | null | undefined): boolean {
-  return (l?.recurrencia ?? "").trim().toLowerCase() === "mensual";
+  return cadenciaDe(l) !== "unica";
+}
+
+/** «Bonificado» / «Sin costo»: la línea suma cero y lo dice (2026-12-02). null = se cobra como siempre. */
+export type SinCosto = "bonificado" | "sin-costo";
+export function sinCostoDe(l: LineaInversion | null | undefined): SinCosto | null {
+  const v = (l?.sinCosto ?? "").trim().toLowerCase();
+  return v === "bonificado" || v === "sin-costo" ? v : null;
 }
 
 /**
@@ -228,12 +254,15 @@ export function montoDeLinea(
     bruto: null, descuento: null,
   };
   if (!l) return vacio;
+  // Bonificada o sin costo: suma cero, legible (no queda pendiente ni frena la subida).
+  if (sinCostoDe(l)) return { ...vacio, rango: { min: 0, max: 0 } };
 
   const cantidad = parseCantidad(l.cantidad) ?? 1;
   /* ⚠ El plazo SOLO mueve lo RECURRENTE. Una implementación de $12.000 es la misma plata en
      un contrato anual que en uno mensual: multiplicarla por 12 fue el primer error que cazó
-     el test de esta tanda, y habría puesto $144.000 en la propuesta de un cliente. */
-  const anual = contrato === "anual" && esRecurrente(l);
+     el test de esta tanda, y habría puesto $144.000 en la propuesta de un cliente.
+     Y solo lo MENSUAL: una línea anual (2026-12-02) ya dice su precio por año. */
+  const anual = contrato === "anual" && cadenciaDe(l) === "mensual";
   const textoPrecio = anual && conTexto(l.precioAnual) ? l.precioAnual : l.precioUnitario;
   const precio = parseMonto(textoPrecio, moneda);
 
@@ -472,8 +501,12 @@ export interface InversionResuelta {
   hayRecurrentes: boolean;
   /** Suma de las líneas activas de cobro ÚNICO (los dos grupos). Solo con `hayRecurrentes`. */
   unico: Rango | null;
-  /** Suma de las líneas activas recurrentes, en el plazo del contrato. */
+  /** Suma de las líneas activas recurrentes, en el plazo del contrato. Con contrato MENSUAL son solo las mensuales: las
+   *  anuales van aparte en `porAno` (sumarlas a «Por mes» daría un número que nadie cobra). */
   recurrente: Rango | null;
+  /** Con contrato mensual, la suma de las líneas que se cobran por AÑO (2026-12-02). Con contrato anual van dentro de
+   *  `recurrente`, que ya es «Por año». null sin líneas anuales: lo publicado no tiene ninguna. */
+  porAno: Rango | null;
   /** El plazo con el que se cotizaron las recurrentes. */
   contrato: Contrato;
 }
@@ -545,8 +578,12 @@ export function gruposDeInversion(data: InversionData | null | undefined): Inver
   const unico = hayRecurrentes && !conflicto
     ? sumarGrupo(todas, moneda, contrato, (l) => !esRecurrente(l)).total
     : null;
+  const enElPlazo = (l: LineaInversion) => (contrato === "anual" ? esRecurrente(l) : cadenciaDe(l) === "mensual");
   const recurrente = hayRecurrentes && !conflicto
-    ? sumarGrupo(todas, moneda, contrato, esRecurrente).total
+    ? sumarGrupo(todas, moneda, contrato, enElPlazo).total
+    : null;
+  const porAno = hayRecurrentes && !conflicto && contrato === "mensual"
+    ? sumarGrupo(todas, moneda, contrato, (l) => cadenciaDe(l) === "anual").total
     : null;
 
   return {
@@ -562,6 +599,7 @@ export function gruposDeInversion(data: InversionData | null | undefined): Inver
     hayRecurrentes,
     unico,
     recurrente,
+    porAno,
     contrato,
     // ⚠ La moneda DEDUCIDA gobierna la aritmética y el formato, NUNCA el rótulo: la barra
     // "Montos en X" sigue mostrando solo lo que la sección DECLARA. Afirmarle al cliente una
@@ -668,6 +706,7 @@ export function sembrarLicenciasIniciales<T extends InversionData>(
  */
 export function lineaSinMonto(l: LineaInversion): boolean {
   if (!esLineaActiva(l)) return false;
+  if (sinCostoDe(l)) return false; // «Bonificado» / «Sin costo» es un precio: cero, y dicho.
   return !conTexto(l.monto) && !conTexto(l.precioUnitario) && !conTexto(l.precioAnual);
 }
 
