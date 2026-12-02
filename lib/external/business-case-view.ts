@@ -25,6 +25,7 @@
  */
 import { prisma } from "@/lib/db/prisma";
 import { seccionesSinLoInterno } from "@/lib/landing/inversion-costo";
+import { responsableParaElCliente } from "@/lib/business-cases/responsable-de-la-propuesta";
 
 export const BC_TOKEN_RE = /^[a-f0-9]{64}$/i;
 
@@ -155,10 +156,8 @@ export async function resolveBusinessCaseAccess(token: string): Promise<Business
       clientLogoScale: snap.clientLogoScale ?? bc.client.logoScale,
       templateId: typeof snap.templateId === "string" ? snap.templateId : undefined,
       emitidaEl: bc.publishedAt.toISOString(),
-      responsable:
-        snap.responsable && typeof snap.responsable === "object" && typeof snap.responsable.nombre === "string"
-          ? { nombre: snap.responsable.nombre, correo: typeof snap.responsable.correo === "string" ? snap.responsable.correo : null }
-          : null,
+      // Nombre y correo (el correo SÍ se muestra al cliente, decisión del 2 dic); nada más del TeamMember.
+      responsable: responsableParaElCliente(snap.responsable),
       /* ⛔ Fail-closed: el snapshot se congela ya sin lo interno de las líneas (publish), y se vuelve a limpiar al leer
          por si una propuesta se publicó por otro camino. lib/landing/inversion-costo.ts. */
       sections: seccionesSinLoInterno(snap.sections),

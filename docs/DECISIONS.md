@@ -18503,7 +18503,10 @@ tokens de peligro que ya existían.
   subirla. Sin vigencia, o con la vigencia antes de hoy, «Antes de subir» lo avisa. Las condiciones las escribe Ventas: no
   entran al esquema del agente, así que regenerar la sección no las inventa ni las borra.
 - **El responsable comercial cierra la propuesta**, en la banda «Sobre Smarteam»: nombre y correo de quien lleva la
-  preventa (si no, quien creó la propuesta), de `TeamMember`. Se congela al subirla (`snapshot.responsable`).
+  preventa (si no, quien creó la propuesta), de `TeamMember`. Se congela al subirla (`snapshot.responsable`). Elías lo
+  confirmó el 2 dic: el contacto es quien lleva la preventa (en Líneas Hospitalarias, Alex Vanegas) y **su correo se
+  muestra** en el link, el PDF y lo subido. Solo cruzan nombre y correo (`responsableParaElCliente`,
+  lib/business-cases/responsable-de-la-propuesta.ts). La frecuencia de cobro queda en tres: pago único, mensual y anual.
 - **El cliente ve los Hubs que se cobran.** *Corrige «Hay una columna por CADA Hub» (2026-08-12):* en la propuesta publicada
   las píldoras son solo las de los Hubs vendidos (`activos`); las otras columnas siguen escritas y el editor las ofrece
   para prenderlas. «Antes de subir» avisa en las dos direcciones: un Hub vendido sin licencia y una licencia de un Hub que
