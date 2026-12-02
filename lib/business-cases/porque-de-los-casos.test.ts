@@ -57,7 +57,7 @@ describe("leerElPorQue", () => {
     });
   });
 
-  it("descarta un caso que no pidió, «Qué hacemos» con otra cantidad, dinero y cifras que no leyó", () => {
+  it("descarta un caso que no pidió, «Qué hacemos» con más de 4 viñetas, dinero y cifras que no leyó", () => {
     const r = leerElPorQue(
       respuesta([
         { casoId: "cat-otro", porQue: "x", porQueAqui: "y", hacemos: [] },
@@ -65,7 +65,7 @@ describe("leerElPorQue", () => {
           casoId: "cat-ventas",
           porQue: "Pierdes 30% de los leads. Tu equipo de 10 personas arranca ordenado. Cuesta USD 5.000.",
           porQueAqui: "",
-          hacemos: ["Solo una"],
+          hacemos: ["Uno", "Dos", "Tres", "Cuatro", "Cinco"],
         },
       ]),
       ctx,

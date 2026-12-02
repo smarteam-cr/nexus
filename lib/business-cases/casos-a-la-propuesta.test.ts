@@ -119,9 +119,37 @@ describe("filasDeLosCasos y la huella", () => {
     expect(huellaDelCaso(ventas, 10)).toBe(h);
   });
 
-  it("usa los textos del agente; «Qué hacemos» solo si vuelve con la misma cantidad", () => {
+  it("usa los textos del agente; «Qué hacemos» solo si vuelve con 4 viñetas como mucho", () => {
     const [f] = filasDeLosCasos([ventas], r.porCaso, { "cat-ventas": { porQue: "Para ti.", porQueAqui: "Va primero.", hacemos: ["Uno"] } });
-    expect(f).toMatchObject({ porQue: "Para ti.", porQueAqui: "Va primero.", hacemos: ventas.hacemos });
+    expect(f).toMatchObject({ porQue: "Para ti.", porQueAqui: "Va primero.", hacemos: ["Uno"] });
+    const [g] = filasDeLosCasos([ventas], r.porCaso, { "cat-ventas": { hacemos: ["1", "2", "3", "4", "5"] } });
+    expect(g.hacemos).toEqual(ventas.hacemos);
+  });
+
+  it("sin el agente, más de 4 actividades se juntan en 4 viñetas, en orden y sin perder ninguna (Elías, 2 dic)", () => {
+    const muchas = { ...ventas, hacemos: ["Mapear el proceso", "Diseñar el pipeline", "Configurar HubSpot", "Importar los datos", "Armar el tablero", "Capacitar al equipo"] };
+    const [f] = filasDeLosCasos([muchas], r.porCaso);
+    expect(f.hacemos).toEqual([
+      "Mapear el proceso y diseñar el pipeline",
+      "Configurar HubSpot y importar los datos",
+      "Armar el tablero",
+      "Capacitar al equipo",
+    ]);
+    expect(filasDeLosCasos([ventas], r.porCaso)[0].hacemos).toEqual(ventas.hacemos);
+  });
+
+  it("una fila enviada antes del tope (más de 4 viñetas) es novedad, y el reenvío la deja en 4", () => {
+    const muchas = { ...ventas, hacemos: ["1", "2", "3", "4", "5", "6"] };
+    const [vieja] = filasDeLosCasos([muchas], r.porCaso);
+    const conQuince = { ...vieja, hacemos: Array.from({ length: 15 }, (_, i) => `Actividad ${i + 1}`), porQue: "Para ti." };
+    const preventa = [{ casoId: muchas.casoId, titulo: muchas.titulo, huella: vieja.huella! }];
+    const n = novedadesDeLosCasos(preventa, [conQuince]);
+    expect(n.largos).toBe(1);
+    expect(hayNovedades(n)).toBe(true);
+    expect(textoDeLasNovedades(n)).toContain("más de 4 actividades");
+    const [reenviada] = filasDeLosCasos([muchas], r.porCaso, undefined, [conQuince]);
+    expect(reenviada.hacemos).toHaveLength(4);
+    expect(reenviada.porQue).toBe("Para ti.");
   });
 
   it("sin respuesta del agente conserva el «Por qué» anterior SOLO si la fuente no cambió", () => {

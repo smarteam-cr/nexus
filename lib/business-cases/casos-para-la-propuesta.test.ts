@@ -70,3 +70,11 @@ describe("la sección de casos de uso", () => {
     expect(preambuloDeCasos(r.origen, r.items)).toBeNull();
   });
 });
+
+describe("el «Generar» deja «Qué hacemos» con 4 viñetas como mucho", () => {
+  it("una fila de la preventa con más de 4 actividades se junta en 4", () => {
+    const hacemos = ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis"];
+    const r = itemsDeLaSeccionDeCasos({ checklist: [], preventa: [{ title: "Caso", detail: "", price: "", hacemos }], sugeridos: [] });
+    expect(r.items[0].hacemos).toHaveLength(4);
+  });
+});

@@ -11,6 +11,7 @@
  *      empresa, los que destraban lo que la frena; sin escala, los que aterrizan cada área en juego.
  * Los sugeridos van marcados como tales en el preámbulo del agente; la persona los revisa antes de subir la propuesta.
  */
+import { hastaCuatro } from "@/lib/casos-de-uso/armado";
 import type { CasoDelCatalogo } from "@/lib/casos-de-uso/catalogo";
 import type { SelectedUseCase } from "./use-cases";
 
@@ -44,13 +45,13 @@ export function itemsDeLaSeccionDeCasos(o: {
       title: p.title,
       detail: p.detail,
       price: p.price,
-      ...(p.hacemos?.length ? { hacemos: [...p.hacemos] } : {}),
+      ...(p.hacemos?.length ? { hacemos: hastaCuatro(p.hacemos) } : {}),
       ...(p.logras?.length ? { logras: [...p.logras] } : {}),
     });
   }
   if (items.length) return { items, origen: o.checklist.length ? "checklist" : "preventa" };
   const sugeridos = o.sugeridos.map((c): ItemDeCasoDeUso => {
-    const hacemos = o.hacemosDe?.(c.id) ?? [];
+    const hacemos = hastaCuatro(o.hacemosDe?.(c.id) ?? []);
     return {
       title: c.titulo,
       detail: c.promesa,

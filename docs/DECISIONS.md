@@ -18521,9 +18521,16 @@ tokens de peligro que ya existían.
   editor) y un aviso ámbar en «Antes de subir». No frena: hay ventas estratégicas. El mínimo viaja en la línea (`minimo`) y
   es interno (`CLAVES_INTERNAS_DE_LINEA`): `sinLoInterno` lo saca del snapshot, del PDF y del link. Al volver a enviar, una
   línea cuyo monto era el mínimo anterior toma el nuevo; una que el vendedor cambió se queda con lo suyo.
+- **«Qué hacemos» lleva 4 viñetas como mucho** (Elías, 2 dic, con Líneas Hospitalarias: «hay demasiadas actividades,
+  máximo 4»; el envío reescribía una por actividad y salían 12 a 15). El agente las agrupa por etapa en el orden en que
+  pasan (entender y diseñar, implementar y conectar, reportes, capacitar y acompañar), sin sumar ni quitar trabajo. Sin
+  el agente, y en el «Generar», `hastaCuatro` (lib/casos-de-uso/armado.ts) junta los nombres curados en 4 viñetas
+  parejas, en orden. Una respuesta del agente con más de 4, o con más viñetas que actividades, se descarta. Una fila
+  enviada antes del tope cuenta como novedad («con más de 4 actividades»): el editor ofrece reenviarla y quedan 4.
 - **«Por qué para ti» y «Por qué en este paso», escritos para el cliente.** Un agente (`porque-de-los-casos.ts`, una llamada
   por envío, Sonnet) traduce el porqué del caso y su lugar en el plan a dos frases en tuteo, sin jerga, y reescribe «Qué
-  hacemos» en palabras del cliente, una actividad por una (misma cantidad y orden; si no, quedan los nombres curados).
+  hacemos» en palabras del cliente, agrupado en 4 viñetas como mucho y nunca más que actividades (ver arriba; si no,
+  quedan los nombres curados juntos en 4).
   *Lo que lee:* solo lo que la propuesta ya podía leer — la razón del caso, su descripción, su lugar en el plan y sus
   conexiones (escritos por la llamada de los casos, la que NO lee lo interno), «Qué hacemos» y «Qué logras». Nunca
   `paraVentas`, el valor de venta, las notas ni las reuniones. Una oración con una cifra que no está en lo que leyó se

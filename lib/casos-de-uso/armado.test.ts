@@ -36,6 +36,7 @@ import {
   versionesQueSeAplicanSolas,
   type ActividadDelCaso,
 } from "./armado";
+import { MAX_QUE_HACEMOS, hastaCuatro, pasaElTope } from "./armado";
 import { casosParaLasAreas, titulosDelCaso } from "./en-la-preventa";
 import {
   conElValor,
@@ -1080,5 +1081,33 @@ describe("arreglos de la revisión del 2026-11-08", () => {
     const c = cambiosRespectoDeLaFicha(caso, ficha, () => "Consensuar una configuración")!;
     expect(c).toEqual({ suma: [], quita: [], veces: ["Consensuar una configuración (2 en vez de 1)"] });
     expect(lineaDeCambios(c)).not.toContain("<");
+  });
+});
+
+describe("hastaCuatro: «Qué hacemos» con 4 viñetas como mucho (Elías, 2 dic)", () => {
+  it("con 4 o menos queda igual, sin las vacías", () => {
+    expect(hastaCuatro(["A", " ", "B", "C", "D"])).toEqual(["A", "B", "C", "D"]);
+    expect(hastaCuatro([])).toEqual([]);
+  });
+
+  it("con más, las junta en 4 viñetas parejas, en orden y sin perder ninguna", () => {
+    const r = hastaCuatro(["Mapear el proceso", "Diseñar el pipeline", "Configurar el portal", "Importar los datos", "Armar el tablero"]);
+    expect(r).toEqual(["Mapear el proceso y diseñar el pipeline", "Configurar el portal", "Importar los datos", "Armar el tablero"]);
+    expect(r).toHaveLength(MAX_QUE_HACEMOS);
+    const quince = Array.from({ length: 15 }, (_, i) => `Actividad ${i + 1}`);
+    const juntas = hastaCuatro(quince).join(" | ");
+    for (let i = 1; i <= 15; i++) expect(juntas).toMatch(new RegExp(`ctividad ${i}\\b`));
+  });
+
+  it("no pasa a minúscula un nombre propio, separa con «;» si alguna ya trae «y» y en inglés une con «and»", () => {
+    expect(hastaCuatro(["Conectar", "WhatsApp entra a la bandeja", "Uno", "Dos", "Tres"])[0]).toBe("Conectar y WhatsApp entra a la bandeja");
+    expect(hastaCuatro(["Importar contactos y empresas", "Armar el tablero", "Uno", "Dos", "Tres"])[0]).toBe("Importar contactos y empresas; armar el tablero");
+    expect(hastaCuatro(["Map the process", "Design the pipeline", "C", "D", "E"], "en")[0]).toBe("Map the process and design the pipeline");
+  });
+
+  it("pasaElTope solo con más de 4", () => {
+    expect(pasaElTope(["1", "2", "3", "4"])).toBe(false);
+    expect(pasaElTope(["1", "2", "3", "4", "5"])).toBe(true);
+    expect(pasaElTope(undefined)).toBe(false);
   });
 });

@@ -617,7 +617,7 @@ export async function POST(
       const reparto = repartirLasHoras(fuentes, bibliotecaPorId());
       const previos = prevDataByKey.get(USE_CASES_SECTION_KEY) as { items?: unknown } | null | undefined;
       const anteriores = (Array.isArray(previos?.items) ? previos.items : []) as FilaDeCaso[];
-      itemsDeCasos = filasDeLosCasos(fuentes, reparto.porCaso, undefined, anteriores);
+      itemsDeCasos = filasDeLosCasos(fuentes, reparto.porCaso, undefined, anteriores, gen.lang?.toLowerCase().startsWith("en") ? "en" : "es");
       if (defsByKey[INVERSION_SECTION_KEY] && !skipKeys.has(INVERSION_SECTION_KEY)) {
         const invGen = generated.find((g) => g.key === INVERSION_SECTION_KEY);
         const base = (invGen?.data ?? prevDataByKey.get(INVERSION_SECTION_KEY) ?? defsByKey[INVERSION_SECTION_KEY]?.empty) as InversionData | null;

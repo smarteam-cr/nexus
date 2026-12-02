@@ -161,6 +161,43 @@ export function queHacemosEnElCaso(
 }
 
 /**
+ * «Qué hacemos» en la propuesta lleva COMO MUCHO 4 viñetas (Elías, 2026-12-02, con Líneas Hospitalarias: «hay demasiadas
+ * actividades, máximo 4»). Las escribe el agente agrupando las actividades por etapa (porque-de-los-casos.ts); esto es
+ * el respaldo sin agente: las actividades, en su orden, juntas en 4 viñetas parejas («A, b y c»). Nada se pierde.
+ */
+export const MAX_QUE_HACEMOS = 4;
+
+/** Nombres que nunca van en minúscula aunque su primera palabra sea un verbo común en otro idioma. */
+const NOMBRES_PROPIOS = /^(Smarteam|HubSpot|Insider|Google|Meta|Seven|WhatsApp|WooCommerce|Breeze|Power BI|SAP|Odoo)\b/;
+
+/** La primera letra en minúscula solo si la primera palabra es común («Mapear» → «mapear»; «HubSpot», «WhatsApp» quedan). */
+function enMinuscula(t: string): string {
+  if (NOMBRES_PROPIOS.test(t)) return t;
+  const primera = t.split(/\s/, 1)[0] ?? "";
+  return /^\p{Lu}\p{Ll}*$/u.test(primera) ? t[0].toLowerCase() + t.slice(1) : t;
+}
+
+export function hastaCuatro(lista: readonly string[], lang: "es" | "en" = "es"): string[] {
+  const limpias = lista.map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean);
+  if (limpias.length <= MAX_QUE_HACEMOS) return limpias;
+  const y = lang === "en" ? " and " : " y ";
+  const out: string[] = [];
+  let desde = 0;
+  for (let g = 0; g < MAX_QUE_HACEMOS; g++) {
+    const cuantas = Math.ceil((limpias.length - desde) / (MAX_QUE_HACEMOS - g));
+    const grupo = limpias.slice(desde, desde + cuantas).map((t, i) => (i === 0 ? t : enMinuscula(t)));
+    desde += cuantas;
+    // Si alguna ya trae «y» adentro, se separan con «;»: «importar contactos y empresas y armar el tablero» no se entiende.
+    const conY = grupo.some((t) => t.includes(y));
+    out.push(grupo.length === 1 ? grupo[0] : conY ? grupo.join("; ") : `${grupo.slice(0, -1).join(", ")}${y}${grupo[grupo.length - 1]}`);
+  }
+  return out;
+}
+
+/** ¿Las viñetas de «Qué hacemos» pasan el tope? (una fila enviada antes del tope: el editor ofrece reenviarla). */
+export const pasaElTope = (hacemos: readonly unknown[] | null | undefined) => Array.isArray(hacemos) && hacemos.length > MAX_QUE_HACEMOS;
+
+/**
  * «Qué hacemos» de un caso de la propuesta: sus actividades propias (las armó el agente o el vendedor) o, si no tiene, las
  * marcadas por defecto en la ficha del catálogo; siempre con los nombres curados de `nombresParaElCliente`.
  */

@@ -12,14 +12,14 @@
  * está en lo que leyó o con dinero: el precio es de la Inversión y el impacto lo escribe el agente de la propuesta.
  */
 import type Anthropic from "@anthropic-ai/sdk";
-import { numerosEn, recortarSinCortarFrases } from "@/lib/casos-de-uso/armado";
+import { MAX_QUE_HACEMOS, numerosEn, recortarSinCortarFrases } from "@/lib/casos-de-uso/armado";
 import type { FuenteDelCaso, TextosParaElCliente } from "./casos-a-la-propuesta";
 
 export const MODELO_DEL_PORQUE = "claude-sonnet-4-6";
 export const NOMBRE_DE_LA_HERRAMIENTA_DEL_PORQUE = "escribir_casos_para_el_cliente";
 const MAX_POR_QUE = 340;
 const MAX_POR_QUE_AQUI = 240;
-const MAX_HACEMOS = 170;
+const MAX_HACEMOS = 220;
 
 export interface ContextoDelPorQue {
   empresa: string;
@@ -73,7 +73,8 @@ export function pedidoDelPorQue(ctx: ContextoDelPorQue): Anthropic.Messages.Mess
               hacemos: {
                 type: "array",
                 items: { type: "string" },
-                description: "Cada actividad de «Qué hacemos» reescrita en palabras del cliente, UNA POR UNA: la misma cantidad y el mismo orden.",
+                maxItems: MAX_QUE_HACEMOS,
+                description: `«Qué hacemos» en ${MAX_QUE_HACEMOS} viñetas como mucho: las actividades agrupadas por etapa, en palabras del cliente.`,
               },
             },
             required: ["casoId", "porQue", "porQueAqui", "hacemos"],
@@ -88,7 +89,7 @@ export function pedidoDelPorQue(ctx: ContextoDelPorQue): Anthropic.Messages.Mess
 Para cada caso:
 - «porQue» (Por qué para ti): una o dos frases, 45 palabras como mucho. Une lo que vive hoy la empresa con lo que este caso resuelve. Sale de la nota «Por qué se propuso», pero NO la copies: escríbela para el cliente, hablándole de TÚ.
 - «porQueAqui» (Por qué en este paso): una frase, 30 palabras como mucho. Por qué este caso va en este lugar del plan: qué necesita de lo anterior o qué deja listo para lo que sigue (usa las conexiones). En el primero, por qué se empieza por aquí.
-- «hacemos»: reescribe cada actividad de «Qué hacemos» en palabras que entienda alguien que nunca usó HubSpot, en primera persona del plural («Mapeamos…», «Conectamos…»). UNA POR UNA: la misma cantidad y el mismo orden. No sumes ni quites actividades, ni cambies lo que hace cada una.
+- «hacemos»: resume las actividades de «Qué hacemos» en ${MAX_QUE_HACEMOS} viñetas COMO MUCHO y NUNCA más viñetas que actividades (con 1 actividad, 1 viñeta; con 3, hasta 3), agrupadas por etapa y en el orden en que pasan: por ejemplo, entender y diseñar; implementar y conectar; reportes; capacitar y acompañar. Una frase por viñeta, 25 palabras como mucho, en palabras que entienda alguien que nunca usó HubSpot, en primera persona del plural («Mapeamos…», «Conectamos…»). Que entre todo lo de la lista y nada que no esté en ella: no partas una actividad en dos ni sumes trabajo.
 
 Reglas:
 - ${en ? "Write in English, addressing the client as «you»." : "En español, de TÚ (tuteo: «tu equipo», «puedes»), nunca de vos ni de usted."}
@@ -124,7 +125,7 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "obj
 
 /**
  * Lo que devolvió el agente, validado: solo casos pedidos, textos recortados sin cortar frases, sin dinero ni cifras
- * ajenas. «Qué hacemos» solo si vuelve con la misma cantidad y ninguno vacío; si no, quedan los curados.
+ * ajenas. «Qué hacemos» solo si vuelve con 1 a 4 viñetas y ninguna vacía; si no, quedan los curados agrupados en 4.
  */
 export function leerElPorQue(respuesta: Pick<Anthropic.Messages.Message, "content">, ctx: ContextoDelPorQue): Record<string, TextosParaElCliente> {
   const uso = respuesta.content.find((b) => b.type === "tool_use" && b.name === NOMBRE_DE_LA_HERRAMIENTA_DEL_PORQUE);
@@ -142,7 +143,9 @@ export function leerElPorQue(respuesta: Pick<Anthropic.Messages.Message, "conten
     const porQueAqui = texto(x.porQueAqui, MAX_POR_QUE_AQUI);
     const crudo = Array.isArray(x.hacemos) ? x.hacemos : [];
     const hacemos = crudo.map((h) => texto(h, MAX_HACEMOS));
-    const hacemosValen = fuente.hacemos.length > 0 && hacemos.length === fuente.hacemos.length && hacemos.every(Boolean);
+    // Ni más de 4 ni más viñetas que actividades: una viñeta de más es trabajo que nadie vendió.
+    const tope = Math.min(MAX_QUE_HACEMOS, fuente.hacemos.length);
+    const hacemosValen = tope > 0 && hacemos.length > 0 && hacemos.length <= tope && hacemos.every(Boolean);
     out[x.casoId] = {
       ...(porQue ? { porQue } : {}),
       ...(porQueAqui ? { porQueAqui } : {}),

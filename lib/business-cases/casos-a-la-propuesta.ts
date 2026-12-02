@@ -11,7 +11,7 @@
  *   3. Precio mínimo = horas × tarifa del segmento, en la moneda de la propuesta. Lo de la venta entera (kickoff, entrega…)
  *      va en una línea propia; lo «sobre lo mismo», en el primer caso que lo trae. La suma es `horasDeLaVenta`.
  */
-import { precioMinimo, repartoDeLaVenta, type ActividadDelCaso, type ActividadLigera } from "@/lib/casos-de-uso/armado";
+import { MAX_QUE_HACEMOS, hastaCuatro, pasaElTope, precioMinimo, repartoDeLaVenta, type ActividadDelCaso, type ActividadLigera } from "@/lib/casos-de-uso/armado";
 import { formatMonto, parseMonto } from "@/lib/landing/money";
 import { contratoDe, gruposDeInversion, montoDeLinea as montoDeLaLinea, type InversionData, type LineaInversion } from "@/lib/landing/inversion";
 
@@ -117,7 +117,7 @@ export function huellaDelCaso(f: Omit<FuenteDelCaso, "actividades">, horas: numb
 export interface TextosParaElCliente {
   porQue?: string;
   porQueAqui?: string;
-  /** «Qué hacemos» en palabras del cliente, uno por uno con los curados. */
+  /** «Qué hacemos» en palabras del cliente: las actividades agrupadas en 4 viñetas como mucho. */
   hacemos?: string[];
 }
 
@@ -144,6 +144,7 @@ export function filasDeLosCasos(
   horas: Readonly<Record<string, number>>,
   textos?: Readonly<Record<string, TextosParaElCliente>>,
   anteriores: readonly FilaDeCaso[] = [],
+  lang: "es" | "en" = "es",
 ): FilaDeCaso[] {
   const intentado = textos !== undefined;
   return fuentes.map((f) => {
@@ -152,8 +153,10 @@ export function filasDeLosCasos(
     // Si esta vez el agente no escribió para este caso, se conserva lo que ya tenía la fila, solo si es de la MISMA fuente:
     // un «Por qué» de antes de que el caso cambiara ya no dice lo mismo.
     const antes = anteriores.find((a) => a.casoId === f.casoId && a.huella === huella);
-    const hacemosAntes = antes?.hacemos?.length === f.hacemos.length ? antes.hacemos : undefined;
-    const hacemos = t.hacemos?.length === f.hacemos.length ? t.hacemos : (hacemosAntes ?? f.hacemos);
+    // «Qué hacemos» va con 4 viñetas como mucho (`hastaCuatro`): las del agente si vinieron, las de la fila si ya cumplían.
+    const cabe = (h: readonly string[] | undefined): h is string[] => !!h?.length && h.length <= MAX_QUE_HACEMOS;
+    const hacemosAntes = cabe(antes?.hacemos) ? antes.hacemos : undefined;
+    const hacemos = cabe(t.hacemos) ? t.hacemos : (hacemosAntes ?? hastaCuatro(f.hacemos, lang));
     const porQue = (t.porQue ?? antes?.porQue ?? "").trim();
     const porQueAqui = (t.porQueAqui ?? antes?.porQueAqui ?? "").trim();
     return {
@@ -314,10 +317,12 @@ export interface NovedadesDeLosCasos {
   orden: boolean;
   /** Casos ya enviados sin su «Por qué» para el cliente (el «Generar» los escribe sin él). */
   sinPorQue: number;
+  /** Casos enviados con más de 4 viñetas en «Qué hacemos» (antes del tope del 2026-12-02): el reenvío los junta. */
+  largos?: number;
 }
 
 export const hayNovedades = (n: NovedadesDeLosCasos) =>
-  n.nuevos.length + n.cambiados.length + n.quitados.length + n.sinPorQue > 0 || n.orden;
+  n.nuevos.length + n.cambiados.length + n.quitados.length + n.sinPorQue + (n.largos ?? 0) > 0 || n.orden;
 
 /**
  * Lo que la preventa tiene distinto de lo que se envió a la propuesta. Una fila sin `casoId` con el título de un caso de
@@ -333,6 +338,7 @@ export function novedadesDeLosCasos(
   const cambiados: string[] = [];
   const enLaPropuesta: string[] = [];
   let sinPorQue = 0;
+  let largos = 0;
   for (const c of preventa) {
     const f = porId.get(c.casoId) ?? porTitulo.get(clave(c.titulo));
     if (!f) {
@@ -340,6 +346,7 @@ export function novedadesDeLosCasos(
       continue;
     }
     enLaPropuesta.push(c.casoId);
+    if (pasaElTope(f.hacemos)) largos++;
     if (f.huella !== c.huella) cambiados.push(c.titulo);
     // Solo lo que nunca se escribió (el «Generar»): "" es que ya se intentó o el vendedor lo borró a propósito.
     else if (f.porQue === undefined) sinPorQue++;
@@ -351,7 +358,7 @@ export function novedadesDeLosCasos(
     .map((f) => f.casoId ?? preventa.find((c) => !porId.has(c.casoId) && clave(c.titulo) === clave(f.title))?.casoId)
     .filter((id): id is string => !!id && enLaPropuesta.includes(id));
   const orden = ordenEnLaPropuesta.join("|") !== enLaPropuesta.join("|");
-  return { nuevos, cambiados, quitados, orden, sinPorQue };
+  return { nuevos, cambiados, quitados, orden, sinPorQue, largos };
 }
 
 /** Lo que dice el aviso del editor, en una línea. */
@@ -363,6 +370,7 @@ export function textoDeLasNovedades(n: NovedadesDeLosCasos): string {
   if (n.quitados.length) partes.push(`${casos(n.quitados.length)} ya no ${n.quitados.length === 1 ? "está aceptado" : "están aceptados"}`);
   if (n.orden && !n.nuevos.length && !n.quitados.length) partes.push("los casos van en otro orden");
   if (n.sinPorQue) partes.push(`${casos(n.sinPorQue)} sin su «Por qué» para el cliente`);
+  if (n.largos) partes.push(`${casos(n.largos)} con más de 4 actividades en «Qué hacemos»`);
   return partes.join(" · ");
 }
 
@@ -430,7 +438,7 @@ export function enviarALaPropuesta(
   const moneda = elegida ?? monedaDeLaPropuesta(inversion);
   // Sin moneda elegida, ningún mínimo: `enLaMoneda` con otra moneda y sin tipo de cambio da null.
   const tipoDeCambio = !elegida || moneda === "USD" ? null : leerTipoDeCambio(inversion?.tipoDeCambio);
-  const filas = filasDeLosCasos(t.fuentes, t.reparto.porCaso, t.textos, actuales);
+  const filas = filasDeLosCasos(t.fuentes, t.reparto.porCaso, t.textos, actuales, t.lang);
   const items = seccionConLosCasos(actuales, filas, t.fuentes.map((f) => f.titulo));
   const precios = preciosDeLosCasos(t.fuentes, t.reparto, { usdPorHora: t.usdPorHora, moneda: elegida ?? "", tipoDeCambio, lang: t.lang });
   const lineas = lineasConLosCasos(inversion, precios);
