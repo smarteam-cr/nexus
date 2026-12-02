@@ -19,6 +19,7 @@ import type { ResultadoDelChequeo } from "@/lib/escala/chequeo";
 import { casosParaElArea, type AreaParaElCamino, type CasoEnElCamino } from "@/lib/casos-de-uso/camino";
 import { MAX_CASOS_EN_EL_ORDEN, type CandidatoAlOrden } from "@/lib/casos-de-uso/orden";
 import { capaDelCaso, casosQueNoCalzanConSuCrm, conexionesEnLaLista, laCasa, loQueTieneDeHubspot, type CasaDelArea, type SuHubspot } from "@/lib/casos-de-uso/capas";
+import { esPasoDeOtroEnLaLista } from "@/lib/casos-de-uso/reglas-de-la-sugerencia";
 import { chequeoDelMapa, loQueLaFrena, posicionesDelMapa, type PosicionEnElMapa } from "./mapa";
 import { PREFIJO_DE_LO_QUE_SABES } from "./lo-que-sabes";
 
@@ -170,7 +171,7 @@ export function casosPorLaEscala(o: {
   excluir: ReadonlySet<string>;
   nombreDeNivel?: (l: Letra) => string;
 }): CasoPorLaEscala[] {
-  return o.escala.areas
+  const todos = o.escala.areas
     .filter((a) => o.areas.includes(a.id))
     .flatMap((a) => {
       const calculo = o.mapa.chequeo.areas.find((x) => x.id === a.id);
@@ -189,6 +190,10 @@ export function casosPorLaEscala(o: {
       };
       return casosParaElArea(paraElCamino, { excluir: o.excluir, nombreDeNivel: o.nombreDeNivel }).map((c) => ({ ...c, area: { id: a.id, nombre: a.nombre } }));
     });
+  /* 2026-12-02 (reglas-de-la-sugerencia.ts): un paso de otro caso de la lista (la cadencia del proceso comercial) no se
+     sugiere aparte: va como actividad de ese caso. */
+  const enLaLista = new Set([...o.excluir, ...todos.map((c) => c.caso.id)]);
+  return todos.filter((c) => !esPasoDeOtroEnLaLista(c.caso, enLaLista));
 }
 
 /**

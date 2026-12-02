@@ -81,7 +81,9 @@ import { aplicarMejora, diferenciaDeActividades, MAX_LARGO_DE_LA_INSTRUCCION, re
 import Link from "next/link";
 import ChatDeUnPedido, { PuntoDePropuesta } from "@/components/asistente/ChatDeUnPedido";
 import { Burbuja, PropuestaEnElHilo } from "@/components/asistente/CajonDeNexus";
-import { Alert, Badge, IconButton, Select, Selector, useToast } from "@/components/ui";
+import { Alert, Badge, Field, IconButton, Input, Select, Selector, useToast } from "@/components/ui";
+import { MAX_LARGO_DEL_NOMBRE, renombrarCaso } from "@/lib/casos-de-uso/reglas-de-la-sugerencia";
+import { casoDeLaPreventa } from "@/lib/casos-de-uso/en-la-preventa";
 import { cn } from "@/lib/cn";
 import { useMe } from "@/hooks/useMe";
 import { esCasoLibre, laEscalaTieneBase, sePuedeDeshacer, type CasoDeUsoElegido, type ItemPropuesto } from "@/lib/exploraciones/contenido";
@@ -809,6 +811,7 @@ function MarcoDeLaFila({
   alAbrir,
   etiquetaDelDesplegable,
   pie,
+  enLugarDelTitulo,
 }: {
   numero: number;
   tipo: Fila["tipo"];
@@ -826,6 +829,8 @@ function MarcoDeLaFila({
   pie?: React.ReactNode;
   /** El id del caso en la lista: con él la fila muestra su capa y sus conexiones (PlanContexto). */
   id: string;
+  /** Lo que va en lugar del título mientras se renombra (2026-12-02). */
+  enLugarDelTitulo?: React.ReactNode;
 }) {
   const lugarEnElPlan = useContext(PlanContexto).get(id);
   /* Lo de adentro queda montado después de abrirlo una vez (revisión del 2026-11-08): plegar la fila mientras «Mejorar con
@@ -847,7 +852,7 @@ function MarcoDeLaFila({
             {area && <span className="text-xs text-fg-muted">{area}</span>}
             {lugarEnElPlan && <EtiquetaDeLaCapa capa={lugarEnElPlan.capa} />}
           </p>
-          <h3 className="text-[15px] font-semibold leading-[1.35] text-fg">{titulo}</h3>
+          {enLugarDelTitulo ?? <h3 className="text-[15px] font-semibold leading-[1.35] text-fg">{titulo}</h3>}
           {subtitulo}
           {lugarEnElPlan && lugarEnElPlan.conexiones.length > 0 && <LasConexiones conexiones={lugarEnElPlan.conexiones} />}
           {cuerpo}
@@ -983,6 +988,55 @@ function AceptadoHoy({ id }: { id: string }) {
 }
 
 /**
+ * Renombrar un caso elegido (2026-12-02, lib/casos-de-uso/reglas-de-la-sugerencia.ts): el nombre queda del vendedor
+ * (`renombrado`) y ningún agente lo pisa después (ni «Usar la nueva» de una personalización). Enter guarda, Escape
+ * cancela; se deshace con el aviso o Ctrl+Z.
+ */
+function RenombrarCaso({ id, caso, alTerminar }: { id: string; caso: CasoDeUsoElegido; alTerminar: () => void }) {
+  const { exp, cambiar, guardando } = useLienzo();
+  const { pushUndo } = useUndo();
+  const toast = useToast();
+  const [texto, setTexto] = useState(caso.titulo);
+  // Dos Enter seguidos guardaban dos veces (y dejaban dos «Deshacer»): uno a la vez.
+  const enviando = useRef(false);
+  const guardar = async () => {
+    if (enviando.current) return;
+    const nuevo = renombrarCaso(caso, texto, new Date().toISOString(), casoDeLaPreventa(id)?.titulo);
+    if (!nuevo) return alTerminar();
+    enviando.current = true;
+    const ok = await cambiar([{ op: "casoDeUso", useCaseId: id, valor: nuevo }]).finally(() => (enviando.current = false));
+    if (!ok) return;
+    pushUndo({ scope: `exploracion:${exp.id}`, label: `Renombraste «${caso.titulo}»`, undo: () => void cambiar([{ op: "casoDeUso", useCaseId: id, valor: caso }]) });
+    toast.success(`Quedó como «${nuevo.titulo}». Ctrl+Z lo vuelve atrás.`);
+    alTerminar();
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Field label="Nombre del caso" labelClassName="sr-only" className="min-w-0 flex-1">
+        <Input
+          autoFocus
+          value={texto}
+          maxLength={MAX_LARGO_DEL_NOMBRE}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void guardar();
+            } else if (e.key === "Escape") alTerminar();
+          }}
+        />
+      </Field>
+      <BotonAzul disabled={guardando || !texto.trim()} onClick={() => void guardar()}>
+        Guardar
+      </BotonAzul>
+      <BotonTexto disabled={guardando} onClick={alTerminar}>
+        Cancelar
+      </BotonTexto>
+    </div>
+  );
+}
+
+/**
  * Un caso elegido. Al aceptarlo se personalizan sus actividades (dice «Personalizando…» mientras tanto) y después muestra
  * qué cambió frente a la ficha. Se abre para ver y cambiar sus actividades (a mano o con «Mejorar con IA») y el argumento
  * de valor. Si quedó una versión nueva (la personalizada, cuando se tocó el caso mientras tanto), lo dice ahí mismo.
@@ -1001,6 +1055,7 @@ function FilaElegida({ numero, id, caso, lugar, nueva, onQuitar }: { numero: num
   /* La razón, solo si la escribió el agente para esta empresa: en un caso elegido a mano del catálogo es la descripción
      genérica de la ficha (revisión del 2026-11-08). */
   const porQue = caso.paraVentas?.porQue || (caso.armado ? (caso.razon ?? "") : "");
+  const [renombrando, setRenombrando] = useState(false);
   return (
     <MarcoDeLaFila
       id={id}
@@ -1008,6 +1063,7 @@ function FilaElegida({ numero, id, caso, lugar, nueva, onQuitar }: { numero: num
       tipo="elegido"
       area={area}
       titulo={caso.titulo}
+      enLugarDelTitulo={renombrando ? <RenombrarCaso id={id} caso={caso} alTerminar={() => setRenombrando(false)} /> : undefined}
       subtitulo={
         <>
           {(caso.tituloDelCatalogo || !esCasoLibre(id) || caso.aMano) && (
@@ -1016,6 +1072,7 @@ function FilaElegida({ numero, id, caso, lugar, nueva, onQuitar }: { numero: num
               {caso.aMano && `${esCasoLibre(id) ? "" : " · "}actividades editadas a mano`}
             </p>
           )}
+          {caso.renombrado && <p className="text-[11px] text-fg-muted">Renombrado a mano · antes «{caso.renombrado.antes}»</p>}
           <AceptadoHoy id={id} />
         </>
       }
@@ -1053,11 +1110,18 @@ function FilaElegida({ numero, id, caso, lugar, nueva, onQuitar }: { numero: num
       precio={<PrecioDelCaso id={id} caso={caso} />}
       mueve={mueve}
       acciones={
-        onQuitar && (
-          <BotonTexto disabled={guardando} title="Lo saca de los elegidos y vuelve a los sugeridos" onClick={onQuitar}>
-            Quitar
-          </BotonTexto>
-        )
+        <>
+          {puedeEditar && !renombrando && (
+            <BotonTexto disabled={guardando} title="Cámbiale el nombre: ningún agente lo vuelve a cambiar" onClick={() => setRenombrando(true)}>
+              Renombrar
+            </BotonTexto>
+          )}
+          {onQuitar && (
+            <BotonTexto disabled={guardando} title="Lo saca de los elegidos y vuelve a los sugeridos" onClick={onQuitar}>
+              Quitar
+            </BotonTexto>
+          )}
+        </>
       }
       abierta={abierta}
       alAbrir={() => setAbierta((x) => !x)}

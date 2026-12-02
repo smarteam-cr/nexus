@@ -35,6 +35,14 @@ import {
 import { ETAPAS_DE_ACTIVIDAD } from "@/lib/casos-de-uso/actividades";
 import { palabrasSinArticulos } from "@/lib/casos-de-uso/actividades-puras";
 import { juntaDosIdeas, primeraIdea, REGLAS_DE_LAS_ACTIVIDADES, REGLAS_DEL_TITULO } from "@/lib/casos-de-uso/orden";
+import {
+  cupoDeCasos,
+  esPasoDeOtroEnLaLista,
+  herramientasNoHabladas,
+  justificaConLaPropuesta,
+  MAX_CASOS_DE_LA_PREVENTA,
+  ROTULO_DEL_DEMO,
+} from "@/lib/casos-de-uso/reglas-de-la-sugerencia";
 import { CAPAS_DEL_CASO, esCapa, REGLAS_DE_LA_CASA, TIPOS_DE_CONEXION, validarConexionesDelAgente } from "@/lib/casos-de-uso/capas";
 import { CIERRES, DESPUES, type Cierre, type Despues, type Letra } from "@/lib/escala/documento/tipos";
 import {
@@ -1421,6 +1429,16 @@ export interface ContextoDeCasos {
   casa?: string;
   /** Qué hace la empresa (de su radiografía), para armar el título con su negocio. */
   negocio?: string;
+  /**
+   * 2026-12-02 (lib/casos-de-uso/reglas-de-la-sugerencia.ts): cuántos casos ya ocupan la lista (elegidos y sugeridos que
+   * siguen; al regenerar, los elegidos). Una tanda trae como mucho los que faltan para el tope de 6.
+   */
+  ocupados?: number;
+  /**
+   * 2026-12-02: las minutas de las reuniones de la preventa (`minutasRecientes`, del chokepoint de sesiones), con el demo
+   * de HubSpot primero y marcado. De ahí salen las herramientas que se nombraron y lo que el cliente vio. "" si no hay.
+   */
+  reuniones?: string;
 }
 
 export const PALANCAS_DE_VALOR = ["Costo de la mala calidad", "Ingreso que se pierde", "Tiempo del equipo", "Riesgo", "Crecimiento"] as const;
@@ -1449,6 +1467,7 @@ export function pedidoDeCasos(ctx: ContextoDeCasos): Anthropic.Messages.MessageC
   const conBiblioteca = biblioteca.length > 0;
   const rearmar = ctx.rearmar ?? [];
   const revisar = ctx.revisar ?? [];
+  const cupo = cupoDeCasos(ctx.ocupados ?? 0);
   const tool: Anthropic.Messages.Tool = {
     name: NOMBRE_DE_LA_HERRAMIENTA_DE_CASOS,
     description: "Propone casos de uso para la primera propuesta, por área. Llámala una sola vez.",
@@ -1564,6 +1583,15 @@ Reglas:
       : ""
   }
 - Empieza por lo que frena al área (sus dimensiones más bajas) y por lo que le falta para Funcional; después, lo que toca una meta con cifras.
+- Un caso es UN RESULTADO QUE EL CLIENTE COMPRA, CON UN EQUIPO QUE LO USA. Lo que es un paso de otro caso no es un caso: el paso de los leads de Marketing a Ventas va dentro de la implementación de marketing (su ciclo de vida); las cadencias o secuencias de seguimiento, dentro del proceso comercial; medir los canales con reportes, dentro de la implementación de marketing. Nómbralo en la descripción del caso al que pertenece: al aceptarlo, entra como actividad suya.
+- Nada de casos de relleno: cada uno tiene que salir de algo que la empresa necesita (lo que le falta, su meta, lo que pidió o lo que vio en el demo). Si alcanza con dos, manda dos.
+- Nada de herramientas, apps del marketplace, conectores ni plataformas de integración que no se nombren en lo que tienes abajo (las reuniones, la exploración, lo que confirmó el equipo). Si se habló de una API, la integración se describe como integración por API (con un middleware si hace falta), nunca como una app o un conector.
+- Nunca justifiques un caso con el presupuesto, la inversión o la aprobación de esta propuesta (que la junta o la gerencia la apruebe): ese presupuesto lo arman justamente estos casos. Justifícalo con lo que el equipo vive hoy o con su meta.${
+    ctx.reuniones
+      ? `
+- LAS REUNIONES (abajo) son de donde sale lo que la empresa necesita. La que abre con ${ROTULO_DEL_DEMO} es el demo que HubSpot le hizo al prospecto: lo que el cliente vio ahí y le gustó pesa más que las otras reuniones, y los casos parten de eso. De las reuniones toma qué necesita, qué vio y qué herramientas nombró; nunca escribas el presupuesto, quién decide ni opiniones sobre personas (lo que escribes lo puede ver el cliente).`
+      : ""
+  }
 
 ${REGLAS_DE_LA_CASA}${ctx.casa ? `\nHoy: ${ctx.casa}` : ""}
 
@@ -1575,7 +1603,7 @@ ${REGLAS_DE_LA_CASA}${ctx.casa ? `\nHoy: ${ctx.casa}` : ""}
       : ""
   }
 - «porQue» y «comoSeArma» son para el VENDEDOR (el cliente no los ve), y se leen de un vistazo: «porQue» es UNA frase de 30 palabras como mucho, «comoSeArma» 40 palabras como mucho. Palabras simples, con el contexto de esta empresa (lo que contó, su meta, cómo trabaja hoy). Sin cifras que no estén escritas abajo.
-- Como máximo ${MAX_CASOS_POR_AREA} por área. Menos es mejor si alcanza: una primera venta que el cliente pueda sostener.
+- Como máximo ${cupo} caso${cupo === 1 ? "" : "s"} nuevo${cupo === 1 ? "" : "s"} en total (la lista tiene un tope de ${MAX_CASOS_DE_LA_PREVENTA} con los que ya están) y ${MAX_CASOS_POR_AREA} por área. Es un techo, no una meta: menos es mejor si alcanza, una primera venta que el cliente pueda sostener.
 - La razón nombra qué de lo que le falta, o de su meta, resuelve. Sin frases de venta, sin precios, sin montos de dinero.
 - Lo que propones lo puede ver el cliente en la propuesta: nada de opiniones sobre personas ni nada interno de Smarteam.
 - No repitas los casos que ya están ni los que el vendedor descartó (abajo). Si no hay nada nuevo que valga la pena, manda la lista vacía.
@@ -1615,6 +1643,7 @@ El vendedor te pide REVISAR lo que ya está con lo que se sabe hoy (abajo, «PAR
     (ctx.negocio ? `=== SU NEGOCIO (para armar el título con lo que vende) ===\n${ctx.negocio}\n\n` : "") +
     `=== LA EXPLORACIÓN ===\n${ctx.exploracion}\n\n` +
     (ctx.confirmado ? `${ROTULO_PARA_LOS_CASOS}\n${ctx.confirmado}\n\n` : "") +
+    (ctx.reuniones ? `=== LAS REUNIONES DE LA PREVENTA (sus minutas; el demo de HubSpot primero, si está) ===\n${ctx.reuniones}\n\n` : "") +
     `=== LAS DIMENSIONES (para el campo «dimensiones») ===\n` +
     ctx.areas.map((a) => `${a.nombre}: ${a.dimensiones.map((d) => `${d.id} ${d.nombre}`).join("; ")}`).join("\n") +
     (conCatalogo
@@ -1674,15 +1703,26 @@ export function leerLosCasos(respuesta: Anthropic.Messages.Message, ctx: Context
   const deLasCifras = [
     ctx.exploracion,
     ctx.confirmado ?? "",
+    ctx.reuniones ?? "",
     ...(ctx.biblioteca ?? []).map((a) => a.nombre),
     ...Object.values(ctx.porDefecto ?? {}).flatMap((acts) => acts.map((a) => `${a.nombre} ${a.sobreQue ?? ""}`)),
     ...(ctx.rearmar ?? []).flatMap((r) => r.actividades.map((a) => `${a.nombre} ${a.sobreQue ?? ""}`)),
   ].join("\n");
+  /* 2026-12-02 (reglas-de-la-sugerencia.ts): lo que leyó el agente, para saber qué herramientas se nombraron; el cupo
+     para el tope de 6; y los casos que ya están o vienen en esta respuesta, para saber si uno es paso de otro. */
+  const loQueSeSabe = [ctx.exploracion, ctx.confirmado ?? "", ctx.reuniones ?? "", ctx.negocio ?? "", ctx.instrucciones ?? ""].join("\n");
+  const cupo = cupoDeCasos(ctx.ocupados ?? 0);
+  let nuevos = 0;
+  /* Un paso cuenta como paso solo si su caso QUEDÓ (revisión del 2026-12-02: si el caso se caía por otra regla, se
+     perdían los dos). Por eso los pasos se leen al final, y la lista suma lo que va quedando. */
+  const casosEnLaLista = new Set([...(ctx.enLaLista ?? []).map((c) => c.id), ...(ctx.rearmar ?? []).map((r) => r.id)]);
+  const esPaso = (x: Record<string, unknown>) => !!delCatalogo.get(str(x.catalogo) ?? "")?.esPasoDe?.length;
+  const enSuOrden = [...lista(input.casos).filter((x) => !esPaso(x)), ...lista(input.casos).filter(esPaso)];
   const items: ItemPropuesto[] = [];
   /** Lo que pidió de conexiones cada caso que quedó, en el mismo orden que `items`. */
   const conexionesPedidas: unknown[] = [];
   let descartadas = 0;
-  for (const x of lista(input.casos)) {
+  for (const x of enSuOrden) {
     // «Regenerar»: un caso ya elegido vuelve armado, con su id, su título y su área (no cuenta en el tope por área).
     const elegido = rearmar.get(str(x.rearma) ?? "");
     if (elegido && yaRearmados.has(elegido.id)) {
@@ -1703,16 +1743,28 @@ export function leerLosCasos(respuesta: Anthropic.Messages.Message, ctx: Context
        Un título que junta dos no se adapta: un caso del catálogo se queda con el suyo, que cumple las reglas
        (catalogo.test.ts); uno propio se queda con su primera idea. Si la primera no se sostiene sola (menos de 4
        palabras), queda como vino: perder la sugerencia entera es peor que una «y» de más (revisión del 2026-11-08). */
-    const delAgente = escrito && juntaDosIdeas(escrito) ? (delCaso ? undefined : (primeraIdea(escrito) ?? escrito)) : escrito;
+    const unaIdea = escrito && juntaDosIdeas(escrito) ? (delCaso ? undefined : (primeraIdea(escrito) ?? escrito)) : escrito;
+    /* 2026-12-02 (reglas-de-la-sugerencia.ts): una herramienta que nadie nombró (una app del marketplace, un conector)
+       no entra. En un caso NUEVO del catálogo, el título y la descripción vuelven a los de su ficha; uno propio se cae. */
+    const sabidoDelCaso = delCaso ? `${loQueSeSabe}\n${delCaso.titulo}\n${delCaso.promesa}\n${delCaso.descripcion}` : loQueSeSabe;
+    const inventa = (t: string | undefined) => !!t && herramientasNoHabladas(t, sabidoDelCaso).length > 0;
+    const delAgente = !elegido && inventa(unaIdea) ? undefined : unaIdea;
     const comparable = (t: string) => palabrasSinArticulos(t).join(" ");
     const igualAlCatalogo = !!delCaso && (!delAgente || comparable(delAgente) === comparable(delCaso.titulo));
     const titulo = elegido ? elegido.titulo.slice(0, 200) : igualAlCatalogo ? delCaso!.titulo : delAgente;
     const tituloDelCatalogo = elegido ? elegido.tituloDelCatalogo : delCaso && !igualAlCatalogo ? delCaso.titulo : undefined;
-    const descripcion = str(x.descripcion)?.slice(0, 800);
+    const descrita = str(x.descripcion)?.slice(0, 800);
+    const descripcion = !elegido && inventa(descrita) ? delCaso?.promesa : descrita;
     const razon = str(x.razon)?.slice(0, 400);
     const repetido = [titulo, delCaso?.titulo].some((t) => !!t && vistos.has(normalizarTexto(t)));
-    const sinLugar = elegido ? !!areaId && !area : !area || repetido || (porArea.get(area.id) ?? 0) >= MAX_CASOS_POR_AREA;
-    if (!titulo || !descripcion || !razon || sinLugar) {
+    const sinLugar = elegido
+      ? !!areaId && !area
+      : !area || repetido || (porArea.get(area.id) ?? 0) >= MAX_CASOS_POR_AREA || nuevos >= cupo || (!!delCaso && esPasoDeOtroEnLaLista(delCaso, casosEnLaLista));
+    /* Lo que el cliente puede leer o lo que lo justifica para el vendedor: sin herramientas inventadas en la razón ni el
+       porqué, y sin justificarse con el presupuesto o la aprobación de la propuesta (razonamiento circular). */
+    const porQue = str(x.porQue) ?? "";
+    const noSeSostiene = !elegido && (inventa(titulo) || inventa(razon) || inventa(porQue) || [razon, descripcion, porQue].some((t) => !!t && justificaConLaPropuesta(t)));
+    if (!titulo || !descripcion || !razon || sinLugar || noSeSostiene) {
       descartadas++;
       continue;
     }
@@ -1741,11 +1793,13 @@ export function leerLosCasos(respuesta: Anthropic.Messages.Message, ctx: Context
       descartadas++;
       continue;
     }
+    casosEnLaLista.add(destino.useCaseId);
     if (elegido) yaRearmados.add(elegido.id);
     else {
       vistos.add(normalizarTexto(titulo));
       if (delCaso) vistos.add(normalizarTexto(delCaso.titulo));
       porArea.set(area!.id, (porArea.get(area!.id) ?? 0) + 1);
+      nuevos++;
     }
     items.push({ id: idDelItem(destino, valor), destino, valor, razon: razon.slice(0, 300), fuentes: [], corridaId, en: ahora.toISOString() });
     conexionesPedidas.push(x.conexiones);

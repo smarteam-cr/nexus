@@ -12,6 +12,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { REGLAS_DEL_TITULO, validarOrdenDelAgente, type CandidatoAlOrden, type OrdenDeLosCasos } from "@/lib/casos-de-uso/orden";
 import { REGLAS_DE_LA_CASA } from "@/lib/casos-de-uso/capas";
+import { ROTULO_DEL_DEMO } from "@/lib/casos-de-uso/reglas-de-la-sugerencia";
 import { MODELO_DE_LA_EXPLORACION } from "./agente-pedido";
 
 export const NOMBRE_DE_LA_HERRAMIENTA_DEL_ORDEN = "ordenar_casos";
@@ -75,7 +76,7 @@ ${REGLAS_DE_LA_CASA}${ctx.casa ? `\nHoy: ${ctx.casa}` : ""}
 
 Dentro de eso, cómo ordenar, en este orden de peso:
 1. Lo que frena a cada área en la escala (sus dimensiones más bajas) y la base que los demás casos necesitan van antes.
-2. Lo que toca un dolor o una meta que el cliente dijo en sus reuniones, con un hecho suyo.
+2. Lo que toca un dolor o una meta que el cliente dijo en sus reuniones, con un hecho suyo. Lo que vio en el demo de HubSpot (la reunión que abre con ${ROTULO_DEL_DEMO}, si está) pesa más que lo de las otras reuniones.
 3. El objetivo de la exploración y las instrucciones del vendedor, si las hay.
 4. Lo que el cliente pueda sostener: una primera venta chica y clara antes que una grande.
 - Un caso elegido no va primero por estar elegido: va donde le toca.

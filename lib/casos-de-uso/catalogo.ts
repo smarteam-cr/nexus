@@ -95,6 +95,11 @@ export interface CasoDelCatalogo {
   seApoyaEn?: string[];
   /** Casos a los que este les entrega lo que produce (WhatsApp alimenta el centro de ayuda): va después de ellos. */
   alimenta?: string[];
+  /**
+   * 2026-12-02 (Elías con Líneas Hospitalarias; reglas-de-la-sugerencia.ts): es un PASO de estos casos, no un resultado
+   * aparte. Con uno de ellos en la lista, va como actividad suya y no se sugiere solo. Siempre dentro de `requiere`.
+   */
+  esPasoDe?: string[];
 }
 
 /** Las capas del plan, de la primera a la última (lib/casos-de-uso/capas.ts las explica). */
@@ -525,6 +530,7 @@ export const CATALOGO_DE_CASOS: readonly CasoDelCatalogo[] = [
     cuandoConviene:
       "Cuando varios de tus vendedores prospectan o dan seguimiento por correo y por teléfono, cada uno a su manera.",
     requiere: ["sistematiza-ventas"],
+    esPasoDe: ["sistematiza-ventas"],
   },
   {
     id: "prospeccion-ia",
@@ -677,6 +683,7 @@ export const CATALOGO_DE_CASOS: readonly CasoDelCatalogo[] = [
     servicios: ["RevOps y alineación", "Implementación de CRM"],
     cuandoConviene: "Cuando Marketing le pasa leads a uno o más vendedores y los dos equipos ya trabajan en HubSpot.",
     requiere: ["sistematiza-marketing", "sistematiza-ventas"],
+    esPasoDe: ["sistematiza-marketing", "sistematiza-ventas"],
   },
   {
     id: "atribucion",
@@ -711,6 +718,7 @@ export const CATALOGO_DE_CASOS: readonly CasoDelCatalogo[] = [
     cuandoConviene:
       "Cuando inviertes en varios canales pagados y tus ventas quedan en HubSpot: como negocios del equipo comercial o traídas desde tu tienda en línea o tu ERP.",
     requiere: ["sistematiza-marketing"],
+    esPasoDe: ["sistematiza-marketing"],
   },
   {
     id: "marketing-ia-breeze",

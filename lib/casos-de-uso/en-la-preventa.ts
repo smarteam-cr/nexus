@@ -23,10 +23,12 @@ export function casoDeLaPreventa(useCaseId: string): CasoDelCatalogo | undefined
  * Los títulos con que el agente reconoce un caso que ya está (compara por nombre): el del catálogo de hoy (lo guardado
  * antes del 2026-11-06 puede traer el nombre viejo) y, si se adaptó a la empresa (2026-11-08), también el adaptado.
  */
-export function titulosDelCaso(useCaseId: string, c: { titulo: string; tituloDelCatalogo?: string }): string[] {
+export function titulosDelCaso(useCaseId: string, c: { titulo: string; tituloDelCatalogo?: string; renombrado?: { antes: string } }): string[] {
   const delCatalogo = casoDeLaPreventa(useCaseId)?.titulo;
-  if (c.tituloDelCatalogo) return [...new Set([c.titulo, delCatalogo ?? c.tituloDelCatalogo])];
-  return [delCatalogo ?? tituloVigente(c.titulo)];
+  // 2026-12-02: uno que renombró el vendedor cuenta también con el título de antes (el del agente lo volvería a proponer).
+  const renombrado = c.renombrado ? [c.titulo, c.renombrado.antes] : [];
+  if (c.tituloDelCatalogo) return [...new Set([c.titulo, delCatalogo ?? c.tituloDelCatalogo, ...renombrado])];
+  return [...new Set([delCatalogo ?? tituloVigente(c.titulo), ...renombrado])];
 }
 
 /** Los casos que tocan alguna de las áreas en juego (los complementarios también: acompañan a cualquiera). */
