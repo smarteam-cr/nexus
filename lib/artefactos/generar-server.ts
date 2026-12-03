@@ -49,6 +49,7 @@ import { SECCIONES_RETIRADAS_DE_PLANIFICACION } from "@/components/landing/confi
 import { ocultarSeccionesRetiradas } from "@/lib/canvas/retirar-secciones";
 import { fusionarFilas, type FilaPropiedad } from "@/lib/planificacion/propiedades";
 import { cicloDeVidaGenerado } from "@/lib/planificacion/secciones";
+import { separarLeadsDeNegocios } from "@/lib/planificacion/pipelines";
 import { escalaParaPosicionar, posicionDeLaPropuesta, SECCION_DE_ESCALA } from "@/lib/escala/contexto";
 import { tagLabels } from "@/lib/tags/catalog";
 import { resultadosDelProyecto } from "@/lib/handoff/resultados";
@@ -269,6 +270,8 @@ export async function generarCopia(o: {
   // El ciclo de vida son siempre las 7 etapas de HubSpot (2026-11-12), como en la planificación de siempre.
   for (const s of gen.sections) {
     if (s.key === "ciclo_vida_crm" && tipo.id === "planning") s.data = cicloDeVidaGenerado(s.data, prevDataByKey.ciclo_vida_crm);
+    // Los leads van separados de los negocios (2026-12-03, lib/planificacion/pipelines.ts).
+    if (s.key === "pipelines" && tipo.id === "planning") s.data = separarLeadsDeNegocios(s.data);
   }
 
   await guardarVersionDelDocumento(o.canvasId, { origen: "Antes de regenerar" });

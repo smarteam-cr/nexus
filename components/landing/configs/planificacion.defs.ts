@@ -436,17 +436,21 @@ export const PLANIFICACION_SECTION_DEFS: BCSectionDef[] = [
        que se ven de izquierda a derecha. Lo que vino de Ejecución se lee con `adoptarPipelines`. */
     key: "pipelines",
     label: "Tus pipelines",
-    eyebrow: "Leads, ventas y servicio",
+    eyebrow: "Leads, negocios y servicio",
     theme: "light",
     sectionType: "pipelines_horizontal",
     agentGenerated: true,
     empty: { intro: "", pipelines: [] },
-    agentHint: "Un pipeline por proceso (leads, ventas, servicio): etapas en orden con cuándo entra y qué se pide para avanzar.",
+    agentHint: "Un pipeline por proceso: el de leads (la precalificación, con las 5 etapas de HubSpot) separado del de negocios (desde la primera oportunidad real), y servicio si aplica.",
     brief:
       "Los PIPELINES que van a quedar en HubSpot, en este orden: leads, ventas, servicio (y otros si el alcance los trae). `pipelines`: uno por pipeline — " +
       "`tipo` = UNO de: leads | ventas | servicio | otro; `nombre` = el pipeline ('Admisión de posgrados'); `objeto` = el objeto de HubSpot y una aclaración corta ('Negocio · requisitos de admisión'); `nota` = opcional, una línea (si hay pipelines hermanos, nómbralos acá: 'También: Educación continua y Laboratorio'); " + ORIGEN_BRIEF + " " +
       "`etapas` (en orden, de izquierda a derecha): `etapa` = su nombre; `entraCuando` = UNA línea; `requisitos` = las propiedades que tienen que estar completas para avanzar, separadas por comas (vacío si no hay); `cierre` = 'ganado' o 'perdido' si la etapa cierra el pipeline, si no vacío; `automatizacion` = opcional, una línea con lo que pasa solo al entrar a la etapa ('Pide la razón de pérdida'); `origen` como arriba. " +
-      "Las etapas salen de los procesos y de las reuniones: no inventes etapas que nadie justificó. Solo los pipelines que el alcance incluye.",
+      "Las etapas salen de los procesos y de las reuniones: no inventes etapas que nadie justificó. Solo los pipelines que el alcance incluye. " +
+      "LEADS Y NEGOCIOS VAN SEPARADOS, SIEMPRE (2026-12-03): la precalificación (prospecto identificado, primer contacto, intentar contactar, calificar) NO va en un pipeline de negocios. " +
+      "Si el cliente precalifica antes de abrir una oportunidad, escribe un pipeline `tipo: 'leads'` (objeto Lead) con las 5 etapas que HubSpot trae por defecto, en este orden y con estos nombres: Nuevo · Intentando contactar · Conectado · Calificado (`cierre: 'ganado'`: al marcarlo se crea el negocio; eso lo muestra el documento, no lo escribas en su `automatizacion`) · Descalificado (`cierre: 'perdido'`); lo propio del cliente va en el `entraCuando` de la etapa que corresponde, no como etapa nueva. " +
+      "El pipeline de negocios (`tipo: 'ventas'`, objeto Negocio) EMPIEZA cuando ya hay una oportunidad real (una reunión agendada, un diagnóstico, una cotización), nunca en «Prospecto» o «Primer contacto». " +
+      "Una venta directa sin vendedores en el CRM (retail, e-commerce) no lleva pipeline de leads.",
     schema: {
       type: "object",
       properties: {

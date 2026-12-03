@@ -62,6 +62,7 @@ import { tagLabels } from "@/lib/tags/catalog";
 import { canvasOfNested } from "@/lib/pieces/canvas-query";
 import { fusionarFilas, type FilaPropiedad } from "@/lib/planificacion/propiedades";
 import { cicloDeVidaGenerado } from "@/lib/planificacion/secciones";
+import { separarLeadsDeNegocios } from "@/lib/planificacion/pipelines";
 import { memoriaDelDocumento } from "@/lib/memoria";
 import { reunionesQueEntranSolasALaPlanificacion } from "@/lib/contexto/sugerencias-del-documento-server";
 import { isBlank } from "@/lib/landing/is-blank";
@@ -303,6 +304,8 @@ export async function runPlanificacionGeneration(opts: {
      de entrada, y los estados del lead de una persona se quedan. */
   for (const s of gen.sections) {
     if (s.key === "ciclo_vida_crm") s.data = cicloDeVidaGenerado(s.data, prevDataByKey.ciclo_vida_crm);
+    // Los leads van separados de los negocios (2026-12-03, lib/planificacion/pipelines.ts).
+    if (s.key === "pipelines") s.data = separarLeadsDeNegocios(s.data);
   }
 
   /* EL PORQUÉ DE LAS VACÍAS (2026-10-29, Elías: «en vez de entregarlas en blanco, deberían por lo menos explicar por

@@ -189,11 +189,11 @@ export function conUsoCambiado(e: EtapaDeCiclo, usar: boolean): EtapaDeCiclo {
 }
 
 /** «Nombre: criterio», o solo uno de los dos. */
-const conNombre = (nombre: string, criterio: string) => (criterio ? (nombre ? `«${nombre}»: ${criterio}` : criterio) : nombre ? `«${nombre}»` : "");
+export const conNombre = (nombre: string, criterio: string) => (criterio ? (nombre ? `«${nombre}»: ${criterio}` : criterio) : nombre ? `«${nombre}»` : "");
 
 /** Lo más débil manda: una fila con algo supuesto es un supuesto, aunque el resto se haya acordado. "" = no se sabe. */
 const PESO_DEL_ORIGEN: Record<string, number> = { supuesto: 1, propuesta: 2, acordado: 3 };
-function origenMasDebil(origenes: readonly string[]): string {
+export function origenMasDebil(origenes: readonly string[]): string {
   let mejor = "";
   for (const o of origenes) {
     const n = normalizarOrigen(o);
@@ -202,7 +202,7 @@ function origenMasDebil(origenes: readonly string[]): string {
   return mejor;
 }
 
-const unicos = (xs: readonly string[]) => xs.filter((x, i) => x && xs.findIndex((y) => minusculas(y) === minusculas(x)) === i);
+export const unicos = (xs: readonly string[]) => xs.filter((x, i) => x && xs.findIndex((y) => minusculas(y) === minusculas(x)) === i);
 
 /**
  * Lo que devolvió el agente → las 7 etapas de HubSpot, en su orden. Se aplica al GENERAR o REGENERAR, nunca al leer: lo
@@ -380,7 +380,7 @@ export function adoptarCicloDeVida(data: unknown): CicloDeVidaData {
 
 export const TIPOS_DE_PIPELINE = [
   { value: "leads", label: "Leads" },
-  { value: "ventas", label: "Ventas" },
+  { value: "ventas", label: "Negocios" },
   { value: "servicio", label: "Servicio" },
   { value: "otro", label: "Otro" },
 ] as const;
@@ -432,7 +432,7 @@ export function inferirTipoDePipeline(...textos: unknown[]): string {
  */
 export function adoptarPipelines(data: unknown): PipelinesData {
   const d = (data ?? {}) as Record<string, unknown>;
-  const pipelines = arr<Pipeline>(d.pipelines);
+  const pipelines = arr<Pipeline>(d.pipelines).filter((p) => p && typeof p === "object");
   if (pipelines.length || !Array.isArray(d.procesos)) {
     return { intro: txt(d.intro), pipelines: pipelines.map((p) => ({ ...p, etapas: arr<EtapaDePipeline>(p.etapas) })) };
   }

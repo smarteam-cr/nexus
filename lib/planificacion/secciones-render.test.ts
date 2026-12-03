@@ -92,6 +92,38 @@ describe("pipelines", () => {
   it("los que vinieron de Ejecución se ven con su texto", () => {
     expect(html(PipelinesSection, { procesos: [{ nombre: "Pipeline de ventas", comoSera: "Nuevo → Ganado" }] })).toContain("Nuevo → Ganado");
   });
+  it("cada etapa es un bloque de color (2026-12-03), también lo viejo con un solo pipeline, en pantalla y en el PDF", () => {
+    const viejo = { pipelines: [{ tipo: "ventas", nombre: "Comercial", etapas: [{ etapa: "Prospecto identificado" }, { etapa: "Cotización enviada" }, { etapa: "Cerrado ganado", cierre: "ganado" }] }] };
+    for (const out of [html(PipelinesSection, viejo), html(PipelinesSection, viejo, { pdf: true }), html(PipelinesSection, viejo, { editable: true })]) {
+      expect(out.match(/stl-plan-etapa-bloque/g)).toHaveLength(3);
+      expect(out).toContain("background:#DCE8FC");
+      expect(out).toContain("background:#15803D");
+    }
+    expect(html(PipelinesSection, viejo)).toContain("Negocios");
+  });
+  it("una etapa que solo tiene nombre no deja una caja vacía debajo, en el enlace y en el PDF; en el editor sí está", () => {
+    const solo = { pipelines: [{ tipo: "ventas", nombre: "X", etapas: [{ etapa: "Demo" }, { etapa: "Cotización", entraCuando: "Se envió" }] }] };
+    expect(html(PipelinesSection, solo).match(/stl-plan-etapa-cuerpo/g)).toHaveLength(1);
+    expect(html(PipelinesSection, solo, { pdf: true }).match(/stl-plan-etapa-cuerpo/g)).toHaveLength(1);
+    expect(html(PipelinesSection, solo, { editable: true }).match(/stl-plan-etapa-cuerpo/g)).toHaveLength(2);
+  });
+  it("una etapa con «Ganado» en mayúscula lleva el ✓ y el verde, no la cruz", () => {
+    const out = html(PipelinesSection, { pipelines: [{ tipo: "ventas", nombre: "X", etapas: [{ etapa: "Abierta" }, { etapa: "Cierre", cierre: "Ganado" }] }] });
+    expect(out).toContain("✓");
+    expect(out).not.toContain("✕");
+    expect(out).toContain("background:#15803D");
+  });
+  it("entre el pipeline de leads y el de negocios dice que Calificado crea el negocio", () => {
+    const out = html(PipelinesSection, {
+      pipelines: [
+        { tipo: "leads", nombre: "Leads", etapas: [{ etapa: "Nuevo" }, { etapa: "Calificado", cierre: "ganado" }] },
+        { tipo: "ventas", nombre: "Comercial regional", etapas: [{ etapa: "Cotización enviada" }] },
+      ],
+    });
+    expect(out).toContain("stl-plan-puente");
+    expect(out).toContain("Al marcar un lead como «Calificado», se crea el negocio en «Comercial regional»");
+    expect(html(PipelinesSection, { pipelines: [{ tipo: "ventas", nombre: "X", etapas: [] }] })).not.toContain("stl-plan-puente");
+  });
 });
 
 describe("automatizaciones y conversaciones", () => {

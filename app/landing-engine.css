@@ -2716,7 +2716,8 @@
    Lo que va a quedar configurado en HubSpot: procesos paso a paso, ciclo de vida, propiedades por
    objeto, pipelines horizontales, automatizaciones y conversaciones (sections-planificacion.tsx).
    Solo tokens del motor: en la paleta interna son grises, y el ÚNICO color es el ámbar `--flag`
-   de lo supuesto o lo que falta definir. Sin scrollers propios: las etapas y los pasos se ENCOGEN
+   de lo supuesto o lo que falta definir, MÁS los bloques de las etapas de un pipeline (2026-12-03), que son
+   un gráfico del pipeline y no un acento de la paleta (ver abajo). Sin scrollers propios: las etapas y los pasos se ENCOGEN
    para entrar en una fila (como el Gantt) y en pantallas angostas se apilan. */
 .stl .stl-plan-bloque {
   position: relative; margin-top: 18px; padding: 16px 18px 18px;
@@ -2740,9 +2741,41 @@
   position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0;
   padding: 10px 12px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 10px;
 }
-.stl .stl-plan-etapa { border-top: 3px solid var(--text-2); border-radius: 8px; }
-.stl .stl-plan-paso + .stl-plan-paso::before,
-.stl .stl-plan-etapa + .stl-plan-etapa::before {
+/* Las etapas de un pipeline son BLOQUES DE COLOR EN FLECHA (2026-12-03, Elías: «que se vean de forma gráfica, como una
+   secuencia de bloques con colores»). El color lo pone el componente (lib/planificacion/pipelines.ts › TONOS_DE_ETAPA: de
+   azul claro a fuerte las abiertas, verde la que cierra ganada, rosa la perdida) y el detalle va debajo, en su tarjeta.
+   Sin JS: clip-path y fondos, que el PDF imprime (`print-color-adjust: exact` del modo PDF). */
+.stl .stl-plan-etapas { gap: 4px; }
+.stl .stl-plan-etapa { padding: 0; gap: 0; background: none; border: none; border-radius: 0; }
+.stl .stl-plan-etapa-bloque {
+  display: flex; align-items: center; gap: 5px; min-height: 52px; min-width: 0;
+  padding: 7px 17px 7px 20px; font-weight: 700;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 12px 50%);
+}
+.stl .stl-plan-etapa:first-child .stl-plan-etapa-bloque {
+  padding-left: 14px; border-radius: 8px 0 0 8px;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
+}
+.stl .stl-plan-etapa-bloque .stl-plan-etapa-t { color: inherit; font-size: 12.5px; line-height: 1.25; font-weight: 700; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+/* El texto de ayuda de una etapa sin nombre y el número toman el color pleno del bloque: en gris o al 75 % no llegaban al
+   contraste AA sobre los bloques (revisión del 3 dic). */
+.stl .stl-plan-etapa-bloque .stl-editable:empty::before { color: inherit; opacity: 1; font-weight: 500; font-style: italic; }
+/* El campo que se edita se ve sobre cualquier bloque: el borde de foco toma el color del texto del bloque. */
+.stl .stl-plan-etapa-bloque .stl-editable:focus { background: transparent; box-shadow: 0 0 0 2px currentColor; }
+.stl .stl-plan-etapa-n { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stl .stl-plan-etapa-cierre { margin-left: auto; font-size: 12px; }
+.stl .stl-plan-etapa-cuerpo {
+  display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; margin-top: 6px;
+  padding: 8px 10px 10px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 8px;
+}
+.stl .stl-plan-pie:empty { display: none; }
+/* Entre el pipeline de leads y el de negocios: «Calificado ↓ se crea el negocio en …». */
+.stl .stl-plan-puente {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+  margin: 12px 0 -6px; font-size: 13px; color: var(--text-2);
+}
+.stl .stl-plan-puente-chip { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 10px; }
+.stl .stl-plan-paso + .stl-plan-paso::before {
   content: "→"; position: absolute; left: -19px; top: 50%; transform: translateY(-50%);
   color: var(--text-muted); font-size: 15px;
 }
@@ -2752,9 +2785,7 @@
 }
 .stl .stl-plan-paso-t, .stl .stl-plan-etapa-t { font-size: 13.5px; font-weight: 600; color: var(--text); }
 .stl .stl-plan-paso-d, .stl .stl-plan-etapa-d { font-size: 12.5px; color: var(--text-2); }
-.stl .stl-plan-etapa--perdido { border-top-color: var(--border-strong); opacity: 0.85; }
-.stl .stl-plan-etapa--ganado { border-top-width: 4px; }
-.stl .stl-plan-etapa--supuesto { border-color: var(--flag-line, #FCD34D); border-top-color: var(--flag, #B45309); background: var(--flag-soft, #FEF3C7); }
+.stl .stl-plan-etapa--supuesto .stl-plan-etapa-cuerpo { border-color: var(--flag-line, #FCD34D); background: var(--flag-soft, #FEF3C7); }
 .stl .stl-plan-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; }
 .stl .stl-plan-pie .stl-remove { position: static; opacity: 1; width: 22px; height: 22px; }
 .stl .stl-plan-req { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -2886,7 +2917,11 @@
 @media (max-width: 860px) {
   .stl .stl-plan-flujo, .stl .stl-plan-etapas { grid-auto-flow: row; gap: 22px; }
   .stl .stl-plan-paso + .stl-plan-paso::before,
-  .stl .stl-plan-etapa + .stl-plan-etapa::before { content: "↓"; left: 50%; top: -20px; transform: translateX(-50%); }
+  .stl .stl-plan-etapa + .stl-plan-etapa::before {
+    content: "↓"; position: absolute; left: 50%; top: -20px; transform: translateX(-50%); color: var(--text-muted); font-size: 15px;
+  }
+  .stl .stl-plan-etapa-bloque,
+  .stl .stl-plan-etapa:first-child .stl-plan-etapa-bloque { clip-path: none; border-radius: 8px; padding: 7px 14px; }
   .stl .stl-plan-cards { grid-template-columns: minmax(0, 1fr); }
 }
 
