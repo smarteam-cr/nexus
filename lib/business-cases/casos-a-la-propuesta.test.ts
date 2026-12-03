@@ -93,12 +93,12 @@ describe("la moneda", () => {
 });
 
 describe("preciosDeLosCasos", () => {
-  it("cada caso con su mínimo en la moneda, más la línea del arranque", () => {
+  it("la línea del arranque primero, después cada caso con su mínimo en la moneda", () => {
     const r = repartirLasHoras([ventas, servicio], porId);
     const p = preciosDeLosCasos([ventas, servicio], r, { usdPorHora: 100, moneda: "COP", tipoDeCambio: 4000 });
-    expect(p.map((x) => x.casoId)).toEqual(["cat-ventas", "cat-servicio", CASO_COMPARTIDO]);
-    expect(p[0].minimo).toBe(precioMinimo(r.porCaso["cat-ventas"], { usdPorHora: 100 }) * 4000);
-    expect(p[2]).toMatchObject({ concepto: "Arranque y entrega del proyecto", detalle: "Kickoff · Entrega del proyecto" });
+    expect(p.map((x) => x.casoId)).toEqual([CASO_COMPARTIDO, "cat-ventas", "cat-servicio"]);
+    expect(p[1].minimo).toBe(precioMinimo(r.porCaso["cat-ventas"], { usdPorHora: 100 }) * 4000);
+    expect(p[0]).toMatchObject({ concepto: "Arranque y entrega del proyecto", detalle: "Kickoff · Entrega del proyecto" });
   });
 });
 

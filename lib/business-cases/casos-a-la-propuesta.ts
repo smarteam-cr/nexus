@@ -213,7 +213,7 @@ function montoEsElMinimo(l: LineaInversion, moneda: string): boolean {
 }
 
 /**
- * Las líneas de servicios con un caso cada una (y la del arranque), en el orden de los casos y antes de las demás. Una
+ * Las líneas de servicios con un caso cada una (y la del arranque), en el orden de `precios` y antes de las demás. Una
  * línea se reconoce por `caso`; una de antes, sin `caso`, por su concepto igual al título. El monto:
  *   - línea nueva o sin monto → el mínimo;
  *   - su monto era el mínimo anterior → el mínimo nuevo;
@@ -378,6 +378,8 @@ export function textoDeLasNovedades(n: NovedadesDeLosCasos): string {
 
 /**
  * Los precios mínimos de los casos (y de la línea del arranque, si hay horas compartidas), en la moneda de la propuesta.
+ * El arranque va PRIMERO (Elías, 2026-12-02): es el trabajo común con el que empieza el proyecto, no un caso más.
+ * `lineasConLosCasos` respeta este orden, así que en la Inversión también queda arriba.
  * Un mínimo es null cuando falta el tipo de cambio o el caso no tiene horas (uno propio sin actividades): la línea nace
  * sin monto y el vendedor lo escribe.
  */
@@ -389,7 +391,7 @@ export function preciosDeLosCasos(
   const minimo = (horas: number) => (horas > 0 ? enLaMoneda(precioMinimo(horas, { usdPorHora: o.usdPorHora }), o.moneda, o.tipoDeCambio) : null);
   const precios: PrecioDelCaso[] = fuentes.map((f) => ({ casoId: f.casoId, concepto: f.titulo, minimo: minimo(reparto.porCaso[f.casoId] ?? 0) }));
   if (reparto.compartidas.horas > 0) {
-    precios.push({
+    precios.unshift({
       casoId: CASO_COMPARTIDO,
       concepto: CONCEPTO_COMPARTIDO[o.lang ?? "es"],
       minimo: minimo(reparto.compartidas.horas),
