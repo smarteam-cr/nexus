@@ -364,6 +364,11 @@ const CENSO: Record<string, { destino: Destino; motivo: string }> = {
     destino: "propuesta-al-cliente",
     motivo: "«Enviar a la propuesta» (2026-12-02): los casos aceptados con lo que la propuesta puede leer, por `paraLaPropuesta`.",
   },
+  "lib/business-cases/payback.ts": {
+    destino: "propuesta-al-cliente",
+    motivo:
+      "El payback (2026-12-02): solo el TIPO de la pérdida validada que entrega `paraLaPropuesta().perdidaValidada` (la misma de la página de La escala). No lee ninguna exploración.",
+  },
   "app/api/business-cases/[id]/canvas-sections/[sectionId]/blocks/regenerate/route.ts": {
     destino: "propuesta-al-cliente",
     motivo: "Regenerar la sección de la escala desde el chequeo.",

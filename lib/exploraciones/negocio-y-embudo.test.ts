@@ -1,8 +1,9 @@
 /**
  * Negocio, Embudo, la cifra de «Qué pasa si no actúa» y cuánto pierde el cliente (2026-11-20, pedido de Ventas a Elías).
  * Lo que sostiene: las dos tarjetas nuevas con sus cuatro estados y «completas con lo mínimo»; «Qué pasa» solo completa
- * con su cifra; la cuenta de la pérdida, a la vista y desde una meta del cliente; que la pérdida no llega a la propuesta;
- * y «Lo que falta saber» en «En vivo».
+ * con su cifra; la cuenta de la pérdida, a la vista y desde una meta del cliente; que la pérdida llega a la propuesta SOLO
+ * por la sección de payback y solo validada (2 dic, corrige el «nada llega a la propuesta» del 20 nov); y «Lo que falta
+ * saber» en «En vivo».
  */
 import { describe, expect, it } from "vitest";
 import { CASILLAS_DEL_RESUMEN, definicionDe, type Meta } from "./casillas";
@@ -20,6 +21,11 @@ import { idDeAveriguar, type AgendaDeLaGuia } from "./agenda";
 import { cosasDeNexus, cuantasFaltan, ID_DE_LA_PERDIDA, loQueFaltaSaber } from "./lo-que-falta-saber";
 import { faltaLaTarjeta, planDeLaGuia } from "./plan-de-la-guia";
 import { esParaInterno } from "./correo-de-seguimiento";
+import { perdidaDeLaEscala } from "./perdida-de-la-escala";
+import { estadoDeLaFoto } from "@/lib/business-cases/payback";
+import fs from "node:fs";
+import path from "node:path";
+import { RAIZ, listarTsx } from "@/lib/ui/scan-source";
 
 const VALIDEZ: Validez = { dimensiones: new Set(["1.1"]), criterios: new Set(), areas: new Set(["1"]), ediciones: new Set(), escalaVersion: "8.8.0" };
 const QUIEN = { por: "vendedor@smarteam.test", en: "2026-11-20T15:00:00.000Z" };
@@ -244,7 +250,37 @@ describe("cuánto pierde, con la cuenta a la vista", () => {
     }
   });
 
-  it("⛔ nada de esto llega a la propuesta: ni Negocio, ni Embudo, ni la pérdida; el CSE sí la ve, rotulada interna", () => {
+  it("⛔ la pérdida entra a la propuesta SOLO por el payback, y solo la VALIDADA", () => {
+    const calculo = calcularLaPerdida({ negocio: NEGOCIO, embudo: EMBUDO, metas: [META_DE_CONVERSION] })!;
+    const casillas = { negocio: NEGOCIO, embudo: EMBUDO, metas: [META_DE_CONVERSION] };
+    // Sin validar: la escala no la da con monto ⇒ el payback no tiene qué traer.
+    const sinValidar = perdidaDeLaEscala(estado(casillas).contenido);
+    expect(sinValidar.validada).toBeNull();
+    expect(estadoDeLaFoto({}, sinValidar.validada)).toBe("sin-foto-sin-perdida");
+    // Validada: el payback la puede traer.
+    const validada = perdidaDeLaEscala(estado(casillas, { perdida: { ...calculo, validadaEn: QUIEN.en, por: QUIEN.por } }).contenido);
+    expect(validada.validada?.montoAlMes).toBeCloseTo(calculo.montoAlMes);
+    expect(estadoDeLaFoto({}, validada.validada)).toBe("para-traer");
+    // Y nadie más la lee: fuera de la escala, el único lector de `perdida-de-la-escala` en lib/ y components/ es el payback.
+    const PERMITIDOS = new Set([
+      "lib/business-cases/payback.ts",
+      // La puerta de la propuesta (`paraLaPropuesta`): la devuelve aparte del bloque, solo para el payback.
+      "lib/exploraciones/servidor.ts",
+      "lib/exploraciones/perdida-de-la-escala.ts",
+      "lib/exploraciones/escala-para-el-cliente-server.ts",
+      "lib/exploraciones/resumen-de-la-escala-server.ts",
+      "lib/exploraciones/resumen-de-la-escala.ts",
+      "lib/external/pagina-del-resumen.ts",
+    ]);
+    const lectores = [...listarTsx("lib"), ...listarTsx("components"), ...listarTsx("app")]
+      .map((f) => f.split(path.sep).join("/"))
+      .filter((f) => !/\.test\.ts$|\.test-helpers\.ts$/.test(f))
+      // Solo los que la IMPORTAN (los comentarios que la nombran no cuentan).
+      .filter((f) => /from\s+["'][^"']*perdida-de-la-escala["']/.test(fs.readFileSync(path.join(RAIZ, f), "utf8")));
+    expect(lectores.filter((f) => !PERMITIDOS.has(f))).toEqual([]);
+  });
+
+  it("⛔ el resto de la propuesta no la lee: ni Negocio, ni Embudo, ni la pérdida; el CSE sí la ve, rotulada interna", () => {
     const casillas = { negocio: { ticket: "TICKET_INTERNO 2.500" }, embudo: { leads: "LEADS_INTERNOS 200" }, metas: [META_DE_CONVERSION] };
     const calculo = calcularLaPerdida({ negocio: NEGOCIO, embudo: EMBUDO, metas: [META_DE_CONVERSION] })!;
     const e = estado(casillas, { perdida: { ...calculo, texto: "PERDIDA_INTERNA", cuenta: "CUENTA_INTERNA", validadaEn: QUIEN.en, por: QUIEN.por } });

@@ -32,6 +32,8 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
       : null,
     // El responsable comercial que cierra la propuesta: el editor lo muestra como lo verá el cliente al subirla.
     responsable,
+    // La pérdida VALIDADA con el cliente, para traerla a la sección de payback (lib/business-cases/payback.ts).
+    perdida: casos?.perdida ?? null,
   });
 }
 

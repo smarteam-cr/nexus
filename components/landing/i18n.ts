@@ -130,6 +130,21 @@ const STRINGS = {
   pagoUnico: { es: "Pago único", en: "One-time payment" },
   porMes: { es: "Por mes", en: "Per month" },
   porAno: { es: "Por año", en: "Per year" },
+  // El payback de la propuesta (2026-12-02, lib/business-cases/payback.ts). Lo lee el cliente.
+  pbPierdes: { es: "Lo que pierdes hoy", en: "What you lose today" },
+  pbInversion: { es: "Tu inversión", en: "Your investment" },
+  pbSinIva: { es: "sin IVA", en: "before VAT" },
+  pbRecuperas: { es: "Recuperas la inversión en", en: "You recover the investment in" },
+  pbConLoQueDejas: { es: "con lo que dejas de perder", en: "with what you stop losing" },
+  pbMes: { es: "mes", en: "month" },
+  pbMeses: { es: "meses", en: "months" },
+  pbMesCorto: { es: "Mes", en: "Month" },
+  pbCuentaDeLaPerdida: { es: "La cifra que validaste", en: "The figure you validated" },
+  pbLaCuenta: { es: "La cuenta del payback", en: "The payback math" },
+  pbCurva: {
+    es: "Lo que dejas de perder menos lo que inviertes, mes a mes. El punto marca cuándo se recupera.",
+    en: "What you stop losing minus what you invest, month by month. The dot marks the payback.",
+  },
   // El IVA de Costa Rica en el cierre de la Inversión (lib/landing/iva.ts). Los lee el cliente en
   // la propuesta publicada y en el PDF: un literal saldría en español en una propuesta en inglés.
   masIva: { es: "+ IVA", en: "+ VAT" },

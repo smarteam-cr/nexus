@@ -253,6 +253,9 @@ describe("la pérdida validada en la preventa, por una sola función", () => {
       meta: "subir la conversión",
       huella: "abc123",
       validadaEn: PERDIDA.validadaEn,
+      // Para el payback de la propuesta (2026-12-02): el monto sin redondear y su moneda.
+      montoAlMes: 15_000,
+      moneda: "US$",
     });
     for (const malo of [{ ...PERDIDA, validadaEn: "" }, { ...PERDIDA, montoAlMes: 0 }, { ...PERDIDA, cuenta: "" }, { ...PERDIDA, montoAlMes: "15000" }, null, "x"])
       expect(perdidaDeLaEscala({ perdida: malo }).validada).toBeNull();

@@ -831,6 +831,8 @@ export default function BusinessCaseWorkspace({
                       inversion: inversionDelDocumento(sectionsData),
                       pais: paisDelCliente ?? null,
                       catalogoFase2: casosParaLaFase2(catalogoFase2, sectionsData),
+                      // La pérdida validada de hoy, para traerla al payback (solo el editor; el cliente lee la foto).
+                      perdidaValidada: casosDeLaPreventa.datos?.perdida ?? null,
                       // El cierre muestra a quién llamar, como lo verá el cliente al subirla.
                       responsable: casosDeLaPreventa.datos?.responsable ?? null,
                       descuento: descuento

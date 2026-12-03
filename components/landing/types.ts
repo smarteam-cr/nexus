@@ -573,6 +573,11 @@ export interface LandingContext {
      */
     catalogoFase2?: import("@/lib/business-cases/fase-2").CasoParaLaFase2[];
     /**
+     * La pérdida VALIDADA con el cliente HOY, para la sección de payback (2026-12-02, lib/business-cases/payback.ts). SOLO
+     * la arma el editor, para traerla o avisar que cambió: el link del cliente y el PDF leen la foto guardada en la sección.
+     */
+    perdidaValidada?: import("@/lib/business-cases/payback").PerdidaValidadaHoy | null;
+    /**
      * La aprobación de un descuento grande (2026-10-18, lib/business-cases/descuento.ts). SOLO lo arma el editor: la
      * franja que la pide es chrome de edición y no existe en la propuesta publicada ni en el PDF.
      */
@@ -831,7 +836,7 @@ export interface SectionDef {
    * mantendría viva y se publicaría el título sin nada abajo. Función PURA, la misma que usa su componente
    * (2026-10-25, las secciones del Brief en la Planificación).
    */
-  vacia?: (data: unknown) => boolean;
+  vacia?: (data: unknown, ctx?: LandingContext) => boolean;
   /** La sección se alimenta de `ctx` (no de `data`): NO se omite en read por `isBlank`
    *  (el Component decide si devuelve null). Ej. kickoff: cronograma/procesos/cierre. */
   ctxDriven?: boolean;

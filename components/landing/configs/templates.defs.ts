@@ -20,6 +20,7 @@ import {
   CASOS_FASE_2_DEF,
   ESCALA_PROPUESTA_DEF,
   FORMA_DE_PAGO_DEF,
+  PAYBACK_DEF,
   makeDiagramArchitectureDef,
   makeProcessMappingDef,
   USE_CASES_DEF,
@@ -58,6 +59,12 @@ function despuesDeLaInversion(defs: BCSectionDef[]): BCSectionDef[] {
   return i === -1 ? defs : [...defs.slice(0, i + 1), FORMA_DE_PAGO_DEF, ...defs.slice(i + 1)];
 }
 
+/** El payback va justo después de la forma de pago (solo la propuesta de HubSpot: es la que nace de una preventa). */
+function conElPayback(defs: BCSectionDef[]): BCSectionDef[] {
+  const i = defs.findIndex((d) => d.key === FORMA_DE_PAGO_DEF.key);
+  return i === -1 ? defs : [...defs.slice(0, i + 1), PAYBACK_DEF, ...defs.slice(i + 1)];
+}
+
 export const BC_TEMPLATES: Record<string, BcTemplateDef> = {
   [HUBSPOT_TEMPLATE_ID]: {
     id: HUBSPOT_TEMPLATE_ID,
@@ -82,7 +89,9 @@ export const BC_TEMPLATES: Record<string, BcTemplateDef> = {
       // La fase 2 (2026-12-02): pegada a los casos incluidos, para que se lea el contraste de un vistazo —lo que se
       // aprueba arriba, lo que se recomienda para después abajo— y antes de la Inversión, que no la suma.
       CASOS_FASE_2_DEF,
-      ...despuesDeLaInversion(BC_SECTION_DEFS.slice(4)), // roi · cronograma · inversion · forma_de_pago · partner · cta
+      // roi · cronograma · inversion · forma_de_pago · payback · partner · cta. El payback (2026-12-02) va después de la
+      // forma de pago —«cuánto», «cómo se paga», «en cuánto lo recuperas»— y nace oculto.
+      ...conElPayback(despuesDeLaInversion(BC_SECTION_DEFS.slice(4))),
       // Motor de diagramas interactivo (la data vieja de tech_architecture se
       // convierte lazy en el renderer — sin migración de DB).
       makeDiagramArchitectureDef({

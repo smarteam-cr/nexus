@@ -84,7 +84,9 @@ export interface BCSectionDef {
    * mantendría viva y se publicaría el título sin nada abajo. Función PURA, la misma que usa su componente
    * (2026-10-25, las secciones del Brief en la Planificación).
    */
-  vacia?: (data: unknown) => boolean;
+  /** El segundo argumento es el ctx del documento (2026-12-02, el payback lee la Inversión): opcional, quien no lo tenga
+   *  a mano juzga solo con la data. */
+  vacia?: (data: unknown, ctx?: LandingContext) => boolean;
   /** (kickoff) la sección se alimenta de ctx, no de data → no se omite por isBlank en read. */
   ctxDriven?: boolean;
   /** (kickoff) solo `ctxDriven`: true si no hay NADA que renderizar (el Component daría null).

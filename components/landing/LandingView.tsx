@@ -401,7 +401,7 @@ export default function LandingView({
     const alwaysRender = def.pinned || def.ctxDriven;
     const vaciaDe = (d: unknown) => {
       const conVacios = { ...(def.empty as Record<string, unknown>), ...((d as Record<string, unknown>) ?? {}) };
-      return def.vacia ? def.vacia(conVacios) : isBlank(conVacios);
+      return def.vacia ? def.vacia(conVacios, ctx) : isBlank(conVacios);
     };
     const estaVacia = vaciaDe(raw);
     if (!editable && ((!alwaysRender && estaVacia) || hidden)) return null;

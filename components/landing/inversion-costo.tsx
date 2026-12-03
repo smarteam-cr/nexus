@@ -9,6 +9,7 @@
  * como chrome de edición —punteado, gris— para que nadie lo lea como parte del documento.
  */
 import { Editable } from "./inline";
+import { SelectorDelMotor } from "./selector-del-motor";
 import {
   cadaCostoDe,
   margenDeLinea,
@@ -65,26 +66,26 @@ export function CostoDeLicencia({
             onCambio({ ...linea, costoMoneda: codigo });
           }}
         />
-        <select
-          className="stl-inv-recur"
-          aria-label="Cada cuánto se le paga al proveedor"
-          value={cadaCostoDe(linea)}
-          onChange={(e) => onCambio({ ...linea, costoCada: e.target.value })}
-        >
-          <option value="mensual">al mes</option>
-          <option value="anual">al año</option>
-          <option value="unica">una vez</option>
-        </select>
-        <select
-          className="stl-inv-recur"
-          aria-label="Quién le cobra la licencia al cliente"
-          value={quien ?? ""}
-          onChange={(e) => onCambio({ ...linea, quienFactura: e.target.value })}
-        >
-          <option value="">¿Quién la factura?</option>
-          <option value="smarteam">La factura Smarteam (reventa)</option>
-          <option value="proveedor">El cliente le paga al proveedor</option>
-        </select>
+        <SelectorDelMotor
+          etiqueta="Cada cuánto se le paga al proveedor"
+          opciones={[
+            { value: "mensual", label: "al mes" },
+            { value: "anual", label: "al año" },
+            { value: "unica", label: "una vez" },
+          ]}
+          valor={cadaCostoDe(linea)}
+          onElegir={(v) => onCambio({ ...linea, costoCada: v })}
+        />
+        <SelectorDelMotor
+          etiqueta="Quién le cobra la licencia al cliente"
+          placeholder="¿Quién la factura?"
+          opciones={[
+            { value: "smarteam", label: "La factura Smarteam (reventa)" },
+            { value: "proveedor", label: "El cliente le paga al proveedor" },
+          ]}
+          valor={quien ?? ""}
+          onElegir={(v) => onCambio({ ...linea, quienFactura: v })}
+        />
       </span>
       <span className={`stl-inv-costo-margen${tono}`}>{textoDeMargen(margen, moneda)}</span>
     </span>

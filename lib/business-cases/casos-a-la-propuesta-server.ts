@@ -23,6 +23,7 @@ import {
 } from "./casos-a-la-propuesta";
 import { leerElPorQue, pedidoDelPorQue } from "./porque-de-los-casos";
 import { responsableParaElCliente } from "./responsable-de-la-propuesta";
+import type { PerdidaValidadaHoy } from "./payback";
 
 export interface CasosDeLaPreventa {
   exploracionId: string;
@@ -32,6 +33,8 @@ export interface CasosDeLaPreventa {
   tarifa: TarifaDeLaEmpresa;
   fuentes: FuenteDelCaso[];
   reparto: RepartoDeHoras;
+  /** La pérdida validada con el cliente, para la sección de payback (lib/business-cases/payback.ts). */
+  perdida: PerdidaValidadaHoy | null;
 }
 
 /** Los casos aceptados de la preventa de esta propuesta. null = la propuesta no nació de una preventa (o no se puede leer). */
@@ -51,6 +54,7 @@ export async function casosDeLaPreventa(businessCaseId: string): Promise<CasosDe
     tarifa: tarifaDe(bc.client.segmento),
     fuentes: datos.fuentes,
     reparto: repartirLasHoras(datos.fuentes, bibliotecaPorId()),
+    perdida: datos.perdidaValidada,
   };
 }
 

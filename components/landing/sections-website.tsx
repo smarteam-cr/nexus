@@ -28,6 +28,22 @@ import type {
 import { formatRango, montoParaLectura, parseMonto } from "@/lib/landing/money";
 import { hubVisual } from "@/lib/landing/hubs-solucion";
 import { CostoDeLicencia } from "./inversion-costo";
+import { SelectorDelMotor } from "./selector-del-motor";
+import {
+  CON_PRECIO,
+  codigoDeMoneda,
+  moverLinea,
+  OPCIONES_DE_CADENCIA,
+  OPCIONES_DE_COSTO,
+  OPCIONES_DE_IVA,
+  opcionesDeHub,
+  opcionesDeMoneda,
+  OTRA_MONEDA,
+  SIN_HUB,
+  SIN_MONEDA,
+  sePuedeMover,
+  valorDeHub,
+} from "@/lib/landing/inversion-editor";
 import { labelForTag, normalizeTag } from "@/lib/tags/catalog";
 import {
   adoptarRecurrentes,
@@ -428,13 +444,10 @@ function descuentoEnLosDos(
   return `${tag} · −${pct.toLocaleString("en-US")}%`;
 }
 
-/** Monedas frecuentes del negocio (el select ofrece además "Otra…" con código libre). */
-const CURRENCIES = ["USD", "CRC", "MXN", "COP", "PEN", "CLP", "GTQ", "DOP", "EUR"];
-
 /** Una tabla de líneas con su cierre. La usan los DOS grupos — servicios y licencias. */
 function GrupoTabla({
   grupo, lang, moneda, editable, chip, rotuloTotal, destacado, pendientes, asistente, avisoLinea, onSet,
-  contrato, pdf, onToggle, desglose,
+  contrato, pdf, onToggle, desglose, onMover,
 }: {
   grupo: GrupoInversion;
   lang: LandingLang;
@@ -464,6 +477,8 @@ function GrupoTabla({
   /** Aviso por línea, SOLO en edición. Devuelve null cuando no hay nada que decir. */
   avisoLinea?: (l: WebInvestLine) => string | null;
   onSet: (next: Partial<WebInvestmentData>) => void;
+  /** Pasar la línea al otro grupo (servicios ↔ licencias). Solo en edición. */
+  onMover?: (i: number) => void;
 }) {
   const lineas = grupo.lineas as WebInvestLine[];
   const set = (next: WebInvestLine[]) => onSet({ [grupo.clave]: next } as Partial<WebInvestmentData>);
@@ -607,28 +622,36 @@ function GrupoTabla({
                       <span className="stl-inv-x">−</span>
                       <Editable as="span" className="stl-inv-num" editable value={l.descuento ?? ""}
                         placeholder="dcto (15% o $200)" onCommit={(v) => set(replaceAt(lineas, i, { ...l, descuento: v }))} />
-                      <select
-                        className="stl-inv-recur"
-                        value={cadenciaDe(l)}
-                        onChange={(e) => set(replaceAt(lineas, i, { ...l, recurrencia: e.target.value }))}
-                        aria-label="Cada cuánto se cobra"
-                      >
-                        <option value="unica">cobro único</option>
-                        <option value="mensual">mensual</option>
-                        <option value="anual">anual (el monto es por año)</option>
-                      </select>
+                      <SelectorDelMotor
+                        etiqueta="Cada cuánto se cobra"
+                        opciones={[...OPCIONES_DE_CADENCIA]}
+                        valor={cadenciaDe(l)}
+                        onElegir={(v) => set(replaceAt(lineas, i, { ...l, recurrencia: v }))}
+                      />
                       {/* «Bonificado» / «Sin costo» (2026-12-02): suma cero y lo dice, como los créditos de IA de la propuesta
-                          de referencia. Vacío = se cobra como siempre. */}
-                      <select
-                        className="stl-inv-recur"
-                        value={sinCostoDe(l) ?? ""}
-                        onChange={(e) => set(replaceAt(lineas, i, { ...l, sinCosto: e.target.value || undefined }))}
-                        aria-label="Si tiene costo"
-                      >
-                        <option value="">con precio</option>
-                        <option value="bonificado">bonificado</option>
-                        <option value="sin-costo">sin costo</option>
-                      </select>
+                          de referencia. «con precio» BORRA la key = se cobra como siempre. */}
+                      <SelectorDelMotor
+                        etiqueta="Si tiene costo"
+                        opciones={[...OPCIONES_DE_COSTO]}
+                        valor={sinCostoDe(l) ?? CON_PRECIO}
+                        onElegir={(v) => set(replaceAt(lineas, i, { ...l, sinCosto: v === CON_PRECIO ? undefined : v }))}
+                      />
+                      {/* El Hub que factura la licencia (2026-12-02): antes solo lo escribían la siembra y el asistente.
+                          Decide el ícono y si la línea cuenta para «Sin línea propia». «Sin Hub» BORRA la key. */}
+                      {grupo.clave === "licencias" && (
+                        <SelectorDelMotor
+                          etiqueta="Qué Hub factura esta línea"
+                          opciones={opcionesDeHub()}
+                          valor={valorDeHub(l)}
+                          onElegir={(v) => set(replaceAt(lineas, i, { ...l, hub: v === SIN_HUB ? undefined : v }))}
+                        />
+                      )}
+                      {onMover && sePuedeMover(l) && (
+                        <button type="button" className="stl-inv-recur" onClick={() => onMover(i)}
+                          title={grupo.clave === "lineas" ? "Pasar esta línea a las licencias" : "Pasar esta línea a los servicios"}>
+                          {grupo.clave === "lineas" ? "→ a licencias" : "→ a servicios"}
+                        </button>
+                      )}
                       {contrato === "anual" && cadenciaDe(l) === "mensual" && (
                         <Editable as="span" className="stl-inv-num" editable value={l.precioAnual ?? ""}
                           placeholder="precio anual (opc.)" onCommit={(v) => set(replaceAt(lineas, i, { ...l, precioAnual: v }))} />
@@ -831,6 +854,8 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
      sacamos Sales Hub, ¿cuánto queda?") y al recargar vuelve a ser la oferta que se publicó.
      En el editor no se usan: ahí el check ESCRIBE `activa`, que es la curaduría de Ventas. */
   const [apagadas, setApagadas] = useState<Set<string>>(new Set());
+  /* «Otra moneda…» abre un campo para escribir el código (BRL, ARS…). Local: lo que se guarda es el código. */
+  const [otraMoneda, setOtraMoneda] = useState(false);
   const clave = (grupo: "lineas" | "licencias", i: number) => `${grupo}:${i}`;
   const apagar = (grupo: "lineas" | "licencias", ls: WebInvestLine[] | undefined) =>
     (ls ?? []).map((l, i) => (apagadas.has(clave(grupo, i)) ? { ...l, activa: "no" } : l));
@@ -927,36 +952,55 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
       {(d.moneda || editable || leyendaIva) && (
         <div className="stl-inv-bar">
           {editable ? (
-            <label className="stl-inv-currency stl-inv-currency--edit">
+            <span className="stl-inv-currency stl-inv-currency--edit">
               {t(lang, "montosEn")}
               {/* La opción vacía existe porque "sin moneda" es un estado REAL con el que el
                   motor suma: el `|| "USD"` de antes le afirmaba al CSE una moneda que el
-                  parser no estaba usando, y como el select solo escribe en `onChange`, nunca
-                  se persistía. */}
-              <select value={d.moneda ?? ""} onChange={(e) => set({ moneda: e.target.value })}>
-                <option value="">— elegir —</option>
-                {[...new Set([...(d.moneda ? [d.moneda] : []), ...CURRENCIES])].map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </label>
+                  parser no estaba usando. «Otra moneda…» abre el campo del código. */}
+              <SelectorDelMotor
+                etiqueta="Moneda de la sección"
+                opciones={opcionesDeMoneda(d.moneda)}
+                valor={otraMoneda ? OTRA_MONEDA : (d.moneda ?? "").trim().toUpperCase() || SIN_MONEDA}
+                onElegir={(v) => {
+                  if (v === OTRA_MONEDA) return setOtraMoneda(true);
+                  setOtraMoneda(false);
+                  set({ moneda: v === SIN_MONEDA ? "" : v });
+                }}
+              />
+              {otraMoneda && (
+                <input
+                  className="stl-inv-tdc"
+                  autoFocus
+                  maxLength={3}
+                  placeholder="código (BRL)"
+                  aria-label="Código de la moneda"
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setOtraMoneda(false);
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  onBlur={(e) => {
+                    const c = codigoDeMoneda(e.currentTarget.value);
+                    if (c) set({ moneda: c });
+                    setOtraMoneda(false);
+                  }}
+                />
+              )}
+            </span>
           ) : (
             d.moneda && <span className="stl-inv-currency">{`${t(lang, "montosEn")} ${d.moneda}`}</span>
           )}
           {/* El control del IVA, solo en el editor. "Sin IVA" BORRA la key: lo que no la trae se
               ve exactamente como antes de que existiera este control. */}
           {ofrecerIva && (
-            <label className="stl-inv-currency stl-inv-currency--edit">
+            <span className="stl-inv-currency stl-inv-currency--edit">
               IVA
-              <select
-                value={modoIva}
-                onChange={(e) => set({ iva: e.target.value === "sin" ? undefined : e.target.value })}
-              >
-                <option value="sin">Sin IVA</option>
-                <option value="mas">{`+ IVA (${TASA_IVA_CR}%): los montos no lo traen`}</option>
-                <option value="incluido">{`IVA incluido (${TASA_IVA_CR}%): los montos ya lo traen`}</option>
-              </select>
-            </label>
+              <SelectorDelMotor
+                etiqueta="IVA de los montos"
+                opciones={[...OPCIONES_DE_IVA]}
+                valor={modoIva}
+                onElegir={(v) => set({ iva: v === "sin" ? undefined : v })}
+              />
+            </span>
           )}
           {/* El tipo de cambio (2026-12-02): con otra moneda que USD, convierte el precio mínimo de los casos, que sale en
               dólares. INTERNO: no llega al cliente (`sinLoInterno`). */}
@@ -1012,6 +1056,7 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
         contrato={contrato}
         pdf={ctx.pdfMode}
         onToggle={(i, prender) => toggle("lineas", i, prender)}
+        onMover={editable ? (i) => onChange?.(moverLinea(d, "lineas", i)) : undefined}
         onSet={set}
       />
 
@@ -1029,6 +1074,7 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
           pdf={ctx.pdfMode}
           onToggle={(i, prender) => toggle("licencias", i, prender)}
           asistente={asistenteLicencias}
+          onMover={editable ? (i) => onChange?.(moverLinea(d, "licencias", i)) : undefined}
           /* ⚠ Gateado por `vendidos.length`, con la MISMA condición que el asistente. Sin eso,
              un documento sin `activos` —la mayoría de los canvases vivos hoy— da
              `sobran = todos` y marcaría las líneas con "ya no está en «Qué se implementa»"
@@ -1093,6 +1139,7 @@ export const InvestmentSection: FC<SectionProps<WebInvestmentData>> = (props) =>
               <div className="stl-inv-sum-amount">
                 <span className="stl-inv-total-pill">{formatRango(g.porAno, moneda)}</span>
               </div>
+              {cierreIva.porAno && <DesgloseDelIva desglose={cierreIva.porAno} lang={lang} moneda={moneda} />}
             </div>
           )}
         </div>

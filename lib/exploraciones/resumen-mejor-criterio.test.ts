@@ -408,7 +408,7 @@ describe("3 · la cuenta «calculado» la hace el código con las cifras de la e
   });
 
   it("la pérdida validada va a la fila de su equipo; si ese equipo no tiene fila, a Ventas (no se pierde)", () => {
-    const validada = { cifra: "US$ 510", rotulo: "al mes", cuenta: "(10 − 4) clientes que se van al mes × US$ 85 de ticket = US$ 510 al mes", meta: "x", huella: "h", validadaEn: "2026-11-20T00:00:00.000Z" };
+    const validada = { cifra: "US$ 510", rotulo: "al mes", cuenta: "(10 − 4) clientes que se van al mes × US$ 85 de ticket = US$ 510 al mes", meta: "x", huella: "h", validadaEn: "2026-11-20T00:00:00.000Z", montoAlMes: 510, moneda: "US$" };
     const cita = { reunion: VENTAS_R.id, fecha: VENTAS_R.fecha, turno: 14, hablante: "Andrea Mora", texto: "los asesores no registran sus llamadas" };
     const g: ResumenGuardado = { ...guardadoVacio([VENTAS_R]), operativas: [operativa({ id: "o1", nombre: "Ventas", areaId: "1", frena: [{ id: "f1", texto: "Las llamadas no se registran", citas: [cita] }] })] };
     const p = resumenParaLaPagina(g, [resultadoMinimo("1", "Ventas"), resultadoMinimo("3", "Servicio")], {}, { escalaVersion: "9.0.0" }, { conCitas: false, perdida: { validada, porValidar: null, areaId: "3" } });

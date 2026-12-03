@@ -44,6 +44,7 @@ import { DiagramSection } from "../sections-diagram";
 import { HubsClienteSection } from "../sections-hubs";
 import { EscalaPosicionSection } from "../sections-escala";
 import { FormaDePagoSection } from "../sections-forma-de-pago";
+import { PaybackSection } from "../sections-payback";
 import { CicloDelServicioSection, NivelDeServicioSection, OperacionDelServicioSection } from "../sections-recurrente";
 import { CICLO_TYPE, NIVEL_TYPE, OPERACION_TYPE } from "./recurrente.defs";
 import {
@@ -77,6 +78,8 @@ export const SECTION_COMPONENTS: Record<string, FC<SectionProps<any>>> = {
   inversion: InvestmentSection,
   // La forma de pago (2026-10-07): debajo de la inversión en las dos propuestas; lee su total por ctx.
   forma_de_pago: FormaDePagoSection,
+  // El payback (2026-12-02): oculto al nacer; lee la foto de la pérdida validada y la Inversión por ctx.
+  payback: PaybackSection,
   partner: PartnerSection,
   cta: CtaSection,
   // Compartidas entre templates
