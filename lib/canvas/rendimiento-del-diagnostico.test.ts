@@ -7,6 +7,10 @@ import { describe, expect, it } from "vitest";
 import {
   CLAVE_DEL_RADAR,
   bloqueDeLaEscalaParaElPrompt,
+  conLoQueYaDecia,
+  escalaMedidaDesde,
+  estaDebajoDeFuncional,
+  letrasDelRadar,
   radaresDeLaEscala,
   radaresGuardados,
   rendimientoConLaEscala,
@@ -110,5 +114,76 @@ describe("el radar congelado", () => {
   it("lee con tolerancia lo guardado", () => {
     expect(radaresGuardados({})).toEqual([]);
     expect(radaresGuardados({ [CLAVE_DEL_RADAR]: [{ area: "x" }] })).toEqual([]);
+  });
+});
+
+describe("qué escala usa el diagnóstico (escalaMedidaDesde)", () => {
+  const area = (nivel: "I" | "F" | null, aplica = true) => ({
+    id: "ventas",
+    nombre: "Ventas",
+    nivel,
+    puntaje: 30,
+    capas: { base: { nombre: "Base operativa", nivel }, produccion: { nombre: "Producción", nivel: null } },
+    frena: { dimensiones: ["1.1"] },
+    objetivo: "F" as const,
+    dimensiones: [
+      { id: "1.1", nombre: "Procesos", capa: "base" as const, aplica, nivel, clase: "hipotesis" as const, porQue: "x", cita: null },
+      { id: "1.2", nombre: "No aplica", capa: "base" as const, aplica: false, nivel: "D" as const, clase: "evidencia" as const, porQue: null, cita: null },
+    ],
+  });
+  const niveles = CUPRICA.niveles;
+
+  it("La cuenta primero aunque la preventa sea más reciente; solo exploraciones vivas; solo lo que aplica", () => {
+    const e = escalaMedidaDesde({
+      niveles,
+      posiciones: [
+        { exploracionId: "archivada", fecha: "2026-12-02", proyecto: null, areas: [area("F")] },
+        { exploracionId: "preventa", fecha: "2026-12-01", proyecto: null, areas: [area("F")] },
+        { exploracionId: "cuenta", fecha: "2026-11-01", proyecto: { nombre: "Información del cliente" }, areas: [area("I")] },
+      ],
+      exploraciones: [
+        { id: "preventa", esLaCuenta: false },
+        { id: "cuenta", esLaCuenta: true },
+      ],
+    })!;
+    expect(e.desde).toBe("La cuenta");
+    expect(e.areas[0].dimensiones.map((d) => d.clave)).toEqual(["1.1"]);
+    expect(e.areas[0].dimensiones[0].porExplorar).toBe(true);
+    expect(e.areas[0].frena).toEqual({ clave: "1.1", objetivo: "F" });
+  });
+
+  it("sin La cuenta, la viva más reciente; una archivada no cuenta; sin niveles, null", () => {
+    const sinCuenta = escalaMedidaDesde({
+      niveles,
+      posiciones: [
+        { exploracionId: "archivada", fecha: "2026-12-02", proyecto: null, areas: [area("F")] },
+        { exploracionId: "proy", fecha: "2026-12-01", proyecto: { nombre: "Cuprica | SALES HUB" }, areas: [area("I")] },
+      ],
+      exploraciones: [{ id: "proy", esLaCuenta: false }],
+    })!;
+    expect(sinCuenta.desde).toBe("la Exploración de «Cuprica | SALES HUB»");
+    expect(escalaMedidaDesde({ niveles, posiciones: [{ exploracionId: "a", fecha: "", proyecto: null, areas: [area(null)] }], exploraciones: [{ id: "a", esLaCuenta: false }] })).toBeNull();
+    expect(escalaMedidaDesde({ niveles, posiciones: [{ exploracionId: "a", fecha: "", proyecto: null, areas: [area("I")] }], exploraciones: [] })).toBeNull();
+  });
+});
+
+describe("lo que ya decía la sección y la letra del radar", () => {
+  it("una corrección que vuelve vacía o con huecos conserva el porqué y las acciones de antes", () => {
+    const antes = { intro: "Ventas en Inicial.", dimensiones: [{ clave: "1.1", porque: "Cada vendedor a su manera", acciones: "" }] };
+    expect(conLoQueYaDecia({ intro: "", dimensiones: [] }, antes)).toMatchObject({ intro: "Ventas en Inicial.", dimensiones: [{ clave: "1.1", porque: "Cada vendedor a su manera" }] });
+    expect(conLoQueYaDecia({ dimensiones: [{ clave: "1.1", porque: "", acciones: "AC-02" }] }, antes).dimensiones).toEqual([
+      { clave: "1.1", porque: "Cada vendedor a su manera", acciones: "AC-02" },
+    ]);
+  });
+
+  it("débil se decide por la letra del radar, no por el nombre que se muestra", () => {
+    const data = rendimientoConLaEscala({}, CUPRICA);
+    const letras = letrasDelRadar(data);
+    expect(letras.get("1.2")).toEqual({ letra: "D", porExplorar: false });
+    expect(letras.get("1.3")?.porExplorar).toBe(true);
+    // Una edición de la escala que renombra Inicial a «Básico» no lo vuelve fuerte.
+    expect(estaDebajoDeFuncional("I", "Básico")).toBe(true);
+    expect(estaDebajoDeFuncional("F", "Inicial")).toBe(false);
+    expect(estaDebajoDeFuncional(null, "Inicial")).toBe(true);
   });
 });

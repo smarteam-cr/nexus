@@ -13,6 +13,7 @@ import {
   solucionMetida,
 } from "./reglas-del-diagnostico";
 import { corregirLoQueNoCumple } from "./corregir-el-diagnostico";
+import { conLoQueYaDecia, rendimientoConLaEscala } from "./rendimiento-del-diagnostico";
 
 const ACCIONES = { acciones: [{ id: "AC-01", accion: "Ordenar la cartera" }, { id: "AC-02", accion: "Pedir la razón de pérdida" }] };
 
@@ -185,5 +186,44 @@ describe("la vuelta de corrección", () => {
     expect(p).toContain("«OBJ-02 Generar un pipeline»: Es una acción");
     expect(p).toContain("INDICADORES");
     expect(p).toContain("Causa F1: x");
+  });
+});
+
+describe("lo que encontró la revisión del 3 dic", () => {
+  it("la escala corregida se juzga como se va a guardar: una corrección vacía no pasa", async () => {
+    const escala = {
+      niveles: [{ letra: "I" as const, nombre: "Inicial" }],
+      desde: "La cuenta",
+      fecha: "",
+      areas: [{ id: "v", nombre: "Ventas", nivel: "I" as const, puntaje: 20, capas: [], frena: null, dimensiones: [
+        { clave: "1.1", nombre: "Procesos", capa: "base" as const, nivel: "I" as const, porExplorar: false, porQue: null, cita: null },
+      ] }],
+    };
+    const generada = rendimientoConLaEscala({ dimensiones: [{ clave: "1.1", porque: "Cada vendedor a su manera", acciones: "" }] }, escala);
+    const r = await corregirLoQueNoCumple(
+      [{ key: "acciones", data: ACCIONES }, { key: "rendimiento", data: generada }],
+      {
+        // Lo que hacía el modelo sin la escala en el pedido: la sección vacía.
+        reescribir: async () => ({ intro: "", dimensiones: [] }),
+        normalizar: (k, nueva, antes) => (k === "rendimiento" ? rendimientoConLaEscala(conLoQueYaDecia(nueva, antes), escala) : nueva),
+      },
+    );
+    expect(r.corregidas).toEqual([]);
+    expect(r.quedan.map((f) => f.regla)).toEqual(["rendimiento-sin-accion"]);
+    expect((r.secciones[1].data as { dimensiones: Array<{ porque: string }> }).dimensiones[0].porque).toBe("Cada vendedor a su manera");
+    // Y una corrección que sí pone la acción, sin repetir el porqué, se acepta con el porqué de antes.
+    const bien = await corregirLoQueNoCumple([{ key: "acciones", data: ACCIONES }, { key: "rendimiento", data: generada }], {
+      reescribir: async () => ({ dimensiones: [{ clave: "1.1", acciones: "AC-01", nivel: "Óptimo" }] }),
+      normalizar: (k, nueva, antes) => (k === "rendimiento" ? rendimientoConLaEscala(conLoQueYaDecia(nueva, antes), escala) : nueva),
+    });
+    expect(bien.corregidas).toEqual(["rendimiento"]);
+    expect((bien.secciones[1].data as { dimensiones: Array<Record<string, string>> }).dimensiones[0]).toMatchObject({ nivel: "Inicial", porque: "Cada vendedor a su manera", acciones: "AC-01" });
+  });
+
+  it("las descripciones del problema no se marcan como solución", () => {
+    expect(solucionMetida("Se pierden negocios por falta de seguimiento")).toBeNull();
+    expect(solucionMetida("La gerencia necesita dos días para armar el reporte")).toBeNull();
+    expect(solucionMetida("El equipo usa cinco herramientas para cotizar")).toBeNull();
+    expect(solucionMetida("Necesitan un sistema que avise")).not.toBeNull();
   });
 });

@@ -35,6 +35,8 @@ export interface FallaDelTexto {
   detalle: string;
 }
 
+import { estaDebajoDeFuncional, letrasDelRadar } from "./rendimiento-del-diagnostico";
+
 type Datos = Record<string, unknown>;
 
 const obj = (v: unknown): Datos => (v && typeof v === "object" && !Array.isArray(v) ? (v as Datos) : {});
@@ -62,9 +64,10 @@ const SOLUCION: ReadonlyArray<{ re: RegExp; nombre: string; soloEnLoQueSeLee?: b
   { re: /\bautomatiz\w*/, nombre: "habla de automatizar" },
   { re: /\bcentraliz(ar|e|en|ada|ado|acion)\b/, nombre: "habla de centralizar" },
   { re: /\bimplementa\w*/, nombre: "habla de implementar" },
-  { re: /\b(plataforma|herramienta|software)s?\b/, nombre: "nombra una herramienta" },
-  { re: /\bfalta(n)?\b/, nombre: "lo dice como algo que falta" },
-  { re: /\bnecesita(n)?\b/, nombre: "lo dice como algo que se necesita" },
+  // «Falta un CRM», no «por falta de seguimiento» (que describe); «Necesitan un sistema», no «necesita dos días para…».
+  // «Usa cinco herramientas» describe: la herramienta como solución la cazan «falta», «necesita» y «sin» (revisión, 3 dic).
+  { re: /\bfalta(n)? (un|una|el|la|los|las)\b/, nombre: "lo dice como algo que falta" },
+  { re: /\bnecesita(n)? (un|una|implementar|automatizar|centralizar|tener|contar|integrar)\b/, nombre: "lo dice como algo que se necesita" },
   { re: /\bno (tiene|tienen|cuenta con|cuentan con) (un|una)\b/, nombre: "lo dice como algo que no tiene" },
   // Solo en la frase y en los títulos: un detalle que empieza «Sin un lugar común, la gerencia no ve…» cuenta lo que cuesta.
   { re: /^sin (un |una )?\w+/, nombre: "empieza con «Sin…», como una carencia", soloEnLoQueSeLee: true },
@@ -110,9 +113,6 @@ function primeraPalabra(titulo: string): string {
 export function objetivoEsAccion(titulo: string): boolean {
   return VERBOS_DE_HACER.has(primeraPalabra(titulo));
 }
-
-/** Los niveles por debajo de Funcional, por su nombre o su letra. */
-const NIVEL_DEBIL = /^(d|i|deficiente|inicial)$/;
 
 /** Los códigos AC que cita un texto («AC-02, AC-3» → ["AC-02", "AC-03"]). */
 export function codigosDeAccion(texto: string): string[] {
@@ -169,6 +169,8 @@ export function revisarElTextoDelDiagnostico(secciones: Readonly<Record<string, 
 
   if ("rendimiento" in secciones) {
     const existen = accionesQueExisten(secciones.acciones);
+    // Débil = debajo de Funcional según la letra del radar (el nivel medido), no según el nombre que se muestra.
+    const letras = letrasDelRadar(secciones.rendimiento);
     for (const dim of lista(obj(secciones.rendimiento).dimensiones)) {
       const nombre = `${txt(dim.clave)} ${txt(dim.nombre)}`.trim();
       const citadas = codigosDeAccion(txt(dim.acciones));
@@ -176,7 +178,7 @@ export function revisarElTextoDelDiagnostico(secciones: Readonly<Record<string, 
       if (inexistentes.length) {
         fallas.push({ seccion: "rendimiento", regla: "rendimiento-accion-inexistente", texto: nombre, detalle: `Cita ${inexistentes.join(", ")}, que no está en Acciones coherentes.` });
       }
-      if (NIVEL_DEBIL.test(normalizar(txt(dim.nivel))) && citadas.length - inexistentes.length === 0) {
+      if (estaDebajoDeFuncional(letras.get(txt(dim.clave))?.letra, txt(dim.nivel)) && citadas.length - inexistentes.length === 0) {
         fallas.push({ seccion: "rendimiento", regla: "rendimiento-sin-accion", texto: nombre, detalle: `Está en ${txt(dim.nivel)} y ninguna acción la lleva a Funcional.` });
       }
     }
@@ -214,9 +216,9 @@ const COMO_SE_CORRIGE: Record<ReglaDelTexto, string> = {
   "objetivo-accion":
     "Reescribe esos objetivos como INDICADORES: qué número o qué conducta cambia ('Reducir los días sin contacto en los negocios activos', 'Que el 100% de los negocios perdidos tengan registrada la razón de pérdida'), nunca una tarea ('Generar…', 'Implementar…'). No cambies `id`, `tipo` ni `resultado`; ajusta `medida` si hace falta. Los demás objetivos quedan igual.",
   "rendimiento-sin-accion":
-    "En cada dimensión débil, pon en `acciones` el código de la acción (de la lista de abajo) que la lleva a Funcional. No cambies `clave`, `area`, `nombre` ni `nivel`.",
+    "En cada dimensión débil, pon en `acciones` el código de la acción (de la lista de abajo) que la lleva a Funcional. Devuelve TODAS las filas de `dimensiones` (son las de «Escala ·» de abajo), cada una con su `porque`: nunca la vacíes. No cambies `clave`, `area`, `nombre` ni `nivel`.",
   "rendimiento-accion-inexistente":
-    "Cita solo acciones que existen en la lista de abajo. No cambies `clave`, `area`, `nombre` ni `nivel`.",
+    "Cita solo acciones que existen en la lista de abajo. Devuelve TODAS las filas de `dimensiones`, cada una con su `porque`. No cambies `clave`, `area`, `nombre` ni `nivel`.",
 };
 
 /** El pedido de corrección de UNA sección: lo que falló, cómo se arregla y el hilo del documento para no inventar. */

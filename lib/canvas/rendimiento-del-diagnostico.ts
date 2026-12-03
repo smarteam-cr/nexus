@@ -181,6 +181,99 @@ export function rendimientoConLaEscala(delAgente: unknown, e: EscalaMedida | nul
   return { ...resto, intro: txt(base.intro), dimensiones, [CLAVE_DEL_RADAR]: radaresDeLaEscala(e) };
 }
 
+// ── Qué escala usa el diagnóstico (lo llama la puerta de lib/exploraciones; puro para poder probarlo) ────────────────
+
+/** La forma de una posición de la empresa (`PosicionDeLaEmpresa` y su `AreaDeLaFoto`), sin importar de lib/exploraciones. */
+export interface PosicionMedida {
+  exploracionId: string;
+  fecha: string;
+  proyecto: { nombre: string } | null;
+  areas: {
+    id: string;
+    nombre: string;
+    nivel: Letra | null;
+    puntaje: number | null;
+    capas: Record<ClaveDeCapa, { nombre: string; nivel: Letra | null }>;
+    frena: { dimensiones: string[] } | null;
+    objetivo: Letra | null;
+    dimensiones: {
+      id: string;
+      nombre: string;
+      capa: ClaveDeCapa;
+      aplica: boolean;
+      nivel: Letra | null;
+      clase: "evidencia" | "hipotesis" | null;
+      porQue: string | null;
+      cita: string | null;
+    }[];
+  }[];
+}
+
+/**
+ * La escala del diagnóstico: la de La cuenta si midió algo; si no, la exploración VIVA medida más recientemente (las
+ * posiciones vienen de la más reciente a la más vieja). Una archivada no dice dónde está hoy. Solo las dimensiones que
+ * aplican. null = la empresa no está medida.
+ */
+export function escalaMedidaDesde(r: {
+  niveles: { letra: Letra; nombre: string }[];
+  posiciones: readonly PosicionMedida[];
+  exploraciones: readonly { id: string; esLaCuenta: boolean }[];
+}): EscalaMedida | null {
+  const vivas = new Map(r.exploraciones.map((e) => [e.id, e]));
+  const conNiveles = r.posiciones.filter((p) => vivas.has(p.exploracionId) && p.areas.some((a) => a.dimensiones.some((d) => d.aplica && d.nivel)));
+  const p = conNiveles.find((x) => vivas.get(x.exploracionId)?.esLaCuenta) ?? conNiveles[0];
+  if (!p) return null;
+  return {
+    niveles: r.niveles,
+    desde: vivas.get(p.exploracionId)?.esLaCuenta ? "La cuenta" : p.proyecto ? `la Exploración de «${p.proyecto.nombre}»` : "la preventa",
+    fecha: p.fecha,
+    areas: p.areas.map((a) => ({
+      id: a.id,
+      nombre: a.nombre,
+      nivel: a.nivel,
+      puntaje: a.puntaje,
+      capas: (["base", "produccion"] as const).map((c) => ({ clave: c, nombre: a.capas[c].nombre, nivel: a.capas[c].nivel })),
+      frena: a.frena?.dimensiones[0] && a.objetivo ? { clave: a.frena.dimensiones[0], objetivo: a.objetivo } : null,
+      dimensiones: a.dimensiones
+        .filter((d) => d.aplica)
+        .map((d) => ({ clave: d.id, nombre: d.nombre, capa: d.capa, nivel: d.nivel, porExplorar: d.clase === "hipotesis", porQue: d.porQue, cita: d.cita })),
+    })),
+  };
+}
+
+/**
+ * Lo que ya decía la sección, para una corrección que vuelve con huecos: una fila corregida sin porqué o sin acciones
+ * conserva los de antes (por clave). La corrección completa, nunca borra (la revisión del 3 dic lo encontró: devolvía la
+ * sección vacía porque su pedido no traía la escala, y al reponer los niveles quedaban las filas en blanco).
+ */
+export function conLoQueYaDecia(nueva: unknown, antes: unknown): Datos {
+  const n = obj(nueva);
+  const previas = new Map((Array.isArray(obj(antes).dimensiones) ? (obj(antes).dimensiones as unknown[]) : []).map(obj).map((d) => [txt(d.clave), d]));
+  const filas = Array.isArray(n.dimensiones) && n.dimensiones.length ? (n.dimensiones as unknown[]).map(obj) : [...previas.values()];
+  return {
+    ...n,
+    intro: txt(n.intro) || txt(obj(antes).intro),
+    dimensiones: filas.map((d) => {
+      const p = previas.get(txt(d.clave)) ?? {};
+      return { ...d, porque: txt(d.porque) || txt(p.porque), acciones: txt(d.acciones) || txt(p.acciones) };
+    }),
+  };
+}
+
+/**
+ * La letra de cada dimensión según el RADAR guardado (el nivel medido), por clave. Con ella se decide qué está debajo de
+ * Funcional: no por el nombre que se muestra, que una edición de la escala puede cambiar («Inicial» → «Básico»).
+ */
+export function letrasDelRadar(data: unknown): Map<string, { letra: Letra | null; porExplorar: boolean }> {
+  return new Map(radaresGuardados(data).flatMap((r) => r.dimensiones.map((d) => [d.clave, { letra: d.nivel, porExplorar: !!d.porExplorar }] as const)));
+}
+
+/** ¿Debajo de Funcional? Por la letra del radar; sin radar, por el nombre (los cinco de siempre). */
+export function estaDebajoDeFuncional(letra: Letra | null | undefined, nombre: string): boolean {
+  if (letra) return letra === "D" || letra === "I";
+  return /^(d|i|deficiente|inicial)$/.test(sinTildes(nombre));
+}
+
 /** Los radares guardados en la sección, leídos con tolerancia (un dato que no tiene la forma no se dibuja). */
 export function radaresGuardados(data: unknown): RadarDelArea[] {
   const crudo = obj(data)[CLAVE_DEL_RADAR];

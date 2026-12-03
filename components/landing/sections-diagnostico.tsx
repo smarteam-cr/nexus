@@ -42,7 +42,7 @@ import { SortableItems } from "./sortable";
 import { MarcaDeRevision } from "./marca-de-revision";
 import { reordenarEnSusLugares } from "@/lib/landing/reordenar";
 import RadarDeUnaEmpresa from "@/components/escala/RadarDeUnaEmpresa";
-import { radaresGuardados } from "@/lib/canvas/rendimiento-del-diagnostico";
+import { estaDebajoDeFuncional, letrasDelRadar, radaresGuardados } from "@/lib/canvas/rendimiento-del-diagnostico";
 
 // ── Tipos ────────────────────────────────────────────────────────────────────────────────────
 
@@ -522,17 +522,10 @@ export interface RendimientoDiagnosticoData {
   __radar?: unknown;
 }
 
-/** El color de cada nivel: los oscuros del radar (RadarDeUnaEmpresa), para que la lista y el dibujo digan lo mismo. */
-function claseDelNivel(nivel: string): string {
-  const n = nivel.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-  if (n.startsWith("defi")) return "stl-rend-nivel stl-rend-d";
-  if (n.startsWith("ini")) return "stl-rend-nivel stl-rend-i";
-  if (n.startsWith("fun")) return "stl-rend-nivel stl-rend-f";
-  if (n.startsWith("efi")) return "stl-rend-nivel stl-rend-e";
-  if (n.startsWith("opt")) return "stl-rend-nivel stl-rend-o";
-  return "stl-rend-nivel";
+/** El color de cada nivel por su LETRA (la del radar): los oscuros de RadarDeUnaEmpresa, la lista y el dibujo dicen lo mismo. */
+function claseDelNivel(letra: string | null | undefined): string {
+  return letra ? `stl-rend-nivel stl-rend-${letra.toLowerCase()}` : "stl-rend-nivel";
 }
-const esDebil = (nivel: string) => /^(defi|ini)/i.test(nivel.normalize("NFD").replace(/[̀-ͯ]/g, "").trim());
 
 /**
  * «Escala de rendimiento» del diagnóstico (Elías, 3 dic): el radar de la preventa y de la página del cliente
@@ -543,6 +536,10 @@ const esDebil = (nivel: string) => /^(defi|ini)/i.test(nivel.normalize("NFD").re
 export const RendimientoDiagnosticoSection: FC<SectionProps<RendimientoDiagnosticoData>> = ({ data, ctx, editable, onChange }) => {
   const dims = arr(data.dimensiones);
   const radares = radaresGuardados(data);
+  /* El nivel que se pinta es el del RADAR (el medido, congelado al generar): si una edición con IA o a mano cambió el
+     texto del nivel, la lista no contradice al dibujo. Sin radar, el texto. */
+  const delRadar = letrasDelRadar(data);
+  const nombreDeLetra = new Map(radares.flatMap((r) => r.niveles.map((n) => [n.letra, n.nombre] as const)));
   const set = (next: Partial<RendimientoDiagnosticoData>) => onChange?.({ ...data, ...next });
   const areas = [...new Set([...radares.map((r) => r.area), ...dims.map((d) => d.area)])];
   return (
@@ -562,20 +559,30 @@ export const RendimientoDiagnosticoSection: FC<SectionProps<RendimientoDiagnosti
               )}
               <div className="stl-rend-lista">
                 {areas.length > 1 && <h3 className="stl-obj-titulo">{area}</h3>}
-                {delArea.map(({ d, i }) => (
-                  <div key={d.clave || i} className="stl-rend-fila">
-                    <div className="stl-rend-cabeza">
-                      <span className="stl-rend-nombre">{d.nombre}</span>
-                      <span className={claseDelNivel(d.nivel)}>{d.nivel}</span>
+                {delArea.map(({ d, i }) => {
+                  const medida = delRadar.get(d.clave);
+                  const letra = medida?.letra ?? null;
+                  const nivel = (letra && nombreDeLetra.get(letra)) || d.nivel;
+                  const debil = estaDebajoDeFuncional(letra, d.nivel ?? "");
+                  return (
+                    <div key={d.clave || i} className="stl-rend-fila">
+                      <div className="stl-rend-cabeza">
+                        {/* El número es el de la punta del radar (en el teléfono, el radar muestra solo números). */}
+                        <span className="stl-rend-nombre">
+                          {d.clave && <span className="stl-rend-clave">{d.clave}</span>}
+                          {d.nombre}
+                        </span>
+                        <span className={claseDelNivel(letra)}>{nivel}{medida?.porExplorar ? " · por explorar" : ""}</span>
+                      </div>
+                      <Editable as="p" className="stl-rend-porque" editable={editable} value={d.porque} placeholder="Por qué está en ese nivel, en sus palabras…"
+                        onCommit={(v) => set({ dimensiones: replaceAt(dims, i, { ...d, porque: v }) })} />
+                      {(editable || (d.acciones ?? "").trim() || debil) && (
+                        <Refs rotulo={debil ? "Para llegar a Funcional" : "Lo mueve"} value={d.acciones ?? ""} editable={editable} placeholder="AC-01"
+                          onCommit={(v) => set({ dimensiones: replaceAt(dims, i, { ...d, acciones: v }) })} />
+                      )}
                     </div>
-                    <Editable as="p" className="stl-rend-porque" editable={editable} value={d.porque} placeholder="Por qué está en ese nivel, en sus palabras…"
-                      onCommit={(v) => set({ dimensiones: replaceAt(dims, i, { ...d, porque: v }) })} />
-                    {(editable || d.acciones.trim() || esDebil(d.nivel)) && (
-                      <Refs rotulo={esDebil(d.nivel) ? "Para llegar a Funcional" : "Lo mueve"} value={d.acciones} editable={editable} placeholder="AC-01"
-                        onCommit={(v) => set({ dimensiones: replaceAt(dims, i, { ...d, acciones: v }) })} />
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );

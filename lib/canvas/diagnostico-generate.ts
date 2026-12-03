@@ -47,7 +47,7 @@ import {
   reconcileOnDemandCanvasSections,
 } from "@/lib/canvas/default-canvases";
 import { generateSectionsForTemplate, regenerateSectionDataForDef } from "@/lib/business-cases/canvas-agent";
-import { bloqueDeLaEscalaParaElPrompt, rendimientoConLaEscala } from "@/lib/canvas/rendimiento-del-diagnostico";
+import { bloqueDeLaEscalaParaElPrompt, conLoQueYaDecia, rendimientoConLaEscala } from "@/lib/canvas/rendimiento-del-diagnostico";
 import { corregirLoQueNoCumple } from "@/lib/canvas/corregir-el-diagnostico";
 import type { BcTemplateDef } from "@/components/landing/configs/templates.defs";
 import { bloqueDeInstruccionesDelPedido, entradasSegunLaPlantilla } from "@/lib/entregables/registro";
@@ -118,16 +118,19 @@ export async function runDiagnosticoGeneration(opts: {
   if (!(await resultadosDelProyecto(projectId).catch(() => null))) {
     await leerOProponerResultados(projectId, { origen: "diagnostico" });
   }
-  const [canvasId, fuentes, escala] = await Promise.all([
+  const [canvasId, fuentes, lecturaDeLaEscala] = await Promise.all([
     opts.canvasId ?? ensureDiagnosticoCanvas(projectId, plantilla),
     fuentesDelDiagnostico(projectId),
     // La escala medida de la empresa (2026-12-03): sin ella, la sección «Escala de rendimiento» queda vacía. Nunca frena.
     /* Import tardío: la puerta es solo de servidor (`server-only`) y este runner lo importan pruebas y scripts. */
-    import("@/lib/canvas/rendimiento-del-diagnostico-server").then((m) => m.escalaMedidaDelProyecto(projectId)).catch((e: unknown) => {
-      console.warn("[diagnostico] la escala de la empresa no se pudo leer:", e instanceof Error ? e.message : e);
-      return null;
-    }),
+    import("@/lib/canvas/rendimiento-del-diagnostico-server")
+      .then(async (m) => ({ escala: await m.escalaMedidaDelProyecto(projectId), fallo: false }))
+      .catch((e: unknown) => {
+        console.warn("[diagnostico] la escala de la empresa no se pudo leer:", e instanceof Error ? e.message : e);
+        return { escala: null, fallo: true };
+      }),
   ]);
+  const escala = lecturaDeLaEscala.escala;
   // Aprobado por el cliente = cerrado (lib/canvas/estado-del-documento.ts): no se regenera sin reabrirlo.
   if (await documentoAprobado(canvasId).catch(() => false)) throw new Error(MENSAJE_APROBADO);
   const conEscala = plantilla.sections.some((d) => d.key === RENDIMIENTO_KEY);
@@ -158,11 +161,14 @@ export async function runDiagnosticoGeneration(opts: {
   /* Igual el DESAFÍO PRINCIPAL revisado (L2 etapa 2, 2026-10-24): desde que presentar lo exige, regenerar no puede
      devolverlo a lo que propuso la IA. */
   const revisadas = [POLITICA_RECTORA_KEY, DESAFIO_KEY].filter((k) => estaRevisada(prevDataByKey[k]));
+  /* Si la escala no se pudo LEER (un corte de la base, no «la empresa no está medida»), la escala que ya tenía el documento
+     se queda como estaba: regenerar no la vacía sin aviso (revisión del 3 dic). Se mira para el hilo, como lo revisado. */
+  const noTocar = lecturaDeLaEscala.fallo && prevDataByKey[RENDIMIENTO_KEY] ? [...revisadas, RENDIMIENTO_KEY] : revisadas;
   const generado = await generateSectionsForTemplate(
     plantilla,
     userMessage,
     undefined,
-    revisadas.length ? new Set(revisadas) : undefined,
+    noTocar.length ? new Set(noTocar) : undefined,
     prevDataByKey,
   );
   // Los OBJ en orden (cuantitativos primero, seguidos) y sus menciones reescritas: no se le pide al
@@ -175,7 +181,7 @@ export async function runDiagnosticoGeneration(opts: {
      afirmación y sin la solución, el enfoque siempre escrito, los objetivos como indicadores y cada dimensión débil con
      su acción. Lo que no cumple se le devuelve al modelo UNA vez, solo esa sección; lo revisado por una persona se mira
      para el hilo pero no se toca. */
-  const fijas = Object.fromEntries(revisadas.map((k) => [k, prevDataByKey[k]]));
+  const fijas = Object.fromEntries(noTocar.map((k) => [k, prevDataByKey[k]]));
   const defPorKey = new Map(plantilla.sections.map((d) => [d.key, d]));
   const correccion = await corregirLoQueNoCumple(conLaEscala, {
     fijas,
@@ -184,6 +190,8 @@ export async function runDiagnosticoGeneration(opts: {
       if (!def) return data;
       return regenerateSectionDataForDef(def, data, instruccion);
     },
+    // Lo corregido se juzga como se va a guardar: con los niveles medidos y sin perder lo que la escala ya decía.
+    normalizar: (key, nueva, antes) => (key === RENDIMIENTO_KEY ? rendimientoConLaEscala(conLoQueYaDecia(nueva, antes), escala) : nueva),
   });
   if (correccion.corregidas.length) console.info(`[diagnostico] corregido por las reglas del texto: ${correccion.corregidas.join(", ")}`);
   if (correccion.quedan.length) console.warn(`[diagnostico] sigue sin cumplir: ${correccion.quedan.map((f) => `${f.seccion} (${f.regla})`).join(", ")}`);

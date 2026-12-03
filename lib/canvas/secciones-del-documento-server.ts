@@ -132,13 +132,20 @@ export async function duplicarSeccion(projectId: string, sectionId: string): Pro
 
   const key = keyParaDuplicar(s.key);
   const nombre = nombreDeLaCopia(tituloDe(s));
+  /* La copia del DESAFÍO va después del enfoque, no entre los dos (2026-12-03: el enfoque va pegado al desafío,
+     lib/canvas/diagnostico-contrato.ts › conElEnfoqueDebajoDelDesafio). */
+  const enfoque =
+    s.key === "desafio"
+      ? await prisma.canvasSection.findFirst({ where: { canvasId: s.canvasId, key: "politica_rectora" }, select: { order: true } })
+      : null;
+  const despuesDe = enfoque && enfoque.order === s.order + 1 ? enfoque.order : s.order;
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "ProjectCanvas" WHERE id = ${s.canvasId} FOR UPDATE`;
     const c = await tx.projectCanvas.findUnique({ where: { id: s.canvasId }, select: { sections: true } });
     const oculta = parseSectionEntries(c?.sections).some((e) => e.key === s.key && e.hidden === true);
-    await tx.canvasSection.updateMany({ where: { canvasId: s.canvasId, order: { gt: s.order } }, data: { order: { increment: 1 } } });
+    await tx.canvasSection.updateMany({ where: { canvasId: s.canvasId, order: { gt: despuesDe } }, data: { order: { increment: 1 } } });
     const copia = await tx.canvasSection.create({
-      data: { canvasId: s.canvasId, key, label: nombre, titleOverride: nombre, eyebrowOverride: s.eyebrowOverride, order: s.order + 1 },
+      data: { canvasId: s.canvasId, key, label: nombre, titleOverride: nombre, eyebrowOverride: s.eyebrowOverride, order: despuesDe + 1 },
     });
     if (s.blocks.length) {
       await tx.canvasBlock.createMany({

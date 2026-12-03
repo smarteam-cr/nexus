@@ -35,6 +35,11 @@ export async function corregirLoQueNoCumple(
     reescribir: Reescribir;
     /** Secciones que no se generaron pero cuentan para el hilo (las revisadas por una persona): se miran, no se tocan. */
     fijas?: Readonly<Record<string, unknown>>;
+    /**
+     * Lo que el runner le hace a lo corregido ANTES de juzgarlo, para juzgar lo que de verdad se va a guardar (la escala:
+     * los niveles medidos y lo que ya decía la sección). Sin esto, una corrección vacía pasaba las reglas y se aceptaba.
+     */
+    normalizar?: (key: string, nueva: unknown, antes: unknown) => unknown;
   },
 ): Promise<{ secciones: SeccionGenerada[]; corregidas: string[]; quedan: FallaDelTexto[] }> {
   const fijas = o.fijas ?? {};
@@ -48,7 +53,8 @@ export async function corregirLoQueNoCumple(
     if (!antes) continue;
     let nueva: unknown;
     try {
-      nueva = await o.reescribir(key, antes.data, pedidoDeCorreccion(deEsta, hiloParaCorregir(mapa(actuales, fijas))));
+      const cruda = await o.reescribir(key, antes.data, pedidoDeCorreccion(deEsta, hiloParaCorregir(mapa(actuales, fijas))));
+      nueva = o.normalizar ? o.normalizar(key, cruda, antes.data) : cruda;
     } catch (e) {
       // La corrección es una mejora: si falla, queda lo generado y el aviso dice qué no cumple.
       console.warn(`[diagnostico] no se pudo corregir «${key}»:`, e instanceof Error ? e.message : e);
