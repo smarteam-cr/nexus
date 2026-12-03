@@ -1183,6 +1183,9 @@ Decisiones ya tomadas, con el porqué. Si vas a cambiar una, primero entendé po
   también estos pares y exige que todo token del bloque sea NEUTRO (**saturación < 25%**,
   medida en HSL — el spread RGB crudo rechazaba los grises fríos legítimos y dejaba pasar lo
   que importaba). Un segundo acento rompe el efecto "esto es interno" y el test lo frena.
+  *Excepción (2026-12-03):* los bloques de color de las etapas de un pipeline de la Planificación. No son un token del
+  bloque (van en línea desde `TONOS_DE_ETAPA`, lib/planificacion/pipelines.ts), así que este test NO los ve: su contraste
+  lo vigila `lib/planificacion/pipelines.test.ts`. Ver «La Planificación separa los leads de los negocios…».
 - **Canvas DEFAULT de primera clase (modelo Kickoff)** — *supera a la decisión original
   "on-demand, no pre-creada" (2026-07-23, pedido de Elías: "debe ser un canvas, como kickoff,
   cronograma… correr el agente de kickoff en el canvas de kickoff, así pero para la
@@ -4895,7 +4898,9 @@ encontró largos y difíciles los textos propuestos.
   hasta regenerar.
 - **Las secciones nuevas** (`components/landing/sections-planificacion.tsx`, forma y lectura de lo
   viejo en `lib/planificacion/`): etapas del ciclo de vida en tabla, propiedades por objeto (una
-  pestaña por objeto), pipelines de leads, ventas y servicio con las etapas de izquierda a derecha,
+  pestaña por objeto), pipelines de leads, ventas y servicio con las etapas de izquierda a derecha (desde el
+  2026-12-03, leads y negocios siempre separados y las etapas como bloques de color: «La Planificación separa los leads de
+  los negocios…»),
   «Automatizaciones» (no «Workflows») y «Conversaciones» (no «Chatbots»: mensajería instantánea,
   incluidos los agentes de IA para WhatsApp). Las etapas se encogen para entrar en una fila, como el
   Gantt: sin scroller, porque el documento se exporta a PDF.
@@ -18693,3 +18698,63 @@ corrige el «⛔ La pérdida no llega a la propuesta…» del 20 nov.
 - **Las propuestas que ya existían no la reciben solas** (mismo criterio que la Fase 2): la traen las nuevas y la versión
   que nace de «Generar». `scripts/sumar-payback-a-propuestas.ts` la suma oculta y vacía a una propuesta (`--propuesta`) o
   a todas; quedó en simulacro.
+
+## La Planificación separa los leads de los negocios, y las etapas se ven como bloques de color (2026-12-03)
+
+> Pedido de Elías del 3 dic, puntos 7 y 8 de la tanda para que el diagnóstico y la planificación salgan bien a la
+> primera (la líder de CS corregía a los CSE por lo que generaba Nexus). Enmienda «La Planificación es lo que va a quedar
+> configurado en HubSpot» (2026-10-02) en cómo se arman y cómo se ven los pipelines. Caso real: Secure Title, «Pipeline
+> comercial por territorio»: Prospecto identificado → Primer contacto realizado → Cotización enviada → ….
+
+- **Leads y negocios van en dos pipelines.** El de LEADS (objeto Lead) es la precalificación, con las 5 etapas que HubSpot
+  trae por defecto, en su orden: Nuevo, Intentando contactar, Conectado, Calificado y Descalificado. Calificado cierra el
+  lead y crea el negocio; Descalificado lo cierra perdido. En qué pipeline se crea el negocio NO se escribe en la etapa:
+  lo dice el puente entre los dos pipelines, que se calcula al pintar (escrito en la etapa quedaba con el nombre viejo si
+  alguien renombraba el pipeline de negocios, y se repetía con el puente). El de NEGOCIOS empieza cuando ya hay una oportunidad real (una reunión agendada, un diagnóstico, una
+  cotización), nunca en «Prospecto» o «Primer contacto».
+- **Se hace cumplir en el código** (`separarLeadsDeNegocios`, lib/planificacion/pipelines.ts), como las 7 etapas del ciclo
+  de vida: corre al guardar lo que devuelve el agente, en la planificación de siempre y en sus copias. El prompt lo pide
+  también, pero el prompt no alcanza. Lo que hace:
+  - Las etapas de precalificación con las que EMPIEZA un pipeline de negocios se mudan al de leads, como criterio de la
+    etapa de HubSpot que les corresponde («Primer contacto realizado» → Conectado, con su nombre adelante: «Primer
+    contacto realizado»: …). Solo las del principio: una etapa del medio, aunque se llame «Descalificado», es como se pierde
+    ese negocio y se queda. Lo que cuenta como precalificación es UNA lista (`SENALES`), que también dice a cuál de las 5
+    va cada nombre; para sacar una etapa del pipeline de negocios tiene que hablar del lead, del prospecto o de
+    contactarlo, y no nombrar un paso del negocio («Reunión agendada con el prospecto», «Demo con el lead», «Propuesta
+    enviada al prospecto» se quedan; «Prospecto interesado» o «Lead en evaluación» salen). «Pedido registrado», «Solicitud registrada», «Necesidad identificada», «Nuevo» solo, «En evaluación», una
+    «Oportunidad …» o «Calificado para comprar» (etapa de negocios de HubSpot) se quedan (la revisión encontró que con
+    «registrado» o «identificado» sueltos un e-commerce perdía su primera etapa y recibía un pipeline de leads inventado).
+  - Un pipeline que el agente marcó «otro» no cambia de tipo por su nombre («Postventa» no es de negocios por contener
+    «venta»); solo el objeto de HubSpot lo cambia, y el tipo guardado es el que venía.
+  - Si se mudó algo y no había pipeline de leads, se arma uno con las 5 (propuesta de Smarteam). **Si nada se mudó y el
+    agente no escribió uno, no se inventa**: una venta directa sin vendedores en el CRM (Cemaco, retail) no precalifica.
+    Mismo criterio que MQL/SQL «No se usa» en el ciclo de vida.
+  - Todo pipeline de leads queda con las 5 de HubSpot y va primero. Lo que nombra una de ellas le da su criterio; una etapa
+    del cliente que no es ninguna («Caliente», «Reciclado», de RC) **se queda como etapa**, entre Conectado y Calificado:
+    HubSpot deja sumar etapas al pipeline de leads, y doblarla en un criterio (como el ciclo de vida, que es fijo) perdería
+    el proceso del cliente. El prompt, igual, le pide al agente usar las 5 y poner lo propio en el criterio.
+  - Un pipeline de negocios que era TODO precalificación (o al que solo le quedaban los cierres) era el de leads: si no
+    hay otro, se convierte y conserva su nombre, su nota y su origen; si lo hay, sus etapas van a ese.
+  - Se guardan como los lee el editor el tipo («negocios», «deals» → ventas) y el cierre de cada etapa («Ganado» →
+    ganado): antes, un «Ganado» con mayúscula se pintaba azul y con la cruz de perdida.
+  - Al leer no se aplica: lo ya generado y lo escrito a mano se ven como están hasta regenerar.
+- **Las etapas se ven como una secuencia de bloques de color en flecha**, en el editor, en el enlace del cliente y en el
+  PDF (CSS estático: `clip-path` y fondos, sin JS; el modo PDF ya imprime fondos). El color dice en qué punto del camino
+  está la etapa: las abiertas van de un azul claro a uno fuerte de la primera a la última, la que cierra ganada (y
+  Calificado) en verde y la que cierra perdida (y Descalificado) en rosa (`TONOS_DE_ETAPA`, contraste AA vigilado por la
+  prueba). El detalle (cuándo entra, qué se pide, lo que pasa solo, el origen) va debajo de cada bloque, en su tarjeta.
+  Entre el pipeline de leads y el de negocios aparece «Calificado ↓ Al marcar un lead como «Calificado», se crea el
+  negocio en «…»» (`puenteHaciaLosNegocios`; un pipeline de servicio en medio no lo corta), solo si el de leads tiene
+  una etapa que cierra ganada y con su nombre: un
+  documento de antes con «MQL → SQL → Oportunidad» no recibe un «Calificado» que no tiene. Una etapa que en lectura solo
+  tiene nombre no deja una caja vacía debajo. Lo viejo, con un solo pipeline, se pinta igual de visual. **Es la única excepción a la paleta interna** (grises
+  y el ámbar de lo supuesto): los bloques son un gráfico del pipeline, no un acento; lo supuesto sigue en ámbar, ahora en
+  la tarjeta de debajo. Nada que estaba a la vista se quitó: la raya de arriba de cada tarjeta pasó a ser el bloque, y la
+  flecha «→» entre tarjetas la da la forma del bloque.
+- **El tipo «ventas» se rotula «Negocios»** (el valor guardado no cambia): es la palabra de HubSpot y la del pedido.
+
+*Lo que no garantiza:* el editor no se probó con sesión (el navegador del preview no está logueado). «Mejorar con IA» y el
+chat de la sección no pasan por la regla (como el ciclo de vida): si alguien le pide al chat una etapa de prospección en el
+pipeline de negocios, la escribe. Reconocer la precalificación es por palabras: un nombre que no esté en la lista se queda
+donde el agente lo puso. Las planificaciones ya generadas no se separan solas: hay que regenerar el DOCUMENTO entero
+(«Regenerar» de la Planificación o de la copia); ningún camino que regenera una sola sección pasa por la regla.

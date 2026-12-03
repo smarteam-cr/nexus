@@ -9,7 +9,9 @@
  *   · `procesos_futuro`      — cómo van a funcionar los procesos, paso a paso (solo lo que se hará).
  *   · `ciclo_vida_tabla`     — las etapas del ciclo de vida: cuándo entra un contacto y qué lo mueve.
  *   · `propiedades_objeto`   — las propiedades por objeto, una pestaña por objeto.
- *   · `pipelines_horizontal` — los pipelines de leads, ventas y servicio, con las etapas de izquierda a derecha.
+ *   · `pipelines_horizontal` — los pipelines de leads, negocios y servicio: las etapas son bloques de color en flecha, de
+ *                              izquierda a derecha (2026-12-03), y entre el de leads y el de negocios, «Calificado → se
+ *                              crea el negocio».
  *   · `automatizaciones`     — una fila por automatización; lo técnico, plegado y solo para el equipo.
  *   · `conversaciones`       — mensajería instantánea: quién responde (persona, chatbot o agente de IA).
  *
@@ -20,7 +22,7 @@
  * Sin scrollers ni nada que dependa del viewport: el documento se exporta a PDF. Las etapas de un
  * pipeline se ENCOGEN para entrar en una fila (como el Gantt), y en pantallas angostas se apilan.
  */
-import { useState, type FC } from "react";
+import { Fragment, useState, type FC } from "react";
 import type { SectionProps } from "./types";
 import { Editable, InlineCheck, InlineSelect, RemoveBtn, AddBtn, replaceAt, removeAt, appendItem } from "./inline";
 import { ConIntro } from "./partes";
@@ -76,6 +78,7 @@ import {
   type PropiedadesData,
 } from "@/lib/planificacion/propiedades";
 import { leerPlantilla, sumarImportadas } from "@/lib/planificacion/importar";
+import { TONOS_DE_ETAPA, tonosDeEtapas, puenteHaciaLosNegocios, cierreDe } from "@/lib/planificacion/pipelines";
 import { plantillaExcel } from "@/lib/planificacion/plantilla-excel";
 
 /** «Contacto» → «contactos», para los textos que hablan de varios registros. */
@@ -531,67 +534,92 @@ export const PipelinesSection: FC<SectionProps<PipelinesData>> = ({ data, editab
     <ConIntro data={{ ...(data as object), intro: d.intro }} editable={editable} onCambios={(c) => set(c as unknown as Partial<PipelinesData>)} placeholder="Una frase que enmarca los pipelines…">
       {pipelines.map((p, i) => {
         const etapas = p.etapas;
+        const tonos = tonosDeEtapas(etapas);
         const setEtapa = (j: number, patch: Partial<EtapaDePipeline>) => setPipe(i, { etapas: replaceAt(etapas, j, { ...etapas[j], ...patch }) });
+        // Entre el pipeline de leads y el de negocios que le sigue: qué los une (la etapa que lo cierra ganado crea el negocio).
+        const puente = puenteHaciaLosNegocios(pipelines, i);
         return (
-          <div key={i} className="stl-plan-bloque stl-item">
-            {editable && <RemoveBtn onClick={() => set({ pipelines: removeAt(pipelines, i) })} title="Quitar este pipeline" />}
-            <div className="stl-plan-bloque-h">
-              <span className="stl-plan-tipo">
-                {editable ? (
-                  <InlineSelect value={p.tipo} options={TIPOS_DE_PIPELINE} editable onCommit={(v) => setPipe(i, { tipo: v })} ariaLabel="Tipo de pipeline" />
-                ) : (
-                  etiquetaDe(TIPOS_DE_PIPELINE, p.tipo)
+          <Fragment key={i}>
+            <div className="stl-plan-bloque stl-item">
+              {editable && <RemoveBtn onClick={() => set({ pipelines: removeAt(pipelines, i) })} title="Quitar este pipeline" />}
+              <div className="stl-plan-bloque-h">
+                <span className="stl-plan-tipo">
+                  {editable ? (
+                    <InlineSelect value={p.tipo} options={TIPOS_DE_PIPELINE} editable onCommit={(v) => setPipe(i, { tipo: v })} ariaLabel="Tipo de pipeline" />
+                  ) : (
+                    etiquetaDe(TIPOS_DE_PIPELINE, p.tipo)
+                  )}
+                </span>
+                <Editable as="span" className="stl-plan-nombre" editable={editable} value={p.nombre} placeholder="Nombre del pipeline…" onCommit={(v) => setPipe(i, { nombre: v })} />
+                {(editable || p.objeto) && (
+                  <Editable as="span" className="stl-plan-fuente" editable={editable} value={p.objeto ?? ""} placeholder="Objeto (Lead, Negocio, Ticket)…" onCommit={(v) => setPipe(i, { objeto: v })} />
                 )}
-              </span>
-              <Editable as="span" className="stl-plan-nombre" editable={editable} value={p.nombre} placeholder="Nombre del pipeline…" onCommit={(v) => setPipe(i, { nombre: v })} />
-              {(editable || p.objeto) && (
-                <Editable as="span" className="stl-plan-fuente" editable={editable} value={p.objeto ?? ""} placeholder="Objeto (Lead, Negocio, Ticket)…" onCommit={(v) => setPipe(i, { objeto: v })} />
+                <OrigenChip value={p.origen} editable={editable} onCommit={(v) => setPipe(i, { origen: v })} />
+              </div>
+              {(editable || p.nota) && (
+                <Editable as="p" className="stl-plan-sub" editable={editable} value={p.nota ?? ""} placeholder="Una línea de contexto (opcional)…" onCommit={(v) => setPipe(i, { nota: v })} />
               )}
-              <OrigenChip value={p.origen} editable={editable} onCommit={(v) => setPipe(i, { origen: v })} />
-            </div>
-            {(editable || p.nota) && (
-              <Editable as="p" className="stl-plan-sub" editable={editable} value={p.nota ?? ""} placeholder="Una línea de contexto (opcional)…" onCommit={(v) => setPipe(i, { nota: v })} />
-            )}
-            {etapas.length > 0 && (
-              <ol className="stl-plan-etapas">
-                {etapas.map((e, j) => {
-                  const reqs = listaDeRequisitos(e.requisitos);
-                  return (
-                    <li key={j} className={`stl-plan-etapa${e.cierre ? ` stl-plan-etapa--${e.cierre}` : ""}${normalizarOrigen(e.origen) === "supuesto" ? " stl-plan-etapa--supuesto" : ""}`}>
-                      <Editable as="span" className="stl-plan-etapa-t" editable={editable} value={e.etapa} placeholder="Etapa…" onCommit={(v) => setEtapa(j, { etapa: v })} />
-                      {(editable || e.entraCuando) && (
-                        <Editable as="span" className="stl-plan-etapa-d" editable={editable} value={e.entraCuando ?? ""} placeholder="Entra cuando…" onCommit={(v) => setEtapa(j, { entraCuando: v })} />
-                      )}
-                      {editable ? (
-                        <Editable as="span" className="stl-plan-req-edit" editable value={e.requisitos ?? ""} placeholder="Para avanzar: propiedades, separadas por comas" onCommit={(v) => setEtapa(j, { requisitos: v })} />
-                      ) : (
-                        reqs.length > 0 && (
-                          <span className="stl-plan-req">
-                            {reqs.map((r) => <span key={r}>{r}</span>)}
+              {etapas.length > 0 && (
+                <ol className="stl-plan-etapas">
+                  {etapas.map((e, j) => {
+                    const reqs = listaDeRequisitos(e.requisitos);
+                    const tono = TONOS_DE_ETAPA[tonos[j]];
+                  // «Ganado» con mayúscula también cierra ganado: la cruz y el color salen de la misma lectura.
+                  const cierre = cierreDe(e.cierre);
+                    return (
+                      <li key={j} className={`stl-plan-etapa${cierre ? ` stl-plan-etapa--${cierre}` : ""}${normalizarOrigen(e.origen) === "supuesto" ? " stl-plan-etapa--supuesto" : ""}`}>
+                        {/* El bloque de color en flecha (2026-12-03, Elías: «que las etapas se vean de forma gráfica»). */}
+                        <span className="stl-plan-etapa-bloque" style={{ background: tono.fondo, color: tono.texto }}>
+                          <span className="stl-plan-etapa-n">{j + 1}</span>
+                          <Editable as="span" className="stl-plan-etapa-t" editable={editable} value={e.etapa} placeholder="Etapa…" onCommit={(v) => setEtapa(j, { etapa: v })} />
+                          {!editable && cierre && <span className="stl-plan-etapa-cierre">{cierre === "ganado" ? "✓" : "✕"}</span>}
+                        </span>
+                        {/* Una etapa que en lectura solo tiene nombre no deja una caja gris vacía debajo (revisión del 3 dic). */}
+                        {(editable || e.entraCuando || reqs.length > 0 || e.automatizacion || normalizarOrigen(e.origen)) && (
+                          <span className="stl-plan-etapa-cuerpo">
+                            {(editable || e.entraCuando) && (
+                              <Editable as="span" className="stl-plan-etapa-d" editable={editable} value={e.entraCuando ?? ""} placeholder="Entra cuando…" onCommit={(v) => setEtapa(j, { entraCuando: v })} />
+                            )}
+                            {editable ? (
+                              <Editable as="span" className="stl-plan-req-edit" editable value={e.requisitos ?? ""} placeholder="Para avanzar: propiedades, separadas por comas" onCommit={(v) => setEtapa(j, { requisitos: v })} />
+                            ) : (
+                              reqs.length > 0 && (
+                                <span className="stl-plan-req">
+                                  {reqs.map((r) => <span key={r}>{r}</span>)}
+                                </span>
+                              )
+                            )}
+                            {(editable || e.automatizacion) && (
+                              <Editable as="span" className="stl-plan-etapa-auto" editable={editable} value={e.automatizacion ?? ""} placeholder="Lo que pasa solo al entrar (opcional)…" onCommit={(v) => setEtapa(j, { automatizacion: v })} />
+                            )}
+                            <span className="stl-plan-pie">
+                              {editable && <InlineSelect value={cierre} options={CIERRES_DE_ETAPA} editable onCommit={(v) => setEtapa(j, { cierre: v })} ariaLabel="Si la etapa cierra el pipeline" />}
+                              <OrigenChip value={e.origen} editable={editable} onCommit={(v) => setEtapa(j, { origen: v })} />
+                              {editable && (
+                                <>
+                                  <Mover rotulo="la etapa" puedeIzq={j > 0} puedeDer={j < etapas.length - 1}
+                                    onIzq={() => setPipe(i, { etapas: mover(etapas, j, -1) })} onDer={() => setPipe(i, { etapas: mover(etapas, j, 1) })} />
+                                  <RemoveBtn onClick={() => setPipe(i, { etapas: removeAt(etapas, j) })} title="Quitar esta etapa" />
+                                </>
+                              )}
+                            </span>
                           </span>
-                        )
-                      )}
-                      {(editable || e.automatizacion) && (
-                        <Editable as="span" className="stl-plan-etapa-auto" editable={editable} value={e.automatizacion ?? ""} placeholder="Lo que pasa solo al entrar (opcional)…" onCommit={(v) => setEtapa(j, { automatizacion: v })} />
-                      )}
-                      <span className="stl-plan-pie">
-                        {editable && <InlineSelect value={e.cierre ?? ""} options={CIERRES_DE_ETAPA} editable onCommit={(v) => setEtapa(j, { cierre: v })} ariaLabel="Si la etapa cierra el pipeline" />}
-                        <OrigenChip value={e.origen} editable={editable} onCommit={(v) => setEtapa(j, { origen: v })} />
-                        {editable && (
-                          <>
-                            <Mover rotulo="la etapa" puedeIzq={j > 0} puedeDer={j < etapas.length - 1}
-                              onIzq={() => setPipe(i, { etapas: mover(etapas, j, -1) })} onDer={() => setPipe(i, { etapas: mover(etapas, j, 1) })} />
-                            <RemoveBtn onClick={() => setPipe(i, { etapas: removeAt(etapas, j) })} title="Quitar esta etapa" />
-                          </>
                         )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+              {editable && <AddBtn label="Agregar etapa" onClick={() => setPipe(i, { etapas: appendItem(etapas, { etapa: "", entraCuando: "", requisitos: "", cierre: "", origen: "" }) })} />}
+            </div>
+            {puente && (
+              <p className="stl-plan-puente">
+                <span className="stl-plan-puente-chip" style={{ background: TONOS_DE_ETAPA.ganado.fondo, color: TONOS_DE_ETAPA.ganado.texto }}>{puente.etapa}</span>
+                <span aria-hidden>↓</span>
+                <span>{puente.texto}</span>
+              </p>
             )}
-            {editable && <AddBtn label="Agregar etapa" onClick={() => setPipe(i, { etapas: appendItem(etapas, { etapa: "", entraCuando: "", requisitos: "", cierre: "", origen: "" }) })} />}
-          </div>
+          </Fragment>
         );
       })}
       {editable && <AddBtn label="Agregar pipeline" onClick={() => set({ pipelines: appendItem(pipelines, { tipo: "ventas", nombre: "", objeto: "", nota: "", origen: "", etapas: [] }) })} />}
