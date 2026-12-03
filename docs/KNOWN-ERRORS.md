@@ -13,6 +13,14 @@ No tropezar dos veces. Si pisás uno nuevo, agregalo acá.
   reconocía «Nombre: texto»: la reunión daba 0 turnos. *Guarda:* `lib/sessions/formato-fireflies.ts`, al partir en turnos
   (`comprimirConversacion`, también lo ya guardado) y al pegar o subir. *Señal:* `comprimirConversacion(t).turnos` vacío
   con un texto largo. Un formato nuevo de otra herramienta se normaliza ahí, con su prueba.
+- **El Diagnóstico de rendimiento sale con la estructura vacía (o «no se generó») aunque las reuniones tienen
+  transcripción, y la corrida descarta casi todo «sin una cita que esté en la reunión».** *Causa (2026-12-03, Cúprica):*
+  quienes hablan por la empresa usan un correo de OTRO dominio (`@obst.pe`, el backoffice de la corporación) que la
+  ficha no tiene, y se los toma por gente de otra empresa. *Guarda:* `candidatosASegundoDominio` (un dominio que solo va a
+  reuniones de esa empresa cuenta como suyo), `sinNadieDeLaEmpresa` (sin nadie de la empresa, 409 con el porqué) y
+  `quedoSinNada` (no se guarda un Resumen vacío). *Señal:* «Del cliente: ?» en todas las reuniones de
+  `scripts/simular-resumen-de-la-escala.ts`. Si el dominio también va a reuniones de otro cliente, no se suma solo:
+  registrarlo a mano en la ficha si es de la empresa.
 - **Una reunión de una hora o más quedó sin transcripción aunque Gemini la tomó.** *Causa:* hasta el 2026-10-17 se
   leía una hora después del inicio y se sellaba vacía. *Guarda:* `listaParaLeer` + la espera de 48 horas. Lo viejo:
   `recuperar-transcripts-meet.ts --solo-antes-de-terminar`.

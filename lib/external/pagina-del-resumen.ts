@@ -202,6 +202,16 @@ export interface ListaDeLaPagina {
 }
 
 /**
+ * La clave de React de «+ Agregar…» de una lista (3 dic, Cúprica): la de la lista y cuántas tiene. Dos listas vacías del
+ * mismo equipo («Quiénes son o qué hacen» y «Lo que ya funciona») van una al lado de la otra: con solo cuántas tienen
+ * compartían «nuevo-0» y React duplicaba el renglón en cada puesta al día. Con cuántas, el editor vuelve a montarse vacío
+ * después de agregar una.
+ */
+export function claveDelAgregar(l: ListaDeLaPagina): string {
+  return `nuevo:${l.nueva ?? ""}:${l.piezas.length}`;
+}
+
+/**
  * Cómo se sabe una cifra (10 nov): DECLARADO, la dijo la empresa; ESTIMADO, la calculó o la resumió alguien (con su base
  * y sus supuestos a la vista); PENDIENTE, se mencionó y falta confirmarla. Siempre con texto, nunca solo con color.
  */

@@ -39,7 +39,7 @@ import { aplicarEdicion } from "@/lib/escala/documento/edicion";
 import type { Escala, Letra } from "@/lib/escala/documento/tipos";
 import { LETRAS } from "@/lib/escala/documento/tipos";
 import { SENTINEL_SERVICE_TYPE } from "@/lib/projects/kind";
-import { whereBelongsToClient } from "@/lib/sessions/project-sources";
+import { genteCompartidaConOtrosClientes, whereBelongsToClient } from "@/lib/sessions/project-sources";
 import { dominiosDeLaCasa } from "@/lib/sessions/reuniones-para-seguimiento";
 import { DOMINIOS_GENERICOS } from "./agendadas";
 import { AGENTE_DE_LA_EXPLORACION, nombresDelEquipo } from "./agente";
@@ -67,10 +67,12 @@ import { bloqueDeInstrucciones } from "./notas-de-sesion";
 import { notasComoFuentes, reunionesDeVerdad } from "./notas-del-equipo";
 import { nombresDeLosAutores } from "./posicionar-fuentes";
 import {
+  candidatosASegundoDominio,
   comoSeLeyo,
+  sinLosCompartidos,
   conIdsDeLaCorrida,
   delClienteDe,
-  esDeOtraEmpresa,
+  dominioDeOtraEmpresa,
   esDeSmarteamPorElNombre,
   guiaDelEquipo,
   NO_ES_UNA_PERSONA,
@@ -81,7 +83,10 @@ import {
   minutosDeLaReunion,
   nombresDeQuienesDeciden,
   pesoDeLasSesiones,
+  porQueQuedoSinNada,
+  quedoSinNada,
   quienesDecidenDe,
+  sinNadieDeLaEmpresa,
   MAX_TOKENS_DEL_RESUMEN,
   MODELO_DEL_RESUMEN,
   resumenParaLaPagina,
@@ -176,6 +181,38 @@ interface LoQueLee {
   areasFuera: string[];
   /** Las reuniones que no se pudieron leer bien (18 nov): cortadas, o casi sin la voz de la empresa. */
   malLeidas: ReunionMalLeida[];
+  /**
+   * 3 dic (Cúprica): los dominios que se contaron como de la empresa sin estar registrados (`segundosDominios`): van
+   * como aviso del Resumen, para que el equipo los registre o los corrija.
+   */
+  dominiosSumados: string[];
+  /** 3 dic: por qué no se arma el Resumen si nadie de la empresa habló en las reuniones (`sinNadieDeLaEmpresa`), o null. */
+  sinLaEmpresa: string | null;
+}
+
+/**
+ * Los SEGUNDOS dominios de la empresa (3 dic, Cúprica: su gente de administración y sistemas usa `@obst.pe` y solo
+ * `cuprica.com.pe` estaba registrado). Se llama solo cuando, con los dominios registrados, nadie de la empresa habló en
+ * las reuniones. Los candidatos son los de `candidatosASegundoDominio`, menos los que también van a reuniones de OTROS
+ * clientes (HubSpot, una agencia: `sinLosCompartidos`). Mira además los dominios de quienes hablaron del lado del cliente
+ * (`deQuienesHablaron`), para que el mensaje no sugiera registrar uno compartido. Pasa por el chokepoint de sesiones y
+ * solo mira quiénes estuvieron, nunca el contenido. Si la consulta falla, ninguno: queda la regla de antes.
+ */
+async function segundosDominios(
+  clientId: string,
+  participantesPorReunion: readonly (readonly string[])[],
+  registrados: readonly string[],
+  noCuentan: ReadonlySet<string>,
+  deQuienesHablaron: readonly string[],
+): Promise<{ sumados: string[]; compartidos: Set<string> }> {
+  const candidatos = candidatosASegundoDominio(participantesPorReunion, registrados, noCuentan);
+  const aMirar = [...new Set([...candidatos, ...deQuienesHablaron])];
+  if (!aMirar.length) return { sumados: [], compartidos: new Set() };
+  const compartidos = await genteCompartidaConOtrosClientes(clientId, { dominios: aMirar, correos: [] }).catch((e) => {
+    console.error("[exploraciones/resumen-de-la-escala] no se pudo mirar si un dominio va a reuniones de otros clientes", e);
+    return null;
+  });
+  return { sumados: sinLosCompartidos(candidatos, compartidos?.dominios ?? null), compartidos: compartidos?.dominios ?? new Set() };
 }
 
 /**
@@ -233,11 +270,34 @@ export async function loQueLeeElResumen(l: Extract<Lectura, { ok: true }>, ahora
      empresa: se reconoce por los correos de los invitados de cada reunión. */
   const correosDe = new Map(filas.map((f) => [f.id, f.participants ?? []]));
   const noCuentan = new Set([...casa, ...DOMINIOS_GENERICOS]);
+  const registrados = cliente?.emailDomains ?? [];
   /* Una sala de Meet con el nombre de alguien de Smarteam («Presentación de Marco Salas», Centauro 19 nov: Meet pone así a
      quien comparte pantalla) tampoco es de la empresa. En UN lugar (revisión del 24 nov): con esto decide quién es de la
      empresa en las citas, en los números que se rescatan, en lo ya resuelto y en «Quién es quién». */
   const salaDeSmarteam = (nombre: string) => esDeSmarteamPorElNombre(nombre, equipo);
-  const deOtraEn = (id: string) => (nombre: string) => salaDeSmarteam(nombre) || esDeOtraEmpresa(nombre, correosDe.get(id) ?? [], cliente?.emailDomains ?? [], noCuentan);
+  /* El segundo dominio de la empresa (3 dic, Cúprica), SOLO si con los registrados nadie de la empresa habló en ninguna
+     reunión con transcripción: con alguien de la empresa en la sala, un consultor de su agencia sigue siendo de otra
+     empresa (la regla de Centauro). Quienes hablaron del lado del cliente y quedaron fuera, con el dominio de su correo. */
+  const delLadoDelCliente = filas
+    .filter((f) => !!f.transcript?.trim())
+    .flatMap((f) =>
+      (quien.get(f.id)?.personas ?? [])
+        .filter((p) => p.lado === "cliente" && !NO_ES_UNA_PERSONA.test(p.nombre) && !salaDeSmarteam(p.nombre))
+        .map((p) => ({ nombre: p.nombre, dominio: dominioDeOtraEmpresa(p.nombre, correosDe.get(f.id) ?? [], registrados, noCuentan) })),
+    );
+  const nadieConLosRegistrados = registrados.length > 0 && delLadoDelCliente.length > 0 && delLadoDelCliente.every((p) => p.dominio !== null);
+  const { sumados: dominiosSumados, compartidos } = nadieConLosRegistrados
+    ? await segundosDominios(
+        fila.clientId,
+        filas.map((f) => f.participants ?? []),
+        registrados,
+        noCuentan,
+        delLadoDelCliente.flatMap((p) => (p.dominio ? [p.dominio] : [])),
+      )
+    : { sumados: [] as string[], compartidos: new Set<string>() };
+  const dominiosDelCliente = [...registrados, ...dominiosSumados];
+  const dominioDeOtraEn = (id: string, nombre: string) => dominioDeOtraEmpresa(nombre, correosDe.get(id) ?? [], dominiosDelCliente, noCuentan);
+  const deOtraEn = (id: string) => (nombre: string) => salaDeSmarteam(nombre) || dominioDeOtraEn(id, nombre) !== null;
   /* Solo se cita una TRANSCRIPCIÓN: las notas de Gemini no dicen quién habló, y sus títulos («Pérdida de clientes: …») se
      leían como si fueran una persona de la empresa (revisión del 9 nov). */
   const conTranscripcion = new Set(filas.filter((f) => !!f.transcript?.trim()).map((f) => f.id));
@@ -342,7 +402,7 @@ export async function loQueLeeElResumen(l: Extract<Lectura, { ok: true }>, ahora
   // La gente de la empresa: la que habló de su lado en las reuniones que se leen (sin el grabador ni otra empresa) y quien decide.
   /* Sin los dominios de correo de la empresa no se sabe quién es de afuera (Centauro, 10 nov: «Michael, de HubSpot» contaba
      como de Centauro): ahí no hay gente de la empresa y «Quién es quién» no lleva ningún nombre (revisión del 24 nov). */
-  const gente = (cliente?.emailDomains ?? []).length
+  const gente = dominiosDelCliente.length
     ? [...new Set([...reuniones.filter((r) => !r.delEquipo).flatMap((r) => r.delCliente), ...nombresDeQuienesDeciden(casillas)])].filter(
         (n) => !NO_ES_UNA_PERSONA.test(n) && !deLaEmpresa.has(paraComparar(n.split(/\s+/)[0] ?? "")) && !salaDeSmarteam(n),
       )
@@ -376,7 +436,27 @@ export async function loQueLeeElResumen(l: Extract<Lectura, { ok: true }>, ahora
   };
   const entorno = entornoDe(fila, escala);
   const firmas = Object.fromEntries(l.deLasAreas.map((x) => [x.resultado.areaId, firmaDelArea(estado.contenido.chequeo, x.resultado.areaId, entorno)]));
-  return { ctx, hicimos: { sesiones, personas: delCliente.size, texto: null }, personas, firmas, areasFuera, malLeidas };
+  /* Quiénes hablaron del lado del cliente y se tomaron por gente de otra empresa, con su dominio: si NADIE de la empresa
+     habló, el mensaje los nombra (3 dic, Cúprica). */
+  const deOtra = conTurnos.flatMap((r) =>
+    (quien.get(r.id)?.personas ?? [])
+      .filter((p) => p.lado === "cliente" && !NO_ES_UNA_PERSONA.test(p.nombre) && !salaDeSmarteam(p.nombre))
+      .flatMap((p) => {
+        const dominio = dominioDeOtraEn(r.id, p.nombre);
+        return dominio === null ? [] : [{ nombre: p.nombre, dominio }];
+      }),
+  );
+  const sinLaEmpresa = sinNadieDeLaEmpresa({ empresa: fila.client.name, reuniones, deOtra, compartidos });
+  return { ctx, hicimos: { sesiones, personas: delCliente.size, texto: null }, personas, firmas, areasFuera, malLeidas, dominiosSumados, sinLaEmpresa };
+}
+
+/** El aviso interno de los dominios que se contaron como de la empresa sin estar registrados (3 dic, Cúprica). */
+function avisoDeLosDominios(dominios: readonly string[], empresa: string): string[] {
+  if (!dominios.length) return [];
+  const lista = dominios.map((d) => `@${d}`).join(" y ");
+  return [
+    `Se contó como de ${empresa} a quienes usan ${lista}: ${dominios.length === 1 ? "solo aparece" : "solo aparecen"} en sus reuniones. Si es así, regístralo en la ficha del cliente (Configuración › Dominios de email); si no, avísale al equipo de Nexus.`,
+  ];
 }
 
 /** La exploración y lo que sale hoy en su página (para el simulacro). */
@@ -477,6 +557,8 @@ async function prepararElResumen(o: { exploracionId: string; email: string | nul
   const le = await loQueLeeElResumen(l);
   // Las notas del equipo pesan, pero el Resumen sale de lo que se habló: sin ninguna reunión con texto no se arma.
   if (!reunionesDeVerdad(le.ctx.reuniones).length) return { ok: false, status: 409, error: sinReunionesParaElResumen(fila) };
+  // Sin nadie de la empresa en las reuniones (3 dic, Cúprica), ninguna pieza tiene una cita que la sostenga: no se gasta IA.
+  if (le.sinLaEmpresa) return { ok: false, status: 409, error: le.sinLaEmpresa };
 
   const deVerdad = reunionesDeVerdad(le.ctx.reuniones);
   /* Mirar y crear, con la fila de la exploración bloqueada (revisión del 24 nov): leer las reuniones tarda segundos, y dos
@@ -572,6 +654,13 @@ async function escribirYGuardar(prep: ResumenPreparado): Promise<ResultadoDelRes
     // Ids de esta corrida: una pantalla abierta con el Resumen de antes no puede tocar, por el id, otra pieza.
     const escrito = conIdsDeLaCorrida(corrida, Date.now().toString(36).slice(-4));
     const uso = { entrada: escrito.usos.reduce((s, u) => s + u.input_tokens, 0), salida: escrito.usos.reduce((s, u) => s + u.output_tokens, 0) };
+    /* Nada pasó la verificación (3 dic, Cúprica: 37 piezas descartadas y quedó una cifra): no se guarda una estructura
+       vacía que parece un error; la corrida falla con el motivo y queda el Resumen que había. */
+    if (!escrito.cortado && quedoSinNada(escrito)) {
+      const error = porQueQuedoSinNada(escrito.descartados);
+      await prisma.agentRun.update({ where: { id: run.id }, data: { status: "ERROR", currentPhase: null, output: JSON.stringify({ error, descartados: escrito.descartados, uso }) } });
+      return { ok: false, status: 502, error };
+    }
     if (escrito.cortado) {
       // Un Resumen cortado o ilegible no pisa el que hay (revisión del 9 nov: se guardaba vacío y decía «Listo»).
       const error = "La IA no devolvió un Resumen completo. No se cambió nada: vuelve a intentarlo en un rato.";
@@ -597,7 +686,7 @@ async function escribirYGuardar(prep: ResumenPreparado): Promise<ResultadoDelRes
       // Con la firma de los niveles de hoy: si la escala cambia, la pantalla interna avisa que el Resumen quedó viejo.
       firmas: le.firmas,
       confirmar: escrito.confirmar,
-      avisos: escrito.avisos,
+      avisos: [...escrito.avisos, ...avisoDeLosDominios(le.dominiosSumados, fila.client.name)],
       puntos: escrito.puntos,
       malLeidas: le.malLeidas,
       leidasEnteras: true,

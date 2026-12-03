@@ -18758,3 +18758,44 @@ chat de la sección no pasan por la regla (como el ciclo de vida): si alguien le
 pipeline de negocios, la escribe. Reconocer la precalificación es por palabras: un nombre que no esté en la lista se queda
 donde el agente lo puso. Las planificaciones ya generadas no se separan solas: hay que regenerar el DOCUMENTO entero
 («Regenerar» de la Planificación o de la copia); ningún camino que regenera una sola sección pasa por la regla.
+
+## El Diagnóstico de rendimiento sale siempre, o dice por qué no: el segundo dominio de la empresa (2026-12-03, Cúprica)
+
+Elías, 3 dic, en la preventa de Cúprica: «lo corrí varias veces y nunca se generó… parece que sí hizo la estructura y
+parece un error». Medido en producción (solo leyendo): la corrida del Resumen terminó bien en 2 minutos, pero descartó 37
+piezas «sin una cita que esté en la reunión» y guardó una estructura casi vacía (una cifra). La gente de Cúprica que
+habla en las reuniones (Naty, controller, y Elmer, sistemas) usa correos `@obst.pe`, el backoffice de la corporación, y
+la ficha solo tenía `cuprica.com.pe`: `esDeOtraEmpresa` los tomaba por gente de otra empresa (la regla de Centauro para
+la de HubSpot) y ninguna cita pasaba. Las sesiones sin ✓ del riel (punto ámbar: la lectura de la reunión no corrió) SÍ
+entran al Resumen: lee la transcripción de toda sesión agregada; el ✓ no decide eso.
+
+- **Un dominio que solo va a las reuniones de la empresa es de la empresa, cuando con los registrados nadie de ella
+  habló** (`candidatosASegundoDominio` + `sinLosCompartidos` + `segundosDominios`, lib/exploraciones/resumen-de-la-escala*.ts):
+  no registrado, ni de la casa ni genérico, en 2 o más reuniones del diagnóstico, y en NINGUNA reunión de otro cliente
+  (`genteCompartidaConOtrosClientes`, el chokepoint: solo mira quiénes estuvieron). HubSpot va a reuniones de muchos
+  clientes y sigue siendo de otra empresa. *Solo cuando nadie de la empresa habló* (la revisión del 3 dic): con alguien
+  de la empresa en la sala, un consultor de su agencia que fue a dos reuniones sigue siendo de otra empresa, como en
+  Centauro. Medido el 3 dic sin IA: Líneas Hospitalarias, Centauro, Cemaco Ecuador y Polaris no suman ningún dominio. Se usa para las
+  citas, «Lo que hicimos» y «Quién es quién», y el Resumen lo dice en sus avisos internos para que el equipo lo registre
+  en la ficha (Configuración › Dominios de email). No se escribe en la ficha sola: un dominio de la ficha cambia de quién
+  son las reuniones (invariante 1), y eso lo decide una persona. *Por qué no registrar `obst.pe` y listo:* es de la
+  corporación, puede tener otras empresas, y registrar un dominio compartido es un leak con otra cara (KNOWN-ERRORS).
+- **Sin nadie de la empresa en las reuniones, no se gasta IA** (`sinNadieDeLaEmpresa`): la ruta responde 409 con un
+  mensaje que nombra a quienes hablaron, su dominio y dónde registrarlo. Nunca sugiere registrar un dominio que va a
+  reuniones de otros clientes: de esa gente dice que es de otra empresa. Si solo habló Smarteam, pide sumar una reunión
+  o escribir lo que se sabe. Con una nota del equipo se arma igual.
+- **Un Resumen que quedó sin nada después de la verificación no se guarda** (`quedoSinNada`): sin piezas del negocio,
+  del recorrido, de los puntos clave ni de las listas de ningún equipo, y sin una cifra con cita de la empresa (la que
+  solo dijo Smarteam, como la de Cúprica, no alcanza; el «por qué» de cada nivel sale de los niveles y tampoco), la
+  corrida queda en ERROR con su motivo (`porQueQuedoSinNada`) y se queda el Resumen que había. Antes se guardaba y la
+  página parecía rota.
+- **Lo que no arrancó se ve arriba del diagnóstico** (`PasoEscala › useActualizarConNexus`): un `<Alert>` «No se generó el
+  diagnóstico» con el motivo, en lugar de un toast que se iba en segundos. Se va con la X, al volver a pedirlo, mientras
+  corre uno o cuando el Resumen cambió desde entonces (lo rehízo una nota, otra pestaña o el chat). Lo que arrancó y falló lo sigue
+  diciendo el aviso de la página («La última vez falló…»).
+- **Los 27 renglones «+ Quiénes son o qué hacen»** eran de la pantalla, no de los datos: «+ Quiénes son o qué hacen» y
+  «+ Lo que ya funciona» de un equipo vacío eran hermanos con la misma clave de React (`nuevo-0`), y en cada puesta al día
+  React sumaba una copia. La clave lleva la lista (`claveDelAgregar`). Lo ya guardado no se toca.
+- **Para Cúprica en producción:** nada se limpió. Con el deploy, «Generar con Nexus» (o «Actualizar con Nexus» cuando no
+  quede nada por validar) lo arma completo: el simulacro con la IA (sin guardar, 0,42 USD) devolvió el negocio, quién es
+  quién, el recorrido, Ventas entera y 5 puntos clave, con 12 descartes en vez de 37.

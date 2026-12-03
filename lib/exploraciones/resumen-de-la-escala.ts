@@ -1955,6 +1955,9 @@ export function lineaDelMapa(
   return { texto, citas: p.citas };
 }
 
+/** Cómo dice lo descartado que una pieza no trae cita de la empresa. Lo cuenta `porQueQuedoSinNada`: una sola frase. */
+export const SIN_CITA_EN_LA_REUNION = "sin una cita que esté en la reunión";
+
 function conSuCita(
   v: unknown,
   ctx: ContextoDelResumen,
@@ -1982,7 +1985,7 @@ function conSuCita(
   };
   if (!t.ok) return caer(t.motivo, crudo);
   if (!citas.length) {
-    descartados.push(`${donde} sin una cita que esté en la reunión («${t.texto.slice(0, 60)}…»)`);
+    descartados.push(`${donde} ${SIN_CITA_EN_LA_REUNION} («${t.texto.slice(0, 60)}…»)`);
     return null;
   }
   const texto = t.texto;
@@ -4349,10 +4352,15 @@ export function esDeSmarteamPorElNombre(nombre: string, equipo: readonly string[
  * se sabe: false.
  */
 export function esDeOtraEmpresa(nombre: string, correos: readonly string[], dominiosDelCliente: readonly string[], noCuentan: ReadonlySet<string> = new Set()): boolean {
+  return dominioDeOtraEmpresa(nombre, correos, dominiosDelCliente, noCuentan) !== null;
+}
+
+/** El dominio por el que `esDeOtraEmpresa` toma a alguien por gente de otra empresa (el de su correo), o null. */
+export function dominioDeOtraEmpresa(nombre: string, correos: readonly string[], dominiosDelCliente: readonly string[], noCuentan: ReadonlySet<string> = new Set()): string | null {
   const dominios = new Set(dominiosDelCliente.map((d) => d.toLowerCase().replace(/^@/, "")));
-  if (!dominios.size) return false;
+  if (!dominios.size) return null;
   const piezas = paraComparar(nombre).split(" ").filter((p) => p.length >= 4);
-  if (!piezas.length) return false;
+  if (!piezas.length) return null;
   const calza = (correo: string) => {
     const local = paraComparar(correo.split("@")[0] ?? "").replace(/\s+/g, "");
     return piezas.some((p) => local.includes(p));
@@ -4364,7 +4372,101 @@ export function esDeOtraEmpresa(nombre: string, correos: readonly string[], domi
     return !dominios.has(d) && !noCuentan.has(d);
   });
   const delCliente = correos.filter((c) => dominios.has((c.split("@")[1] ?? "").toLowerCase()));
-  return deOtro.some(calza) && !delCliente.some(calza);
+  const suyo = deOtro.find(calza);
+  return suyo && !delCliente.some(calza) ? (suyo.split("@")[1] ?? "").toLowerCase() : null;
+}
+
+/** En cuántas reuniones del diagnóstico, como mínimo, tiene que estar un dominio para contarlo como de la empresa. */
+export const REUNIONES_DE_UN_SEGUNDO_DOMINIO = 2;
+
+/**
+ * Los dominios de afuera que pueden ser un SEGUNDO dominio de la empresa (3 dic, Cúprica). La empresa registró
+ * `cuprica.com.pe`, pero quienes hablaron en sus reuniones (Naty y Elmer, de administración y sistemas) usan `@obst.pe`:
+ * `esDeOtraEmpresa` los tomaba por gente de otra empresa, como a la de HubSpot en Centauro, ninguna cita pasaba y el
+ * Resumen salía vacío. Candidato: un dominio que no está registrado, que no es de la casa ni genérico, y que está en
+ * REUNIONES_DE_UN_SEGUNDO_DOMINIO reuniones o más (un invitado de un día no alcanza). Quien llama lo usa SOLO si con los
+ * dominios registrados nadie de la empresa habló (con alguien de la empresa, un consultor de su agencia que va a dos
+ * reuniones seguiría siendo de otra empresa) y descarta los que también van a reuniones de OTROS clientes
+ * (`sinLosCompartidos`).
+ */
+export function candidatosASegundoDominio(participantesPorReunion: readonly (readonly string[])[], registrados: readonly string[], noCuentan: ReadonlySet<string>): string[] {
+  const propios = new Set(registrados.map((d) => d.trim().toLowerCase().replace(/^@/, "")));
+  const cuantas = new Map<string, number>();
+  for (const participantes of participantesPorReunion) {
+    const dominios = new Set(participantes.map((c) => (c.split("@")[1] ?? "").trim().toLowerCase()).filter((d) => d.includes(".")));
+    for (const d of dominios) if (!propios.has(d) && !noCuentan.has(d)) cuantas.set(d, (cuantas.get(d) ?? 0) + 1);
+  }
+  return [...cuantas].filter(([, n]) => n >= REUNIONES_DE_UN_SEGUNDO_DOMINIO).map(([d]) => d).sort();
+}
+
+/**
+ * Los candidatos que quedan como dominio de la empresa: sin los que también van a reuniones de OTROS clientes (HubSpot,
+ * una agencia, un integrador). `compartidos` null (no se pudo mirar): ninguno, y queda la regla de antes. Es la guarda
+ * de la invariante 1 en esta regla: un dominio compartido nunca habla por la empresa.
+ */
+export function sinLosCompartidos(candidatos: readonly string[], compartidos: ReadonlySet<string> | null): string[] {
+  if (!compartidos) return [];
+  return candidatos.filter((d) => !compartidos.has(d));
+}
+
+/**
+ * Por qué no se arma un Resumen cuando NADIE de la empresa habló en las reuniones que lee (3 dic, Cúprica): toda pieza
+ * necesita una cita de la empresa, así que el agente gastaba unos 3 minutos y dejaba la página con la estructura vacía.
+ * `deOtra`: quienes hablaron del lado del cliente y se tomaron por gente de otra empresa, con el dominio de su correo.
+ * null si alguien de la empresa habló en alguna reunión.
+ */
+export function sinNadieDeLaEmpresa(o: {
+  empresa: string;
+  reuniones: readonly Pick<ReunionParaElResumen, "delCliente" | "delEquipo">[];
+  deOtra: readonly { nombre: string; dominio: string | null }[];
+  /** Los dominios que también van a reuniones de OTROS clientes: nunca se sugiere registrarlos (KNOWN-ERRORS). */
+  compartidos?: ReadonlySet<string>;
+}): string | null {
+  if (o.reuniones.some((r) => r.delEquipo || r.delCliente.length > 0)) return null;
+  const empresa = o.empresa.trim() || "la empresa";
+  const lista = (xs: readonly string[]) => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}`);
+  const compartido = (d: string | null) => !!d && !!o.compartidos?.has(d);
+  const nombres = [...new Set(o.deOtra.map((p) => p.nombre))];
+  const propios = [...new Set(o.deOtra.filter((p) => !compartido(p.dominio)).map((p) => p.nombre))];
+  const dominios = [...new Set(o.deOtra.map((p) => p.dominio).filter((d): d is string => !!d && !compartido(d)))].map((d) => `@${d}`);
+  const deOtros = [...new Set(o.deOtra.map((p) => p.dominio).filter((d): d is string => compartido(d)))].map((d) => `@${d}`);
+  const sinSalida = `Suma una reunión donde hable ${empresa}, o escribe lo que sabes en «Lo que sabes del cliente», y vuelve a generarlo.`;
+  if (propios.length) {
+    const usan = propios.length === 1 ? "usa" : "usan";
+    const deDonde = dominios.length ? `correos de ${lista(dominios)}, que no ${dominios.length === 1 ? "está registrado" : "están registrados"}` : "correos que no están registrados";
+    return (
+      `Nexus no reconoce a nadie de ${empresa} en las reuniones: ${lista(propios)} ${usan} ${deDonde} como dominio de ${empresa}, y sin lo que dijo la empresa ninguna parte del diagnóstico se puede sostener. ` +
+      `Si ${dominios.length === 1 ? "ese dominio es" : "esos dominios son"} de ${empresa}, agrégalo en la ficha del cliente › Configuración (el engrane) › Dominios de email, y vuelve a generarlo.`
+    );
+  }
+  // Solo gente de un dominio que también va a reuniones de otros clientes: es de otra empresa, no se sugiere registrarlo.
+  if (nombres.length)
+    return `Nexus no reconoce a nadie de ${empresa} en las reuniones: ${lista(nombres)} ${nombres.length === 1 ? "es" : "son"} de otra empresa (${lista(deOtros)} también va a reuniones de otros clientes). ${sinSalida}`;
+  return `En las reuniones solo habló el equipo de Smarteam: nadie de ${empresa} dijo algo que el diagnóstico pueda citar. ${sinSalida}`;
+}
+
+/**
+ * ¿Lo que escribió el agente quedó sin nada después de la verificación? (3 dic, Cúprica: 37 piezas descartadas y se
+ * guardó un Resumen con solo una cifra que dijo Smarteam; la página mostraba la estructura vacía y parecía un error.)
+ * Cuenta como contenido una pieza del negocio, del recorrido, de los puntos clave o de las listas de un equipo, y una
+ * cifra con alguna cita dicha (o confirmada) por la empresa. No cuentan: el «por qué» de cada nivel (sale de los niveles,
+ * no de las reuniones), los pendientes ni una cifra que solo dijo Smarteam (`sinCorregir`). Sin nada, no se guarda: la
+ * corrida falla con su motivo y queda el Resumen que había.
+ */
+export function quedoSinNada(e: Pick<LoQueEscribioElAgente, "negocio" | "operativas" | "recorrido" | "puntos">): boolean {
+  if (Object.values(e.negocio).some((ps) => (ps ?? []).length > 0)) return false;
+  if (e.recorrido.length || e.puntos.length) return false;
+  if (e.operativas.some((a) => a.organizacion.length + a.bien.length + a.frena.length + a.retos.length > 0)) return false;
+  return !e.operativas.some((a) => a.cifras.some((c) => c.citas.some((x) => !x.sinCorregir)));
+}
+
+/** El motivo, en palabras simples, de un Resumen que quedó sin nada: lo que más se repitió entre lo descartado. */
+export function porQueQuedoSinNada(descartados: readonly string[]): string {
+  const sinCita = descartados.filter((d) => d.includes(SIN_CITA_EN_LA_REUNION)).length;
+  const base = "Nexus escribió el diagnóstico, pero ninguna parte pasó la verificación y no se cambió nada.";
+  if (sinCita && sinCita * 2 >= descartados.length)
+    return `${base} A ${sinCita} de ${descartados.length} les faltaba una cita de alguien de la empresa: revisa que quienes hablan por la empresa en las reuniones usen un dominio de correo registrado en su ficha (Configuración › Dominios de email).`;
+  return `${base} Vuelve a intentarlo en un rato.`;
 }
 
 /** Quiénes hablaron del lado de la empresa (sin el grabador ni la gente de otra empresa: `deOtra`). */
