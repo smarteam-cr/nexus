@@ -174,6 +174,12 @@ describe("lo que ya decía la sección y la letra del radar", () => {
     expect(conLoQueYaDecia({ dimensiones: [{ clave: "1.1", porque: "", acciones: "AC-02" }] }, antes).dimensiones).toEqual([
       { clave: "1.1", porque: "Cada vendedor a su manera", acciones: "AC-02" },
     ]);
+    // Devolvió solo una de dos filas: la otra se queda con lo que decía.
+    const dos = { dimensiones: [{ clave: "1.1", porque: "A", acciones: "" }, { clave: "1.2", porque: "B", acciones: "AC-01" }] };
+    expect(conLoQueYaDecia({ dimensiones: [{ clave: "1.1", porque: "A2", acciones: "AC-03" }] }, dos).dimensiones).toEqual([
+      { clave: "1.1", porque: "A2", acciones: "AC-03" },
+      { clave: "1.2", porque: "B", acciones: "AC-01" },
+    ]);
   });
 
   it("débil se decide por la letra del radar, no por el nombre que se muestra", () => {

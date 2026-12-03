@@ -249,7 +249,10 @@ export function escalaMedidaDesde(r: {
 export function conLoQueYaDecia(nueva: unknown, antes: unknown): Datos {
   const n = obj(nueva);
   const previas = new Map((Array.isArray(obj(antes).dimensiones) ? (obj(antes).dimensiones as unknown[]) : []).map(obj).map((d) => [txt(d.clave), d]));
-  const filas = Array.isArray(n.dimensiones) && n.dimensiones.length ? (n.dimensiones as unknown[]).map(obj) : [...previas.values()];
+  // Las filas que devolvió y, de las que no devolvió, las de antes: una respuesta con 1 de 8 filas no borra las otras 7.
+  const devueltas = Array.isArray(n.dimensiones) ? (n.dimensiones as unknown[]).map(obj) : [];
+  const claves = new Set(devueltas.map((d) => txt(d.clave)));
+  const filas = [...devueltas, ...[...previas.values()].filter((p) => !claves.has(txt(p.clave)))];
   return {
     ...n,
     intro: txt(n.intro) || txt(obj(antes).intro),
