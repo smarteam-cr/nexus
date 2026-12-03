@@ -44,6 +44,7 @@ Decisiones ya tomadas, con el porqué. Si vas a cambiar una, primero entendé po
   lo manual manda; la "X" del panel solo SACA del handoff (no desvincula del proyecto).
 - **`hasHandoff` = bloques generados > 0**, no existencia del entity Handoff (un entity vacío no
   cuenta — evita el "ya tiene handoff" fantasma tras un reset).
+- **Lo vendido sale de la reunión de handoff Sales→Service** (2026-12-03): las demás fuentes solo nutren. Ver «Lo vendido manda: la reunión de handoff es la fuente de lo comprado».
 - **Owner = Lorena solo al CREAR de cero** (vía `HUBSPOT_HANDOFF_OWNER_ID`), no al adjuntar.
 
 ## Acceso externo — la dirección nombra el proyecto
@@ -4881,6 +4882,63 @@ encontró largos y difíciles los textos propuestos.
   documentación de procesos. Los usuarios del CRM, la ruta de HubSpot Academy y la base de datos son de
   una implementación, aunque el desarrollo traiga tags de hubs (DocuSign traía `sales_hub`, `data_hub` y
   `reimplementacion`, y pedía «usuarios a ingresar al CRM»).
+
+## Lo vendido manda: la reunión de handoff es la fuente de lo comprado (2026-12-03)
+
+> Caso Cúprica (pedido de Elías del 3 dic, punto 1). En la reunión «Cuprica | Sales & Service Handoff» (10 nov) Ventas
+> dice que el cliente compró UN loop (CRM & Sales Foundation, 8 semanas, US$3.800) y que el de ferias «no lo
+> contrataron». El handoff, generado el 3 dic, escribió «los 3 loops incluidos en $8,500», Content Hub entre lo
+> contratado y una landing page para ferias entre las promesas: lo sacó de la propuesta en borrador y de la exploración
+> de venta, que ofrecían los tres. El proyecto quedó con las etiquetas de Marketing Hub y Content Hub, y el diagnóstico
+> y el kickoff salieron con landing pages y ferias. La líder de CS terminó corrigiendo a la CSE por algo que generó Nexus.
+
+- **La reunión de handoff Sales→Service es la fuente PRINCIPAL de lo vendido.** El agente del handoff la recibe aparte,
+  entera y primero, con la regla de que lo que se dice ahí es lo comprado: alcance, loops o etapas, hubs, licencias y
+  tiempos. La propuesta, la exploración de venta, los tratos de HubSpot y las demás reuniones solo nutren (contexto,
+  dolores, detalle). Lo que esas fuentes ofrecen y la reunión dice que no se compró va a «Fuera de alcance» como
+  ofrecido y no comprado, nunca al alcance, a las fases, a las promesas ni a las etiquetas. Qué reunión es: la del
+  proyecto cuyo título la tipifica como handoff (`TITLE_RULES`, «handoff», «hand off», «traspaso»; el kickoff no), que
+  alimenta el handoff (respeta la X del panel). Sin esa reunión, el handoff se arma como antes. Va ENTERA: sus notas y lo que se dijo (`textoDeLaReunionDeHandoff`); el lector de siempre entrega solo las notas de Gemini cuando son largas, y en Cúprica la frase «no lo contrataron» estaba solo en la transcripción.
+- **«Lo comprado» es una lectura de esa reunión, una sola para todos** (`lib/handoff/lo-comprado.ts` y `-server.ts`):
+  una llamada corta (Haiku) lee la reunión de handoff y el handoff escrito, y devuelve qué se compró, qué se ofreció y
+  no se compró, y en qué no coinciden, cada cosa con su cita de la reunión. La cita se verifica contra la reunión; lo
+  que no tiene cita verificada se muestra en el aviso pero no limita a los generadores. Se guarda como una corrida
+  (`AgentRun`, `agentSlug: "lo-comprado"`, sin agente ni celda) con la huella de lo que leyó: mientras la reunión, el
+  handoff y las etiquetas no cambien, no se vuelve a pagar. *Por qué con IA y no comparando palabras:* lo comprado en
+  Cúprica no está escrito en ningún dato (el trato de HubSpot no tiene productos y las dos propuestas siguen en
+  borrador); solo está dicho en la reunión.
+  - **Abrir un documento no paga la IA** (revisión del 3 dic): la pantalla lee lo guardado; si no está al día, lo pide
+    con un POST que exige la celda `generate` del documento que se mira, y que el middleware corta en «Ver como» (nunca
+    queda una corrida a nombre de otro). Los generadores lo leen al generar. Una respuesta cortada o un fallo se guarda
+    como corrida `ERROR` y esa misma huella no se reintenta antes de una hora. Mientras tanto, si las reuniones son las
+    mismas, los generadores siguen con lo comprado de la última lectura buena (sale de la reunión, no del handoff); el
+    aviso se muestra solo con una lectura al día. La lectura que dispara un generador es de quien generó (se cobra
+    como humana), no del sistema.
+  - **Una reunión de handoff sin texto no es la fuente principal** (todavía sin transcripción, o grabada sin Gemini):
+    va como una reunión más. Con solo su título, la orden de mandar lo demás a «Fuera de alcance» vaciaba el alcance.
+  - **Sin montos en lo que llega a los documentos** (`sinMontos`): la reunión de handoff es interna y nombra precios;
+    el pedido lo prohíbe y el código lo limpia igual.
+  - **La cita no se salta un «no»** (salvo el repetido: «no no lo contrataron»): «ellos no lo contrataron» no puede
+    respaldar «ellos lo contrataron»; tampoco puede empezar justo después de una negación ni saltarse un «nadie».
+  - **Un hub sale de los frentes solo con su frase verificada** (`etiquetasQueCuentan`, la misma regla en el
+    diagnóstico y la Planificación). Las etiquetas del proyecto NO se borran: son aditivas y las cura el CSE (ver el
+    bloque de tags de /analyze); el aviso le dice cuáles quitar.
+- **Lo comprado es el LÍMITE de los tres generadores** (diagnóstico, Planificación y cronograma): reciben el mismo
+  bloque (`bloqueDeLoComprado`), que dice lo comprado, lo ofrecido sin comprar y la regla: los retos, objetivos,
+  acciones, fases y tareas salen solo de lo comprado; lo que otra fuente menciona fuera de eso, a lo sumo, una línea de
+  oportunidad para después. El diagnóstico además deja de presentar como frentes del informe los hubs que la lectura
+  dice que no se compraron. El bloque de lo vendido del cronograma (los límites y los casos de la propuesta publicada,
+  «El cronograma sale de lo vendido») sigue igual: este se suma.
+- **El aviso antes de generar**: en el diagnóstico, la Planificación y el cronograma, arriba del documento, cuando el
+  handoff habla de algo que no está en lo comprado, dice qué no coincide (lo que dice el handoff y lo que dice la
+  reunión, con la cita) y cómo arreglarlo (editar el handoff o «Rehacer desde cero»). No frena: se puede generar
+  igual, y la generación ya usa solo lo comprado. Avisa solo con una diferencia o un hub respaldados por una frase de la
+  reunión; lo que la IA no pudo respaldar se muestra aparte, para revisar. Sin reunión de handoff no avisa (Desarrollo,
+  Web y los proyectos viejos no la tienen: el aviso fijo era ruido).
+- **En el handoff, el recordatorio de lo vendido va ÚLTIMO**, después de los límites y del bloque de los loops: la
+  propuesta y la exploración nombran loops que no se compraron, y el bloque de los loops no puede reponerlos.
+- *Lo que NO cambia:* el handoff congelado sigue congelado (no se regenera solo; el aviso es lo que le dice al CS que
+  hay que rehacerlo), y «Buscar lo nuevo» no lee la reunión de handoff aparte (lee lo posterior al congelado).
 
 ## La Planificación es lo que va a quedar configurado en HubSpot (2026-10-02)
 

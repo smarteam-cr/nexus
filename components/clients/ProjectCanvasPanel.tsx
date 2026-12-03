@@ -10,6 +10,7 @@ import CanvasLinearView from "@/components/canvas/CanvasLinearView";
 import { HANDOFF_SECCION_PRINCIPAL } from "@/lib/canvas/canvas-defs";
 import KickoffWorkspace from "@/components/canvas/KickoffWorkspace";
 import ElegirPlantilla from "@/components/canvas/ElegirPlantilla";
+import { AvisoDeLoComprado } from "@/components/handoffs/AvisoDeLoComprado";
 import DesarrolloWorkspace from "@/components/canvas/DesarrolloWorkspace";
 import ExploracionWorkspace from "@/components/canvas/ExploracionWorkspace";
 import ExploracionDelProyecto from "@/components/exploraciones/ExploracionDelProyecto";
@@ -1253,6 +1254,15 @@ export default function ProjectCanvasPanel({
           <CanvasLinearView destacarKey={HANDOFF_SECCION_PRINCIPAL} projectId={projectId} canvasId={activeCanvasId} />
         </CanvasBoundary>
       )}
+
+      {/* Lo comprado (3 dic, caso Cúprica): arriba del diagnóstico, la Planificación y el cronograma —también de sus
+          copias—, el aviso de que el handoff habla de algo que el cliente no compró. Nunca frena. */}
+      {!enResumen && (() => {
+        const doc = activeSlug ?? tipoActivo;
+        return doc === "diagnosis" || doc === "planning" || doc === PIEZA_CRONOGRAMA ? (
+          <AvisoDeLoComprado key={`lo-comprado-${projectId}`} projectId={projectId} clientId={clientId} documento={doc} />
+        ) : null;
+      })()}
 
       {/* ARTEFACTOS (etapa V3 y V4, docs/artefactos-plan.md): el nombre, el estado, el enlace y el orden de cada documento
           de un tipo que admite copias —el de siempre incluido: son todas iguales—, y el editor de una COPIA. */}

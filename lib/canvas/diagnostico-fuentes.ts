@@ -47,6 +47,8 @@ import {
   reunionesQueEntranSolasPorFuente,
 } from "@/lib/contexto/sugerencias-del-documento-server";
 import { bloqueDelDiagnosticoPorEquipo, rotuloDelEquipo } from "@/lib/canvas/diagnostico-por-equipo";
+import { bloqueDeLoComprado, etiquetasQueCuentan } from "@/lib/handoff/lo-comprado";
+import { loCompradoDelProyecto } from "@/lib/handoff/lo-comprado-server";
 
 /**
  * El equipo de Smarteam del proyecto, para la fila «Smarteam» de «Equipos involucrados y licencias»
@@ -100,7 +102,7 @@ export async function fuentesDelDiagnostico(
      sin equipos: el mensaje queda como antes. */
   const equipos = await equiposDeLasReunionesDelDiagnostico(projectId).catch(() => new Map<string, never>());
   const rotuloPorReunion = new Map([...equipos].map(([id, e]) => [id, rotuloDelEquipo(e)] as const));
-  const [handoffCtx, exploracionCtx, timelineCtx, encuestaCtx, material, smarteam, resultados, project] = await Promise.all([
+  const [handoffCtx, exploracionCtx, timelineCtx, encuestaCtx, material, smarteam, resultados, project, loComprado] = await Promise.all([
     loadHandoffContext(projectId, { onlyConfirmed: false, includeKeys: DIAGNOSTICO_HANDOFF_KEYS }),
     loadCanvasContext(projectId, "exploration", { onlyConfirmed: false }),
     loadTimelineContext(projectId),
@@ -117,6 +119,8 @@ export async function fuentesDelDiagnostico(
         client: { select: { name: true, company: true, industry: true, ficha: true } },
       },
     }),
+    // Lo comprado según la reunión de handoff (2026-12-03, caso Cúprica): el límite del informe. null si falla.
+    loCompradoDelProyecto(projectId),
   ]);
 
   const procesosCtx = project?.clientId
@@ -139,7 +143,10 @@ export async function fuentesDelDiagnostico(
   });
 
   const companyName = project?.client?.name ?? project?.client?.company ?? "el cliente";
-  const hubs = tagLabels(project?.tags ?? []);
+  /* Los hubs que la reunión de handoff NO da por comprados no son frentes del informe (Cúprica tenía Marketing Hub y
+     Content Hub en las etiquetas porque el handoff copió la propuesta de tres loops). */
+  const hubs = tagLabels(etiquetasQueCuentan(project?.tags ?? [], loComprado));
+  const limiteDeLoComprado = bloqueDeLoComprado(loComprado, "diagnosis");
   const encuadreDeReuniones = encuadreDeLasElegidas(material.resumen);
   const porEquipo = bloqueDelDiagnosticoPorEquipo(material.reunionesLeidas ?? [], equipos, EQUIPOS_PARA_EL_DIAGNOSTICO);
 
@@ -150,6 +157,7 @@ export async function fuentesDelDiagnostico(
     `Industria: ${project?.client?.industry ?? "No especificada"}`,
     `Proyecto: ${project?.name ?? "(sin nombre)"}`,
     hubs.length ? `Hubs/áreas del proyecto (dirigen QUÉ frentes cubre el informe): ${hubs.join(", ")}` : "",
+    limiteDeLoComprado ? `\n${limiteDeLoComprado}` : "",
     "",
     material.reuniones
       ? `${porEquipo ? `${porEquipo}\n\n` : ""}=== ${deLaExploracion.length ? "LAS REUNIONES DEL PROYECTO (LAS DE LA EXPLORACIÓN, LAS DEL PROYECTO CON TEXTO) Y LAS ELEGIDAS POR EL EQUIPO" : "LAS REUNIONES ELEGIDAS POR EL EQUIPO"} ===\n${encuadreDeReuniones}\nCada reunión trae su sala: lo dicho [PUERTAS ADENTRO] es de Smarteam y NUNCA se le atribuye al cliente.\n${material.reuniones}`
@@ -175,6 +183,7 @@ export async function fuentesDelDiagnostico(
     smarteam.length
       ? `\n=== EL EQUIPO DE SMARTEAM EN EL PROYECTO (para la fila «Smarteam» de equipos y licencias) ===\n${smarteam.join(", ")}`
       : "\n=== EL EQUIPO DE SMARTEAM EN EL PROYECTO ===\n(No está cargado: en la fila «Smarteam», `personas` = 'Por validar'. No inventes nombres.)",
+    limiteDeLoComprado ? "\nRECORDATORIO: el informe trabaja SOLO sobre LO QUE EL CLIENTE COMPRÓ (el bloque del inicio). Lo ofrecido sin comprar no entra como reto, objetivo ni acción." : "",
     // La regla otra vez, al final (justo antes de la instrucción de cada llamador): el bloque de reuniones puede ser largo.
     material.cierreDeFrontera ? `\n${material.cierreDeFrontera}` : "",
   ]

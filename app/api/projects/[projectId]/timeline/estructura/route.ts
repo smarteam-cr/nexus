@@ -65,6 +65,8 @@ import { pasaUnLimiteConfirmado, revisarLimites } from "@/lib/timeline/limites";
 import { leerLimitesDelProyecto } from "@/lib/timeline/limites-servidor";
 import { bloqueDeLoVendidoParaLaEstructura } from "@/lib/timeline/lo-vendido";
 import { cargarLoVendido } from "@/lib/timeline/lo-vendido-server";
+import { conLoComprado } from "@/lib/handoff/lo-comprado";
+import { bloqueDeLoCompradoDelProyecto } from "@/lib/handoff/lo-comprado-server";
 
 /** Cierra la corrida sin poder romper la respuesta que el CSE está esperando. */
 async function cerrarCorrida(runId: string, status: "DONE" | "ERROR", output: Record<string, unknown>): Promise<void> {
@@ -150,7 +152,12 @@ export async function POST(
   /* ⭐ LO VENDIDO (2026-11-18, caso RC · DocuSign): el paso 1 no recibía los límites, así que el CSE confirmaba 4 semanas
      y la revisión de fases no lo sabía. Con un límite CONFIRMADO que el plan pasa, el revisor puede JUNTAR fases (el
      armador lo vuelve a exigir con `puedeJuntar`). La misma revisión que el aviso de arriba del Gantt. */
-  const [loVendido, limites] = await Promise.all([cargarLoVendido(projectId), leerLimitesDelProyecto(projectId)]);
+  /* Y lo COMPRADO según la reunión de handoff (2026-12-03, caso Cúprica): ninguna fase para lo ofrecido sin comprar. */
+  const [loVendido, limites, loComprado] = await Promise.all([
+    cargarLoVendido(projectId),
+    leerLimitesDelProyecto(projectId),
+    bloqueDeLoCompradoDelProyecto(projectId, "timeline"),
+  ]);
   const revision = limites
     ? revisarLimites({ ancla: tl.anchorStartDate?.toISOString() ?? null, fases: tl.phases, limites })
     : null;
@@ -159,7 +166,7 @@ export async function POST(
   const userMessage = renderEstructuraDelCronograma({
     instrucciones: contexto.instrucciones,
     fuentes: contexto.fuentes,
-    loVendido: bloqueDeLoVendidoParaLaEstructura({ loVendido, revision, ajustar: ajustarALoVendido }),
+    loVendido: conLoComprado(bloqueDeLoVendidoParaLaEstructura({ loVendido, revision, ajustar: ajustarALoVendido }), loComprado),
   });
   const quien = await triggeredByEmail();
 
