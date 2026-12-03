@@ -29,7 +29,21 @@ export function ordenDelContrato(existentes: readonly string[], canon: readonly 
   const acompanan = new Set([...copiasDe.values()].flat());
   const canonicas = canon.filter((k) => presentes.has(k) && k !== CIERRE).flatMap((k) => [k, ...(copiasDe.get(k) ?? [])]);
   const resto = existentes.filter((k) => !enCanon.has(k) && k !== CIERRE && !acompanan.has(k));
-  return [...canonicas, ...resto, ...(presentes.has(CIERRE) ? [CIERRE] : [])];
+  // Una copia del desafío iría entre los dos: el enfoque queda pegado al desafío igual (2026-12-03).
+  return conElEnfoqueDebajoDelDesafio([...canonicas, ...resto, ...(presentes.has(CIERRE) ? [CIERRE] : [])], "desafio", "politica_rectora");
+}
+
+/**
+ * EL ENFOQUE VA PEGADO AL DESAFÍO (2026-12-03, Elías: «que siempre aparezca … después del desafío principal»). Medido ese
+ * día en producción: en Cúprica, Cemaco, SmartAgro y Secure Title alguien subió el desafío arriba, junto a la portada, y
+ * el enfoque quedó cuatro secciones más abajo. Con esta regla, mover el desafío arrastra al enfoque, y el enfoque no se
+ * puede dejar lejos: queda siempre justo debajo. Sin una de las dos, el orden no cambia. Sirve para keys o para ids.
+ */
+export function conElEnfoqueDebajoDelDesafio<T>(orden: readonly T[], desafio: T | undefined, enfoque: T | undefined): T[] {
+  if (desafio === undefined || enfoque === undefined || !orden.includes(desafio) || !orden.includes(enfoque)) return [...orden];
+  const sin = orden.filter((x) => x !== enfoque);
+  const i = sin.indexOf(desafio);
+  return [...sin.slice(0, i + 1), enfoque, ...sin.slice(i + 1)];
 }
 
 /**

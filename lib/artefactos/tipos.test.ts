@@ -171,6 +171,7 @@ describe("catálogo de secciones por tipo (congelado)", () => {
           "desafio",
           "politica_rectora",
           "estado_actual",
+          "rendimiento",
           "fortalezas",
           "acciones",
           "herramientas",

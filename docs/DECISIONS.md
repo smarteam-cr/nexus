@@ -18693,3 +18693,60 @@ corrige el «⛔ La pérdida no llega a la propuesta…» del 20 nov.
 - **Las propuestas que ya existían no la reciben solas** (mismo criterio que la Fase 2): la traen las nuevas y la versión
   que nace de «Generar». `scripts/sumar-payback-a-propuestas.ts` la suma oculta y vacía a una propuesta (`--propuesta`) o
   a todas; quedó en simulacro.
+
+## El diagnóstico de Customer Success sale bien a la primera: el desafío afirma, el enfoque siempre está, los objetivos son indicadores y vuelve la escala (2026-12-03)
+
+**Contexto.** Elías, 3 dic, de noche: la líder de Customer Success corrige a los CSE por cosas que genera Nexus en el
+Diagnóstico estratégico. Con el de Cúprica: el desafío salió como pregunta («¿Cómo puede el equipo centralizar su
+seguimiento comercial?») y con la solución adentro; el enfoque no aparece siempre ni después del desafío; los objetivos
+salen como acciones («Generar un pipeline…»); y falta la escala de rendimiento, como el radar de la preventa.
+
+- **El desafío principal es una afirmación de lo que pasa, sin la solución** (brief de `desafio`). La `intro` deja de
+  ser una pregunta; el rótulo chico pasa de «El problema en una pregunta» a «El problema en una frase». La key y el
+  diseño no cambian. La Entrega lo lee como «En una frase:» (lib/delivery/objetivos.ts).
+- **El enfoque de la solución siempre se escribe y va pegado al desafío.** Por qué no salía: (1) el prompt decía que
+  casi nunca se habla en las sesiones y que una sección sin respaldo va vacía; (2) medido en producción ese día, en
+  Cúprica, Cemaco, SmartAgro y Secure Title alguien subió el desafío arriba, junto a la portada, y el enfoque quedó cuatro
+  secciones más abajo (regenerar los volvía a juntar, mover a mano no). Ahora el brief lo pide siempre, el código lo
+  verifica y, si falta, lo pide de nuevo; y `conElEnfoqueDebajoDelDesafio` (lib/canvas/diagnostico-contrato.ts) lo deja
+  justo debajo del desafío al mover secciones (pantalla y ruta `PATCH …/canvas-sections`, también en las copias) y al
+  regenerar. *Lo que no cambia:* una persona lo puede seguir ocultando con el ojo (todo módulo se oculta, decisión del
+  23 oct), y uno ya revisado no se regenera.
+- **Los objetivos son indicadores, no acciones.** Cuantitativos y cualitativos siguen separados (el renderer ya lo
+  hacía); el `titulo` dice qué número o qué conducta cambia («Reducir los días sin contacto en negocios activos», «Que el
+  100% de los negocios perdidos tengan registrada la razón de pérdida»). Lo que se dice como tarea va a Acciones
+  coherentes.
+- **Las reglas que se comprueban sin IA las comprueba el código** (lib/canvas/reglas-del-diagnostico.ts, puro): el
+  desafío con un signo de pregunta o con la solución (CRM, HubSpot, automatizar, centralizar, implementar, plataforma,
+  «Falta…», «Sin…», «No tiene un…», «Necesita…»); el enfoque vacío o como pregunta; un objetivo que empieza con un verbo
+  de hacer; una dimensión débil de la escala sin una acción que exista. *Por qué conservadoras:* marcan lo que con
+  seguridad está mal, no juzgan si el texto es bueno. «Canales que no están integrados» no se marca: es el ejemplo bueno
+  de Elías.
+- **Lo que no cumple se le devuelve al modelo UNA vez, solo esa sección** (lib/canvas/corregir-el-diagnostico.ts, con
+  `regenerateSectionDataForDef`): la sección, lo que falló y el hilo del documento en una línea por código, no las
+  reuniones. Una corrección que no mejora o vacía la sección se descarta. Lo que sigue sin cumplir queda en el registro
+  del servidor (`[diagnostico] sigue sin cumplir`), todavía no en pantalla. Lo revisado por una persona se mira para el
+  hilo y no se toca.
+- **Vuelve la escala, como «Escala de rendimiento»** (key `rendimiento`, tipo `diagnostico_rendimiento`), donde Elías la
+  dejó el 2 oct: después de «Cómo opera hoy y cómo va a operar»; en la esencial, entre el enfoque y las acciones (las
+  acciones salen de ella). *Los niveles no los decide el agente:* salen de la escala medida de la empresa (la de La cuenta
+  si midió algo; si no, la exploración viva medida más recientemente), por la puerta
+  `escalaDeLaEmpresaParaElDiagnostico` (lib/exploraciones/escala-de-la-empresa.ts, censada en lectores.test.ts como
+  `escala-al-diagnostico`). El porqué y la frase de cada dimensión van solo al mensaje del agente; el agente escribe su
+  porqué para el cliente y qué acción la lleva a Funcional. El runner fija el nivel de la escala aunque el modelo escriba
+  otro, descarta dimensiones inventadas y congela el radar en `__radar` (lib/canvas/rendimiento-del-diagnostico.ts).
+  *El radar es el mismo* `RadarDeUnaEmpresa` de la preventa y la página del cliente (el mediano en pantalla, el estático
+  en el PDF): no hay un radar nuevo. Sin escala medida, la sección queda vacía y no se ve. La sección `escala` vieja
+  (Escala 5.2) sigue retirada: la Entrega lee de ahí su punto de partida.
+- **Probado** en la base local con Cúprica (proyecto «Cuprica | SALES HUB», plantilla esencial, exploración, escala y
+  documentos copiados de producción en solo lectura), dos corridas de ~105 s. La primera: el modelo escribió el desafío
+  como afirmación pero con «sin etapas formales, sin alertas automáticas…» (la regla se amplió a esa lista de carencias) y
+  dos objetivos como acciones, que la corrección reescribió. La segunda: «El equipo comercial de Cuprica gestiona sus
+  prospectos en un SharePoint con texto libre, distribuye los leads de ferias por correo de forma manual y hace el
+  seguimiento de cada proyecto según lo que recuerda cada ejecutivo»; el enfoque justo debajo; seis objetivos como
+  indicadores («Reducir las negociaciones sin contacto activo…», «Que cada negocio perdido o en standby tenga registrada
+  la razón»); las 8 dimensiones de Ventas en Inicial (lo medido en La cuenta) con su porqué y su acción, y la razón de
+  pérdida dentro de una acción. 0 reglas sin cumplir. *Por qué una línea de detalle que empieza «Sin…» no se marca:*
+  cuenta lo que cuesta («Sin un lugar común, la gerencia no puede ver…»); en la frase y los títulos sí.
+- **Sin SQL.** Lo ya generado no se reescribe: un diagnóstico gana la sección (vacía) al reconciliarse y se llena al
+  regenerarlo. «Mejorar con IA» todavía no recibe el bloque de la escala (lee las fuentes de siempre).

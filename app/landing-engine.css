@@ -2630,6 +2630,31 @@
   padding: 2px 8px; border-radius: 999px; background: #FFF7ED; color: #9A3412; box-shadow: inset 0 0 0 1px #FED7AA;
 }
 .stl .stl-obj-fuente { font-size: 11px; color: var(--text-muted); font-style: italic; }
+/* La escala de rendimiento del diagnóstico (2026-12-03): el radar de la preventa a la izquierda y cada dimensión a la
+   derecha. Los colores del nivel son los oscuros del radar (components/escala/RadarDeUnaEmpresa.tsx), hex literal: sale
+   igual en el editor, la vista del cliente y el PDF. */
+.stl .stl-rend { display: grid; gap: 32px; }
+.stl .stl-rend-area { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.stl .stl-rend-radar { min-width: 0; }
+.stl .stl-rend-lista { display: grid; gap: 10px; }
+.stl .stl-rend-fila { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--bg); break-inside: avoid; }
+.stl .stl-rend-cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.stl .stl-rend-nombre { font-size: 14.5px; font-weight: 700; color: var(--text); line-height: 1.35; }
+.stl .stl-rend-porque { font-size: 13.5px; color: var(--text-2); margin-top: 4px; line-height: 1.5; }
+.stl .stl-rend-nivel {
+  flex: none; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 2px 9px; border-radius: 999px; background: #F1F5F9; color: #334155;
+}
+.stl .stl-rend-d { background: #FDECEA; color: #b5342a; }
+.stl .stl-rend-i { background: #FEF3E2; color: #95580f; }
+.stl .stl-rend-f { background: #E7F6EE; color: #177a4f; }
+.stl .stl-rend-e { background: #E8EEFD; color: #1d4ed8; }
+.stl .stl-rend-o { background: #F1EAFE; color: #6d28d9; }
+@media (max-width: 880px) {
+  .stl .stl-rend-area { grid-template-columns: 1fr; }
+}
+.stl-pdf-mode .stl .stl-rend-area,
+.stl.stl-pdf-mode .stl-rend-area { grid-template-columns: 1fr; }
 .stl .stl-hilo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; align-items: start; }
 .stl .stl-hilo-col { display: grid; gap: 12px; }
 .stl .stl-hilo-titulo { font-size: 14px; font-weight: 700; color: var(--text); }

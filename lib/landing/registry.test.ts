@@ -484,6 +484,8 @@ describe("un renderer, un contrato de datos", () => {
     // El contrato de FUNDAUNA (2026-10-02): la política rectora con su revisión, equipos y licencias,
     // el alcance acordado, y la portada con la línea «Cliente · Fecha · Versión · Estado».
     diagnostico_politica: "modulo",
+    // La escala de rendimiento del diagnóstico (2026-12-03): el radar de la preventa + cada dimensión con su acción.
+    diagnostico_rendimiento: "modulo",
     diagnostico_equipos: "modulo",
     diagnostico_alcance: "modulo",
     diagnostico_portada: "estructural",
@@ -922,7 +924,7 @@ describe("Diagnóstico: registry completo + keys congeladas", () => {
        regenera (y ahí el runner las oculta). No están en el canon del canvas. */
     expect(DIAGNOSTICO_SECTION_DEFS.map((d) => d.key)).toEqual([
       "diagnostico", "situacion_actual", "objetivos", "problema", "desafio", "politica_rectora",
-      "estado_actual", "fortalezas", "acciones", "herramientas", "equipos_licencias", "preguntas",
+      "estado_actual", "rendimiento", "fortalezas", "acciones", "herramientas", "equipos_licencias", "preguntas",
       "gap_analysis", "alcance_acordado", "cierre",
       ...SECCIONES_RETIRADAS_DEL_DIAGNOSTICO,
     ]);

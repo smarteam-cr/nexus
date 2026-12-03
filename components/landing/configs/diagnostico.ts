@@ -30,6 +30,7 @@ import {
   ProblemaDiagnosticoSection,
   PreguntasDiagnosticoSection,
   PoliticaDiagnosticoSection,
+  RendimientoDiagnosticoSection,
   EquiposDiagnosticoSection,
   AlcanceDiagnosticoSection,
   DiagnosticoHeroSection,
@@ -57,6 +58,8 @@ export const DIAGNOSTICO_SECTION_COMPONENTS: Record<string, FC<SectionProps<any>
   diagnostico_politica: PoliticaDiagnosticoSection,
   ejecucion_acciones: AccionesEjecucionSection,
   ejecucion_herramientas: HerramientasEjecucionSection,
+  // La escala de rendimiento (2026-12-03): el radar de la preventa con los niveles medidos de la empresa.
+  diagnostico_rendimiento: RendimientoDiagnosticoSection,
   diagnostico_equipos: EquiposDiagnosticoSection,
   diagnostico_alcance: AlcanceDiagnosticoSection,
 };

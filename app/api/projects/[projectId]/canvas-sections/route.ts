@@ -6,6 +6,8 @@ import { CUSTOM_PREFIX, MAX_CUSTOM_SECTIONS, nuevaCustomKey } from "@/lib/landin
 import { tipoCreable, TIPO_POR_DEFECTO } from "@/lib/landing/catalogo-de-secciones";
 import { touchCanvasContent } from "@/lib/canvas/touch-content";
 import { agregarDelCatalogo, ErrorDeSeccion } from "@/lib/canvas/secciones-del-documento-server";
+import { DIAGNOSTICO_CANVAS } from "@/lib/canvas/canvas-defs";
+import { conElEnfoqueDebajoDelDesafio } from "@/lib/canvas/diagnostico-contrato";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 
@@ -99,7 +101,7 @@ export async function PATCH(
 
   const canvas = await prisma.projectCanvas.findUnique({
     where: { id: canvasId },
-    select: { projectId: true, name: true },
+    select: { projectId: true, name: true, slug: true, tipoArtefacto: true },
   });
   if (!canvas || canvas.projectId !== projectId) {
     return NextResponse.json({ error: "canvas not found" }, { status: 404 });
@@ -112,12 +114,18 @@ export async function PATCH(
   const rows = await prisma.canvasSection.findMany({
     where: { canvasId },
     orderBy: { order: "asc" },
-    select: { id: true },
+    select: { id: true, key: true },
   });
   const valid = new Set(rows.map((r) => r.id));
   const ordered = orderedIds.filter((sid) => valid.has(sid));
   const rest = rows.map((r) => r.id).filter((sid) => !ordered.includes(sid));
-  const finalOrder = [...ordered, ...rest];
+  /* En un DIAGNÓSTICO (el de siempre o una copia), el enfoque va siempre justo debajo del desafío (2026-12-03, Elías):
+     la misma regla que aplica la pantalla, acá para que ningún camino los separe (lib/canvas/diagnostico-contrato.ts). */
+  const esDiagnostico = canvas.slug === DIAGNOSTICO_CANVAS.slug || canvas.tipoArtefacto === DIAGNOSTICO_CANVAS.slug;
+  const idDe = (key: string) => rows.find((r) => r.key === key)?.id;
+  const finalOrder = esDiagnostico
+    ? conElEnfoqueDebajoDelDesafio([...ordered, ...rest], idDe("desafio"), idDe("politica_rectora"))
+    : [...ordered, ...rest];
 
   await prisma.$transaction(
     finalOrder.map((sid, i) =>

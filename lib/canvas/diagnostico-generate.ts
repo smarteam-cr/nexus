@@ -46,13 +46,16 @@ import {
   createOnDemandCanvas,
   reconcileOnDemandCanvasSections,
 } from "@/lib/canvas/default-canvases";
-import { generateSectionsForTemplate } from "@/lib/business-cases/canvas-agent";
+import { generateSectionsForTemplate, regenerateSectionDataForDef } from "@/lib/business-cases/canvas-agent";
+import { bloqueDeLaEscalaParaElPrompt, rendimientoConLaEscala } from "@/lib/canvas/rendimiento-del-diagnostico";
+import { corregirLoQueNoCumple } from "@/lib/canvas/corregir-el-diagnostico";
 import type { BcTemplateDef } from "@/components/landing/configs/templates.defs";
 import { bloqueDeInstruccionesDelPedido, entradasSegunLaPlantilla } from "@/lib/entregables/registro";
 import { conLasAgregadas, sinMarcaLasDeLaPlantilla } from "@/lib/canvas/secciones-agregadas";
 import {
   DIAGNOSTICO_TEMPLATE,
   POLITICA_RECTORA_KEY,
+  RENDIMIENTO_KEY,
   SECCIONES_RETIRADAS_DEL_DIAGNOSTICO,
 } from "@/components/landing/configs/diagnostico.defs";
 import { canvasOfNested } from "@/lib/pieces/canvas-query";
@@ -115,17 +118,26 @@ export async function runDiagnosticoGeneration(opts: {
   if (!(await resultadosDelProyecto(projectId).catch(() => null))) {
     await leerOProponerResultados(projectId, { origen: "diagnostico" });
   }
-  const [canvasId, fuentes] = await Promise.all([
+  const [canvasId, fuentes, escala] = await Promise.all([
     opts.canvasId ?? ensureDiagnosticoCanvas(projectId, plantilla),
     fuentesDelDiagnostico(projectId),
+    // La escala medida de la empresa (2026-12-03): sin ella, la sección «Escala de rendimiento» queda vacía. Nunca frena.
+    /* Import tardío: la puerta es solo de servidor (`server-only`) y este runner lo importan pruebas y scripts. */
+    import("@/lib/canvas/rendimiento-del-diagnostico-server").then((m) => m.escalaMedidaDelProyecto(projectId)).catch((e: unknown) => {
+      console.warn("[diagnostico] la escala de la empresa no se pudo leer:", e instanceof Error ? e.message : e);
+      return null;
+    }),
   ]);
   // Aprobado por el cliente = cerrado (lib/canvas/estado-del-documento.ts): no se regenera sin reabrirlo.
   if (await documentoAprobado(canvasId).catch(() => false)) throw new Error(MENSAJE_APROBADO);
-  // Las MISMAS fuentes que lee «Mejorar el diagnóstico con IA» (lib/canvas/diagnostico-fuentes.ts).
+  const conEscala = plantilla.sections.some((d) => d.key === RENDIMIENTO_KEY);
+  const bloqueDeLaEscala = conEscala ? bloqueDeLaEscalaParaElPrompt(escala) : "";
+  // Las MISMAS fuentes que lee «Mejorar el diagnóstico con IA» (lib/canvas/diagnostico-fuentes.ts), más la escala medida.
   const userMessage = [
     `${bloqueDeInstruccionesDelPedido(opts.instrucciones)}${fuentes}`,
+    bloqueDeLaEscala ? `\n${bloqueDeLaEscala}` : "",
     "",
-    "Escribe el informe siguiendo tus instrucciones, solo con las secciones de tu formato: el hilo con sus códigos (S, F, OBJ, AC) — toda causa con al menos una acción, toda acción con causas y objetivos —, el enfoque de la solución como sugerencia, sin detalle de configuración y sin escala de madurez. Las intros, de una frase corta.",
+    `Escribe el informe siguiendo tus instrucciones, solo con las secciones de tu formato: el hilo con sus códigos (S, F, OBJ, AC) — toda causa con al menos una acción, toda acción con causas y objetivos —, el desafío principal como una afirmación sin la solución, el enfoque de la solución siempre escrito, los objetivos como indicadores y sin detalle de configuración. ${bloqueDeLaEscala ? "La escala de rendimiento con los niveles medidos, tal cual, y cada dimensión débil con la acción que la lleva a Funcional." : "No hay escala medida: deja vacía la sección `rendimiento` y no menciones la escala."} Las intros, de una frase corta.`,
   ].join("\n");
 
   // Carry-forward: sin la data previa, `coerceToSchema` descartaría lo curado fuera de
@@ -156,7 +168,28 @@ export async function runDiagnosticoGeneration(opts: {
   // Los OBJ en orden (cuantitativos primero, seguidos) y sus menciones reescritas: no se le pide al
   // modelo, se ordena acá (lib/canvas/diagnostico-hilo.ts). Y las acciones quedan como el enfoque corto, sin el detalle
   // que pasó a la Planificación (decisión 16, 2026-10-28: lib/canvas/acciones-del-enfoque.ts).
-  const gen = { ...generado, sections: dejarElEnfoqueCorto(ordenarObjetivosDelDiagnostico(generado.sections)) };
+  const ordenadas = dejarElEnfoqueCorto(ordenarObjetivosDelDiagnostico(generado.sections));
+  /* La escala (2026-12-03): los niveles y el radar salen de la escala medida, no del modelo (lib/canvas/rendimiento-del-diagnostico.ts). */
+  const conLaEscala = ordenadas.map((s) => (s.key === RENDIMIENTO_KEY ? { ...s, data: rendimientoConLaEscala(s.data, escala) } : s));
+  /* Las reglas del texto que se comprueban sin IA (2026-12-03, lib/canvas/reglas-del-diagnostico.ts): el desafío como
+     afirmación y sin la solución, el enfoque siempre escrito, los objetivos como indicadores y cada dimensión débil con
+     su acción. Lo que no cumple se le devuelve al modelo UNA vez, solo esa sección; lo revisado por una persona se mira
+     para el hilo pero no se toca. */
+  const fijas = Object.fromEntries(revisadas.map((k) => [k, prevDataByKey[k]]));
+  const defPorKey = new Map(plantilla.sections.map((d) => [d.key, d]));
+  const correccion = await corregirLoQueNoCumple(conLaEscala, {
+    fijas,
+    reescribir: async (key, data, instruccion) => {
+      const def = defPorKey.get(key);
+      if (!def) return data;
+      return regenerateSectionDataForDef(def, data, instruccion);
+    },
+  });
+  if (correccion.corregidas.length) console.info(`[diagnostico] corregido por las reglas del texto: ${correccion.corregidas.join(", ")}`);
+  if (correccion.quedan.length) console.warn(`[diagnostico] sigue sin cumplir: ${correccion.quedan.map((f) => `${f.seccion} (${f.regla})`).join(", ")}`);
+  // La escala otra vez después de corregir: la corrección no puede cambiar un nivel ni sumar una dimensión.
+  const sections = correccion.secciones.map((s) => (s.key === RENDIMIENTO_KEY ? { ...s, data: rendimientoConLaEscala(s.data, escala) } : s));
+  const gen = { ...generado, sections };
 
   /* ⛔ Volver a mirar ANTES de escribir (2026-10-05): la IA tarda minutos y el cliente pudo aprobar
      mientras tanto. Aprobado = no se escribe nada y la corrida queda con el error a la vista. Esta

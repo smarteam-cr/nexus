@@ -48,6 +48,8 @@ export const NO_CONTENIDO = new Set([
   // La forma de las «Acciones coherentes» de un diagnóstico nuevo (2026-10-28, lib/canvas/acciones-del-enfoque.ts): dice
   // CÓMO se pinta la tabla, no QUÉ dice. Sin esta entrada, una sección sin acciones quedaría no-blank por la marca.
   "__forma",
+  // El radar de la escala de rendimiento del diagnóstico (2026-12-03): sin dimensiones escritas, la sección está vacía.
+  "__radar",
   // Moneda de la sección de inversión. El `<select>` la escribe apenas el CSE lo toca, así
   // que una sección donde SOLO eligió la moneda quedaría no-blank y se publicaría diciendo
   // "Montos en CRC" y nada más. Describe CÓMO se muestran los montos, no QUÉ dice.

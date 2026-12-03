@@ -35,6 +35,7 @@ import {
   type VentaParaUbicar,
 } from "./posicionar";
 import { ventasDeLaEmpresa } from "./posicionar-fuentes";
+import type { EscalaMedida } from "@/lib/canvas/rendimiento-del-diagnostico";
 
 /** Una dimensión de la empresa: su nivel y de dónde sale (la foto de lo confirmado). */
 export type DimensionDeLaEmpresa = DimensionDeLaFoto;
@@ -246,6 +247,40 @@ export async function escalaParaLaPropuesta(clientId: string): Promise<AreaDeLaF
     null;
   if (!areas?.length) return null;
   return areas.map((a) => ({ ...a, dimensiones: a.dimensiones.map((d) => ({ ...d, cita: null, porQue: null })) }));
+}
+
+/**
+ * LA PUERTA DEL DIAGNÓSTICO de Customer Success (2026-12-03, Elías: «que el diagnóstico incluya la escala de
+ * rendimiento»): dónde está la empresa hoy, para la sección «Escala de rendimiento» y para que el agente saque de ahí las
+ * acciones. La de La cuenta si midió algo; si no, la exploración viva que se midió más recientemente (la preventa o la de
+ * un proyecto). Solo lo confirmado (la foto), nunca lo que el agente propuso y nadie usó. Devuelve los niveles con su
+ * porqué y su frase: esos dos van SOLO al mensaje del agente (lib/canvas/rendimiento-del-diagnostico.ts), que escribe su
+ * propio porqué para el cliente; al documento llegan el nivel y el radar. null = la empresa no está medida.
+ */
+export async function escalaDeLaEmpresaParaElDiagnostico(clientId: string): Promise<EscalaMedida | null> {
+  const r = await escalaDeLaEmpresa(clientId);
+  if (r.estado !== "ok") return null;
+  const vivas = new Map(r.exploraciones.map((e) => [e.id, e]));
+  const conNiveles = r.posiciones.filter((p) => vivas.has(p.exploracionId) && p.areas.some((a) => a.dimensiones.some((d) => d.aplica && d.nivel)));
+  const p = conNiveles.find((x) => vivas.get(x.exploracionId)?.esLaCuenta) ?? conNiveles[0];
+  if (!p) return null;
+  const exp = vivas.get(p.exploracionId);
+  return {
+    niveles: r.niveles,
+    desde: exp?.esLaCuenta ? "La cuenta" : p.proyecto ? `la Exploración de «${p.proyecto.nombre}»` : "la preventa",
+    fecha: p.fecha,
+    areas: p.areas.map((a) => ({
+      id: a.id,
+      nombre: a.nombre,
+      nivel: a.nivel,
+      puntaje: a.puntaje,
+      capas: (["base", "produccion"] as const).map((c) => ({ clave: c, nombre: a.capas[c].nombre, nivel: a.capas[c].nivel })),
+      frena: a.frena?.dimensiones[0] && a.objetivo ? { clave: a.frena.dimensiones[0], objetivo: a.objetivo } : null,
+      dimensiones: a.dimensiones
+        .filter((d) => d.aplica)
+        .map((d) => ({ clave: d.id, nombre: d.nombre, capa: d.capa, nivel: d.nivel, porExplorar: d.clase === "hipotesis", porQue: d.porQue, cita: d.cita })),
+    })),
+  };
 }
 
 /**

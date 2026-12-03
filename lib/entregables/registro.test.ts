@@ -90,7 +90,8 @@ describe("el registro de entregables", () => {
     const esencial = plantillaDe("diagnosis", "diagnostico-esencial")!;
     expect(esencial.recomendada).toBe(true);
     expect(seccionesDeLaPlantilla(esencial, DIAGNOSTICO_CANVAS.sections).map((s) => s.key)).toEqual([
-      "diagnostico", "objetivos", "problema", "desafio", "politica_rectora", "acciones", "cierre",
+      // La escala de rendimiento (2026-12-03): las acciones salen de ella, así que va justo antes.
+      "diagnostico", "objetivos", "problema", "desafio", "politica_rectora", "rendimiento", "acciones", "cierre",
     ]);
     // Cada sección de la plantilla existe en el canvas: una key mal escrita desaparecería sin aviso.
     const canon = new Set(DIAGNOSTICO_CANVAS.sections.map((s) => s.key));

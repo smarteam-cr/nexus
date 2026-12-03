@@ -7,7 +7,7 @@ import {
 import { PLANIFICACION_SECTION_DEFS } from "@/components/landing/configs/planificacion.defs";
 import { IMPLEMENTACION_SECTION_DEFS } from "@/components/landing/configs/implementacion.defs";
 import { DIAGNOSTICO_CANVAS, IMPLEMENTACION_CANVAS, PLANIFICACION_CANVAS } from "./canvas-defs";
-import { CIERRE_DE_FABRICA_VIEJO, cierreAlDia, ordenDelContrato } from "./diagnostico-contrato";
+import { CIERRE_DE_FABRICA_VIEJO, cierreAlDia, conElEnfoqueDebajoDelDesafio, ordenDelContrato } from "./diagnostico-contrato";
 import * as canvasDefs from "./canvas-defs";
 
 /**
@@ -15,8 +15,8 @@ import * as canvasDefs from "./canvas-defs";
  * Bersot para FUNDAUNA, que Elías acordó con ella y con Alex Vanegas. Si esta prueba falla, alguien
  * cambió el orden o sacó una sección del contrato: es una decisión de negocio, no de código.
  *
- * (La escala de madurez va entre «Cómo opera hoy y cómo va a operar» y «Fortalezas»; Elías la
- * postergó, así que todavía no está.)
+ * (La escala de rendimiento va entre «Cómo opera hoy y cómo va a operar» y «Fortalezas»: Elías la
+ * postergó el 2026-10-02 y la pidió de vuelta el 2026-12-03.)
  */
 const CONTRATO_FUNDAUNA = [
   "diagnostico", // portada: tesis, el desafío en una frase, hubs, Cliente · Fecha · Versión · Estado
@@ -26,6 +26,7 @@ const CONTRATO_FUNDAUNA = [
   "desafio",
   "politica_rectora",
   "estado_actual", // cómo opera hoy y cómo va a operar
+  "rendimiento", // la escala de rendimiento: los niveles medidos y el radar (2026-12-03)
   "fortalezas",
   "acciones",
   "herramientas",
@@ -92,7 +93,8 @@ describe("ordenDelContrato: un diagnóstico viejo vuelve al orden de FUNDAUNA al
       "equipos_licencias", "alcance_acordado", "custom:notas",
     ];
     expect(ordenDelContrato(viejo, canon)).toEqual([
-      ...CONTRATO_FUNDAUNA.filter((k) => k !== "cierre"),
+      // Un diagnóstico viejo no tiene la escala de rendimiento (2026-12-03): la gana al reconciliarse, no acá.
+      ...CONTRATO_FUNDAUNA.filter((k) => k !== "cierre" && k !== "rendimiento"),
       "contexto_alcance",
       "quienes",
       "custom:notas",
@@ -127,5 +129,26 @@ describe("el cierre de fábrica viejo se pone al día (hablaba de la escala)", (
     const { DIAGNOSTICO_CIERRE_DEFAULT } = canvasDefs;
     expect(DIAGNOSTICO_CIERRE_DEFAULT.subhead).not.toBe(CIERRE_DE_FABRICA_VIEJO);
     expect(DIAGNOSTICO_CIERRE_DEFAULT.subhead).not.toMatch(/nivel/i);
+  });
+});
+
+describe("el enfoque va siempre debajo del desafío (2026-12-03, Elías)", () => {
+  it("mover el desafío arriba arrastra al enfoque", () => {
+    expect(conElEnfoqueDebajoDelDesafio(["desafio", "objetivos", "problema", "politica_rectora", "acciones"], "desafio", "politica_rectora")).toEqual([
+      "desafio", "politica_rectora", "objetivos", "problema", "acciones",
+    ]);
+  });
+  it("el enfoque no se puede dejar lejos ni arriba del desafío", () => {
+    expect(conElEnfoqueDebajoDelDesafio(["politica_rectora", "objetivos", "desafio", "acciones"], "desafio", "politica_rectora")).toEqual([
+      "objetivos", "desafio", "politica_rectora", "acciones",
+    ]);
+  });
+  it("sin uno de los dos, el orden no cambia", () => {
+    expect(conElEnfoqueDebajoDelDesafio(["objetivos", "desafio"], "desafio", "politica_rectora")).toEqual(["objetivos", "desafio"]);
+    expect(conElEnfoqueDebajoDelDesafio(["a", "b"], undefined, "b")).toEqual(["a", "b"]);
+  });
+  it("regenerar deja el enfoque pegado al desafío aunque una copia del desafío se meta en medio", () => {
+    const orden = ordenDelContrato(["diagnostico", "politica_rectora", "desafio", "custom:copia:desafio:abc1", "cierre"], DIAGNOSTICO_CANVAS.sections.map((s) => s.key));
+    expect(orden.indexOf("politica_rectora")).toBe(orden.indexOf("desafio") + 1);
   });
 });

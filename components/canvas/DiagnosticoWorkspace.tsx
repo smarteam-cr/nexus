@@ -36,6 +36,7 @@ import BorrarSeccionPropia from "./BorrarSeccionPropia";
 import { AntesDeGenerarElDiagnostico, useLoConfirmado } from "./AntesDeGenerarElDiagnostico";
 import { CANVAS_PRIMARY_AGENT } from "@/lib/agents/canvas-agents";
 import { rotuloVigente } from "@/lib/canvas/canvas-defs";
+import { conElEnfoqueDebajoDelDesafio } from "@/lib/canvas/diagnostico-contrato";
 
 const MAXW = 860;
 
@@ -466,7 +467,10 @@ export default function DiagnosticoWorkspace({
         }}
         onReorder={(keys) => {
           const heroId = idByKey.get("diagnostico");
-          const contentIds = keys.map((kk) => idByKey.get(kk)).filter((x): x is string => !!x);
+          // El enfoque va siempre debajo del desafío (2026-12-03): mover uno mueve al otro (lib/canvas/diagnostico-contrato.ts).
+          const contentIds = conElEnfoqueDebajoDelDesafio(keys, "desafio", "politica_rectora")
+            .map((kk) => idByKey.get(kk))
+            .filter((x): x is string => !!x);
           const ordered = [heroId, ...contentIds].filter((x): x is string => !!x);
           if (ordered.length) cs.reorderSections(ordered);
         }}

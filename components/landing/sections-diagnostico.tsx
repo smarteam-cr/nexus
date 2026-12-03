@@ -23,6 +23,8 @@
  *                               prosa con su diseño, más la marca INTERNA de revisión arriba a la derecha.
  * Desde el 2026-10-23 la intro de cada sección es una pieza (components/landing/partes.tsx): se quita con
  * la X, se agrega con «+ Introducción» y se mueve con la manija.
+ *   · `diagnostico_rendimiento` — la escala de rendimiento (2026-12-03): el radar de la preventa con los niveles medidos
+ *                               y cada dimensión con su porqué y la acción que la lleva a Funcional.
  *   · `diagnostico_equipos`   — equipos involucrados y licencias (tabla de FUNDAUNA).
  *   · `diagnostico_alcance`   — el alcance acordado, por hub, con sus acciones.
  * (Las acciones y las herramientas reusan los renderers de sections-ejecucion.tsx.)
@@ -39,6 +41,8 @@ import { ConIntro } from "./partes";
 import { SortableItems } from "./sortable";
 import { MarcaDeRevision } from "./marca-de-revision";
 import { reordenarEnSusLugares } from "@/lib/landing/reordenar";
+import RadarDeUnaEmpresa from "@/components/escala/RadarDeUnaEmpresa";
+import { radaresGuardados } from "@/lib/canvas/rendimiento-del-diagnostico";
 
 // ── Tipos ────────────────────────────────────────────────────────────────────────────────────
 
@@ -498,6 +502,86 @@ export const PoliticaDiagnosticoSection: FC<SectionProps<PoliticaDiagnosticoData
       {/* La prosa de siempre, con el diseño del enfoque (`diseno: "enfoque"` en la definición). */}
       <KickoffProseSection {...(props as unknown as Parameters<typeof KickoffProseSection>[0])} />
     </>
+  );
+};
+
+// ── La escala de rendimiento (2026-12-03) ───────────────────────────────────────────────────
+
+export interface DimensionDelRendimiento {
+  clave: string;
+  area: string;
+  nombre: string;
+  nivel: string;
+  porque: string;
+  acciones: string;
+}
+
+export interface RendimientoDiagnosticoData {
+  intro?: string;
+  dimensiones?: DimensionDelRendimiento[];
+  __radar?: unknown;
+}
+
+/** El color de cada nivel: los oscuros del radar (RadarDeUnaEmpresa), para que la lista y el dibujo digan lo mismo. */
+function claseDelNivel(nivel: string): string {
+  const n = nivel.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+  if (n.startsWith("defi")) return "stl-rend-nivel stl-rend-d";
+  if (n.startsWith("ini")) return "stl-rend-nivel stl-rend-i";
+  if (n.startsWith("fun")) return "stl-rend-nivel stl-rend-f";
+  if (n.startsWith("efi")) return "stl-rend-nivel stl-rend-e";
+  if (n.startsWith("opt")) return "stl-rend-nivel stl-rend-o";
+  return "stl-rend-nivel";
+}
+const esDebil = (nivel: string) => /^(defi|ini)/i.test(nivel.normalize("NFD").replace(/[̀-ͯ]/g, "").trim());
+
+/**
+ * «Escala de rendimiento» del diagnóstico (Elías, 3 dic): el radar de la preventa y de la página del cliente
+ * (`RadarDeUnaEmpresa`, congelado al generar en `__radar`) y, al lado, cada dimensión con su nivel, el porqué en palabras
+ * del cliente y la acción (AC) que la lleva a Funcional. Los niveles NO se editan acá: salen de la escala medida de la
+ * empresa y se ponen al día al regenerar (lib/canvas/rendimiento-del-diagnostico.ts). En el PDF, el radar estático.
+ */
+export const RendimientoDiagnosticoSection: FC<SectionProps<RendimientoDiagnosticoData>> = ({ data, ctx, editable, onChange }) => {
+  const dims = arr(data.dimensiones);
+  const radares = radaresGuardados(data);
+  const set = (next: Partial<RendimientoDiagnosticoData>) => onChange?.({ ...data, ...next });
+  const areas = [...new Set([...radares.map((r) => r.area), ...dims.map((d) => d.area)])];
+  return (
+    <ConIntro data={data} editable={editable} onCambios={(c) => onChange?.({ ...data, ...c } as typeof data)} placeholder="Dónde está el área en general y qué la frena…">
+      <div className="stl-rend">
+        {areas.map((area) => {
+          const radar = radares.find((r) => r.area === area);
+          const delArea = dims.map((d, i) => ({ d, i })).filter(({ d }) => d.area === area);
+          return (
+            <div key={area} className="stl-rend-area">
+              {radar && (
+                <div className="stl-rend-radar">
+                  {/* En pantalla, el mediano de la página editorial de la escala (los nombres en la punta, sin «Ver
+                      puntajes»: el diagnóstico no guarda puntajes); en el PDF, el estático de la hoja. */}
+                  <RadarDeUnaEmpresa {...radar} {...(ctx?.pdfMode ? { formato: "pdf" as const } : { editorial: true })} />
+                </div>
+              )}
+              <div className="stl-rend-lista">
+                {areas.length > 1 && <h3 className="stl-obj-titulo">{area}</h3>}
+                {delArea.map(({ d, i }) => (
+                  <div key={d.clave || i} className="stl-rend-fila">
+                    <div className="stl-rend-cabeza">
+                      <span className="stl-rend-nombre">{d.nombre}</span>
+                      <span className={claseDelNivel(d.nivel)}>{d.nivel}</span>
+                    </div>
+                    <Editable as="p" className="stl-rend-porque" editable={editable} value={d.porque} placeholder="Por qué está en ese nivel, en sus palabras…"
+                      onCommit={(v) => set({ dimensiones: replaceAt(dims, i, { ...d, porque: v }) })} />
+                    {(editable || d.acciones.trim() || esDebil(d.nivel)) && (
+                      <Refs rotulo={esDebil(d.nivel) ? "Para llegar a Funcional" : "Lo mueve"} value={d.acciones} editable={editable} placeholder="AC-01"
+                        onCommit={(v) => set({ dimensiones: replaceAt(dims, i, { ...d, acciones: v }) })} />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </ConIntro>
   );
 };
 
