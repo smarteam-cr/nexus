@@ -50,6 +50,8 @@ export const SECCIONES_DEL_DIAGNOSTICO_ESENCIAL = [
   "problema",
   "desafio",
   "politica_rectora",
+  // La escala de rendimiento (2026-12-03, Elías): las acciones salen de dónde está el cliente, así que va justo antes.
+  "rendimiento",
   "acciones",
   "cierre",
 ] as const;

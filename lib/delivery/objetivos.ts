@@ -185,7 +185,8 @@ export function diagnosticoParaLaEntrega(args: {
   const partes: string[] = [];
   if (args.desafio) {
     partes.push("DESAFÍO DEL DIAGNÓSTICO:");
-    if (args.desafio.pregunta) partes.push(`Pregunta: ${args.desafio.pregunta}`);
+    // Desde el 2026-12-03 el desafío es una afirmación, no una pregunta (los viejos siguen siendo preguntas).
+    if (args.desafio.pregunta) partes.push(`En una frase: ${args.desafio.pregunta}`);
     for (const s of args.desafio.situaciones) partes.push(`- ${s.title}${s.detail ? `: ${s.detail}` : ""}`);
   }
   if (args.objetivos.length) {

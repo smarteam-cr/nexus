@@ -12,8 +12,9 @@
  * `lib/canvas/diagnostico-contrato.test.ts`). Revierte tres decisiones del 27-sep: «cómo va a
  * operar», la política rectora (venía de Planificación) y las acciones con sus herramientas (venían
  * de Ejecución) vuelven acá. Nada de detalle de configuración: propiedades, pipelines, etapas y
- * workflows son de la planificación. La escala de madurez queda afuera por decisión de Elías
- * (2026-10-02): va después de «Cómo opera hoy y cómo va a operar» cuando vuelva.
+ * workflows son de la planificación. La escala de madurez quedó afuera por decisión de Elías
+ * (2026-10-02) y volvió el 2026-12-03 como «Escala de rendimiento» (`rendimiento`), después de «Cómo opera hoy y
+ * cómo va a operar», con los niveles medidos de la empresa y el radar de la preventa.
  *
  * ES DE CARA AL CLIENTE (paleta de marca, voz de marca): se presenta en la sesión de
  * diagnóstico y se puede exportar a PDF. La publicación con link propio llega en su
@@ -94,6 +95,8 @@ export const SECCIONES_RETIRADAS_DEL_DIAGNOSTICO = [
 export const POLITICA_RECTORA_KEY = "politica_rectora";
 export const ACCIONES_KEY = "acciones";
 export const HERRAMIENTAS_KEY = "herramientas";
+/** La escala de rendimiento del diagnóstico (2026-12-03): niveles medidos + radar (lib/canvas/rendimiento-del-diagnostico.ts). */
+export const RENDIMIENTO_KEY = "rendimiento";
 
 /**
  * Los esquemas de las acciones y las herramientas, UNO por tipo: los usan el diagnóstico (donde viven
@@ -189,14 +192,15 @@ export const DIAGNOSTICO_SECTION_DEFS: BCSectionDef[] = [
       "esa acción en «Acciones coherentes»; `consecuencias` de esta sección son solo las negativas.",
     agentGenerated: true,
     empty: { intro: "", objetivos: [] },
-    agentHint: "OBJ-01…: los cuantitativos SON los resultados medibles del handoff (uno por R, con su `resultado`); los cualitativos, lo que cambia en cómo se trabaja.",
+    agentHint: "OBJ-01…: indicadores, no acciones. Los cuantitativos SON los resultados medibles del handoff (uno por R, con su `resultado`), dichos como el número que se mueve; los cualitativos, lo que se va a notar en cómo se trabaja.",
     /* 2026-10-02 — Los cuantitativos NO se capturan dos veces (Elías): cada uno apunta a un resultado
        medible del handoff (`resultado` = 'R1') y la línea base, la meta y el plazo los pinta el
        renderer desde ahí (`ctx.diagnostico.resultados`); sin línea base, «Por validar». */
     brief:
       "Lo que el cliente quiere lograr, con código. `objetivos` (5-9): primero TODOS los cuantitativos y después los cualitativos; `id` = 'OBJ-01', 'OBJ-02'… correlativos en ese orden (Nexus igual los renumera así al guardar); `tipo` = 'cuantitativo' o 'cualitativo'. " +
-      "CUANTITATIVOS = los RESULTADOS MEDIBLES DEL HANDOFF (vienen en el contexto como R1, R2…): uno por cada resultado que se mide con un número, con `resultado` = su código ('R1'); `titulo` = ese resultado dicho como objetivo ('Conocer la tasa de conversión de lead a matrícula por proyecto'); `medida` = SOLO cómo se mide ('Tasa de conversión por proyecto y modalidad'). ⛔ NO escribas línea base, meta ni plazo: Nexus los muestra desde el handoff, y si no hay línea base, el objetivo sale «Por validar». Si no hay resultados medibles en el contexto, deriva los cuantitativos de lo que el cliente persigue y deja `resultado` vacío. " +
-      "CUALITATIVOS = lo que cambia en cómo se trabaja: `resultado` vacío; `titulo` = el objetivo; `medida` = cómo se va a notar ('Ningún proyecto accede a registros de otro'). `intro`: vacío salvo que haga falta una frase. " +
+      "⛔ UN OBJETIVO ES UN INDICADOR, NO UNA ACCIÓN (Elías, 3 dic): dice QUÉ número o qué conducta cambia, nunca QUÉ vamos a hacer. 'Reducir los días sin contacto en los negocios activos' y 'Que el 100% de los negocios perdidos tengan registrada la razón de pérdida' son objetivos; 'Generar un pipeline…', 'Implementar…', 'Configurar…', 'Centralizar…', 'Crear tableros…' son ACCIONES y van en Acciones coherentes, no aquí. El `titulo` empieza con el cambio ('Reducir', 'Aumentar', 'Subir', 'Bajar', 'Acortar') o con 'Que el …' (un porcentaje o un todos/ninguno), nunca con un verbo de hacer. " +
+      "CUANTITATIVOS = los RESULTADOS MEDIBLES DEL HANDOFF (vienen en el contexto como R1, R2…): uno por cada resultado que se mide con un número, con `resultado` = su código ('R1'); `titulo` = ese resultado dicho como el indicador que se mueve ('Aumentar la conversión de lead a matrícula por proyecto', 'Reducir los días sin contacto en los negocios activos'); `medida` = SOLO cómo se mide ('Días desde la última actividad registrada, por negocio activo'). ⛔ NO escribas línea base, meta ni plazo: Nexus los muestra desde el handoff, y si no hay línea base, el objetivo sale «Por validar». Si no hay resultados medibles en el contexto, deriva los cuantitativos de lo que el cliente persigue y deja `resultado` vacío; si no hay ningún dato con qué medirlo, va como cualitativo. " +
+      "CUALITATIVOS = lo que se va a notar en cómo se trabaja, también dicho como resultado y no como tarea: `resultado` vacío; `titulo` = el objetivo ('Que cada negocio perdido diga por qué se perdió', 'Que la gerencia vea el estado de cada negocio sin preguntar'); `medida` = cómo se va a notar ('Ningún proyecto accede a registros de otro'). `intro`: vacío salvo que haga falta una frase. " +
       "⛔ Un objetivo (cuantitativo o cualitativo) solo entra si lo contratado da con qué lograrlo y medirlo. Si lo que el cliente quiere depende de algo que no contrató o que dejó para otra fase (p. ej. medir el retorno de cada campaña sin pipelines de negocios), NO es un objetivo de este informe: nómbralo en el `detalle` de la acción que deja la base lista, con lo que hace falta ('…y deja lista la base para medir el retorno por campaña cuando lleguen los pipelines de negocios').",
     schema: obj({
       intro: str,
@@ -239,25 +243,30 @@ export const DIAGNOSTICO_SECTION_DEFS: BCSectionDef[] = [
   {
     key: "desafio",
     label: "Desafío principal",
-    eyebrow: "El problema en una pregunta",
+    // 2026-12-03 (Elías): «el desafío principal debe ser una afirmación, no una pregunta».
+    eyebrow: "El problema en una frase",
     theme: "dark",
     sectionType: "kickoff_prose",
-    // La pregunta grande y las situaciones numeradas, sin tarjetas blancas sobre el fondo oscuro (2026-10-23).
+    // La frase grande y las situaciones numeradas, sin tarjetas blancas sobre el fondo oscuro (2026-10-23).
     diseno: "numerada",
     /* L2 etapa 2 (2026-10-24): como el enfoque, lo propone la IA y lo revisa el ejecutivo; presentar lo exige
        (lib/canvas/estado-del-documento.ts) y, revisado, regenerar no lo toca. */
     revision: "Lo propuso la IA con lo que dijeron las reuniones. Revísalo con el cliente en mente y márcalo como revisado antes de presentar.",
     agentGenerated: true,
     empty: proseEmpty,
-    agentHint: "La pregunta que resume el problema + 4-6 situaciones de hoy con lo que le cuestan, sin la solución.",
+    agentHint: "La afirmación que resume lo que pasa hoy + 4-6 situaciones con lo que le cuestan, sin la solución.",
     /* 2026-10-07 (Elías) — El desafío describe lo que le pasa HOY al cliente, sin la solución
        escondida. «No puede automatizar porque no tiene segmentación» ya dice qué hay que vender;
        «le hablan igual a todos sus contactos y la mitad no abre nada» dice qué pasa y qué cuesta.
-       Los ejemplos de antes («Sin registro único», «Sin medición») empujaban justo a la carencia. */
+       Los ejemplos de antes («Sin registro único», «Sin medición») empujaban justo a la carencia.
+       2026-12-03 (Elías, Cúprica): la `intro` deja de ser una pregunta. «¿Cómo puede el equipo centralizar su seguimiento
+       comercial?» pregunta y además trae la solución; la que quería era una afirmación de lo que pasa. Lo verifica
+       también el código (lib/canvas/reglas-del-diagnostico.ts), no solo este texto. */
     brief:
-      "El problema en una pregunta, contado como lo vive el cliente HOY. `intro` = UNA pregunta CORTA (menos de 25 palabras) que lo resume en palabras del cliente y que hable del resultado que no consigue ('¿Por qué invertimos en pauta y no sabemos cuántas matrículas nos trae?'). " +
+      "El problema en una frase, contado como lo vive el cliente HOY. `intro` = UNA AFIRMACIÓN corta (menos de 30 palabras, nunca una pregunta: sin '¿' ni '?') que describe lo que pasa hoy en su operación, con hechos que el cliente reconoce ('El equipo gestiona las negociaciones en Excel, usa canales que no están integrados y da seguimiento según lo que recuerda cada ejecutivo'). " +
+      "La `intro` cuenta SOLO lo que pasa, nunca la solución: 'Falta un CRM que centralice la información comercial' ya es la solución; 'La información comercial está repartida y nadie sabe en qué estado está cada negocio' es lo que pasa. " +
       "`items` (4-6): lo que pasa hoy — `title` = la situación en 3-6 palabras, dicha como un hecho de su operación ('Le hablan igual a todos', 'Cada lead depende de quién lo atiende'); `detail` = UNA línea con lo que eso le cuesta (tiempo, plata, clientes u oportunidades), con la cifra si las fuentes la traen ('La misma campaña llega a quien ya compró y a quien nunca abrió un correo'). Cada situación sale de una o más causas (F) de la sección anterior; no repitas sus textos. " +
-      "⛔ Sin la solución escondida: no nombres herramientas ni funciones, y no armes la situación como una carencia ('Sin segmentación', 'No tiene CRM', 'Falta automatizar', 'No puede automatizar porque no segmenta'): eso ya dice qué hay que comprar. Describe qué pasa y qué cuesta; la solución va en Acciones.",
+      "⛔ Sin la solución escondida, ni en la `intro` ni en las situaciones: no nombres herramientas ni funciones (CRM, HubSpot, automatizar, centralizar, implementar, plataforma), y no armes la situación como una carencia ('Sin segmentación', 'No tiene CRM', 'Falta automatizar', 'No puede automatizar porque no segmenta', 'Necesita un sistema'), ni enumeres lo que no tiene ('sin etapas formales, sin alertas automáticas, sin una vista del pipeline'): eso ya dice qué hay que comprar. Describe qué pasa y qué cuesta; la solución va en el Enfoque de la solución y en Acciones.",
     schema: asSchema(proseSchema),
     schemaDelChat: asSchema(PROSA_SCHEMA_DEL_CHAT),
   },
@@ -276,10 +285,14 @@ export const DIAGNOSTICO_SECTION_DEFS: BCSectionDef[] = [
     diseno: "enfoque",
     agentGenerated: true,
     empty: proseEmpty,
-    agentHint: "El enfoque en una frase + 3-5 principios, cada uno nacido de las causas (F). Es una sugerencia: la revisa el ejecutivo.",
+    agentHint: "El enfoque en una o dos frases + 3-5 principios, cada uno nacido de las causas (F). Siempre se escribe. Es una sugerencia: la revisa el ejecutivo.",
+    /* 2026-12-03 (Elías): «que siempre aparezca, con el nombre "Enfoque de la solución" y después del desafío
+       principal». Una o dos frases para que los ejecutivos del cliente entiendan por dónde vamos; las acciones salen de
+       ahí. Nunca vacía y nunca una pregunta (kölbi y Wherex la tenían como pregunta): lo verifica el código
+       (lib/canvas/reglas-del-diagnostico.ts) y, si falta, se pide de nuevo. */
     brief:
-      "El enfoque de la solución: en qué nos vamos a concentrar y los principios que guían cada decisión — lo que se decide una vez y no se vuelve a discutir. Es una SUGERENCIA: casi nunca se habla en las sesiones, así que la propones desde las causas (F) y los objetivos (OBJ), y el ejecutivo la ajusta antes de presentarla. " +
-      "`intro` = UNA frase corta (menos de 25 palabras) con el enfoque central, dicho al cliente ('Primero un solo registro del cliente; después, medir y automatizar sobre ese dato'). `items` (3-5): `title` = el principio en 3-7 palabras, dicho como decisión ('HubSpot como única fuente', 'Automatizar lo repetitivo, dejar el criterio a las personas', 'Medir desde el día uno con lo mínimo'); " +
+      "El enfoque de la solución: por dónde vamos a resolver el desafío principal, dicho para que los ejecutivos del cliente lo entiendan, y los principios que guían cada decisión. Va justo después del desafío y las acciones coherentes salen de él. SIEMPRE lo escribes, aunque nadie lo haya dicho en las sesiones: lo propones desde el desafío, las causas (F) y los objetivos (OBJ), y el ejecutivo lo ajusta antes de presentarlo. " +
+      "`intro` = UNA o DOS frases afirmativas (menos de 40 palabras en total, nunca una pregunta) con el camino, en este orden: dónde se apoya, qué se mide y qué se automatiza o se cambia sobre esa base ('Centralizar la gestión comercial en HubSpot con datos reales de cartera y oportunidades, medir el avance y automatizar el seguimiento sobre esa base'). Aquí SÍ se nombra la solución. `items` (3-5): `title` = el principio en 3-7 palabras, dicho como decisión ('HubSpot como única fuente', 'Automatizar lo repetitivo, dejar el criterio a las personas', 'Medir desde el día uno con lo mínimo'); " +
       "`detail` = UNA frase con qué significa EN CONCRETO para este cliente. Un principio que no ataca ninguna causa, sobra. Sin detalle de configuración.",
     schema: asSchema(proseSchema),
     schemaDelChat: asSchema(PROSA_SCHEMA_DEL_CHAT),
@@ -304,6 +317,32 @@ export const DIAGNOSTICO_SECTION_DEFS: BCSectionDef[] = [
       "`sistemas` = las herramientas de hoy → las de HubSpot que las reemplazan o conectan ('WordPress, Meta Business y WhatsApp en el celular → Formularios, Anuncios y Bandeja de entrada de HubSpot'). " +
       "⛔ Sin detalle de configuración: ni nombres de propiedades, ni etapas de pipeline, ni reglas de workflow — eso es de la planificación.",
     schema: asSchema(PROCESS_MAPPING_SCHEMA),
+  },
+  {
+    /* 2026-12-03 (Elías): «que el artefacto de diagnóstico incluya la sección de escala de rendimiento, más parecida al
+       gráfico de radar de la página de diagnóstico de una preventa». Vuelve la escala, ahora con la vara de hoy: los
+       NIVELES no los decide el agente, salen de la escala medida de la empresa (La cuenta o la preventa, por la puerta
+       `escalaDeLaEmpresaParaElDiagnostico`) y los congela el runner en `__radar` (lib/canvas/rendimiento-del-diagnostico.ts).
+       El agente escribe el porqué de cada dimensión en palabras del cliente y qué acción (AC) la lleva a Funcional. Sin
+       escala medida, la sección queda vacía y no se ve. Va donde Elías la dejó el 2026-10-02: después de «Cómo opera hoy
+       y cómo va a operar»; en la esencial, entre el enfoque y las acciones. */
+    key: RENDIMIENTO_KEY,
+    label: "Escala de rendimiento",
+    eyebrow: "Dónde estás hoy, dimensión por dimensión",
+    theme: "light",
+    sectionType: "diagnostico_rendimiento",
+    agentGenerated: true,
+    empty: { intro: "", dimensiones: [] },
+    agentHint: "Cada dimensión de la escala medida, con su porqué en palabras del cliente y la acción (AC) que la lleva a Funcional.",
+    brief:
+      "Dónde está el cliente en la escala de rendimiento, dimensión por dimensión. Los NIVELES ya están medidos: vienen en el contexto («LA ESCALA DE RENDIMIENTO DE LA EMPRESA») y NO los cambias ni los inventas. Si ese bloque no está: con la sección ya escrita, conserva todas sus filas con su `clave`, su `nombre` y su `nivel` (solo mejora el texto); vacía, deja `dimensiones` vacío. " +
+      "`dimensiones`: UNA por cada dimensión de ese bloque, en su orden — `clave` = su clave tal cual ('1.1'); `area` y `nombre` = los del bloque; `nivel` = el del bloque; `porque` = UNA frase con lo que se ve hoy en su operación que lo deja en ese nivel, en palabras del cliente y sin la solución ('Cada vendedor sigue su propio proceso en un SharePoint'); `acciones` = las acciones (AC) que lo llevan a Funcional ('AC-02'). " +
+      "⛔ Toda dimensión por debajo de Funcional (Deficiente o Inicial) cita al menos una acción que EXISTE en Acciones coherentes, y esas acciones salen de esta ubicación: si una dimensión débil no tiene acción, falta una acción (por ejemplo, Datos en Inicial porque los negocios se pierden sin razón → 'Pedir la razón de pérdida al marcar un negocio perdido'). En Funcional o más arriba, `acciones` puede ir vacío. " +
+      "`intro` = UNA frase que diga dónde está el área en general y qué la frena ('Ventas opera en Inicial: el proceso y los datos dependen de cada vendedor').",
+    schema: obj({
+      intro: str,
+      dimensiones: arrayOf({ clave: str, area: str, nombre: str, nivel: str, porque: str, acciones: str }, ["clave", "porque"]),
+    }),
   },
   {
     key: "fortalezas",
@@ -342,7 +381,7 @@ export const DIAGNOSTICO_SECTION_DEFS: BCSectionDef[] = [
     empty: { intro: "", acciones: [] },
     agentHint: "El enfoque: 3-4 acciones AC-01…, cada una en una línea, con cómo genera dinero, qué causas (F) ataca y qué objetivos (OBJ) mueve.",
     brief:
-      "Las acciones coherentes: el enfoque de la solución bajado a TRES o CUATRO acciones grandes, en el orden en que se hacen. Cada acción junta trabajo: ataca varias causas a la vez. `acciones` (3-4): `id` = 'AC-01', 'AC-02'… correlativos; `accion` = la acción en UNA línea corta (5-12 palabras), dicha al cliente ('Conectar la captación para que todo lead entre al CRM con su campaña'); `detalle` = UNA línea con cómo genera dinero o qué gana el cliente ('Saber qué inversión en pauta genera matrículas'); " +
+      "Las acciones coherentes: el enfoque de la solución bajado a TRES o CUATRO acciones grandes, en el orden en que se hacen. Cada acción junta trabajo: ataca varias causas a la vez. Salen del enfoque y de dónde está el cliente en la escala de rendimiento (si viene en el contexto): toda dimensión por debajo de Funcional queda cubierta por alguna acción, y si una no entra en las cuatro, se suma una quinta. Lo que el cliente quiere lograr y se dice como tarea ('Generar un pipeline…') va AQUÍ, no en Objetivos. `acciones` (3-4): `id` = 'AC-01', 'AC-02'… correlativos; `accion` = la acción en UNA línea corta (5-12 palabras), dicha al cliente ('Conectar la captación para que todo lead entre al CRM con su campaña'); `detalle` = UNA línea con cómo genera dinero o qué gana el cliente ('Saber qué inversión en pauta genera matrículas'); " +
       "`ataca` = las causas que ataca ('F1, F2') — OBLIGATORIO; `mueve` = los objetivos que mueve ('OBJ-01, OBJ-04') — OBLIGATORIO. " +
       "Deja VACÍOS `grupo`, `hub`, `quickWin` y `alcance`: ese detalle lo desarrolla la Planificación, acción por acción. " +
       "⛔ Toda causa (F) tiene al menos una acción que la ataca, y toda acción cita causas y objetivos que EXISTEN arriba. Sin detalle de configuración (ni propiedades, ni etapas, ni reglas de workflow) ni herramientas. `intro`: vacío.",
@@ -585,9 +624,11 @@ export const DIAGNOSTICO_TEMPLATE: BcTemplateDef = {
     "LA DIVISIÓN DEL TRABAJO: este informe es la parte TEÓRICA — el problema, sus causas, a dónde queremos llegar y CÓMO lo vamos a resolver (las acciones, las herramientas y cómo va a operar). La parte PRÁCTICA, lo que termina configurado en HubSpot, es de la planificación: aquí NUNCA va detalle de configuración — ni nombres de propiedades, ni etapas de pipeline, ni reglas de workflow.\n\n" +
     "EL HILO (lo que hace distinto a este informe): todo se une con CÓDIGOS. Los síntomas son S1, S2…; las causas son F1, F2…; los objetivos son OBJ-01, OBJ-02…; las acciones son AC-01, AC-02…. Cada causa dice qué síntomas explica, cada consecuencia dice qué causas la producen, cada ACCIÓN dice qué causas ataca y qué objetivos mueve, cada pregunta de negocio dice qué objetivo la responde. Nada queda suelto: una causa sin acción, una acción sin causa o sin objetivo, o un síntoma que ninguna causa explica, es un error del informe. Los códigos son correlativos y no se repiten.\n\n" +
     "TU MÉTODO: parte de la evidencia — las sesiones con el cliente, sus respuestas a la encuesta, la ficha del cliente, lo que se conversó al vender el proyecto, la exploración y sus procesos mapeados. Los objetivos salen de los resultados que el cliente persigue. Explica dónde está con causas, no con síntomas: el cliente no compra un informe, compra entender POR QUÉ está donde está y cómo se sale de ahí.\n\n" +
-    "EL ENFOQUE DE LA SOLUCIÓN (la sección `politica_rectora`) es una sugerencia tuya: casi nunca se habla en las sesiones. Propónlo desde las causas y los objetivos; el ejecutivo lo ajusta antes de presentarlo.\n\n" +
+    "EL ENFOQUE DE LA SOLUCIÓN (la sección `politica_rectora`) es una sugerencia tuya: casi nunca se habla en las sesiones. SIEMPRE lo escribes, nunca lo dejas vacío: propónlo desde el desafío, las causas y los objetivos; el ejecutivo lo ajusta antes de presentarlo.\n\n" +
+    "TRES REGLAS DEL TEXTO QUE NEXUS VERIFICA DESPUÉS (Elías, 3 dic; lo que no las cumpla se te devuelve para corregir): el DESAFÍO PRINCIPAL es una afirmación de lo que pasa hoy, nunca una pregunta y nunca con la solución adentro; el ENFOQUE nombra el camino; los OBJETIVOS son indicadores que se mueven ('Reducir…', 'Que el 100% de…'), nunca acciones ('Generar…', 'Implementar…'), que van en Acciones coherentes.\n\n" +
     "LO QUE ESTE INFORME PROMETE CABE EN LO CONTRATADO (12 nov: un diagnóstico prometió «medir marketing por retorno real» a un cliente que había dejado los pipelines de negocios para una fase 2): el titular, los objetivos, el enfoque y las acciones dicen solo lo que el alcance vendido permite lograr y medir. Antes de prometer un resultado, revisa que lo contratado traiga el dato o la herramienta que lo hace posible. Lo que el cliente quiere y necesita algo que no contrató o dejó para después se dice como lo que sigue, con su condición ('cuando lleguen los pipelines de negocios'), nunca como algo que este proyecto entrega.\n\n" +
-    "LO QUE ESTE INFORME NO HACE: no ubica al cliente en ninguna escala de madurez y no baja a la configuración.\n\n" +
+    "LA ESCALA DE RENDIMIENTO (la sección `rendimiento`, 3 dic): NO ubicas tú al cliente. Si el contexto trae «LA ESCALA DE RENDIMIENTO DE LA EMPRESA», esos niveles ya están medidos y los usas tal cual: cuentas el porqué de cada dimensión y las acciones coherentes salen de ahí, para llevar cada dimensión débil a Funcional. Si no viene, la sección va vacía y no mencionas la escala.\n\n" +
+    "LO QUE ESTE INFORME NO HACE: no inventa niveles de ninguna escala y no baja a la configuración.\n\n" +
     "REGISTRO CLIENTE-FACING: tuteo, claro, sin jerga interna de Smarteam ('handoff', 'CSE', 'exploración', 'ficha' no existen para el cliente — di 'las sesiones que tuvimos', 'tus respuestas a la encuesta'). Honesto sin ser cruel: la fricción se nombra con precisión, no con burla ni eufemismo. Nunca opines sobre las personas del cliente.\n\n" +
     "DISCIPLINA ANTI-ALUCINACIÓN (dura): NUNCA inventes datos, cifras, procesos ni personas del cliente. Todo lo que afirmes tiene que rastrearse a una fuente del contexto. Lo que la exploración marcó como 'sin verificar' NO se afirma como hecho — o se omite, o se presenta como pregunta abierta. Una meta numérica que nadie dio va como 'meta por validar'. Un número inventado en un informe que el cliente guarda es el peor error posible.\n\n" +
     "FORMATO: cada sección tiene su PROPIO shape (su `schema` y su guía) — NO es prosa libre. Los `detail` van en una o dos líneas. Toda `intro` es CORTA: una sola frase de menos de 25 palabras, o vacía si la sección se entiende sin ella. Español, tuteo. Si una sección no tiene respaldo en las fuentes, deja sus arrays vacíos — vacío es correcto, inventado no.",
@@ -610,7 +651,7 @@ export const DIAGNOSTICO_ESENCIAL_TEMPLATE: BcTemplateDef = {
   agentIntro:
     DIAGNOSTICO_TEMPLATE.agentIntro +
     "\n\nESTA ES LA VERSIÓN ESENCIAL: el informe se lee en cinco minutos y le explica simple al cliente por qué tiene los resultados que tiene y qué vamos a hacer para mejorarlos. Escribe SOLO las secciones de tu formato (no hay cómo va a operar, herramientas, equipos, preguntas, brecha ni alcance). " +
-    "Cada lista va en el MÍNIMO de su rango: objetivos 3-5, síntomas 3-5, causas 3-5, consecuencias 3-4, situaciones del desafío 3-4, principios del enfoque 3-4, acciones 3-4. Si algo no entra, junta: menos y más claro es mejor que completo.",
+    "Cada lista va en el MÍNIMO de su rango: objetivos 3-5, síntomas 3-5, causas 3-5, consecuencias 3-4, situaciones del desafío 3-4, principios del enfoque 3-4, acciones 3-4. Si algo no entra, junta: menos y más claro es mejor que completo. La escala de rendimiento va entera (una fila por dimensión medida): no es una lista que se recorte.",
   sections: DIAGNOSTICO_SECTION_DEFS.filter((d) => ESENCIAL.has(d.key)),
 };
 

@@ -35,6 +35,7 @@ import {
   type VentaParaUbicar,
 } from "./posicionar";
 import { ventasDeLaEmpresa } from "./posicionar-fuentes";
+import { escalaMedidaDesde, type EscalaMedida } from "@/lib/canvas/rendimiento-del-diagnostico";
 
 /** Una dimensión de la empresa: su nivel y de dónde sale (la foto de lo confirmado). */
 export type DimensionDeLaEmpresa = DimensionDeLaFoto;
@@ -246,6 +247,21 @@ export async function escalaParaLaPropuesta(clientId: string): Promise<AreaDeLaF
     null;
   if (!areas?.length) return null;
   return areas.map((a) => ({ ...a, dimensiones: a.dimensiones.map((d) => ({ ...d, cita: null, porQue: null })) }));
+}
+
+/**
+ * LA PUERTA DEL DIAGNÓSTICO de Customer Success (2026-12-03, Elías: «que el diagnóstico incluya la escala de
+ * rendimiento»): dónde está la empresa hoy, para la sección «Escala de rendimiento» y para que el agente saque de ahí las
+ * acciones. La de La cuenta si midió algo; si no, la exploración viva que se midió más recientemente (la preventa o la de
+ * un proyecto). Solo lo confirmado (la foto), nunca lo que el agente propuso y nadie usó. Devuelve los niveles con su
+ * porqué y su frase: esos dos van SOLO al mensaje del agente (lib/canvas/rendimiento-del-diagnostico.ts), que escribe su
+ * propio porqué para el cliente; al documento llegan el nivel y el radar. null = la empresa no está medida.
+ */
+export async function escalaDeLaEmpresaParaElDiagnostico(clientId: string): Promise<EscalaMedida | null> {
+  const r = await escalaDeLaEmpresa(clientId);
+  if (r.estado !== "ok") return null;
+  // La regla de cuál (La cuenta primero, solo vivas, solo lo que aplica) es pura y tiene su prueba.
+  return escalaMedidaDesde({ niveles: r.niveles, posiciones: r.posiciones, exploraciones: r.exploraciones });
 }
 
 /**

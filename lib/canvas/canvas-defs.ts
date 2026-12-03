@@ -266,7 +266,8 @@ export const DEFAULT_PROJECT_CANVASES: CanvasDefinition[] = [
       // «Política rectora» hasta el 2026-10-23: los documentos de antes lo traen guardado (ver `rotuloVigente`).
       { key: "politica_rectora", label: "Enfoque de la solución" },
       { key: "estado_actual", label: "Cómo opera hoy y cómo va a operar" },
-      // (aquí va la Escala de madurez cuando vuelva — Elías la postergó el 2026-10-02)
+      // La Escala volvió el 2026-12-03 (Elías), donde la había dejado el 2026-10-02: los niveles medidos y el radar.
+      { key: "rendimiento", label: "Escala de rendimiento" },
       { key: "fortalezas", label: "Fortalezas" },
       { key: "acciones", label: "Acciones coherentes" },
       { key: "herramientas", label: "Herramientas de HubSpot y para qué" },

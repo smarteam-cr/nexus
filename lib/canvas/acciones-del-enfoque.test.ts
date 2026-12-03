@@ -98,7 +98,7 @@ describe("las acciones del diagnóstico: el viejo se ve igual, el nuevo corto (d
 
   it("el runner del diagnóstico lo aplica a lo que genera (sin esto, el agente volvería a dejar la tabla larga)", () => {
     const runner = readFileSync(join(process.cwd(), "lib/canvas/diagnostico-generate.ts"), "utf-8");
-    expect(runner).toMatch(/sections: dejarElEnfoqueCorto\(ordenarObjetivosDelDiagnostico\(generado\.sections\)\)/);
+    expect(runner).toMatch(/dejarElEnfoqueCorto\(ordenarObjetivosDelDiagnostico\(generado\.sections\)\)/);
   });
 
   it("sin la sección de acciones, el runner devuelve lo mismo", () => {

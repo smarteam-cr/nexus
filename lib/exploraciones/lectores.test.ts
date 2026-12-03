@@ -113,6 +113,13 @@ type Destino =
    */
   | "escala-al-cliente"
   /**
+   * LA ESCALA EN EL DIAGNÓSTICO de Customer Success (2026-12-03, Elías: «que el diagnóstico incluya la sección de escala de
+   * rendimiento»). Lee SOLO por `escalaDeLaEmpresaParaElDiagnostico` (lib/exploraciones/escala-de-la-empresa.ts): la foto
+   * de lo CONFIRMADO de la empresa dueña del proyecto. El porqué y la frase de cada dimensión van al mensaje del agente,
+   * como ya van la exploración del proyecto y el handoff; al documento llegan el nivel y el radar.
+   */
+  | "escala-al-diagnostico"
+  /**
    * LAS UNIDADES DE UNA EMPRESA (2026-11-26, lib/clients/unidades-server.ts): al pasar un proyecto a una unidad nueva, sus
    * exploraciones (y la propuesta que salió de una) se mudan de ficha con él; al simular juntar una unidad, se cuentan sus
    * preventas. Solo ids, la ficha y conteos: nada de lo confirmado, lo propuesto ni lo interno.
@@ -120,6 +127,10 @@ type Destino =
   | "mudanza-de-ficha";
 
 const CENSO: Record<string, { destino: Destino; motivo: string }> = {
+  "lib/canvas/rendimiento-del-diagnostico-server.ts": {
+    destino: "escala-al-diagnostico",
+    motivo: "La sección «Escala de rendimiento» del diagnóstico (2026-12-03): los niveles confirmados de la empresa del proyecto y el radar.",
+  },
   "lib/external/escala-view.ts": {
     destino: "escala-al-cliente",
     motivo:
@@ -657,6 +668,11 @@ const PUERTAS: Record<Exclude<Destino, "ventas">, { permitidas: RegExp; prohibid
     // Solo los niveles del mapa: ni la propuesta al cliente, ni el handoff, ni lo interno de la preventa.
     prohibidas: /\bparaLaPropuesta\b|bloqueParaLaPropuesta|exploracionParaElHandoff|internoParaElCse|bloqueParaElHandoff|leerExploracion\b/,
   },
+  "escala-al-diagnostico": {
+    permitidas: /\bescalaDeLaEmpresaParaElDiagnostico\b/,
+    // Solo esa puerta: ni la fila, ni el contenido, ni lo que propuso el agente, ni la propuesta o el handoff.
+    prohibidas: /\bexploracion\s*:|leerExploracion\b|leerContenido|\.exploracionDeVenta\b|\bexploracionesDeVenta\b|posicionesDelMapa|\bparaLaPropuesta\b|bloqueParaLaPropuesta|exploracionParaElHandoff|internoParaElCse|bloqueParaElHandoff/,
+  },
   "escala-al-cliente": {
     permitidas: /\bescalaParaElCliente\b|\bseMuestraAlCliente\b|\bpaginaDeLaFoto\b/,
     // Solo la puerta: nada más de lib/exploraciones, ni la fila por una relación, ni el contenido, ni el mapa (trae lo que
@@ -726,8 +742,10 @@ describe("⛔ quién lee una exploración de venta", () => {
   });
 
   it("ningún documento del cliente la lee directo (kickoff, entrega, diagnóstico, cronograma)", () => {
-    // La escala al cliente no es un documento que la lea: es su puerta, con `PUERTAS["escala-al-cliente"]` arriba.
-    const deDocumentos = lectores.filter((f) => /kickoff|entrega|diagnostic|timeline|cronograma|external/i.test(f) && CENSO[f]?.destino !== "escala-al-cliente");
+    // La escala al cliente no es un documento que la lea: es su puerta, con `PUERTAS["escala-al-cliente"]` arriba. Y el
+    // diagnóstico (2026-12-03) la lee por la suya, `PUERTAS["escala-al-diagnostico"]`: solo lo confirmado, nunca la fila.
+    const porSuPuerta = new Set<Destino>(["escala-al-cliente", "escala-al-diagnostico"]);
+    const deDocumentos = lectores.filter((f) => /kickoff|entrega|diagnostic|timeline|cronograma|external/i.test(f) && !porSuPuerta.has(CENSO[f]?.destino as Destino));
     expect(deDocumentos).toEqual([]);
   });
 });

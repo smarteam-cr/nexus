@@ -297,6 +297,9 @@ const SKIP = new Set([
   "__lang",
   // La forma corta de las acciones de un diagnóstico nuevo (lib/canvas/acciones-del-enfoque.ts): dice cómo se pinta.
   "__forma",
+  // El radar congelado de la escala de rendimiento del diagnóstico (lib/canvas/rendimiento-del-diagnostico.ts): sus
+  // props de dibujo. Los niveles ya van en texto en `dimensiones`.
+  "__radar",
   // El porqué de una sección vacía (lib/landing/por-que-vacia.ts): un aviso para el equipo, no contenido.
   "__porQueVacia",
   "buttonTarget",
