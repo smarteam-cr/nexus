@@ -31,6 +31,7 @@
  */
 import type { ReactNode } from "react";
 import {
+  claveDelAgregar,
   enHoras,
   ETIQUETA_DEL_ESTADO,
   MAX_LINEAS_DEL_MAPA,
@@ -252,10 +253,15 @@ export default function ResumenDeLaEscalaVista({
   /** Una pieza editable, con de dónde sale al final de su texto (solo adentro). */
   const pieza = (p: PiezaDeLaPagina, etiqueta: string, tope = TOPE_A_MANO) =>
     texto({ clave: p.clave, valor: p.texto, vacio: "+ Escribir", etiqueta, tope, quitar: "Quitar", cola: deDonde(p.citas) });
-  /** La invitación a agregar una pieza a una lista (solo adentro). */
+  /**
+   * La invitación a agregar una pieza a una lista (solo adentro). La clave lleva la de la lista (3 dic, Cúprica): con
+   * `nuevo-<cuántas>` sola, «+ Quiénes son o qué hacen» y «+ Lo que ya funciona» de un equipo vacío eran hermanos con la
+   * misma clave («nuevo-0»), y cada vez que la página se ponía al día React sumaba una copia (27 renglones vacíos). Con
+   * cuántas hay, el editor se vuelve a montar vacío después de agregar una.
+   */
   const agregar = (l: ListaDeLaPagina, etiqueta: string, vacio: string, clase = "re-agregar") =>
     edicion && l.nueva ? (
-      <div key={`nuevo-${l.piezas.length}`} className={clase}>
+      <div key={claveDelAgregar(l)} className={clase}>
         {texto({ clave: l.nueva, valor: null, vacio, etiqueta, tope: TOPE_A_MANO })}
       </div>
     ) : null;

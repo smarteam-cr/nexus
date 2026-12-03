@@ -47,7 +47,7 @@
  * qué equipos ve (AccesoALaEscala.tsx).
  */
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { Button, Segmentado, Selector, useToast } from "@/components/ui";
+import { Alert, Button, Segmentado, Selector, useToast } from "@/components/ui";
 import { PUNTO_DE_NIVEL } from "@/components/escala/niveles";
 import RadarDeUnaEmpresa from "@/components/escala/RadarDeUnaEmpresa";
 import {
@@ -290,11 +290,17 @@ function useActualizarConNexus({
     resumen: { hay: !!guardado?.at, corriendo: resumen.corriendo, detenida: !!resumen.corrida?.detenida, atrasado },
   });
   const motivo = porQueQuedoAtras({ detenida: !!resumen.corrida?.detenida, ...atrasos, lineaAtrasada: linea.estado === "resumenAtrasado" ? (linea.texto ?? null) : null });
+  /* Por qué no arrancó la última vez que se pidió (3 dic, Cúprica): queda a la vista arriba del diagnóstico. Era un toast
+     que se iba en segundos, y «Nexus no reconoce a nadie de la empresa…» dice qué hacer. Se va con la X, al volver a
+     pedirlo, mientras corre uno y cuando el Resumen cambió desde entonces (lo rehízo una nota, otra pestaña o el chat). */
+  const [fallo, setFallo] = useState<{ error: string; resumenEn: string | null } | null>(null);
+  const noArranco = fallo && !resumen.corriendo && fallo.resumenEn === (guardado?.at ?? null) ? fallo.error : null;
   const armarElResumen = async () => {
+    setFallo(null);
     const r = await resumen.armar();
     if (!r.ok) {
       // Si arrancó y terminó mal, el aviso de arriba del Resumen dice por qué; si ni arrancó, se dice acá.
-      if (!r.corrida) toast.error(r.error);
+      if (!r.corrida) setFallo({ error: r.error, resumenEn: guardado?.at ?? null });
       return;
     }
     const n = r.corrida.descartados.length;
@@ -321,7 +327,7 @@ function useActualizarConNexus({
     ) : null;
   // Quedó atrás aunque lo que sigue no sea rehacerlo (hay algo por validar): la franja lo dice igual (revisión del 27 nov).
   const quedoAtras = !!guardado?.at && (atrasado || !!resumen.corrida?.detenida || linea.estado === "resumenAtrasado");
-  return { que, hayResumen: !!guardado?.at, quedoAtras, motivo, boton };
+  return { que, hayResumen: !!guardado?.at, quedoAtras, motivo, boton, noArranco, cerrarNoArranco: () => setFallo(null) };
 }
 
 /** Lo que falta validar, para la línea de estado y «Validar (N)». */
@@ -413,6 +419,11 @@ function EstadoDelDiagnostico({
     </>
   );
   const drawer = <ValidarLaEscala items={f.items} abierto={validando} onCerrar={() => setValidando(false)} />;
+  const noArranco = act.noArranco ? (
+    <Alert variant="danger" title="No se generó el diagnóstico" onDismiss={act.cerrarNoArranco}>
+      {act.noArranco}
+    </Alert>
+  ) : null;
 
   if (franja === "sinDiagnostico")
     return (
@@ -430,6 +441,7 @@ function EstadoDelDiagnostico({
           {validacion}
           {enlace}
         </div>
+        {noArranco}
         {drawer}
       </section>
     );
@@ -457,6 +469,7 @@ function EstadoDelDiagnostico({
           {!botonEnLaFranja && act.boton}
         </div>
       </div>
+      {noArranco}
       {franja === "atras" && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[10px] border border-warn-line bg-warn-surface px-3.5 py-2.5">
           <p className="text-[13px] text-warn-ink">

@@ -61,6 +61,9 @@ async function main() {
   for (const s of le.hicimos.sesiones) console.log(`  ${s.fecha.slice(0, 10)} · ${s.equipo ?? "sin equipo"} · ${s.minutos ?? "?"} min · ${s.quienes?.join(", ") || "-"}`);
   console.log(`  ${loQueHicimos(le.hicimos)?.texto}`);
   console.log(`${NL}── Reuniones que lee: ${le.ctx.reuniones.map((r) => `${r.clave} ${r.fecha.slice(0, 10)} ${r.equipo ?? ""} (${r.turnos.length} turnos; del cliente: ${r.delCliente.join(", ") || "?"})`).join(" · ")}`);
+  // 3 dic (Cúprica): los dominios que se contaron como de la empresa sin estar registrados, y si nadie de ella habló.
+  if (le.dominiosSumados.length) console.log(`${NL}── Dominios contados como de la empresa (no registrados): ${le.dominiosSumados.join(", ")}`);
+  if (le.sinLaEmpresa) console.log(`${NL}── No se armaría: ${le.sinLaEmpresa}`);
   // Con --guardar: lo que hace el botón «Rehacer con IA», con la misma función.
   if (process.argv.includes("--guardar")) {
     const antes = l.estado.contenido.resumenDeLaEscala;
@@ -73,7 +76,7 @@ async function main() {
         ? "no hay equipos en la página del cliente (elígelos en «Acceso»)"
         : !le.ctx.reuniones.length
           ? "ninguna sesión tiene transcripción"
-          : null;
+          : le.sinLaEmpresa;
     if (freno) {
       console.log(`  No se guardaría: ${freno}.`);
       return;
