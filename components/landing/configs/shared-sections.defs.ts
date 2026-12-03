@@ -8,6 +8,7 @@
  * aplana booleans/números a "").
  */
 import type { BCSectionDef } from "./business-case.defs";
+import { PAYBACK_SECTION_KEY, paybackVacio } from "@/lib/business-cases/payback";
 
 const str = { type: "string" } as const;
 const strArray = { type: "array", items: { type: "string" } } as const;
@@ -128,6 +129,32 @@ export const FORMA_DE_PAGO_DEF: BCSectionDef = {
     },
     required: ["cuotas", "pagos"],
   },
+};
+
+/**
+ * EL PAYBACK (2026-12-02, Elías: «hazlo de una»; DECISIONS «El payback de la propuesta»): en cuánto tiempo el cliente
+ * recupera la inversión con lo que deja de perder. Va después de «Forma de pago» y NACE OCULTA: Ventas la prende.
+ *
+ * ⭐ Solo con la pérdida VALIDADA con el cliente (la foto que trae el editor desde la preventa, lib/business-cases/payback.ts)
+ * y en la moneda de la Inversión. Sin foto está vacía (`vacia`) y no se ve, ni con el ojo abierto. La escribe una persona:
+ * el agente no la genera y «Generar» la arrastra.
+ */
+export const PAYBACK_DEF: BCSectionDef = {
+  key: PAYBACK_SECTION_KEY,
+  canvasLabel: "Payback",
+  label: "En cuánto recuperas la inversión",
+  eyebrow: "Payback",
+  theme: "light",
+  sectionType: "payback",
+  agentGenerated: false,
+  defaultHidden: true,
+  vacia: paybackVacio,
+  tip: "Solo con la pérdida validada con el cliente en la preventa y en la moneda de la Inversión. Nace oculta.",
+  empty: { intro: "", nota: "" },
+  schema: { type: "object", properties: { intro: str, nota: str }, required: [] },
+  agentHint: "(No la genera el agente: sale de la pérdida validada y de la Inversión.)",
+  brief:
+    "Payback: en cuántos meses el cliente recupera la inversión con lo que deja de perder. NO la escribe el agente: la cifra sale de la pérdida que el cliente validó en la preventa y de la sección «Inversión». Se puede escribir a mano una frase de introducción y una nota.",
 };
 
 // ── Casos de uso del catálogo (sección DETERMINÍSTICA) ──────────────────────

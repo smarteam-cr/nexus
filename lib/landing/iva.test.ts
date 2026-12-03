@@ -101,7 +101,26 @@ describe("qué cierre lleva el desglose", () => {
     const c = ivaDelCierre(g, "mas");
     expect(c.unico?.total).toEqual(fijo(1_695_000));
     expect(c.recurrente?.iva).toEqual(fijo(13_000));
+    expect(c.porAno).toBeNull();
     expect(c.moneda).toBe("CRC");
+  });
+
+  it("«Por año» (líneas anuales con contrato mensual) también lleva subtotal, IVA y total", () => {
+    const g = gruposDeInversion({
+      moneda: "USD",
+      lineas: [{ concepto: "Implementación", monto: "$10,000" }],
+      licencias: [
+        { concepto: "Sales Hub", monto: "$100", recurrencia: "mensual" },
+        { concepto: "Créditos", monto: "$1,200", recurrencia: "anual" },
+      ],
+    });
+    const c = ivaDelCierre(g, "mas");
+    expect(c.porAno?.base).toEqual(fijo(1_200));
+    expect(c.porAno?.iva).toEqual(fijo(156));
+    expect(c.porAno?.total).toEqual(fijo(1_356));
+    // El de cada mes no se mezcla con el del año.
+    expect(c.recurrente?.base).toEqual(fijo(100));
+    expect(ivaDelCierre(g, "sin").porAno).toBeNull();
   });
 
   it("nunca suma colones con dólares: con monedas contradichas no hay total ni desglose", () => {

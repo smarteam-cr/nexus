@@ -9,12 +9,13 @@
  * ⛔ ESTE ES EL ÚNICO LUGAR que la lee para la escala (el Resumen, la página de cada área y el agente del Resumen pasan por
  * acá). Lee el Json crudo, con tolerancia (un campo roto no rompe la página): si la forma cambia, se corrige esta función.
  * Solo sale con monto la VALIDADA (con `validadaEn`): una cuenta que nadie confirmó con el cliente no es una cifra suya, y
- * va como «por validar», sin el monto (la coordinación, 20 nov). Solo el Resumen y la página de cada área: la propuesta, el
- * correo de seguimiento y el handoff no la leen.
+ * va como «por validar», sin el monto (la coordinación, 20 nov). Lo leen el Resumen, la página de cada área y, desde el
+ * 2 dic, la sección de payback de la propuesta (solo la validada, lib/business-cases/payback.ts). El resto de la propuesta,
+ * el correo de seguimiento y el handoff no la leen.
  */
 import { EQUIPOS } from "./equipos";
 import { leerContenido } from "./esquemas";
-import { calcularLaPerdida, formatearMonto } from "./perdida";
+import { calcularLaPerdida, formatearMonto, redondearMonto } from "./perdida";
 
 /** La pérdida lista para la página: la cifra en grande, su rótulo y la cuenta que la explica. */
 export interface PerdidaDeLaEscala {
@@ -30,6 +31,11 @@ export interface PerdidaDeLaEscala {
   huella: string;
   /** Cuándo se validó con el cliente (ISO). */
   validadaEn: string;
+  /** El monto al mes REDONDEADO como la `cifra` (el número que lee el cliente) y su moneda como se escribe («US$», «₡»;
+   *  null si no dice). Los lee el payback de la propuesta (2026-12-02, lib/business-cases/payback.ts): con el exacto,
+   *  quien rehacía la cuenta con la cifra de la tarjeta no llegaba a los mismos meses. */
+  montoAlMes: number;
+  moneda: string | null;
 }
 
 const MAX = 600;
@@ -95,6 +101,8 @@ function validadaDe(contenido: unknown): PerdidaDeLaEscala | null {
     meta,
     huella: huella.replace(/[^A-Za-z0-9]/g, "").slice(0, 40),
     validadaEn,
+    montoAlMes: redondearMonto(monto),
+    moneda,
   };
 }
 

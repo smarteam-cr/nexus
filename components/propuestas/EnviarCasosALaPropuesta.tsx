@@ -22,6 +22,7 @@ import {
   type LoQueTraeLaPreventa,
 } from "@/lib/business-cases/casos-a-la-propuesta";
 import type { InversionData } from "@/lib/landing/inversion";
+import type { PerdidaValidadaHoy } from "@/lib/business-cases/payback";
 
 export interface CasosDeLaPreventaEnElEditor {
   preventa: {
@@ -29,6 +30,8 @@ export interface CasosDeLaPreventaEnElEditor {
     tarifa: { nombre: string; usdPorHora: number; supuesta: boolean };
   } | null;
   responsable: { nombre: string; correo: string | null } | null;
+  /** La pérdida validada con el cliente, para la sección de payback (2026-12-02). */
+  perdida?: PerdidaValidadaHoy | null;
 }
 
 /** Lo que el editor necesita de la preventa: las huellas de sus casos y el responsable. Se relee al cambiar la preventa. */

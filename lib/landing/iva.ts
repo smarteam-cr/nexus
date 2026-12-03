@@ -98,6 +98,8 @@ export interface CierreDeInversion {
   hayRecurrentes: boolean;
   unico: Rango | null;
   recurrente: Rango | null;
+  /** Con contrato mensual, lo que se cobra POR AÑO (2026-12-02). Opcional: un cierre sin líneas anuales no lo trae. */
+  porAno?: Rango | null;
   moneda: string;
 }
 
@@ -110,6 +112,8 @@ export interface IvaDelCierre {
   granTotal: DesgloseIva | null;
   unico: DesgloseIva | null;
   recurrente: DesgloseIva | null;
+  /** «Por año» al lado de «Por mes» (2026-12-02): también se firma, así que también se desglosa. */
+  porAno: DesgloseIva | null;
 }
 
 /**
@@ -121,10 +125,17 @@ export interface IvaDelCierre {
  * al centavo, y el cliente tiene que poder rehacer la cuenta del número que firma.
  */
 export function ivaDelCierre(g: CierreDeInversion, modo: ModoIva, tasa: number = TASA_IVA_CR): IvaDelCierre {
-  const vacio: IvaDelCierre = { moneda: g.moneda, lineas: null, licencias: null, granTotal: null, unico: null, recurrente: null };
+  const vacio: IvaDelCierre = {
+    moneda: g.moneda, lineas: null, licencias: null, granTotal: null, unico: null, recurrente: null, porAno: null,
+  };
   if (modo === "sin") return vacio;
   if (g.hayRecurrentes) {
-    return { ...vacio, unico: desgloseIva(g.unico, modo, tasa), recurrente: desgloseIva(g.recurrente, modo, tasa) };
+    return {
+      ...vacio,
+      unico: desgloseIva(g.unico, modo, tasa),
+      recurrente: desgloseIva(g.recurrente, modo, tasa),
+      porAno: desgloseIva(g.porAno ?? null, modo, tasa),
+    };
   }
   if (g.granTotal) return { ...vacio, granTotal: desgloseIva(g.granTotal, modo, tasa) };
   if (g.gruposConMonto === 1) {

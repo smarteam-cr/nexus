@@ -29,6 +29,7 @@ import { leerLoLeido, type LoLeidoDeHubspot } from "./lo-leido";
 import { bloqueParaLaPropuesta, casosElegidosParaLaPropuesta, fuentesDeLosCasos, posicionDesdeElChequeo } from "./para-la-propuesta";
 import { actividadesDelElegidoServidor, queHacemosDelCaso } from "@/lib/casos-de-uso/armado-server";
 import type { PosicionEnLaEscala } from "@/lib/escala/posicion";
+import { perdidaDeLaEscala, type PerdidaDeLaEscala } from "./perdida-de-la-escala";
 import type { ViaDelCongelado } from "@/lib/handoff/congelado";
 import { DE_LA_PREVENTA, marcoDe, type ClaveDeMarco } from "./marco";
 
@@ -342,6 +343,12 @@ export async function paraLaPropuesta(
   responsableEmail: string | null;
   /** Las áreas en juego, en el orden en que se eligieron (para sugerir casos cuando no hay elegidos). */
   areas: string[];
+  /**
+   * La pérdida VALIDADA con el cliente (2026-12-02), solo para la sección de payback (lib/business-cases/payback.ts): la
+   * misma que muestra la página del resultado de La escala, por la misma función. Una por validar es null. El `bloque`
+   * no la lleva: el agente de la propuesta, el correo de seguimiento y el handoff siguen sin leerla.
+   */
+  perdidaValidada: PerdidaDeLaEscala | null;
 } | null> {
   const datos = await exploracionParaLaPropuesta(exploracionId);
   if (!datos) return null;
@@ -350,6 +357,7 @@ export async function paraLaPropuesta(
     fuentes: fuentesDeLosCasos(datos.estado.contenido, datos, queHacemosDelCaso, actividadesDelElegidoServidor),
     responsableEmail: datos.estado.responsableEmail ?? null,
     areas: [...datos.estado.areas],
+    perdidaValidada: perdidaDeLaEscala(datos.estado.contenido).validada,
     bloque: bloqueParaLaPropuesta({ ...datos, conEscala }),
     posicion: (lang) => posicionDesdeElChequeo(datos.chequeo, datos.escala, lang),
   };

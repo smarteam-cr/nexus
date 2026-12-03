@@ -16575,7 +16575,9 @@ decidió las cuatro dudas el 20 nov. Solo el marco `venta`: el de Customer Succe
   HubSpot: la revisión vio «US$ 100.000 al mes» salidos de ahí). La cuenta multiplica los mismos valores redondeados que
   muestra, y el período de cada cifra es el de su primer número («200 al mes, unos 2.400 al año» es al mes).
 - **⛔ La pérdida no llega a la propuesta, al correo de seguimiento ni al handoff** (Elías: «nada llega a la propuesta;
-  esa parte se rediseña después»): vive en `contenido.perdida`, NO es una casilla, y `para-la-propuesta.ts` no la lee
+  esa parte se rediseña después»). *Corrige (2 dic, «El payback de la propuesta», Elías: «hazlo de una»):* la VALIDADA
+  entra a la propuesta por UNA sola puerta, la sección de payback, oculta al nacer; el resto de la propuesta, el correo de
+  seguimiento y el handoff siguen sin leerla. Lo de abajo sigue valiendo para todo lo demás: vive en `contenido.perdida`, NO es una casilla, y `para-la-propuesta.ts` no la lee
   (`negocio-y-embudo.test.ts`). *Corrige (20 nov, «Resultados en dinero»):* la PÁGINA DEL RESULTADO sí la muestra (Elías:
   «el resumen debe tomar … la pérdida validada y su cálculo»): solo la validada con el cliente, solo por
   `perdida-de-la-escala.ts`, como el costo de la fila de Ventas; una sin validar va «por validar», sin el monto. Se valida con «Validada con el cliente» (la operación
@@ -18638,3 +18640,56 @@ tokens de peligro que ya existían.
   `generateMetadata` de app/external/propuesta/[token]): al compartirlo por WhatsApp o correo salía la descripción de
   Nexus. Supera el título genérico «Smarteam» que se había elegido para que la pestaña no dijera la empresa: Elías
   prefirió que el enlace que se comparte diga para quién es. Nunca montos. Un enlace que no abre sigue diciendo «Smarteam».
+
+## La Inversión se configura entera desde la pantalla (2026-12-02)
+
+Elías (2 dic): «las licencias y la tabla de inversión deberían poder configurarse con todas las opciones desde Nexus. Si es
+anual, etc. Para no recurrir a Claude, sino que desde la interfaz funcione excelente».
+
+- **El inventario vive en el código** (`INVENTARIO`, lib/landing/inversion-editor.ts): cada campo que decide lo que ve el
+  cliente y con qué control se cambia. La prueba verifica que el componente lo escriba de verdad. Lo que NO se edita a
+  mano está en `NO_SE_EDITAN` con su porqué (el caso de la preventa, el mínimo, los shapes viejos).
+- **Lo que faltaba y se sumó:** el Hub que factura cada licencia (decide el ícono y entra en «Sin línea propia»; «Sin Hub»
+  borra la key), pasar una línea entre servicios y licencias (la cadencia viaja escrita: una implementación pasada a
+  licencias no se vuelve mensual por el default del grupo) y una moneda fuera de la lista («Otra moneda…», código de 3
+  letras). La línea que cobra un caso de la preventa (`caso`) NO se mueve: «Enviar a la propuesta» la busca en servicios
+  y, sin encontrarla, la volvía a crear — el caso quedaba cobrado dos veces (revisión del 2 dic, `sePuedeMover`).
+- **Los `<select>` nativos de la Inversión pasan al selector del motor** (`SelectorDelMotor`,
+  components/landing/selector-del-motor.tsx): el panel y la mecánica son los de `<Selector>`; el botón es una píldora del
+  motor, porque el documento es tema claro con hex literal y un botón con los tokens de la app se vería oscuro sobre la
+  hoja en modo oscuro. Solo en edición.
+- **El IVA de «Por año»** (líneas anuales con contrato mensual) se desglosa como los otros totales: subtotal, IVA y total
+  (`ivaDelCierre().porAno`). Antes solo mostraba la cifra.
+- Lo publicado no cambia: elegir escribe los mismos campos que antes escribían el `<select>`, la siembra o un agente.
+
+## El payback de la propuesta (2026-12-02)
+
+En cuánto tiempo el cliente recupera la inversión con lo que deja de perder. Elías lo pidió el 2 dic («hazlo de una») y
+corrige el «⛔ La pérdida no llega a la propuesta…» del 20 nov.
+
+- **Sección propia del motor, oculta al nacer** (`payback`, `PAYBACK_DEF`, solo la propuesta de HubSpot, después de «Forma
+  de pago»). Ventas la prende con el ojito. «Generar» la arrastra como a la Inversión (`agentGenerated: false`).
+- **Solo con la pérdida VALIDADA con el cliente**, la misma que muestra la página del resultado de La escala y por la
+  misma función (`perdidaDeLaEscala`). El editor la trae con un clic y queda una FOTO en la data de la sección: lo subido
+  no cambia si después cambia la preventa. El editor avisa cuando la foto ya no es la de hoy («Actualizar») o cuando la
+  pérdida dejó de estar validada («Quitar»). Sin una cuenta que dé meses la sección está VACÍA y no se ve, ni con el ojo
+  abierto (`paybackVacio`, que en lectura recibe el ctx con la Inversión): sin foto, otra moneda, moneda sin confirmar,
+  montos por definir, solo pagos que se repiten o una pérdida que no alcanza. El título no promete un payback que no
+  está; el editor dice por qué. Una pérdida por validar no entra nunca.
+- **Misma moneda que la Inversión; nunca se convierte.** Si la pérdida dice otra moneda, el editor lo avisa y no hay
+  cifra. Si dice «$» o nada (varios países usan «$»), Ventas confirma con un clic que es la de la Inversión
+  (`monedaConfirmada`); sin eso, tampoco hay cifra.
+- **La cuenta** (`calcularPayback`, lib/business-cases/payback.ts): lo que se paga al empezar ÷ (la pérdida al mes − lo
+  que se paga cada mes), con la MISMA lectura de la Inversión (`gruposDeInversion`) y sin IVA (la pérdida no lo lleva).
+  Lo anual se lleva a mes. Con la pérdida REDONDEADA de su cifra («US$ 15.300»; `perdidaDeLaEscala().montoAlMes`): quien
+  rehace la cuenta con la tarjeta llega a los mismos meses. Si hay montos «por definir» en la Inversión no se calcula
+  (saldría más corto de lo real). Si lo que se paga cada mes alcanza la pérdida, el editor lo dice y no hay meses. Más
+  allá de 120 meses no se dibuja la curva (quedan los meses escritos).
+- **Lo que ve el cliente:** los meses en grande, la pérdida que validó con su cuenta, la cuenta del payback y un dibujo
+  SVG estático (lo recuperado menos lo pagado, mes a mes, con el cruce marcado). Sin JS: igual en el editor, el link y el
+  PDF.
+- **Sigue sin leerla:** el resto de la propuesta (`para-la-propuesta.ts`), el correo de seguimiento y el handoff
+  (`negocio-y-embudo.test.ts`).
+- **Las propuestas que ya existían no la reciben solas** (mismo criterio que la Fase 2): la traen las nuevas y la versión
+  que nace de «Generar». `scripts/sumar-payback-a-propuestas.ts` la suma oculta y vacía a una propuesta (`--propuesta`) o
+  a todas; quedó en simulacro.
