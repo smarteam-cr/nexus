@@ -181,7 +181,7 @@ const REGLAS: readonly [RegExp, ClaveDeProceso][] = [
   [/^(seguimiento-hechos|sondeo-de-hechos)$/, "hechos"],
   [/^(agent-)?cs-(watchdog|account-brief)$/, "vigia"],
   [/^(asistente-chat|asistente-tareas|nexus-chat)$/, "chat"],
-  [/^agent-handoff|^resultados-del-cliente$/, "handoff"],
+  [/^agent-handoff|^(resultados-del-cliente|lo-comprado)$/, "handoff"],
   [/^agent-timeline|^(explicacion-de-la-propuesta|hechas-fuera-de-lugar)$/, "cronograma"],
   [/-canvas$|^agent-kickoff$|^agent-roles-assist$/, "documentos"],
   // El analizador de reuniones de venta (S3, 2026-10-25) es del proceso de la venta.

@@ -41,6 +41,8 @@ import { leerOProponerResultados } from "@/lib/handoff/proponer-resultados";
 import { proponerFichaDesdeHandoff } from "@/lib/clients/ficha-propuesta";
 import { bloqueDeLoVendidoParaElDetalle } from "@/lib/timeline/lo-vendido";
 import { cargarLoVendido } from "@/lib/timeline/lo-vendido-server";
+import { bloqueDeLaReunionDeHandoffParaElHandoff, conLoComprado, RECORDATORIO_DE_LO_VENDIDO, reunionesDeHandoff } from "@/lib/handoff/lo-comprado";
+import { bloqueDeLoCompradoDelProyecto, textoDeLaReunionDeHandoff } from "@/lib/handoff/lo-comprado-server";
 import { textoDeLaPropuestaParaElHandoff } from "@/lib/business-cases/texto-para-agentes";
 import { guardarVersionDelDocumento, guardarVersionDeLaIA } from "@/lib/canvas/versiones";
 import { loadCanvasesConContenido } from "@/lib/pieces/piece-content";
@@ -1377,6 +1379,7 @@ export const POST = withClientAccess(async (_req: NextRequest, { params }: Param
   let salesBeforeCloseContent = ""; // Tanda L — solo con dealProjectCloseDate resuelto
   let salesAfterCloseContent = ""; // Tanda L — solo con dealProjectCloseDate resuelto
   let manualSourcesContent = ""; // #handoff-manual — bloque de fuentes manuales (solo handoff)
+  let reunionDeHandoffContent = ""; // 2026-12-03 — la reunión de handoff Sales→Service, aparte y primero (solo handoff por proyecto)
   let handoffSourceSessionIds: string[] = []; // ids de sesiones de ventas usadas (handoff)
 
   // Ídem §3b: sin mensaje base no se leen reuniones (el kickoff y el detalle leen las suyas en su
@@ -1485,12 +1488,29 @@ export const POST = withClientAccess(async (_req: NextRequest, { params }: Param
          Sin el rotulo, el handoff no distingue una promesa hecha al cliente en su cara de un
          comentario nuestro de pasillo, y las escribe con el mismo peso. */
       const dominiosPropios = buildInternalDomainsSet(await getSessionCategories());
+      /* ⭐ LA REUNIÓN DE HANDOFF SALES → SERVICE (2026-12-03, caso Cúprica; DECISIONS «Lo vendido manda»): va aparte,
+         entera y primero, como la fuente PRINCIPAL de lo vendido. Sale del presupuesto de las demás para no repetirse.
+         Solo las que ya ocurrieron y solo en el camino con proyecto (ya pasaron la política del link).
+         ⛔ Solo las que TIENEN TEXTO (revisión del 3 dic): una recién hecha (la transcripción tarda hasta 48 h) o grabada
+         sin Gemini llegaba como «fuente principal» con solo su título, y con la orden de mandar todo lo que no dice a
+         «Fuera de alcance» el agente podía vaciar el alcance. Sin texto, va como una reunión más (en el presupuesto). */
+      const candidatasDeHandoff = bodyProjectId ? reunionesDeHandoff(salesSessions.filter((s) => s.date <= Date.now())) : [];
+      // ENTERA: sus notas y lo que se dijo (el lector de siempre entrega solo las notas cuando son largas).
+      const leidasDeHandoff = await Promise.all(
+        candidatasDeHandoff.map(async (ses) => ({ ses, txt: await textoDeLaReunionDeHandoff(ses.id, ses.title).catch(() => null) })),
+      );
+      const conTexto = leidasDeHandoff.filter((x): x is { ses: RawTranscript; txt: string } => !!x.txt);
+      const deHandoff = conTexto.map((x) => x.ses);
+      const idsDeHandoff = new Set(deHandoff.map((s) => s.id));
+      reunionDeHandoffContent = bloqueDeLaReunionDeHandoffParaElHandoff(
+        conTexto.map(({ ses, txt }) => `${prefijoDeSala(etiquetaDeSala({ participants: ses.participants }, dominiosPropios))}${txt}`),
+      );
       const plan = planHandoffSessionBudget(
-        salesSessions.map((s) => ({ id: s.id, title: s.title, date: s.date })),
+        salesSessions.filter((s) => !idsDeHandoff.has(s.id)).map((s) => ({ id: s.id, title: s.title, date: s.date })),
         dealProjectCloseDate,
         Date.now(),
       );
-      topSales = plan.flatMap((p) => (byId.has(p.id) ? [byId.get(p.id)!] : []));
+      topSales = [...deHandoff, ...plan.flatMap((p) => (byId.has(p.id) ? [byId.get(p.id)!] : []))];
       const renderBlock = async (block: HandoffSessionBlock) => {
         const items = plan.filter((p) => p.block === block);
         const contents = await Promise.all(
@@ -1979,7 +1999,8 @@ Notas base: ${client.notes ?? "Sin notas"}
 ${serviceTypeLabel ? `Tipo de servicio contratado: ${serviceTypeLabel}` : ""}
 ${classificationLabel ? `Clasificación del proyecto: ${classificationLabel}` : ""}
 
-${memoriaDelHandoff ? `${memoriaDelHandoff}
+${reunionDeHandoffContent ? `${reunionDeHandoffContent}
+` : ""}${memoriaDelHandoff ? `${memoriaDelHandoff}
 
 ` : ""}${prevStepCards.length > 0 || prevStepHumanCards.length > 0 ? `=== ANÁLISIS DE LA SUBETAPA ANTERIOR${prevStepLabel ? ` (${prevStepLabel})` : ""} ===
 Cards del paso anterior para referencia:
@@ -2082,7 +2103,12 @@ Generá el plan de implementación siguiendo tus instrucciones: arquitectura de 
       loQueYaHay: sobreDelDetalle?.loQueYaHay ? renderLoQueYaHay(sobreDelDetalle.loQueYaHay) : undefined,
       /* 2026-11-18 (caso RC · DocuSign): lo vendido y las actividades de sus casos de uso. Las tareas salen de ahí, con
          sus horas, en vez de la regla genérica del prompt. Sin nada vendido, el mensaje queda como antes. */
-      loVendido: bloqueDeLoVendidoParaElDetalle(await cargarLoVendido(bodyProjectId)),
+      /* 2026-12-03 (caso Cúprica): y lo COMPRADO según la reunión de handoff: las tareas no salen de lo ofrecido sin comprar. */
+      loVendido: conLoComprado(
+        bloqueDeLoVendidoParaElDetalle(await cargarLoVendido(bodyProjectId)),
+        await bloqueDeLoCompradoDelProyecto(bodyProjectId, "timeline"),
+        "\n\n",
+      ),
     });
     sesionesDelDetalle = contexto.sesionesUsadas ?? [];
     huellasDelDetalle = huellasDeFrontera(contexto.materialInterno ?? []);
@@ -2170,6 +2196,10 @@ Generá el plan de implementación siguiendo tus instrucciones: arquitectura de 
       console.error("[analyze handoff] bloque de loops error:", e);
     }
   }
+
+  /* Lo vendido es lo de la reunión de handoff (2026-12-03): el recordatorio va ÚLTIMO, después de los límites y de los
+     loops (la propuesta y la exploración nombran loops que no se compraron; el bloque de los loops no puede reponerlos). */
+  if (isHandoffAgent && reunionDeHandoffContent) userMessage = `${userMessage}\n\n${RECORDATORIO_DE_LO_VENDIDO}`;
 
   // ── 11. Llamar a Claude ───────────────────────────────────────────────────────
   // CARDS_AND_FLOWCHARTS genera varios diagramas grandes (8-15 nodos c/u) + cards;

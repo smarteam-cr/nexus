@@ -193,6 +193,17 @@ const LECTORES: Lector[] = [
       "Lee lo mismo que el post-proceso —solo el alcance vendido y lo que quedó afuera— y lo que produce es interno",
   },
   {
+    archivo: "lib/handoff/lo-comprado-server.ts",
+    pieza: "diagnosis",
+    exposicion: "directo",
+    porque:
+      "lo comprado (2026-12-03, caso Cúprica): una lectura corta compara la reunión de handoff con el handoff escrito. " +
+      "Lee las secciones de alcance —también las promesas y lo que está en curso, internas: ahí estaba la landing " +
+      "de la feria que no se compró—. Lo que dice del handoff (`noCoincide`) solo lo ve el CSE en el aviso; a los " +
+      "documentos del cliente (diagnóstico, Planificación, cronograma) llega solo lo comprado y lo ofrecido sin " +
+      "comprar, en una línea, sin montos ni nombres, y solo si su frase está en la REUNIÓN (`bloqueDeLoComprado`)",
+  },
+  {
     archivo: "lib/handoff/proponer-resultados.ts",
     pieza: "diagnosis",
     exposicion: "directo",

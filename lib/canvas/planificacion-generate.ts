@@ -45,6 +45,8 @@ import { createOnDemandCanvas, reconcileOnDemandCanvasSections } from "@/lib/can
 import type { CanvasDefinition } from "@/lib/canvas/canvas-defs";
 import { ajustarALaPlantilla } from "@/lib/canvas/diagnostico-generate";
 import { loadCanvasContext, loadHandoffContext, loadTimelineContext } from "@/lib/canvas/load-canvas-context";
+import { loCompradoDelProyecto } from "@/lib/handoff/lo-comprado-server";
+import { bloqueDeLoComprado, etiquetasQueCuentan } from "@/lib/handoff/lo-comprado";
 import { serializeProcesosForPrompt } from "@/lib/canvas/read-procesos";
 import { loadDesarrolloContext } from "@/lib/canvas/desarrollo-context";
 import { loadPortalLifecycleContext } from "@/lib/hubspot/lifecycle-context";
@@ -156,7 +158,7 @@ export async function runPlanificacionGeneration(opts: {
 }): Promise<{ canvasId: string; sectionCount: number }> {
   const { projectId } = opts;
 
-  const [canvasId, handoffCtx, diagnosticoCtx, exploracionCtx, desarrolloCtx, timelineCtx, project, cuestionarioCtx] =
+  const [canvasId, handoffCtx, diagnosticoCtx, exploracionCtx, desarrolloCtx, timelineCtx, project, cuestionarioCtx, loComprado] =
     await Promise.all([
       opts.canvasId ?? ensurePlanificacionCanvas(projectId, opts.plantilla),
       loadHandoffContext(projectId, { onlyConfirmed: false, includeKeys: PLANIFICACION_HANDOFF_KEYS }),
@@ -175,6 +177,8 @@ export async function runPlanificacionGeneration(opts: {
       }),
       // Las etapas que el cliente describió en el cuestionario previo = las filas del proceso.
       loadCuestionarioContext(projectId).catch(() => ""),
+      // Lo comprado según la reunión de handoff (2026-12-03, caso Cúprica): el límite del plan. "" si no hay o si falla.
+      loCompradoDelProyecto(projectId),
     ]);
 
   const [procesosCtx, portalCtx] = await Promise.all([
@@ -225,7 +229,9 @@ export async function runPlanificacionGeneration(opts: {
     (briefDeLaHoja ? cierreDeFronteraDelDocumento("planning", { reuniones: true, notas: false, transcripciones: false }) : "");
 
   const companyName = project?.client?.name ?? project?.client?.company ?? "el cliente";
-  const hubs = tagLabels(project?.tags ?? []);
+  // Sin los hubs que la reunión de handoff no da por comprados: la MISMA regla que el diagnóstico (lib/handoff/lo-comprado.ts).
+  const hubs = tagLabels(etiquetasQueCuentan(project?.tags ?? [], loComprado));
+  const limiteDeLoComprado = bloqueDeLoComprado(loComprado, "planning");
 
   const userMessage = [
     // Lo que pidió quien genera ESTA corrida (el chat de Nexus); "" sin ellas y el filtro lo saca.
@@ -236,6 +242,7 @@ export async function runPlanificacionGeneration(opts: {
     `Industria: ${project?.client?.industry ?? "No especificada"}`,
     `Proyecto: ${project?.name ?? "(sin nombre)"}`,
     hubs.length ? `Hubs/alcance del proyecto: ${hubs.join(", ")}` : "",
+    limiteDeLoComprado ? `\n${limiteDeLoComprado}` : "",
     "",
     "",
     "=== DIAGNÓSTICO — TU FUENTE ANCLA (el plan ataca estas causas) ===",
