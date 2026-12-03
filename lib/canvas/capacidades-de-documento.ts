@@ -76,7 +76,7 @@ export function reglaDeCrear(puede: boolean): string {
 export function reglaDeOcultar(puede: boolean): string {
   return puede
     ? "- Puedes ocultar y mostrar una sección: ocultarla la saca de lo que ve el cliente, sin borrar su contenido."
-    : "- ⛔ EN ESTE DOCUMENTO NO SE OCULTAN SECCIONES DESDE ACÁ: se hace con el ojo que está junto a cada sección, y se aplica al subirlo al cliente. Si te lo piden, dilo así — no lo intentes.";
+    : "- ⛔ EN ESTE DOCUMENTO NO SE OCULTAN SECCIONES DESDE ACÁ: se hace con el ojo que está junto a cada sección, y se aplica al publicarlo. Si te lo piden, dilo así — no lo intentes.";
 }
 
 /**
@@ -135,7 +135,7 @@ export const ADVERTENCIAS_DEL_DOCUMENTO: readonly AdvertenciaDeDocumento[] = [
   {
     gatillo: ["publicar", "subir al cliente", "compartir"],
     aviso:
-      "Publicar no se hace desde el chat. Los cambios quedan en el documento y tú decides cuándo subirlos.",
+      "Publicar no se hace desde el chat. Los cambios quedan en el documento y tú decides cuándo publicarlos.",
   },
 ];
 

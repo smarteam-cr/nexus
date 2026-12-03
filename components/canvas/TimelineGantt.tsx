@@ -2413,8 +2413,8 @@ export default function TimelineGantt({
                   {comunicado > 0 ? plural(comunicado, "semana", "semanas") : "ningún atraso"}
                 </span>
                 {pendienteDeSubir && (
-                  <span title="Marcado como visible, pero el cliente no lo ve hasta el «Subir al cliente»">
-                    <span className="font-semibold text-fg-secondary">Listo para subir:</span>{" "}
+                  <span title="Marcado como visible, pero el cliente no lo ve hasta «Publicar»">
+                    <span className="font-semibold text-fg-secondary">Listo para publicar:</span>{" "}
                     {listo > 0 ? plural(listo, "semana", "semanas") : "nada"}
                   </span>
                 )}
@@ -2486,7 +2486,7 @@ export default function TimelineGantt({
             </div>
             {onToggleParticularidadVisible && (
               <p className="text-[11px] text-fg-muted mt-2 pt-2 border-t border-line leading-relaxed">
-                La visibilidad al cliente se aplica al «Subir al cliente».
+                La visibilidad al cliente se aplica al «Publicar».
               </p>
             )}
           </div>
@@ -2654,7 +2654,7 @@ function ParticularidadRow({
         <button
           type="button"
           onClick={() => onToggleParticularidadVisible(pt.id, !pt.visibleExternal)}
-          title={pt.visibleExternal ? "Visible al cliente (clic para ocultar). Se aplica al «Subir al cliente»." : "Solo interna (clic para mostrarla al cliente). Se aplica al «Subir al cliente»."}
+          title={pt.visibleExternal ? "Visible al cliente (clic para ocultar). Se aplica al «Publicar»." : "Solo interna (clic para mostrarla al cliente). Se aplica al «Publicar»."}
           className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider rounded px-1.5 py-0.5 flex-shrink-0 border transition-colors ${pt.visibleExternal ? "text-emerald-300 bg-emerald-900/30 border-emerald-700/50 hover:bg-emerald-900/50" : "text-fg-muted bg-surface-hover border-line hover:bg-surface-active"}`}
         >
           {pt.visibleExternal ? (

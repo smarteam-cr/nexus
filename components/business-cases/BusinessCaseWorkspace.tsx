@@ -330,7 +330,7 @@ export default function BusinessCaseWorkspace({
         setGenPhase(null);
         setGenerating(false);
         if (s.status === "DONE") {
-          toast.success(s.version ? `La Propuesta ${s.version} está lista. Revísala antes de subirla.` : "La propuesta está lista.");
+          toast.success(s.version ? `La Propuesta ${s.version} está lista. Revísala antes de publicarla.` : "La propuesta está lista.");
           // El cambio de canvasId (loadMeta → setCanvasId) dispara el refetch del editor por efecto.
           await loadMeta(s.canvasId ?? undefined);
           setDirty(true);
@@ -417,9 +417,9 @@ export default function BusinessCaseWorkspace({
       // Lo subido ahora es esta versión, con la hora del servidor (la del navegador puede ir atrasada).
       void loadMeta(canvasId);
       setAccessNonce((n) => n + 1);
-      toast.success("Subida. El cliente ya ve esta propuesta.");
+      toast.success("Publicada. El cliente ya ve esta propuesta.");
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : "No se pudo subir al cliente.");
+      toast.error(e instanceof ApiError ? e.message : "No se pudo publicar.");
     } finally {
       setPublishing(false);
     }
@@ -488,10 +488,10 @@ export default function BusinessCaseWorkspace({
           : ultima === 0
             ? { nota: "Sin generar", tono: "vacio" }
             : !published
-              ? { nota: `Propuesta ${ultima} · sin subir`, tono: "pendiente" }
+              ? { nota: `Propuesta ${ultima} · sin publicar`, tono: "pendiente" }
               : hayCambios
-                ? { nota: "Cambios sin subir", tono: "pendiente" }
-                : { nota: "Subida, al día", tono: "listo" },
+                ? { nota: "Cambios sin publicar", tono: "pendiente" }
+                : { nota: "Publicada, al día", tono: "listo" },
     compartir: !compartida
       ? { nota: "Sin compartir", tono: "vacio" }
       : aprobacion
@@ -531,8 +531,8 @@ export default function BusinessCaseWorkspace({
             </button>
           ),
         };
-      if (frena) return { titulo: "Arregla lo que frena", texto: "Lo rojo de «Antes de subir» no deja subirla. Se arregla en el documento, abajo." };
-      if (unpublished) return { titulo: published ? "Vuelve a subirla" : "Revísala y súbela", texto: published ? "Tus cambios llegan al cliente cuando la vuelves a subir. El link no cambia." : "Cuando la subas nace el link para el cliente, en el paso Compartir." };
+      if (frena) return { titulo: "Arregla lo que frena", texto: "Lo rojo de «Antes de publicar» no deja publicarla. Se arregla en el documento, abajo." };
+      if (unpublished) return { titulo: published ? "Vuelve a publicarla" : "Revísala y publícala", texto: published ? "Tus cambios llegan al cliente cuando la vuelves a publicar. El link no cambia." : "Cuando la publiques nace el link para el cliente, en el paso Compartir." };
       return {
         titulo: "Compártela",
         texto: "El cliente ya ve esta versión. Copia el link y mira si la abre.",
@@ -543,7 +543,7 @@ export default function BusinessCaseWorkspace({
         ),
       };
     }
-    if (!compartida) return { titulo: "Súbela al cliente", texto: "El link nace al subirla, en el paso Propuesta." };
+    if (!compartida) return { titulo: "Publícala", texto: "El link nace al publicarla, en el paso Propuesta." };
     if (aprobacion?.desactualizada)
       return { titulo: "Confírmalo con el cliente", texto: "Cuéntale qué cambió desde que la aprobó. Si está de acuerdo, quita la aprobación y que la apruebe de nuevo." };
     if (aprobacion)
@@ -660,7 +660,7 @@ export default function BusinessCaseWorkspace({
                     unpublished ? "border-warn-line bg-warn-surface text-warn-ink" : "border-success-line bg-success-surface text-success-ink",
                   )}
                 >
-                  {!published ? "Sin subir" : hayCambios ? "Cambios sin subir" : "Subida, al día"}
+                  {!published ? "Sin publicar" : hayCambios ? "Cambios sin publicar" : "Publicada, al día"}
                 </span>
               )}
             </div>
@@ -698,10 +698,10 @@ export default function BusinessCaseWorkspace({
                   type="button"
                   onClick={() => void publish()}
                   disabled={publishing || generating || frena || !unpublished}
-                  title={frena ? "Arregla lo que frena en «Antes de subir»" : !unpublished ? "El cliente ya ve esta versión" : undefined}
+                  title={frena ? "Arregla lo que frena en «Antes de publicar»" : !unpublished ? "El cliente ya ve esta versión" : undefined}
                   className={BOTON_AZUL}
                 >
-                  {publishing ? "Subiendo…" : published ? "Volver a subir" : "Subir al cliente"}
+                  {publishing ? "Publicando…" : "Publicar"}
                 </button>
               )}
             </div>
@@ -737,8 +737,8 @@ export default function BusinessCaseWorkspace({
           {!isTemplate && ultima > 0 && (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {cajaQueSigue}
-              <section aria-label="Antes de subir" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
-                <span className={ROTULO}>Antes de subir</span>
+              <section aria-label="Antes de publicar" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
+                <span className={ROTULO}>Antes de publicar</span>
                 {hook.loading || !hasCanvas ? (
                   <span className="text-[13px] text-fg-muted">Revisando…</span>
                 ) : (
@@ -760,8 +760,8 @@ export default function BusinessCaseWorkspace({
                   </ul>
                 )}
                 <span className="text-xs text-fg-muted">
-                  Lo ámbar no frena la subida; lo rojo sí.
-                  {published && subidaEn ? ` El cliente ve lo que subiste el ${fechaDeVentas(subidaEn)}.` : ""}
+                  Lo ámbar no frena la publicación; lo rojo sí.
+                  {published && subidaEn ? ` El cliente ve lo que publicaste el ${fechaDeVentas(subidaEn)}.` : ""}
                 </span>
               </section>
             </div>

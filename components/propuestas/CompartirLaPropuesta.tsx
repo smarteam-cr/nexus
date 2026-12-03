@@ -87,8 +87,8 @@ export default function CompartirLaPropuesta({
           </span>
           <span className="max-w-xl text-[13px] leading-[19px] text-fg-muted">
             {acceso?.revokedAt
-              ? `Lo revocaste el ${fechaDeVentas(acceso.revokedAt)}: quien tenga el link ya no la ve. Súbela de nuevo y nace un link distinto.`
-              : "El link nace al subirla al cliente, en el paso Propuesta. Después lo copias acá y ves si la abrió o la aprobó."}
+              ? `Lo revocaste el ${fechaDeVentas(acceso.revokedAt)}: quien tenga el link ya no la ve. Publícala de nuevo y nace un link distinto.`
+              : "El link nace al publicarla, en el paso Propuesta. Después lo copias acá y ves si la abrió o la aprobó."}
           </span>
           <button
             type="button"
@@ -125,7 +125,7 @@ export default function CompartirLaPropuesta({
           </button>
         </div>
         <span className="text-xs leading-[17px] text-fg-muted">
-          Quien reciba el link puede abrirla, sin contraseña. Volver a subirla no cambia el link: quien ya lo tiene ve la versión nueva.
+          Quien reciba el link puede abrirla, sin contraseña. Volver a publicarla no cambia el link: quien ya lo tiene ve la versión nueva.
         </span>
       </section>
 
@@ -162,7 +162,7 @@ export default function CompartirLaPropuesta({
             <span className="text-sm font-semibold text-fg">
               {acceso?.lastUsedAt ? `El ${fechaDeVentas(acceso.lastUsedAt)}` : "Todavía no"}
             </span>
-            {publicadaEn && <span className="text-xs text-fg-muted">Subida el {fechaDeVentas(publicadaEn)}</span>}
+            {publicadaEn && <span className="text-xs text-fg-muted">Publicada el {fechaDeVentas(publicadaEn)}</span>}
           </div>
           <Aprobacion acceso={acceso} trabajando={trabajando} onQuitar={() => void cambiar({ clearApproval: true }, "Aprobación quitada.")} />
         </div>
@@ -170,7 +170,7 @@ export default function CompartirLaPropuesta({
 
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
         <span className="max-w-xl text-xs leading-[17px] text-fg-muted">
-          Revocar corta el link para todos. Para volver a compartirla se sube de nuevo y nace un link distinto.
+          Revocar corta el link para todos. Para volver a compartirla se publica de nuevo y nace un link distinto.
         </span>
         <button
           type="button"
@@ -196,7 +196,7 @@ export default function CompartirLaPropuesta({
           } else toast.error("No se pudo revocar.");
         }}
         title="¿Revocar el link?"
-        description="Quien tenga el link deja de ver la propuesta. Para compartirla otra vez se sube de nuevo y nace un link distinto."
+        description="Quien tenga el link deja de ver la propuesta. Para compartirla otra vez se publica de nuevo y nace un link distinto."
         confirmLabel="Revocar"
         variant="destructive"
       />
@@ -238,7 +238,7 @@ function Aprobacion({ acceso, trabajando, onQuitar }: { acceso: AccesoDeLaPropue
       </span>
       <span className="text-xs text-fg-secondary">
         {a.desactualizada
-          ? `La aprobó el ${fechaDeVentas(a.approvedAt)}. Después subiste cambios: lo que aprobó no es lo que ve hoy.`
+          ? `La aprobó el ${fechaDeVentas(a.approvedAt)}. Después publicaste cambios: lo que aprobó no es lo que ve hoy.`
           : quien && `Por ${quien}`}
       </span>
       <button

@@ -148,7 +148,7 @@ export function construirPrimerosDias(): PaginaSembrada {
       ),
       numerado("Lo que escribe la IA es un borrador. Lo que sale con nuestro nombre lo firmas tú."),
       numerado(
-        "Nada le llega al cliente hasta que lo subes: cada documento se publica por separado, con el enlace y la contraseña del proyecto.",
+        "Nada le llega al cliente hasta que lo publicas: cada documento se publica por separado, con el enlace y la contraseña del proyecto.",
       ),
       numerado("El traspaso lo escribe Ventas: tú lo lees y lo completas, no lo rehaces."),
       numerado(

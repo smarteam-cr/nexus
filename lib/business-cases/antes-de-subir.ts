@@ -82,7 +82,7 @@ export function antesDeSubir(secciones: readonly SeccionParaRevisar[], o: { hoy?
   const ocultas = secciones.length - visibles.length;
 
   if (conContenido.length === 0) {
-    return [{ nivel: "frena", texto: "Todavía no hay contenido: genera la propuesta o escríbela antes de subirla." }];
+    return [{ nivel: "frena", texto: "Todavía no hay contenido: genera la propuesta o escríbela antes de publicarla." }];
   }
 
   const avisos: AvisoAntesDeSubir[] = [];

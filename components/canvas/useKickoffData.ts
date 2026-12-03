@@ -299,12 +299,12 @@ export function useKickoffData(projectId: string, canvasId: string) {
         const r = await fetch(`/api/projects/${projectId}/publish-timeline`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reason: "Subido junto con el kickoff" }),
+          body: JSON.stringify({ reason: "Publicado junto con el kickoff" }),
         }).catch(() => null);
         if (r?.ok) setCronogramaSinSubir(false);
         else {
           const e = r ? await r.json().catch(() => null) : null;
-          setAvisoCronograma((e?.error as string | undefined) ?? "El kickoff se subió, pero el cronograma no: súbelo desde el cronograma.");
+          setAvisoCronograma((e?.error as string | undefined) ?? "El kickoff se publicó, pero el cronograma no: publícalo desde el cronograma.");
         }
       }
     } catch {

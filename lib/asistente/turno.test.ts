@@ -1019,7 +1019,7 @@ describe("⭐ E3 P5: el chat con una propuesta abierta", () => {
     expect(cola, "la doble confirmación volvió a valer también con propuesta").toContain(
       "DOBLE CONFIRMACIÓN CUANDO SE BORRA TRABAJO DE ALGUIEN Sin propuesta abierta, antes de emitir un \"fase.borrar\"",
     );
-    expect(bloque).toContain("lo ve el cliente cuando se suba el cronograma («Subir al cliente»), no al aplicar.");
+    expect(bloque).toContain("lo ve el cliente cuando se publique el cronograma («Publicar»), no al aplicar.");
     expect(plano(PROMPT), "el prompt dice que el cliente lo ve al aplicar").not.toMatch(/lo ve el cliente al aplicar/);
   });
 

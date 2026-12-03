@@ -290,7 +290,7 @@ export function lineaParaRehacerTodo(e: EstadoParaRehacerTodo): string {
   if (!e.conDetalleDeLaIA && e.publicadoAlgunaVez) {
     return (
       cabeza +
-      "hoy NO hay botón. El cronograma ya se subió al cliente y no tiene tareas de la IA, y la pantalla no " +
+      "hoy NO hay botón. El cronograma ya se publicó y no tiene tareas de la IA, y la pantalla no " +
       "ofrece generarlo de nuevo. Dilo así y atiende acá lo que pida, cambio por cambio."
     );
   }

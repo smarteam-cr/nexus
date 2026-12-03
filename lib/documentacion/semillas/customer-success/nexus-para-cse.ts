@@ -58,7 +58,7 @@ export function construirNexusParaCse(): PaginaSembrada {
         "Lees lo que se vendió. El proyecto abre en su Resumen: la última y la próxima sesión, la etapa, los pendientes y el «Resumen del proyecto». Debajo está «Información de la venta», el traspaso que escribió Ventas: léelo entero antes de hablar con el cliente.",
       ),
       numerado(
-        "Preparas el arranque. Abre el Kickoff, genéralo con IA y completa lo que es tuyo: el equipo, los canales y horarios de atención, y el cierre. Después lo subes al cliente.",
+        "Preparas el arranque. Abre el Kickoff, genéralo con IA y completa lo que es tuyo: el equipo, los canales y horarios de atención, y el cierre. Después lo publicas.",
       ),
       numerado(
         "Haces la reunión de arranque, grabada y con el título «Kick Off | Nombre del cliente», y mueves la etapa del proyecto en HubSpot.",
@@ -73,7 +73,7 @@ export function construirNexusParaCse(): PaginaSembrada {
         "Diagnosticas. Activa el Diagnóstico cuando termines de explorar: la IA lo arma con lo que se habló y tú lo revisas. Los niveles se ubican con la Escala de rendimiento. Se presenta en una sesión o en PDF.",
       ),
       numerado(
-        "Planificas. Activa la Planificación para acordarla con el cliente. Después genera el Cronograma: la IA te deja una propuesta, la comparas con «Ver como estaba antes» y decides qué aplicas. Para cambiarlo, pídeselo al chat del Asistente. Cuando esté acordado, súbelo al cliente.",
+        "Planificas. Activa la Planificación para acordarla con el cliente. Después genera el Cronograma: la IA te deja una propuesta, la comparas con «Ver como estaba antes» y decides qué aplicas. Para cambiarlo, pídeselo al chat del Asistente. Cuando esté acordado, publícalo.",
       ),
       numerado(
         "Configuras y acompañas la adopción. En Ejecución están las acciones de configuración. Cada semana marca el avance en el cronograma y atiende las alertas de Éxito del cliente.",
@@ -82,7 +82,7 @@ export function construirNexusParaCse(): PaginaSembrada {
         "Si hay desarrollo a medida o integraciones, el documento de Integraciones es el requerimiento técnico que lee Desarrollo.",
       ),
       numerado(
-        "Entregas. Activa la Entrega: la IA la redacta, y lo cumplido y lo que queda abierto salen solos del cronograma. Súbela al cliente y lleva la etapa a Entrega en HubSpot. Entre 60 y 90 días después, se vuelve a medir con la Escala.",
+        "Entregas. Activa la Entrega: la IA la redacta, y lo cumplido y lo que queda abierto salen solos del cronograma. Publícala y lleva la etapa a Entrega en HubSpot. Entre 60 y 90 días después, se vuelve a medir con la Escala.",
       ),
 
       titulo(2, "Los documentos del proyecto"),
@@ -92,15 +92,15 @@ export function construirNexusParaCse(): PaginaSembrada {
       tabla([
         ["Documento", "Cuándo", "La IA escribe", "Tú escribes o decides", "¿Lo ve el cliente?"],
         ["Información de la venta", "Al recibir la cuenta", "— (lo escribe Ventas)", "Lo lees y completas su contexto", "No"],
-        ["Kickoff", "Arranque", "El texto", "Equipo, canales, horarios y cierre", "Sí, al subirlo"],
+        ["Kickoff", "Arranque", "El texto", "Equipo, canales, horarios y cierre", "Sí, al publicarlo"],
         ["Cuestionarios", "Después del arranque (recomendado)", "El prellenado", "Qué se pregunta y a quién se lo mandas", "Sí, cada persona con su enlace"],
         ["Exploración", "Después de los cuestionarios", "Lo que sugiere de cada sesión", "Las sesiones y qué confirmas", "No"],
         ["Diagnóstico", "Al terminar de explorar", "El borrador", "La revisión y los niveles", "En sesión o PDF"],
         ["Planificación", "Antes de configurar", "El plan", "Los ajustes con el cliente", "Lo aprueba el cliente"],
-        ["Cronograma", "Siempre", "La propuesta de fases y tareas", "Qué se aplica, fechas y responsables", "Sí, al subirlo"],
+        ["Cronograma", "Siempre", "La propuesta de fases y tareas", "Qué se aplica, fechas y responsables", "Sí, al publicarlo"],
         ["Ejecución", "Configuración", "Las acciones", "El avance", "No"],
-        ["Integraciones", "Si hay desarrollo a medida", "El requerimiento técnico", "La revisión", "Sí, al subirlo"],
-        ["Entrega", "Al cierre", "El texto", "La revisión", "Sí, al subirlo"],
+        ["Integraciones", "Si hay desarrollo a medida", "El requerimiento técnico", "La revisión", "Sí, al publicarlo"],
+        ["Entrega", "Al cierre", "El texto", "La revisión", "Sí, al publicarlo"],
       ]),
       aviso(
         "advertencia",
@@ -112,8 +112,8 @@ export function construirNexusParaCse(): PaginaSembrada {
       parrafo(
         "El cliente nunca entra a Nexus. En la barra del proyecto, «Acceso del cliente» te da un enlace y una contraseña que sirven para todos sus documentos publicados; se los mandas por correo.",
       ),
-      vinneta("Cada documento se publica aparte, con «Subir al cliente». Hasta entonces no ve nada, ni los borradores."),
-      vinneta("Del cronograma ve la foto que subiste, no lo que estás cambiando."),
+      vinneta("Cada documento se publica aparte, con «Publicar». Hasta entonces no ve nada, ni los borradores."),
+      vinneta("Del cronograma ve la foto que publicaste, no lo que estás cambiando."),
       vinneta("«Revocar acceso» corta el enlace; «Regenerar» crea uno nuevo con otra contraseña."),
       vinneta("Los cuestionarios son la excepción: cada persona tiene su enlace, sin contraseña."),
 

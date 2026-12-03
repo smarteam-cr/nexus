@@ -141,9 +141,9 @@ describe("los textos de la barra", () => {
        aplicar.
        ⚠ ACTUALIZADA en L1 (2026-09-26), con esta razón: «hasta que apliques» daba a entender que aplicar publica;
        el cliente ve lo que se sube («Subir al cliente»). La misma frase va en el aviso del chat sin propuesta. */
-    expect(LINEA_DEL_CLIENTE).toBe("El cliente no ve nada hasta que subas el cronograma.");
+    expect(LINEA_DEL_CLIENTE).toBe("El cliente no ve nada hasta que publiques el cronograma.");
     expect(AVISO_SUBIR_CON_PROPUESTA).toContain("sin aplicar");
-    expect(AVISO_SUBIR_CON_PROPUESTA).toContain("si subes ahora");
+    expect(AVISO_SUBIR_CON_PROPUESTA).toContain("si publicas ahora");
     expect([TEXTO_VER_ANTES, TEXTO_VER_PROPUESTA]).toEqual(["Ver como estaba antes", "Ver la propuesta"]);
     /* Se retiró «Pedir cambio con IA» (E4): salió el aviso de la propuesta que entraba con su vista previa
        abierta (`AVISO_PROPUESTA_ABIERTA_CON_VISTA_PREVIA`), que se borró con ella. */

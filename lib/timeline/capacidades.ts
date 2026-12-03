@@ -94,7 +94,7 @@ export const ADVERTENCIAS_DEL_CRONOGRAMA: readonly AdvertenciaDeCapacidad[] = [
     gatillo: ["semana", "semanas", "alargar", "alargá", "acortar", "acortá", "duracion", "duración"],
     aviso:
       "Alargar o acortar una fase corre la fecha de cierre del proyecto. Si el cronograma ya está " +
-      "publicado, el cliente lo verá recién cuando lo vuelvas a subir.",
+      "publicado, el cliente lo verá recién cuando lo vuelvas a publicar.",
   },
 ];
 

@@ -1216,7 +1216,7 @@ export default function CronogramaCanvas({
       setPublishReasonOpen(false);
       setPublishReasonText("");
       await load();
-      toast.success(publish ? "Cronograma subido al cliente." : "Cronograma ocultado.");
+      toast.success(publish ? "Cronograma publicado." : "Cronograma ocultado.");
     } catch {
       setError("Error de conexión al publicar el cronograma.");
     } finally {
@@ -3915,7 +3915,7 @@ export default function CronogramaCanvas({
               onClick={() => setVerComoCliente((v) => !v)}
               aria-pressed={verComoCliente}
               className={verComoCliente ? BOTON_DE_HERRAMIENTA_ACTIVO : BOTON_DE_HERRAMIENTA}
-              title="La página del cronograma tal como la verá el cliente al subirla. Su título, su logo y lo que muestra se editan ahí."
+              title="La página del cronograma tal como la verá el cliente al publicarla. Su título, su logo y lo que muestra se editan ahí."
             >
               {verComoCliente ? "Volver al cronograma" : "Lo que ve el cliente"}
             </button>
@@ -4852,7 +4852,7 @@ export default function CronogramaCanvas({
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h3 className="text-sm font-semibold text-gray-100">Subir al cliente</h3>
+              <h3 className="text-sm font-semibold text-gray-100">Publicar</h3>
               <p className="text-xs text-gray-400 mt-0.5">
                 Indica qué cambió en esta versión. Queda registrado con un snapshot de lo publicado
                 para comparar después lo planificado contra lo real.
@@ -4890,7 +4890,7 @@ export default function CronogramaCanvas({
                 disabled={publishWorking || publishReasonText.trim().length === 0}
                 className="text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-40 px-4 py-1.5 rounded-lg transition-colors"
               >
-                {publishWorking ? "Subiendo…" : "Subir al cliente"}
+                {publishWorking ? "Publicando…" : "Publicar"}
               </button>
             </div>
           </div>

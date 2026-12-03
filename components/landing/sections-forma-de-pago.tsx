@@ -347,7 +347,7 @@ function CondicionesDeLaPropuestaVista({
         {(emitida || editable) && (
           <div className="stl-fp-cond">
             <dt>{t(lang, "condEmitida")}</dt>
-            <dd>{emitida || (editable ? "Se pone sola al subirla al cliente" : "")}</dd>
+            <dd>{emitida || (editable ? "Se pone sola al publicarla" : "")}</dd>
           </div>
         )}
         {filas.map((k) => (

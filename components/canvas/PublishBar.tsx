@@ -81,7 +81,7 @@ export default function PublishBar({
   unpublished = false,
   onPublish,
   publishing = false,
-  publishLabel = "Subir al cliente",
+  publishLabel = "Publicar",
   savedMessage = "Cambios guardados — el cliente todavía no los ve.",
   savingMessage = "Guardando…",
   cleanMessage = "El cliente ve la última versión.",
@@ -160,7 +160,7 @@ export default function PublishBar({
         }}
       >
         {publishing && <Spinner color="#fff" />}
-        {publishing ? "Subiendo…" : publishLabel}
+        {publishing ? "Publicando…" : publishLabel}
       </button>
     </div>
   );

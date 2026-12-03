@@ -3796,10 +3796,10 @@ export const esperaEnCurso = (rotulo: string) =>
  *  propósito (2026-09-24, «hay mucho texto»): va en la misma línea que el cierre.
  *  L1 (2026-09-26): decía «hasta que apliques» y daba a entender que aplicar publica; el cliente ve la foto
  *  que se congela al «Subir al cliente» (timeline-view.ts). La usan la barra y el aviso del chat sin propuesta. */
-export const LINEA_DEL_CLIENTE = "El cliente no ve nada hasta que subas el cronograma.";
+export const LINEA_DEL_CLIENTE = "El cliente no ve nada hasta que publiques el cronograma.";
 /** «Subir al cliente» queda libre con una propuesta abierta, con este aviso (respuesta 4 de Elías). */
 export const AVISO_SUBIR_CON_PROPUESTA =
-  "Hay una propuesta del cronograma sin aplicar (arriba del Gantt): si subes ahora, el cliente ve el cronograma sin esos cambios.";
+  "Hay una propuesta del cronograma sin aplicar (arriba del Gantt): si publicas ahora, el cliente ve el cronograma sin esos cambios.";
 /** El ÚNICO botón que alterna la vista: dice lo que vas a ver al apretarlo. */
 export const TEXTO_VER_ANTES = "Ver como estaba antes";
 export const TEXTO_VER_PROPUESTA = "Ver la propuesta";

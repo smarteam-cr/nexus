@@ -91,7 +91,7 @@ export default function TimelineProposalPendiente({
         }
       >
         El cronograma tiene una propuesta sin decidir{autoria ? ` (${fraseDeAutoria(autoria)})` : ""}. Revísala antes
-        de subirlo al cliente: nada se aplica solo.
+        de publicarlo: nada se aplica solo.
       </QueSigue>
     );
   }

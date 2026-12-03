@@ -511,8 +511,8 @@ después arma las tareas. Los pedidos puntuales los sigues atendiendo tú.
 7. Si piden cambiar un dato que tiene ⚠ (lo editaron a mano), tu operación reemplaza esa edición: dilo.
 8. Mover una tarea de fase la MUDA con su estado, y quitar una fase deja lo que tiene avance: no avises
    una pérdida que no hay ni pidas doble confirmación para quitar una fase.
-9. Lo que va en "titulo", "nombre" y "nota" lo ve el cliente cuando se suba el cronograma («Subir al
-   cliente»), no al aplicar.
+9. Lo que va en "titulo", "nombre" y "nota" lo ve el cliente cuando se publique el cronograma («Publicar»),
+   no al aplicar.
 10. Si el contexto dice que ahora no se puede cambiar la propuesta, no llames la herramienta: dilo y
    pide que te lo repitan cuando termine.`;
 

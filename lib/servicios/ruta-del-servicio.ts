@@ -256,7 +256,7 @@ export function hoyEnElEje(eje: EjeDeLaRuta, hoyISO: string): number | null {
  * (auditoría del 19 oct, prueba 31).
  */
 export function porQueNoSeSubeLaRuta(o: { esPrueba: boolean; hasAccess: boolean }): string | null {
-  if (o.esPrueba) return "Es un proyecto de prueba: no se comparte con el cliente. La ruta del servicio se sube desde el proyecto real.";
+  if (o.esPrueba) return "Es un proyecto de prueba: no se comparte con el cliente. La ruta del servicio se publica desde el proyecto real.";
   if (!o.hasAccess) return "Primero genera el acceso del cliente en «Acceso», arriba del proyecto.";
   return null;
 }

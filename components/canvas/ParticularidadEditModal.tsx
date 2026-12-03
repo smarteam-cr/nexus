@@ -13,7 +13,7 @@
  *    (nota libre que NO mueve fechas) y VISIBLE al cliente, porque se escribe para él.
  *
  * El estado del form vive acá; al Guardar emite el patch completo. El padre (CronogramaCanvas) hace
- * el POST/PATCH/DELETE y refresca. Como todo lo del cliente, llega al «Subir al cliente».
+ * el POST/PATCH/DELETE y refresca. Como todo lo del cliente, llega al «Publicar».
  */
 import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
@@ -126,8 +126,8 @@ export default function ParticularidadEditModal({
         title={creating ? "Nuevo aviso" : "Editar particularidad"}
         description={
           creating
-            ? "Escribile al cliente algo que deba saber del cronograma. Llega al cliente al «Subir al cliente»."
-            : "Ajustá el texto que verá el cliente. Los cambios llegan al cliente al «Subir al cliente»."
+            ? "Escribile al cliente algo que deba saber del cronograma. Llega al cliente al «Publicar»."
+            : "Ajustá el texto que verá el cliente. Los cambios llegan al cliente al «Publicar»."
         }
         size="md"
         footer={
@@ -240,7 +240,7 @@ export default function ParticularidadEditModal({
               className="h-4 w-4 accent-emerald-500"
             />
             <span className="text-sm text-gray-200">Visible al cliente</span>
-            <span className="text-[11px] text-gray-500">— se aplica al «Subir al cliente»</span>
+            <span className="text-[11px] text-gray-500">— se aplica al «Publicar»</span>
           </label>
         </div>
       </Modal>

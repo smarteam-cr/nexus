@@ -561,7 +561,7 @@ export default function ProjectGPS({ projectId, clientId }: { projectId: string;
     if (!canvasChips) return out;
     for (const [slug, aviso] of canvasChips.map((c): [string, AvisoDePieza | null] => [
       c.slug,
-      c.estado === "borrador" ? { corto: "sin subir", largo: "Tiene contenido, pero el cliente todavía no lo ve: falta subirlo.", tono: "neutro" } : null,
+      c.estado === "borrador" ? { corto: "sin publicar", largo: "Tiene contenido, pero el cliente todavía no lo ve: falta publicarlo.", tono: "neutro" } : null,
     ])) {
       if (aviso) out[slug] = aviso;
     }

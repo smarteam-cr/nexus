@@ -61,7 +61,7 @@ export default function SubirRutaDelServicio({ projectId, refresco }: { projectI
       <span className={ROTULO}>Ruta del servicio para el cliente</span>
       <p className="text-[13px] leading-[1.45] text-fg-secondary">
         {estado.published && estado.publishedAt
-          ? `Compartida desde el ${DIA.format(new Date(estado.publishedAt))}. Lo que cambie después lo ve cuando la vuelvas a subir.`
+          ? `Compartida desde el ${DIA.format(new Date(estado.publishedAt))}. Lo que cambie después lo ve cuando la vuelvas a publicar.`
           : "Los ciclos y sus casos de uso como Gantt, sin notas internas ni montos. Todavía no la compartiste."}
       </p>
       {noSeSube ? (
@@ -69,7 +69,7 @@ export default function SubirRutaDelServicio({ projectId, refresco }: { projectI
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <BotonBlanco onClick={() => void cambiar(true)} disabled={ocupado}>
-            {estado.published ? "Volver a subir" : "Subir al cliente"}
+            {"Publicar"}
           </BotonBlanco>
           {estado.published && (
             <BotonTexto onClick={() => void cambiar(false)} disabled={ocupado}>

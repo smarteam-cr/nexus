@@ -153,11 +153,11 @@ export const FICHA_CRONOGRAMA: Recorrido = {
   id: "ficha-cronograma",
   version: 1,
   titulo: "Cronograma",
-  descripcion: "El Gantt, la propuesta de la IA y subirlo al cliente",
+  descripcion: "El Gantt, la propuesta de la IA y publicarlo",
   rotulo: "Recorrido · Cronograma",
   invitacion: {
     titulo: "¿Te muestro cómo se trabaja el cronograma?",
-    texto: "Cómo pedirle cambios a la IA, revisar lo que propone y subirlo al cliente. Menos de un minuto.",
+    texto: "Cómo pedirle cambios a la IA, revisar lo que propone y publicarlo. Menos de un minuto.",
   },
   ruta: RUTA_DE_LA_FICHA,
   porPantalla: true,
@@ -180,8 +180,8 @@ export const FICHA_CRONOGRAMA: Recorrido = {
     },
     {
       ancla: "publicar",
-      titulo: "Subir al cliente",
-      texto: "Lo que editas se guarda solo, pero el cliente no lo ve hasta que lo subes.",
+      titulo: "Publicar",
+      texto: "Lo que editas se guarda solo, pero el cliente no lo ve hasta que lo publicas.",
       lado: "bottom-start",
     },
     {

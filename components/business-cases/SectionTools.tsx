@@ -72,7 +72,7 @@ export default function SectionTools({
   // que restaurar), así que la confirmación explícita ES el mecanismo de seguridad.
   const borrar = async () => {
     const nombre = section.titleOverride?.trim() || section.label;
-    if (!confirm(`¿Borrar la sección "${nombre}"?\n\nSe va de ESTA versión de la propuesta. Las versiones anteriores y lo que ya subiste al cliente la conservan.`)) return;
+    if (!confirm(`¿Borrar la sección "${nombre}"?\n\nSe va de ESTA versión de la propuesta. Las versiones anteriores y lo que ya publicaste la conservan.`)) return;
     const ok = await hook.removeSection(section.id);
     if (ok) toast.success("Sección borrada.");
   };

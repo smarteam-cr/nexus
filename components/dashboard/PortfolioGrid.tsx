@@ -555,7 +555,7 @@ function ActionCard({
         <KickoffPill kickoff={r.setup.kickoff} />
         <SetupPill
           state={r.setup.cronograma === "publicado" ? "done" : r.setup.cronograma === "borrador" ? "draft" : "missing"}
-          label={r.setup.cronograma === "publicado" ? <><IconCheck className="w-3 h-3" />Cronograma</> : r.setup.cronograma === "borrador" ? "Cronograma sin subir" : "Sin cronograma"}
+          label={r.setup.cronograma === "publicado" ? <><IconCheck className="w-3 h-3" />Cronograma</> : r.setup.cronograma === "borrador" ? "Cronograma sin publicar" : "Sin cronograma"}
         />
         {/* D-12: el borrador de avance que nadie confirma hace más de una semana. */}
         {r.avanceSinConfirmarDias !== null && avanceSinConfirmarVencido(r.avanceSinConfirmarDias) && (
@@ -643,7 +643,7 @@ function NodataRow({ r }: { r: PortfolioRow }) {
           <KickoffPill kickoff={s.kickoff} />
           <SetupPill
             state={s.cronograma === "publicado" ? "done" : s.cronograma === "borrador" ? "draft" : "missing"}
-            label={s.cronograma === "publicado" ? <><IconCheck className="w-3 h-3" />Cronograma</> : s.cronograma === "borrador" ? "Cronograma sin subir" : "Sin cronograma"}
+            label={s.cronograma === "publicado" ? <><IconCheck className="w-3 h-3" />Cronograma</> : s.cronograma === "borrador" ? "Cronograma sin publicar" : "Sin cronograma"}
           />
         </div>
       </Link>
