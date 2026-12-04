@@ -91,14 +91,16 @@ export default function RecorridoDelDocumento({
     if (ok) setBorradores((b) => ({ ...b, [paso.key]: "" }));
     return ok;
   };
-  /* Moverse de paso guarda lo escrito: dejar un comentario no exige un clic más. Si no se pudo guardar, no se mueve. */
+  /* Moverse de paso guarda lo escrito: dejar un comentario no exige un clic más. Si no se pudo guardar (el tope de
+     comentarios, la red), se mueve igual: lo escrito queda en su paso para volver a intentarlo, y el error ya se avisó.
+     Nunca deja a la persona atrapada en un paso (revisión del 4 dic). */
   const ir = async (a: number) => {
-    if (!(await guardar())) return;
+    await guardar();
     setI(Math.max(0, Math.min(a, total)));
   };
-  /* Salir (el botón o Esc) también guarda: lo escrito no se pierde sin aviso. */
+  /* Salir (el botón o Esc) también intenta guardar, y sale igual: el error, si lo hubo, ya se avisó. */
   const salir = async () => {
-    if (!(await guardar())) return;
+    await guardar();
     onCerrar();
   };
 
