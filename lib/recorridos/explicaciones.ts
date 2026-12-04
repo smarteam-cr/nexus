@@ -87,7 +87,7 @@ function cyrb53(t: string, semilla: number): string {
  * La versión de las reglas: entra en la huella, así un cambio de las reglas (o del modelo) rehace las explicaciones
  * guardadas la próxima vez que alguien abre el recorrido. Súbela al cambiar `REGLAS_DEL_RECORRIDO` o `MODELO_DEL_RECORRIDO`.
  */
-export const VERSION_DEL_RECORRIDO = 6;
+export const VERSION_DEL_RECORRIDO = 7;
 
 /** La huella de una sección: su título y su data. Cambia si cambia cualquiera de los dos (también lo que le falta). */
 export function huellaDeLaSeccion(s: Pick<SeccionParaExplicar, "titulo" | "data">): string {
@@ -169,6 +169,7 @@ export const REGLAS_DEL_RECORRIDO = [
   "- Palabras de todos los días: nada de markdown, viñetas, títulos ni comillas largas. Sin saludos ni cierre.",
   "- En español: nada de palabras en inglés cuando hay una en español (disparador y no trigger, de punta a punta y no end-to-end), salvo los nombres de sistemas y de objetos de HubSpot.",
   "- No afirmes que algo funciona, está probado o está listo si la sección no lo dice: el documento es un diseño, no una prueba.",
+  "- Nunca uses nombres internos de campos (headline, subhead, hallazgo, chips, tags, eyebrow, cta, items, filas, celdas): habla de lo que se ve en la página («el título», «la frase de abajo del título», «las etiquetas», «el rótulo de arriba», «el botón», «la tabla»).",
   "",
   'Responde SOLO un JSON: {"explicaciones":[{"key":"<la key>","texto":"<la explicación>"}]}, una entrada por sección pedida, en el mismo orden.',
 ].join("\n");
@@ -335,6 +336,26 @@ export function contenidoParaExplicar(data: unknown): string {
   return t.length <= TOPE_DEL_CONTENIDO ? t : `${t.slice(0, TOPE_DEL_CONTENIDO - aviso.length)}${aviso}`;
 }
 
+/**
+ * Los nombres internos de los campos, por lo que se ve en la página (4 dic: en producción se colaban «el subhead», «el
+ * hallazgo» en la explicación). Se aplica a la guía, al propósito y al contenido antes de mandarlos.
+ */
+const NOMBRES_DE_CAMPO: readonly [RegExp, string][] = [
+  [/`?\bheadline\b`?/gi, "el título"],
+  [/`?\bsubhead\b`?/gi, "la frase de abajo del título"],
+  [/`?\beyebrow\b`?/gi, "el rótulo de arriba del título"],
+  [/`?\b(?:tags|chips)\b`?/gi, "las etiquetas"],
+  [/`?\bbuttonLabel\b`?/gi, "el texto del botón"],
+  [/`?\bcta\b`?/gi, "el botón"],
+  [/\bel hallazgo\b/gi, "la frase principal"],
+  [/\bhallazgo\b/gi, "frase principal"],
+];
+
+/** El texto sin nombres internos de campos (ver `NOMBRES_DE_CAMPO`). */
+export function sinNombresDeCampo(texto: string): string {
+  return NOMBRES_DE_CAMPO.reduce((t, [re, por]) => t.replace(re, por), texto);
+}
+
 /** El mensaje con las secciones a explicar, cada una con su propósito, su guía, lo que le falta y lo que dice hoy. */
 export function pedidoDelRecorrido(o: { documento: string; cliente: string; secciones: readonly SeccionParaExplicar[] }): string {
   const bloques = o.secciones.map((s) => {
@@ -342,10 +363,10 @@ export function pedidoDelRecorrido(o: { documento: string; cliente: string; secc
     return [
       `### key: ${s.key}`,
       `Título: ${s.titulo}`,
-      s.proposito.trim() ? `Para qué sirve: ${recortar(s.proposito, 400)}` : "",
-      s.guia.trim() ? `Cómo se escribe (guía; sus ejemplos son de otros clientes): ${recortar(s.guia, TOPE_DE_LA_GUIA)}` : "",
+      s.proposito.trim() ? `Para qué sirve: ${sinNombresDeCampo(recortar(s.proposito, 400))}` : "",
+      s.guia.trim() ? `Cómo se escribe (guía; sus ejemplos son de otros clientes): ${sinNombresDeCampo(recortar(s.guia, TOPE_DE_LA_GUIA))}` : "",
       falta ? `Lo que le falta: ${falta}` : "",
-      `Contenido de hoy:\n${contenidoParaExplicar(s.data)}`,
+      `Contenido de hoy:\n${sinNombresDeCampo(contenidoParaExplicar(s.data))}`,
     ]
       .filter(Boolean)
       .join("\n");
