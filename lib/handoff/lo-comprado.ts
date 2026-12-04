@@ -276,6 +276,15 @@ export function sinMontos(texto: string): string {
   return limpio;
 }
 
+/**
+ * Solo los MONTOS fuera (US$, $, ₡, USD, CRC, «por 3800 dólares»), sin cortar nada más: para el texto ENTERO de una
+ * reunión que va a un documento que lee el cliente (el diseño de la integración, 4 dic). `sinMontos` corta desde la
+ * primera palabra de negociación, y eso se comería media transcripción.
+ */
+export function quitarMontos(texto: string): string {
+  return texto.replace(MONTO_EN_EL_TEXTO, "").replace(/\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ");
+}
+
 function items(x: unknown, reunion: string[]): ItemConCita[] {
   if (!Array.isArray(x)) return [];
   const out: ItemConCita[] = [];
@@ -387,7 +396,7 @@ export function limitaALosGeneradores(lc: LoComprado | null): boolean {
 }
 
 /** Para quién se arma el bloque: cambia solo la última línea de la regla. */
-export type LectorDeLoComprado = "diagnosis" | "planning" | "timeline";
+export type LectorDeLoComprado = "diagnosis" | "planning" | "timeline" | "integration-design";
 
 const QUE_NO_HACER: Record<LectorDeLoComprado, string> = {
   diagnosis:
@@ -396,6 +405,9 @@ const QUE_NO_HACER: Record<LectorDeLoComprado, string> = {
     "Lo que se configura, se construye y se capacita en este plan sale SOLO de lo comprado. Lo que las reuniones, el diagnóstico, la exploración o el handoff mencionan fuera de esto no entra al plan; a lo sumo, una línea como oportunidad para después.",
   timeline:
     "Las fases y las tareas salen SOLO de lo comprado. No armes fases ni tareas para lo ofrecido sin comprar, aunque una reunión lo mencione.",
+  // El diseño de la integración (4 dic): lo que se integra sale de lo comprado.
+  "integration-design":
+    "Las tramas, los objetos y lo que cambia salen SOLO de lo comprado. Lo ofrecido sin comprar va, a lo sumo, en la fase 2; nunca como una trama de la primera entrega.",
 };
 
 /**

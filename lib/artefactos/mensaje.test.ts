@@ -127,6 +127,23 @@ describe("el mensaje con que se genera una copia", () => {
     expect(m.indexOf("REUNIONES")).toBeLessThan(m.indexOf("⛔ FRONTERA"));
   });
 
+  it("⭐ con una fuente principal (el diseño de la integración, 4 dic): detrás de la frontera, antes de todo lo demás, y las elegidas precisan", () => {
+    const m = mensajeDeLaCopia(
+      base({ tipo: tipoDeArtefacto("integration-design")!, fuentePrincipal: "LA REUNIÓN DE HANDOFF", reuniones: "SESIÓN DE ARQUITECTURA", notas: "NOTA", memoria: "MEMORIA" }),
+    );
+    const orden = ["⛔ REGLA", "LA REUNIÓN DE HANDOFF", "SESIÓN DE ARQUITECTURA", "=== HANDOFF ESCRITO DEL PROYECTO", "NOTA", "MEMORIA"].map((t) => m.indexOf(t));
+    expect(orden.every((i) => i > -1)).toBe(true);
+    expect([...orden].sort((x, y) => x - y)).toEqual(orden);
+    expect(m).not.toContain("la fuente PRINCIPAL de este documento");
+    expect(m).toContain("donde no coincida, manda la reunión");
+    // Sin elegidas ni documentos que alimenten, la regla igual va delante: la reunión de handoff es interna.
+    const solo = mensajeDeLaCopia(base({ fuentePrincipal: "LA REUNIÓN DE HANDOFF" }));
+    expect(solo.indexOf("⛔ REGLA")).toBeGreaterThan(-1);
+    expect(solo.indexOf("⛔ REGLA")).toBeLessThan(solo.indexOf("LA REUNIÓN DE HANDOFF"));
+    // Sin fuente principal, el mensaje de siempre.
+    expect(mensajeDeLaCopia(base())).toBe(mensajeDeLaCopia(base({ fuentePrincipal: "" })));
+  });
+
   it("cada tipo que admite copias sabe de qué tipos se alimenta, y solo de tipos que existen", () => {
     for (const t of tiposCreablesEnElProyecto()) {
       expect(TIPOS_QUE_LO_ALIMENTAN[t.id], t.id).toBeDefined();

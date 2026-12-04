@@ -291,6 +291,7 @@ export default function LandingView({
   onReorder,
   onDuplicate,
   renderOverlay,
+  renderAntesDeLaSeccion,
 }: {
   config: LandingConfig;
   ctx: LandingContext;
@@ -314,6 +315,11 @@ export default function LandingView({
   // Modo edición: controles por sección (IA / limpiar) que el workspace inyecta en
   // la esquina de cada sección. No se usa en el render externo (read).
   renderOverlay?: (key: string) => React.ReactNode;
+  /**
+   * Modo edición: un aviso del equipo ARRIBA del cuerpo de cada sección, con su data (el recuadro de lo que le falta, en el
+   * diseño de la integración: lib/landing/lo-que-falta.ts). En lectura no se llama: el cliente y el PDF no lo ven.
+   */
+  renderAntesDeLaSeccion?: (key: string, data: unknown) => React.ReactNode;
   /**
    * Paleta del documento. "internal" = grises + un solo ámbar (los documentos que el
    * CLIENTE NO ve: exploración, implementación, planificación).
@@ -466,6 +472,7 @@ export default function LandingView({
       </div>
     ) : (
       <>
+      {editable && renderAntesDeLaSeccion?.(def.key, raw)}
       {aviso}
       <Comp
         data={data}

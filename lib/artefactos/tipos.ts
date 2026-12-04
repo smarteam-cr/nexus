@@ -154,10 +154,13 @@ export const SECCIONES_DEL_MAPA_DE_INTEGRACION = [
 ] as const;
 
 /**
- * El DISEÑO DE LA INTEGRACIÓN (etapa B de docs/diseno-de-integracion-plan.md, Elías, 4 dic): un documento de la EMPRESA,
- * no de un proyecto, para que exista antes del proyecto (Ventas lo empieza en la preventa de un prospecto y el CSE lo
- * encuentra en la ficha el día del handoff). Uno por empresa: el índice único parcial (clientId, slug) lo sostiene. Dos
- * vistas, «Para el negocio» y «Para quien integra», y los tres diagramas (components/landing/configs/diseno-integracion.defs.ts).
+ * El DISEÑO DE LA INTEGRACIÓN (etapa B de docs/diseno-de-integracion-plan.md, Elías, 4 dic): dos vistas, «Para el negocio» y
+ * «Para quien integra», y los tres diagramas (components/landing/configs/diseno-integracion.defs.ts).
+ *   · En un PROYECTO (el giro del 4 dic: es un artefacto, como el kickoff): se crea en «+ Nuevo artefacto», con las copias que
+ *     se quieran, y lo escribe la IA (lib/artefactos/generar-server.ts), con la reunión de handoff de la empresa primero
+ *     (lib/diseno-integracion/fuente-principal-server.ts). Cada copia nace con `slug = NULL` y `tipoArtefacto`.
+ *   · De la EMPRESA (Documentos de la empresa), uno por empresa, escrito a mano: el índice único parcial (clientId, slug)
+ *     lo sostiene, y solo ahí aplica (una copia de proyecto no tiene slug).
  */
 export const TIPO_DISENO_DE_INTEGRACION = "integration-design";
 
@@ -296,7 +299,6 @@ export const TIPOS: readonly TipoDeArtefacto[] = [
         nombre: "Mapa de integración",
         paraQue: "Lo que hay que firmar antes de construir: el alcance, la arquitectura, el identificador único, el mapa de campos, cuándo se sincroniza y lo que falta que entreguen.",
         secciones: SECCIONES_DEL_MAPA_DE_INTEGRACION,
-        recomendada: true,
       },
       {
         id: "integracion-completa",
@@ -311,9 +313,9 @@ export const TIPOS: readonly TipoDeArtefacto[] = [
     nombre: "Diseño de la integración",
     conArticulo: "un diseño de la integración",
     paraQue:
-      "Cómo queda una integración con HubSpot, en dos vistas: para el negocio (lo que se compró, qué cambia, la historia de un caso, lo que falta decidir) y para quien integra (el modelo de objetos, las etapas y las tramas). De la empresa: existe antes del proyecto.",
-    copias: "una",
-    duenos: ["empresa"],
+      "Cómo queda la integración con HubSpot, en dos vistas: para el negocio (lo que se compró, qué cambia, la historia de un caso, lo que falta decidir) y para quien integra (el modelo de objetos, las etapas y las tramas). Lo escribe la IA desde la reunión de handoff; lo que se firma para construir va en el Requerimiento técnico.",
+    copias: "varias",
+    duenos: ["proyecto", "empresa"],
     clientFacing: true,
     vive: "canvas",
     pieza: null,
@@ -325,6 +327,7 @@ export const TIPOS: readonly TipoDeArtefacto[] = [
         id: "diseno-integracion",
         nombre: "Diseño de la integración",
         paraQue: "Las dos vistas completas, con la historia, el modelo de objetos y las tramas dibujados.",
+        recomendada: true,
       },
     ],
     estructurales: ["portada", "cierre"],

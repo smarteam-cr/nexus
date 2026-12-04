@@ -16,6 +16,8 @@ export const TIPOS_QUE_LO_ALIMENTAN: Readonly<Record<string, readonly string[]>>
   "adoption-plan": ["diagnosis", "planning"],
   roadmap: ["diagnosis", "planning"],
   "tech-requirements": ["planning"],
+  // El diseño de la integración (4 dic): el requerimiento técnico y la planificación precisan objetos, campos y etapas.
+  "integration-design": ["tech-requirements", "planning"],
   delivery: ["diagnosis", "planning"],
 };
 
@@ -79,6 +81,12 @@ export interface PartesDelMensaje {
   memoria: string;
   alimentan: ReadonlyArray<{ tipo: string; texto: string }>;
   cierreDeFrontera: string;
+  /**
+   * La fuente que MANDA sobre todo lo demás, cuando el tipo la tiene (el diseño de la integración, 4 dic: la reunión interna
+   * de handoff del cliente, lib/diseno-integracion/fuente-principal-server.ts). Va primero entre las fuentes, detrás de la
+   * frontera; las reuniones elegidas y el handoff escrito pasan a precisarla. "" o sin esto: el mensaje de siempre.
+   */
+  fuentePrincipal?: string;
 }
 
 export function mensajeDeLaCopia(p: PartesDelMensaje): string {
@@ -97,13 +105,23 @@ export function mensajeDeLaCopia(p: PartesDelMensaje): string {
      rotuladas como la fuente principal, y el handoff queda como el LÍMITE de lo vendido. Las que entraron solas (nadie
      eligió) siguen detrás del handoff, como antes. */
   const conFoco = tieneFoco(p);
+  const principal = (p.fuentePrincipal ?? "").trim();
   const sinHandoff = "(Sin handoff. No inventes alcance: marca con ⚠️ Por validar lo que no esté en las fuentes.)";
-  /* ⛔ La regla va DELANTE de lo que alimenta y de las reuniones elegidas: la exploración es interna (lo que se supuso, de
-     dónde salió cada dato) y sin reuniones ni notas no habría ninguna frontera en el mensaje. */
-  if (conFoco || p.alimentan.some((a) => a.texto.trim())) {
+  /* ⛔ La regla va DELANTE de lo que alimenta, de las reuniones elegidas y de la fuente principal: la exploración y la
+     reunión de handoff son internas (lo que se supuso, los precios) y sin reuniones ni notas no habría ninguna frontera. */
+  if (conFoco || principal || p.alimentan.some((a) => a.texto.trim())) {
     partes.push(`${p.frontera}\nLo que una de estas fuentes marque como supuesto o sin verificar NUNCA se afirma como hecho.`);
   }
-  if (conFoco) {
+  if (principal) {
+    partes.push(principal);
+    // Con una fuente que manda, las elegidas y el handoff escrito la precisan: ninguno es «la fuente principal».
+    if (conFoco) {
+      partes.push(
+        `=== LAS REUNIONES ELEGIDAS POR EL EQUIPO (dan el detalle: sistemas, campos, volúmenes y reglas; nada de acá agranda lo comprado ni cambia el centro del diseño) ===\n${p.reuniones.trim()}`,
+      );
+    }
+    partes.push(`=== HANDOFF ESCRITO DEL PROYECTO (lo vendido: precisa la reunión de handoff de arriba; donde no coincida, manda la reunión) ===\n${p.handoff.trim() || sinHandoff}`);
+  } else if (conFoco) {
     partes.push(`=== LAS REUNIONES ELEGIDAS POR EL EQUIPO (la fuente PRINCIPAL de este documento: de acá sale su contenido; nada de acá agranda lo vendido) ===\n${p.reuniones.trim()}`);
     partes.push(
       `=== HANDOFF DEL PROYECTO (lo vendido, del proyecto ENTERO: es el LÍMITE de lo que este documento puede prometer, no su contenido; lo que no toque el foco de las reuniones elegidas no va) ===\n${p.handoff.trim() || sinHandoff}`,

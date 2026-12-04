@@ -18,9 +18,10 @@ import { DIAGNOSTICO_DEF_BY_KEY } from "@/components/landing/configs/diagnostico
 import { ADOPCION_DEF_BY_KEY } from "@/components/landing/configs/adopcion.defs";
 import { INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/integracion.defs";
 import { HOJA_DE_RUTA_DEF_BY_KEY } from "@/components/landing/configs/hoja-de-ruta.defs";
+import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
 import { ENTREGA_DEF_BY_KEY_CON_ADICIONALES, PLANIFICACION_DEF_BY_KEY_CON_ADICIONALES } from "@/components/landing/configs/plantillas-adicionales.defs";
 import { esCustomKey, originalDeLaCopia } from "@/lib/landing/custom-sections";
-import { admiteCopias, TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION, tipoDeArtefacto } from "./tipos";
+import { admiteCopias, TIPO_DISENO_DE_INTEGRACION, TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION, tipoDeArtefacto } from "./tipos";
 
 /** Las defs de cada tipo que se puede compartir por enlace. La exploración no está: es interna. */
 const DEFS_DEL_ENLACE: Readonly<Record<string, Record<string, BCSectionDef>>> = {
@@ -30,6 +31,8 @@ const DEFS_DEL_ENLACE: Readonly<Record<string, Record<string, BCSectionDef>>> = 
   [TIPO_PLAN_DE_ADOPCION]: ADOPCION_DEF_BY_KEY,
   [TIPO_REQUERIMIENTO_TECNICO]: INTEGRACION_DEF_BY_KEY,
   [TIPO_HOJA_DE_RUTA]: HOJA_DE_RUTA_DEF_BY_KEY,
+  // Una copia del diseño de la integración (4 dic): sus dos vistas salen enteras; el `__falta` de cada sección no viaja.
+  [TIPO_DISENO_DE_INTEGRACION]: DISENO_INTEGRACION_DEF_BY_KEY,
   delivery: ENTREGA_DEF_BY_KEY_CON_ADICIONALES,
 };
 

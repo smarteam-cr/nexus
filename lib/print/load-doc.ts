@@ -49,7 +49,8 @@ import { SYSTEM_SUBJECT, esAdminDeRoles } from "@/lib/roles/access";
 import { ROLE_CONTENT_KEYS } from "@/components/landing/configs/roles.defs";
 import { filasCtxFaltantes, type CanalesConContenido } from "./ctx-rows";
 import { isBlank } from "@/lib/landing/is-blank";
-import { printDocType } from "./doc-types";
+import { printDocType, tipoQueImprimeLaCopia } from "./doc-types";
+import { sinLoQueFalta } from "@/lib/landing/lo-que-falta";
 import { CRONOGRAMA_PORTADA } from "@/components/landing/configs/cronograma.defs";
 import type { PrintDocType } from "./doc-types";
 
@@ -218,8 +219,8 @@ export async function loadPrintDoc(
         select: { id: true, sections: true, slug: true, tipoArtefacto: true, name: true, titulo: true, disabledAt: true },
       })
     : null;
-  // El requerimiento técnico: una copia imprime con el adaptador que tiene todas sus secciones (`integration`).
-  const tipoDelPedido = tipo.id === "integration" ? "tech-requirements" : tipo.id;
+  // El requerimiento técnico (`integration`) y el diseño de la integración imprimen sus copias con un tipo de impresión propio.
+  const tipoDelPedido = tipoQueImprimeLaCopia(tipo.id);
   if (pedido && (!elegido || elegido.disabledAt || tipoDelDocumento(elegido) !== tipoDelPedido)) return null;
   const canvas = elegido
     ? { id: elegido.id, sections: elegido.sections }
@@ -291,12 +292,14 @@ export async function loadPrintDoc(
       blocks: s.blocks.map((b) => ({
         blockType: b.blockType,
         content: b.content,
-        data:
+        // Lo que le falta a la sección es del equipo (lib/landing/lo-que-falta.ts): el papel no lo lleva.
+        data: sinLoQueFalta(
           assignments && s.key === HORARIOS_KEY
             ? applyAssignments(b.data, assignments)
             : dropProseCompara && s.key !== COMPARA_KEY
               ? stripProseCompara(b.data)
               : b.data,
+        ),
       })),
     }));
 
@@ -639,7 +642,12 @@ async function cargarDocumentoDeLaEmpresa(tipo: PrintDocType, canvasId: string, 
   });
   const rows: PrintRow[] = secciones
     .filter((s) => !ocultas.has(s.key))
-    .map((s) => ({ key: s.key, titleOverride: s.titleOverride, eyebrowOverride: s.eyebrowOverride, blocks: s.blocks }));
+    .map((s) => ({
+      key: s.key,
+      titleOverride: s.titleOverride,
+      eyebrowOverride: s.eyebrowOverride,
+      blocks: s.blocks.map((b) => ({ ...b, data: sinLoQueFalta(b.data) })),
+    }));
   /* Sin `ctx.diagnostico`: la línea de la portada del diagnóstico de un proyecto («Cliente · Fecha · Versión · Estado») no
      va en el de la empresa, porque ni su editor ni su enlace la muestran (y un documento de la empresa no se aprueba: el
      PDF diría «Borrador» para siempre). El PDF es lo que el CSE ve, que es lo que ve la empresa (ARCHITECTURE §1-WEB 6). */

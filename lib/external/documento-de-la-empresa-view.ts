@@ -16,6 +16,7 @@ import { prisma } from "@/lib/db/prisma";
 import { hiddenKeysFrom } from "@/lib/business-cases/section-briefs";
 import type { LandingSectionRow } from "@/components/landing/build-landing";
 import { getBrandLogos } from "./smarteam-logo";
+import { sinLoQueFalta } from "@/lib/landing/lo-que-falta";
 import { esPiezaDeLaEmpresa } from "@/lib/clients/documentos-de-la-empresa-compartir";
 
 export interface DocumentoDeLaEmpresaViewData {
@@ -77,7 +78,7 @@ export async function documentoDeLaEmpresaParaElToken(token: string): Promise<Do
         key: s.key,
         titleOverride: s.titleOverride ?? null,
         eyebrowOverride: s.eyebrowOverride ?? null,
-        blocks: s.blocks.map((b) => ({ blockType: b.blockType, content: b.content, data: b.data })) as LandingSectionRow["blocks"],
+        blocks: s.blocks.map((b) => ({ blockType: b.blockType, content: b.content, data: sinLoQueFalta(b.data) })) as LandingSectionRow["blocks"],
       })),
   };
 }

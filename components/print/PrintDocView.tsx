@@ -141,6 +141,8 @@ const ADAPTADORES: Record<string, Adaptador> = {
   /* Los documentos de la EMPRESA (2026-12-04), con el adaptador que comparten con su editor y su enlace. El diseño de la
      integración va ENTERO: las dos vistas, una detrás de la otra (las pestañas son de la pantalla). */
   "integration-design": { config: buildDisenoIntegracionConfig, sections: buildDisenoIntegracionSections },
+  // Una copia del diseño en un proyecto (4 dic): el mismo adaptador, las dos vistas enteras.
+  "project-integration-design": { config: buildDisenoIntegracionConfig, sections: buildDisenoIntegracionSections },
   "company-diagnosis": { config: buildDiagnosticoConfig, sections: buildDiagnosticoSections, ctx: ctxDelDiagnosticoImpreso },
 };
 

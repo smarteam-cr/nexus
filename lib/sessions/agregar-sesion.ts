@@ -224,6 +224,8 @@ export async function prepararReunionParaElCliente(i: {
   clientId: string;
   actorEmail: string | null;
   exigir?: TextoQueSeExige;
+  /** Qué alimenta, para el mensaje del rechazo («esta preventa» por defecto; «este documento» una copia, 4 dic). */
+  destino?: string;
 }): Promise<ResultadoDeAgregar> {
   const session = await prisma.firefliesSession.findUnique({
     where: { id: i.sessionId },
@@ -245,7 +247,7 @@ export async function prepararReunionParaElCliente(i: {
   if (belongsToClient(session, i.clientId)) return { ok: true };
   const sinDuenio = session.resolvedClientId === null && session.manualClientId === null;
   if (!sinDuenio) {
-    return { ok: false, status: 400, error: "Esa reunión es de otro cliente: no puede alimentar esta preventa. Si está mal asignada, corrígela en Sesiones." };
+    return { ok: false, status: 400, error: `Esa reunión es de otro cliente: no puede alimentar ${i.destino ?? "esta preventa"}. Si está mal asignada, corrígela en Sesiones.` };
   }
   const categorias = await prisma.sessionCategory.findMany({ select: { domains: true, kind: true } });
   const motivo = motivoParaNoAdoptar(

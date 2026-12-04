@@ -17,7 +17,7 @@ import {
 import { adaptadorDelTipo } from "@/components/artefactos/adaptadores";
 import { DISENO_INTEGRACION_SECTION_DEFS } from "@/components/landing/configs/diseno-integracion.defs";
 import { TIPO_DISENO_DE_INTEGRACION, tipoDeArtefacto } from "@/lib/artefactos/tipos";
-import { printDocDeLaEmpresa, printDocType } from "@/lib/print/doc-types";
+import { impresionDeLaCopia, printDocDeLaEmpresa, printDocType, tipoQueImprimeLaCopia } from "@/lib/print/doc-types";
 import { configDeLaVista } from "./vistas";
 import { HISTORIA_DE_EJEMPLO } from "./ejemplo";
 import { historiaVacia, modeloVacio, tramasVacias } from "./secciones";
@@ -41,7 +41,13 @@ describe("un solo adaptador para el editor, el enlace y el PDF", () => {
   });
 
   it("el editor y el enlace eligen el adaptador por la pieza del documento, no uno fijo", () => {
-    for (const rel of ["components/clients/DocumentoDeLaEmpresaWorkspace.tsx", "components/external/DocumentoDeLaEmpresaClientView.tsx"]) {
+    for (const rel of [
+      "components/clients/DocumentoDeLaEmpresaWorkspace.tsx",
+      "components/external/DocumentoDeLaEmpresaClientView.tsx",
+      // Una copia en un proyecto (4 dic): su editor y su enlace, con las dos pestañas.
+      "components/artefactos/ArtefactoWorkspace.tsx",
+      "components/external/ArtefactoClientView.tsx",
+    ]) {
       const src = leer(rel);
       expect(src, rel).toContain("adaptadorDelTipo(");
       expect(src, `${rel} volvió a fijar el adaptador del diagnóstico`).not.toContain("buildDiagnosticoConfig");
@@ -57,6 +63,14 @@ describe("un solo adaptador para el editor, el enlace y el PDF", () => {
     expect(tipo?.id).toBe("integration-design");
     expect(tipo?.scope).toBe("company-document");
     expect(printDocType("integration-design")).toBe(tipo);
+    // Una copia en un proyecto imprime con su propio tipo (autoriza por el proyecto), con los mismos builders.
+    expect(bloque).toContain('"project-integration-design": { config: buildDisenoIntegracionConfig, sections: buildDisenoIntegracionSections }');
+    expect(impresionDeLaCopia(TIPO_DISENO_DE_INTEGRACION)).toBe("project-integration-design");
+    expect(printDocType("project-integration-design")).toMatchObject({ scope: "project-piece", pieceSlug: null, palette: "brand" });
+    expect(tipoQueImprimeLaCopia("project-integration-design")).toBe(TIPO_DISENO_DE_INTEGRACION);
+    expect(impresionDeLaCopia("tech-requirements")).toBe("integration");
+    expect(tipoQueImprimeLaCopia("integration")).toBe("tech-requirements");
+    expect(impresionDeLaCopia("roadmap")).toBe("roadmap");
     // El diagnóstico de la empresa salió gratis por el mismo camino.
     expect(printDocDeLaEmpresa("diagnosis")?.id).toBe("company-diagnosis");
     expect(printDocDeLaEmpresa("planning")).toBeNull();

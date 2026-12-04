@@ -30,7 +30,7 @@ describe("tipos: el set y lo que admite cada uno", () => {
       "kickoff · varias · proyecto · cliente",
       "planning · varias · proyecto · cliente",
       "tech-requirements · varias · proyecto · cliente",
-      "integration-design · una · empresa · cliente",
+      "integration-design · varias · proyecto+empresa · cliente",
       "adoption-plan · varias · proyecto · cliente",
       "roadmap · varias · proyecto+empresa · cliente",
       "delivery · varias · proyecto · cliente",
@@ -76,6 +76,7 @@ describe("tipos: el set y lo que admite cada uno", () => {
       "kickoff",
       "planning",
       "tech-requirements",
+      "integration-design",
       "adoption-plan",
       "roadmap",
       "delivery",
@@ -117,7 +118,10 @@ describe("tipos: el set y lo que admite cada uno", () => {
     expect(plantillaDelTipo("diagnosis")?.id).toBe("diagnostico-esencial");
     expect(plantillaDelTipo("planning")?.id).toBe("planificacion");
     expect(plantillaDelTipo("adoption-plan")?.id).toBe("adopcion-equipo-comercial");
-    expect(plantillaDelTipo("tech-requirements")?.id).toBe("integracion-mapa");
+    /* Sin recomendada desde el 4 dic: el Diseño de la integración es el que se recomienda para contar una integración, y el
+       requerimiento técnico vuelve a abrir en su plantilla de siempre. */
+    expect(plantillaDelTipo("tech-requirements")?.id).toBe("integraciones");
+    expect(plantillaDelTipo("integration-design")).toMatchObject({ id: "diseno-integracion", recomendada: true });
     expect(plantillaDelTipo("planning", "adopcion-tecnica")).toBeNull();
     expect(tipoDeArtefacto("no-existe")).toBeNull();
   });
@@ -329,13 +333,16 @@ describe("catálogo de secciones por tipo (congelado)", () => {
   });
 });
 
-describe("el diseño de la integración (Elías, 4 dic): un documento de la empresa", () => {
-  it("es de la empresa y uno solo: no se crea en un proyecto ni admite copias", () => {
+describe("el diseño de la integración (Elías, 4 dic): un artefacto del proyecto, y también de la empresa", () => {
+  it("se crea en «+ Nuevo artefacto» como entregable, con las copias que se quieran, y sigue siendo de la empresa", () => {
     const t = tipoDeArtefacto("integration-design")!;
-    expect(t.duenos).toEqual(["empresa"]);
-    expect(t.copias).toBe("una");
-    expect(admiteCopias("integration-design")).toBe(false);
-    expect(tiposCreablesEnElProyecto().map((x) => x.id)).not.toContain("integration-design");
+    expect(t.duenos).toEqual(["proyecto", "empresa"]);
+    expect(t.copias).toBe("varias");
+    expect(t).toMatchObject({ clase: "entregable", clientFacing: true, permiso: "desarrollo", contextoDe: "tech-requirements", pieza: null });
+    expect(admiteCopias("integration-design")).toBe(true);
+    expect(tiposCreablesEnElProyecto("entregable").map((x) => x.id)).toContain("integration-design");
+    // Una sola plantilla, la recomendada.
+    expect(plantillasDelTipo("integration-design").map((p) => `${p.id} · ${p.recomendada ? "recomendada" : ""}`)).toEqual(["diseno-integracion · recomendada"]);
   });
 
   it("nace con su catálogo entero, sembrando solo el cierre (lo demás lo escribe la persona o, después, el agente)", () => {

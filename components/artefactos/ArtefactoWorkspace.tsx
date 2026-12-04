@@ -9,8 +9,12 @@
  * MISMO motor con el MISMO adaptador del tipo (components/artefactos/adaptadores.ts, que comparten la vista del enlace y
  * el PDF: quien escribe ve lo que se comparte), edita por id, y genera por su propia puerta
  * (`/artefactos/[canvasId]/generar`). «Mejorar con IA» es el assist de siempre (`canvas-assist`, por id).
+ *
+ * Un tipo con vistas (el diseño de la integración, 4 dic) muestra arriba sus dos pestañas, pinta una a la vez y reordena
+ * dentro de la abierta sin mover la otra (lib/diseno-integracion/vistas.ts). Y una sección con lo que le falta
+ * (lib/landing/lo-que-falta.ts) lleva arriba su recuadro ámbar, con el botón que la regenera sola (`seccion`).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import LandingView, { type LandingSectionData } from "@/components/landing/LandingView";
 import type { LandingContext } from "@/components/landing/types";
 import { useCanvasSections } from "@/components/canvas/useCanvasSections";
@@ -21,6 +25,10 @@ import { useToast } from "@/components/ui/Toast";
 import { adaptadorDelTipo } from "./adaptadores";
 import AgregarSeccion from "@/components/canvas/AgregarSeccion";
 import { tipoDeArtefacto } from "@/lib/artefactos/tipos";
+import { PestanasDeLaVista, idDeLaPestana } from "@/components/landing/diseno-integracion/PestanasDeLaVista";
+import { configDeLaVista, ordenDespuesDeReordenarLaVista, tieneVistas, type Vista } from "@/lib/diseno-integracion/vistas";
+import { loQueFalta } from "@/lib/landing/lo-que-falta";
+import FaltaDeLaSeccion from "./FaltaDeLaSeccion";
 
 /** La píldora del chrome del motor: el mismo look que «Ocultar» (components/business-cases/SectionTools.tsx). */
 const PILDORA_DE_BORRAR = {
@@ -73,6 +81,8 @@ export default function ArtefactoWorkspace({
   const [confirmando, setConfirmando] = useState(false);
   const [marca, setMarca] = useState<Partial<LandingContext> | null>(null);
   const [resultados, setResultados] = useState<NonNullable<LandingContext["diagnostico"]>["resultados"]>(undefined);
+  const [vista, setVista] = useState<Vista>("negocio");
+  const idDelPanel = useId();
 
   // El nombre y el logo del cliente: los mismos que abre el enlace (quien escribe ve lo que se comparte).
   useEffect(() => {
@@ -153,20 +163,27 @@ export default function ArtefactoWorkspace({
     };
   }, [leerCorrida, vigilar]);
 
-  const generar = async () => {
+  /** Todo el documento, o solo una sección (`seccion`, con lo que contó la persona en `instrucciones`). */
+  const generar = async (solo?: { seccion: string; instrucciones: string }): Promise<boolean> => {
     const r = await fetch(base, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify(solo ? { seccion: solo.seccion, instrucciones: solo.instrucciones || null } : {}),
     }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as { runId?: string; error?: string } | null;
-    if (!r?.ok || !j?.runId) return toast.error(j?.error ?? "No se pudo empezar. Inténtalo de nuevo.");
+    if (!r?.ok || !j?.runId) {
+      toast.error(j?.error ?? "No se pudo empezar. Inténtalo de nuevo.");
+      return false;
+    }
     setCorrida({ id: j.runId, estado: "RUNNING", fase: "Empezando…", error: null });
     vigilar();
+    return true;
   };
 
   const idPorKey = useMemo(() => new Map(cs.sections.map((s) => [s.key, s.id])), [cs.sections]);
-  const config = useMemo(() => adaptador?.config(cs.sections.map((s) => s.key)) ?? null, [adaptador, cs.sections]);
+  const completa = useMemo(() => adaptador?.config(cs.sections.map((s) => s.key)) ?? null, [adaptador, cs.sections]);
+  const conVistas = !!completa && tieneVistas(completa.sections);
+  const config = useMemo(() => (completa && conVistas ? configDeLaVista(completa, vista) : completa), [completa, conVistas, vista]);
   const sections: LandingSectionData[] = useMemo(() => {
     if (!adaptador) return [];
     const built = adaptador.sections(cs.sections);
@@ -192,10 +209,10 @@ export default function ArtefactoWorkspace({
   const conDeLaIa = cs.sections.some((s) => s.blocks.some((b) => b.source === "AGENT"));
   const conAlgo = cs.sections.some((s) => s.key !== "cierre" && s.blocks.length > 0);
   const generando = corrida?.estado === "RUNNING";
-  const portada = config?.sections[0]?.key;
+  const portada = completa?.sections[0]?.key;
   const estructurales: readonly string[] = t?.estructurales ?? [];
 
-  if (!adaptador || !config) {
+  if (!adaptador || !config || !completa) {
     return <Alert variant="danger">Este documento es de un tipo que todavía no se puede abrir acá ({tipo}).</Alert>;
   }
   if (cs.loading) {
@@ -273,7 +290,12 @@ export default function ArtefactoWorkspace({
           }}
         />
       )}
-      <div inert={generando} className={`stl ${adaptador.palette === "internal" ? "stl-internal" : ""} overflow-hidden rounded-xl border border-line`}>
+      {conVistas && <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} />}
+      <div
+        inert={generando}
+        className={`stl ${adaptador.palette === "internal" ? "stl-internal" : ""} overflow-hidden rounded-xl border border-line`}
+        {...(conVistas ? { id: idDelPanel, role: "tabpanel", "aria-labelledby": idDeLaPestana(idDelPanel, vista) } : {})}
+      >
         <LandingView
           key={nonce}
           config={config}
@@ -312,8 +334,16 @@ export default function ArtefactoWorkspace({
             if (id) void cs.setHidden(id, hidden);
           }}
           onReorder={(keys) => {
-            const ids = [portada ? idPorKey.get(portada) : undefined, ...keys.map((k) => idPorKey.get(k))].filter((x): x is string => !!x);
+            /* Con vistas, `keys` son solo las de la pestaña abierta: las de la otra se quedan en sus lugares. */
+            const orden = conVistas ? ordenDespuesDeReordenarLaVista(completa.sections.filter((d) => !d.pinned).map((d) => d.key), keys) : keys;
+            const ids = [portada ? idPorKey.get(portada) : undefined, ...orden.map((k) => idPorKey.get(k))].filter((x): x is string => !!x);
             if (ids.length) cs.reorderSections(ids);
+          }}
+          // Lo que le falta a la sección, con el botón que la regenera sola. Solo el editor: el cliente no lo ve.
+          renderAntesDeLaSeccion={(key, data) => {
+            const falta = loQueFalta(data);
+            if (!falta) return null;
+            return <FaltaDeLaSeccion falta={falta} ocupado={generando} onRegenerar={(contexto) => generar({ seccion: key, instrucciones: contexto })} />;
           }}
           onDuplicate={(key) => {
             const id = idPorKey.get(key);

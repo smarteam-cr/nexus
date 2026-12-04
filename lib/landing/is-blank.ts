@@ -95,6 +95,8 @@ export const NO_CONTENIDO = new Set([
   // El porqué de una sección vacía (2026-10-29, lib/landing/por-que-vacia.ts): un aviso para el EQUIPO de que el agente no
   // encontró con qué llenarla. Sin esta entrada, la sección vacía con su porqué se publicaría como un título sin nada abajo.
   "__porQueVacia",
+  // Lo que le falta a la sección (lib/landing/lo-que-falta.ts, 4 dic): un aviso del equipo, como el de arriba.
+  "__falta",
 ]);
 
 /** Una sección está "en blanco" si todos sus strings y arrays lo están. */

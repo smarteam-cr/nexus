@@ -218,7 +218,8 @@ describe("varias copias de un tipo en un proyecto", () => {
     // El cierre curado nace sembrado.
     expect(await prisma.canvasBlock.count({ where: { section: { canvasId: adopcion.canvasId, key: "cierre" } } })).toBe(1);
 
-    const integracion = await crearCopia({ projectId: proyecto.id, tipo: "tech-requirements", porEmail: null });
+    // Con su plantilla elegida: desde el 4 dic el «Mapa de integración» ya no es la recomendada (lo es el Diseño de la integración).
+    const integracion = await crearCopia({ projectId: proyecto.id, tipo: "tech-requirements", plantillaId: "integracion-mapa", porEmail: null });
     const keysI = (await prisma.canvasSection.findMany({ where: { canvasId: integracion.canvasId }, select: { key: true } })).map((s) => s.key);
     expect(keysI).toContain("mapa_integracion");
     expect(keysI).not.toContain("estimacion");

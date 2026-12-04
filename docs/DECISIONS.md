@@ -18982,8 +18982,8 @@ lo aprobó el 4 dic.
   el canvas; `slugDeLaEmpresa` dice qué pieza imprime). El gate busca el canvas solo entre los de una empresa y de esa
   pieza, y pide `guardAccessToClient` de esa empresa; ajeno o de otra pieza es 404. Salió gratis el del diagnóstico de la
   empresa (`company-diagnosis`). Mismas reglas que los demás: contenido vivo, sin lo oculto ni lo DRAFT.
-- **No entra al enlace de un artefacto de proyecto** (`secciones-del-enlace.ts`): ese enlace es de las copias de un
-  proyecto y este tipo no tiene. Se comparte con el enlace de la empresa (la foto publicada), como el diagnóstico.
+- **El de la empresa se comparte con el enlace de la empresa** (la foto publicada), como el diagnóstico. Desde el giro
+  de abajo, una copia en un proyecto se comparte además con el enlace de su artefacto (`secciones-del-enlace.ts`).
 - **«Mejorar con IA» queda registrado** (`DOC_DE_LOS_TIPOS_NUEVOS`): sus tres especificaciones son puro esquema, sin
   estado curado anidado, así que el merge superficial no borra nada. Su editor de la empresa no lo ofrece todavía.
 - **Los dibujos no se achican en el PDF** (revisión del 4 dic): la hoja deja unos 934 px útiles y el PDF no puede
@@ -18994,3 +18994,43 @@ lo aprobó el 4 dic.
   su enlace la muestran, y un documento de la empresa no se aprueba (diría «Borrador» para siempre).
 - **Una sección de diagrama sin nada que dibujar no se publica**, ni su título: su `vacia` es la misma función que usa su
   componente (`historiaVacia`, `modeloVacio`, `tramasVacias` en `lib/diseno-integracion/secciones.ts`).
+
+## El diseño de la integración es un artefacto del proyecto, y lo escribe la IA (2026-12-04, el giro)
+
+Elías, 4 dic (lo quiere mostrar al equipo en el proyecto real de Cemaco): el diseño se crea en «+ Nuevo artefacto» del
+proyecto, como el kickoff o la Planificación, y funciona como cualquier copia (generar, regenerar, contexto adicional,
+historial de versiones, enlace y PDF). El de la empresa (arriba) se queda como está, escrito a mano.
+
+- **El tipo admite copias de proyecto** (`duenos: ["proyecto", "empresa"]`, `copias: "varias"`, una sola plantilla,
+  recomendada). Una copia nace con `slug = NULL` y `tipoArtefacto`; el índice único (clientId, slug) solo toca al de la
+  empresa. La plantilla «Mapa de integración» del requerimiento técnico deja de ser la recomendada (el requerimiento abre
+  en «Integraciones»): contar cómo queda una integración es este documento; lo que se firma para construir, el
+  requerimiento.
+- **Las tres superficies de la copia, con sus dos vistas**: el editor (`ArtefactoWorkspace`) y el enlace
+  (`ArtefactoClientView`) con las pestañas; el PDF, las dos una detrás de la otra, con un tipo de impresión propio
+  (`project-integration-design`: `integration-design` es el de la empresa y autoriza por la empresa;
+  `impresionDeLaCopia` en `lib/print/doc-types.ts`, como `integration` del requerimiento).
+- **La fuente que manda es la reunión INTERNA de handoff del cliente, buscada en TODA la empresa**
+  (`lib/diseno-integracion/fuente-principal-server.ts`): por `getClientSessions(clientId)` del cliente del proyecto, solo
+  las ocurridas, con la regla de título de `reunionesDeHandoff`. En la empresa y no en el proyecto porque en Cemaco
+  («Sales & Service Handoff | CEMACO») está ligada a OTRO proyecto de la cuenta. Va entera hasta el tope de
+  `textoDeLaReunionDeHandoff`, sin montos (`quitarMontos`: no depende de que la IA obedezca), marcada «⭐ FUENTE PRINCIPAL»,
+  detrás de la frontera; si un proyecto del cliente ya tiene una lectura de «lo comprado» de esa misma reunión, se suma sin
+  pagar otra. Lo demás que arma una copia (el handoff escrito, las elegidas, las notas, la memoria, el requerimiento y la
+  planificación) PRECISA: con fuente principal, las elegidas dejan de ser «la fuente principal» (`mensajeDeLaCopia`,
+  `fuentePrincipal`).
+- **Una reunión interna sin dueño se suma a la copia a mano** (el contexto adicional de una copia solo ofrecía las del
+  proyecto): «+ Sumar una reunión interna sin dueño» busca con `session-candidates/sin-duenio` y la suma por la puerta de
+  la preventa (`prepararReunionParaElCliente`: se ADOPTA para el cliente del proyecto solo si nadie de afuera estuvo y no
+  cuelga de otro cliente; una de otro cliente se rechaza). Se guarda en la entry `__deLaEmpresa` de la copia, sin vínculo
+  al proyecto (no le cambia el handoff ni la memoria del proyecto), y se lee por el chokepoint de la empresa: una que hoy
+  es de otro cliente se cae sola. Es de todas las copias, no solo de este tipo.
+- **Cada sección dice qué le falta** (`__falta`, `lib/landing/lo-que-falta.ts`): la IA lo escribe en `__faltas` (una o
+  dos frases: qué dato falta y a quién preguntárselo) en vez de inventar. El editor lo pinta arriba de la sección en un
+  recuadro ámbar con «Agregar contexto y regenerar», que regenera SOLO esa sección por la misma puerta de generar la copia
+  (`seccion`), con las mismas fuentes y lo que escribió la persona como fuente. No se usó «✨ Mejorar con IA» por sección:
+  el assist lee solo el handoff, no la reunión de handoff ni las elegidas, y propone en el chat en vez de reescribir. El
+  cliente nunca lo ve: no cuenta como contenido y el enlace, el enlace de la empresa y el PDF lo sacan (`sinLoQueFalta`).
+- **Los ejemplos de las guías son de forma, no de contenido** (prueba con Cemaco): la primera corrida copió «se reintenta
+  hasta 3 veces» de un ejemplo de la guía de las reglas; nadie lo había dicho. Las guías lo dicen ahora, y `si_falla` va
+  solo si alguien lo definió.
