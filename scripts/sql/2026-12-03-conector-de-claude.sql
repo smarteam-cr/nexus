@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS "ConexionDeClaude" (
   "accesoVence"            TIMESTAMP(3),
   "refrescoHuella"         TEXT,
   "refrescoVence"          TIMESTAMP(3),
-  "refrescosUsados"        TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  "refrescosUsados"        TEXT[] DEFAULT ARRAY[]::TEXT[],
   "refrescadaEn"           TIMESTAMP(3),
   "ultimoUsoEn"            TIMESTAMP(3),
   "cortadaEn"              TIMESTAMP(3),
@@ -47,6 +47,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ConexionDeClaude_codigoHuella_key" ON "Conexi
 CREATE UNIQUE INDEX IF NOT EXISTS "ConexionDeClaude_accesoHuella_key" ON "ConexionDeClaude" ("accesoHuella");
 CREATE UNIQUE INDEX IF NOT EXISTS "ConexionDeClaude_refrescoHuella_key" ON "ConexionDeClaude" ("refrescoHuella");
 CREATE INDEX IF NOT EXISTS "ConexionDeClaude_appUserId_createdAt_idx" ON "ConexionDeClaude" ("appUserId", "createdAt");
+-- Para reconocer un refresco ya usado sin recorrer la tabla (el canje es público).
+CREATE INDEX IF NOT EXISTS "ConexionDeClaude_refrescosUsados_idx" ON "ConexionDeClaude" USING GIN ("refrescosUsados");
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ConexionDeClaude_appUserId_fkey') THEN

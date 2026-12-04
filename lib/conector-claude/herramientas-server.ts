@@ -34,6 +34,7 @@ import { resumenDeReunion } from "@/lib/contexto/material-cronograma";
 import { buscarEnReunionesDe } from "@/lib/busqueda/buscar-server";
 import { ubicarLaCita } from "@/lib/chat-de-nexus/respuesta";
 import { proyectoNavegableWhere } from "@/lib/projects/scope";
+import { can } from "@/lib/auth/permissions/engine";
 import { TAMANO_DE_PARTE, TIPO, definir, dia, idDeCuenta, laCuenta, noExiste, sinTildes } from "./base-server";
 
 export { NO_EXISTE, TAMANO_DE_PARTE, type Herramienta, type Resultado } from "./base-server";
@@ -118,7 +119,9 @@ export const MEMORIA_DE_LA_CUENTA = definir({
       proyecto = { id: p.id, nombre: p.name };
       texto = (await memoriaDelProyecto(p.id, { lector: "conector" })).texto;
     } else {
-      texto = (await memoriaDeLaCuenta(c.id, { lector: "conector" })).texto;
+      // Lo de la preventa (lo aprendido y lo que anotó el equipo en ella), solo con su permiso: como la herramienta «preventa».
+      const sinPreventa = !(await can(ctx.persona, "preventa", "read"));
+      texto = (await memoriaDeLaCuenta(c.id, { lector: "conector", ...(sinPreventa ? { sinPartes: ["preventa", "equipo"] } : {}) })).texto;
     }
     return {
       ok: true,

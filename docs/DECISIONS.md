@@ -17473,7 +17473,10 @@ revirtió.
   - **Lo publicado se lee de la columna de la foto**, con los normalizadores puros: nunca por las lecturas del portal, que
     piden el token del cliente, anotan el uso y crean la foto si falta. Y solo si el cliente lo ve HOY: «Dejar de
     compartir» vacía el campo de publicación del proyecto y deja la foto; con el campo vacío no está publicado. Qué pieza
-    ve el cliente sale de la lista única (`lib/pieces/registry.ts`, `clientFacing`).
+    ve el cliente sale de la lista única (`lib/pieces/registry.ts`, `clientFacing`). Cada documento se arma como su vista
+    del portal: el kickoff, su foto sin lo oculto (por id o clave); la planificación y la entrega, su foto sin las
+    secciones ocultas del canvas; el diagnóstico, la última versión presentada; el desarrollo, en vivo lo confirmado; la
+    propuesta y La escala, solo con su enlace vigente (y La escala, si se le muestra al cliente).
 
 ## El Resumen con mejor criterio: el problema que cruza equipos, cada equipo con su peso y la cuenta con tus cifras (2026-11-24)
 

@@ -308,11 +308,14 @@ export async function memoriaDeLaCuenta(
   /**
    * `sinNotasDeLaPreventa` (25 nov): «Ubicar» manda las notas de su preventa aparte, como fuentes que se citan; en «Lo que
    * confirmó el equipo» van solo las de las otras preventas de la empresa.
+   * `sinPartes` (3 dic): lo que ESTA persona no puede leer, encima de lo que el lector ya excluye (el conector de Claude
+   * saca lo de la preventa a quien no tiene `preventa.read`).
    */
-  opts: { lector: LectorDeMemoria; projectId?: string | null; tambienLeer?: readonly ClaveDeParte[]; sinNotasDeLaPreventa?: string | null },
+  opts: { lector: LectorDeMemoria; projectId?: string | null; tambienLeer?: readonly ClaveDeParte[]; sinNotasDeLaPreventa?: string | null; sinPartes?: readonly ClaveDeParte[] },
 ): Promise<MemoriaArmada> {
   const c = consumidorDeLaMemoria(opts.lector);
   const sinPartes = partesExcluidas(c.sinPartes, opts.tambienLeer);
+  for (const p of opts.sinPartes ?? []) sinPartes.add(p);
   const datos = await cargarDatosDeLaCuenta(clientId, queCargar(c.alcance), {
     proyectoActualId: opts.projectId ?? null,
     sinPartes,

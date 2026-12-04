@@ -468,8 +468,9 @@ claude.ai o claude.com. Detalle de las decisiones: DECISIONS «Nexus como conect
 cita), `documentos-server.ts` (`documento`) y `cuenta-server.ts` (tareas, preventa, negocios y personas). Todas con
 `readOnlyHint`, una cuenta por llamada, verificada con `exigirCliente`, y las reuniones por la regla única de pertenencia.
 
-**Lo que `documento` no cubre todavía:** el borrador de La escala y de la propuesta (se leen solo publicadas), la
-versión presentada del diagnóstico (`VersionDeDocumento`), los cuestionarios, el perfil de puesto y el plan general. La
+**Lo que `documento` no cubre todavía:** el borrador de La escala y de la propuesta (se leen solo publicadas), los
+cuestionarios, el perfil de puesto y el plan general. Lo publicado se arma como la vista del portal de cada documento,
+y solo si el cliente lo ve hoy (DECISIONS «Nexus como conector de Claude»). La
 `preventa` da las sesiones de la guía con su objetivo, no las preguntas que arma la IA al abrir la guía (esa lectura
 junta mucho y no se probó que no escriba).
 
@@ -478,6 +479,9 @@ día por persona; una fila por llamada en `LlamadaDelConector`.
 
 **SQL:** `scripts/sql/2026-12-03-conector-de-claude.sql` (dos tablas con RLS). Aplicado en la base local y en
 `nexus_test`; **no en producción**.
+
+**Revisión (`/revisar`, 3 dic):** una pasada normal (1 grave, 10 medios, 12 bajos) y una ligera sobre los arreglos (2
+medios de lo publicado y 7 más); todo arreglado con su prueba. Prueba de rojo: 39 candados, todos en rojo al romperlos.
 
 ### Fase 2 · Piloto de dos semanas con tres personas (sin código)
 

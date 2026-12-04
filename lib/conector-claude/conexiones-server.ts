@@ -34,6 +34,8 @@ const s = (n: number) => n * 1_000;
 const ANOTAR_USO_CADA_MS = 60_000;
 /** El último refresco usado que vuelve dentro de este tiempo es un reintento de Claude, no un robo. */
 const GRACIA_DEL_REFRESCO_MS = 60_000;
+/** Al cortar, las huellas no sirven más: se borran (y el historial de refrescos no crece para siempre). */
+const SIN_TOKENS = { accesoHuella: null, refrescoHuella: null, codigoHuella: null, refrescosUsados: [] as string[] };
 /** Cuántas huellas de refrescos usados se guardan (uno por hora durante 30 días son 720). */
 const REFRESCOS_RECORDADOS = 1_000;
 
@@ -131,7 +133,7 @@ export async function refrescar(q: { refreshToken?: string; clientId?: string; r
     const vieja = await prisma.conexionDeClaude.findFirst({ where: { refrescosUsados: { has: huella } }, select: { id: true, cortadaEn: true, refrescadaEn: true, refrescosUsados: true } });
     const reintento = vieja?.refrescosUsados[0] === huella && !!vieja.refrescadaEn && ahora.getTime() - vieja.refrescadaEn.getTime() <= GRACIA_DEL_REFRESCO_MS;
     if (vieja && !vieja.cortadaEn && !reintento) {
-      await prisma.conexionDeClaude.update({ where: { id: vieja.id }, data: { cortadaEn: ahora, cortadaPorEmail: "reuso-del-refresco" } });
+      await prisma.conexionDeClaude.update({ where: { id: vieja.id }, data: { cortadaEn: ahora, cortadaPorEmail: "reuso-del-refresco", ...SIN_TOKENS } });
       console.warn(`[conector] refresco ya usado en la conexión ${vieja.id}: se cortó`);
     }
     return fallo("invalid_grant", "El refresh_token no sirve.");
@@ -177,14 +179,14 @@ export async function revocarPorToken(token: string | undefined, clientId: strin
   const h = huellaDe(token);
   const c = await prisma.conexionDeClaude.findFirst({ where: { OR: [{ accesoHuella: h }, { refrescoHuella: h }] }, select: { id: true, clienteOAuth: true } });
   if (!c || (clientId && clientId !== c.clienteOAuth)) return;
-  await prisma.conexionDeClaude.updateMany({ where: { id: c.id, cortadaEn: null }, data: { cortadaEn: ahora, cortadaPorEmail: "desde-claude" } });
+  await prisma.conexionDeClaude.updateMany({ where: { id: c.id, cortadaEn: null }, data: { cortadaEn: ahora, cortadaPorEmail: "desde-claude", ...SIN_TOKENS } });
 }
 
 /** «Cortar» desde Nexus. Solo la conexión propia, o cualquiera para quien ve todas. Devuelve si cortó algo. */
 export async function cortarConexion(q: { conexionId: string; quien: { appUserId: string; email: string }; veTodas: boolean }, ahora = new Date()): Promise<boolean> {
   const r = await prisma.conexionDeClaude.updateMany({
     where: { id: q.conexionId, cortadaEn: null, ...(q.veTodas ? {} : { appUserId: q.quien.appUserId }) },
-    data: { cortadaEn: ahora, cortadaPorEmail: q.quien.email, accesoHuella: null, refrescoHuella: null, codigoHuella: null },
+    data: { cortadaEn: ahora, cortadaPorEmail: q.quien.email, ...SIN_TOKENS },
   });
   return r.count === 1;
 }

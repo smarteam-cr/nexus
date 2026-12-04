@@ -28,6 +28,8 @@ import { hiddenKeysFrom } from "@/lib/business-cases/section-briefs";
 import { paginaDeLaFoto } from "@/lib/exploraciones/escala-publicada";
 import { piezasDeLaPagina, textoDeLasPiezas } from "@/lib/exploraciones/impacto-en-la-escala";
 import { estadoConElCliente } from "@/lib/exploraciones/hitos-de-la-escala-server";
+import { seMuestraAlCliente } from "@/lib/exploraciones/escala-para-el-cliente-server";
+import { ultimaVersionPresentada } from "@/lib/external/diagnostico-view";
 import { DE_LA_PREVENTA } from "@/lib/exploraciones/marco";
 import { proyectoNavegableWhere } from "@/lib/projects/scope";
 import { pieceBySlug } from "@/lib/pieces/registry";
@@ -81,8 +83,11 @@ function textoDeLaFoto(sections: { key: string; label: string; titleOverride: st
     .join("\n\n");
 }
 
-/** Las secciones de la foto de una propuesta (`{ sections: [{ key, label, blocks }] }`, sin ids): tolerante a lo viejo. */
-function seccionesDeLaPropuesta(raw: unknown): Parameters<typeof textoDeLaFoto>[0] {
+/**
+ * Las secciones de una foto con la forma `{ sections: [{ key, label?, titleOverride?, blocks }] }` (sin ids: la de la
+ * planificación, la entrega, el diagnóstico presentado y la propuesta). El rótulo, del propio dato o de `rotulos`.
+ */
+function seccionesDeLaFoto(raw: unknown, rotulos: ReadonlyMap<string, string> = new Map()): Parameters<typeof textoDeLaFoto>[0] {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
   const secciones = Array.isArray(o?.sections) ? (o.sections as unknown[]) : [];
   return secciones.flatMap((x) => {
@@ -93,7 +98,7 @@ function seccionesDeLaPropuesta(raw: unknown): Parameters<typeof textoDeLaFoto>[
     return [
       {
         key: s.key,
-        label: typeof s.label === "string" ? s.label : s.key,
+        label: typeof s.label === "string" ? s.label : (rotulos.get(s.key) ?? s.key),
         titleOverride: typeof s.titleOverride === "string" ? s.titleOverride : null,
         blocks: bloques.flatMap((b) =>
           b && typeof b === "object" && typeof (b as Record<string, unknown>).blockType === "string"
@@ -161,7 +166,7 @@ async function documentoDelProyecto(c: Cuenta, tipo: keyof typeof DEL_PROYECTO, 
 
   const canvas = await prisma.projectCanvas.findFirst({
     where: { projectId: p.id, ...canvasOf(slug) },
-    select: { sections: true, publishedSnapshot: true, publishedSnapshotAt: true, estadoDocumento: true, versionDocumento: true, contentUpdatedAt: true },
+    select: { id: true, sections: true, publishedSnapshot: true, publishedSnapshotAt: true, estadoDocumento: true, versionDocumento: true, contentUpdatedAt: true },
   });
   const estado = {
     publicadoEl,
@@ -170,10 +175,44 @@ async function documentoDelProyecto(c: Cuenta, tipo: keyof typeof DEL_PROYECTO, 
   };
   if (version === "borrador") return { proyecto: p, texto: await loadCanvasContext(p.id, slug), estado };
   if (!esDelCliente(slug)) return interno;
-  if (!seVeHoy) return { proyecto: p, texto: "", estado };
-  const foto = canvas ? normalizeKickoffSnapshot(canvas.publishedSnapshot) : null;
-  const ocultas = tipo === "kickoff" ? new Set(proyecto?.hiddenKickoffKeys ?? []) : hiddenKeysFrom(canvas?.sections ?? null);
-  return { proyecto: p, texto: foto ? textoDeLaFoto(foto.sections, ocultas) : "", estado };
+  if (!seVeHoy || !canvas) return { proyecto: p, texto: "", estado };
+  return { proyecto: p, texto: await loPublicado(tipo, p.id, slug, canvas, proyecto?.hiddenKickoffKeys ?? []), estado };
+}
+
+/**
+ * Lo que ve el cliente de un documento del proyecto, armado como lo arma CADA vista del portal (sin su token, sin anotar
+ * el uso y sin crear nada):
+ *  - kickoff: la foto, sin lo oculto en `hiddenKickoffKeys` (por id de sección o por su clave), como kickoff-view.ts;
+ *  - planificación y entrega: la foto, sin las secciones ocultas en el Json vivo del canvas, como snapshot-de-documento.ts;
+ *  - diagnóstico: la última versión PRESENTADA o aprobada (no la foto del canvas), como diagnostico-view.ts;
+ *  - desarrollo: en vivo, lo confirmado de las secciones visibles, como desarrollo-view.ts.
+ */
+async function loPublicado(tipo: TipoDeDocumento, projectId: string, slug: string, canvas: { id: string; sections: unknown; publishedSnapshot: unknown }, ocultasDelKickoff: readonly string[]): Promise<string> {
+  const ocultasDelCanvas = hiddenKeysFrom(canvas.sections);
+  const rotulos = rotulosDelCanvas(canvas.sections);
+  if (tipo === "kickoff") {
+    const foto = normalizeKickoffSnapshot(canvas.publishedSnapshot);
+    const ocultas = new Set(ocultasDelKickoff);
+    return foto ? textoDeLaFoto(foto.sections.filter((x) => !ocultas.has(x.id)), ocultas) : "";
+  }
+  if (tipo === "planificacion" || tipo === "entrega") return textoDeLaFoto(seccionesDeLaFoto(canvas.publishedSnapshot, rotulos), ocultasDelCanvas);
+  if (tipo === "diagnostico") {
+    const presentada = await ultimaVersionPresentada(canvas.id);
+    return presentada?.foto ? textoDeLaFoto(seccionesDeLaFoto({ sections: presentada.foto.secciones }, rotulos), ocultasDelCanvas) : "";
+  }
+  if (tipo === "desarrollo") return loadCanvasContext(projectId, slug, { onlyConfirmed: true, soloVisibles: true });
+  return "";
+}
+
+/** El rótulo de cada sección, del Json vivo del canvas (`[{ key, label }]`). */
+function rotulosDelCanvas(sections: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of Array.isArray(sections) ? sections : []) {
+    if (e && typeof e === "object" && typeof (e as { key?: unknown }).key === "string" && typeof (e as { label?: unknown }).label === "string") {
+      out.set((e as { key: string }).key, (e as { label: string }).label);
+    }
+  }
+  return out;
 }
 
 /** La escala publicada de la cuenta (la de su preventa) y qué respondió el cliente. */
@@ -183,14 +222,18 @@ async function laEscala(c: Cuenta) {
     where: { clientId: c.id, ...DE_LA_PREVENTA },
     orderBy: [{ archivadaEn: { sort: "asc", nulls: "first" } }, { updatedAt: "desc" }],
     take: 5,
-    select: { id: true, accesoALaEscala: { select: { publicada: true, publicadaEn: true } } },
+    select: { id: true, accesoALaEscala: { select: { publicada: true, publicadaEn: true, revokedAt: true } } },
   });
   const con = exploraciones.find((x) => x.accesoALaEscala?.publicada) ?? exploraciones[0];
   if (!con) return { texto: "", estado: {} };
-  const pagina = paginaDeLaFoto(con.accesoALaEscala?.publicada ?? null);
+  /* Lo que ve el cliente HOY, como escala-view.ts: el enlace sin revocar y la página que se le muestra (seMuestraAlCliente).
+     Si no, la foto queda guardada pero el cliente no la ve. */
+  const laVeHoy = !!con.accesoALaEscala && !con.accesoALaEscala.revokedAt && (await seMuestraAlCliente(con.id));
+  const pagina = laVeHoy ? paginaDeLaFoto(con.accesoALaEscala?.publicada ?? null) : null;
   const respuesta = await estadoConElCliente(con.id);
   const estado = {
     publicadoEl: iso(con.accesoALaEscala?.publicadaEn),
+    enlaceVigente: laVeHoy,
     presentadaEl: respuesta.presentadaEl,
     respuestaDelCliente: respuesta.respuesta,
     ...(respuesta.aceptado ? { aceptadaEl: respuesta.aceptado.en, conCambios: respuesta.aceptado.conCambios, notaDelCliente: respuesta.aceptado.nota } : {}),
@@ -206,7 +249,17 @@ async function laPropuesta(c: Cuenta, pedida: string | undefined) {
     where: { clientId: c.id, ...(pedida ? { id: pedida } : {}) },
     orderBy: [{ publishedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
     take: 10,
-    select: { id: true, name: true, status: true, publishedAt: true, publishedSnapshot: true, approvedAt: true, approvedByName: true, approvedSnapshotAt: true },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      publishedAt: true,
+      publishedSnapshot: true,
+      approvedAt: true,
+      approvedByName: true,
+      approvedSnapshotAt: true,
+      access: { select: { revokedAt: true, expiresAt: true } },
+    },
   });
   if (pedida && !filas.length) return null;
   const bc = filas[0];
@@ -219,7 +272,10 @@ async function laPropuesta(c: Cuenta, pedida: string | undefined) {
       ? { aprobadaEl: iso(bc.approvedAt), aprobadaPor: bc.approvedByName, ...(bc.publishedAt && bc.approvedSnapshotAt && bc.publishedAt > bc.approvedSnapshotAt ? { aproboOtraVersion: true } : {}) }
       : {}),
   };
-  return { texto: textoDeLaFoto(seccionesDeLaPropuesta(bc.publishedSnapshot), new Set()), estado, otras };
+  // Lo que ve el cliente HOY: publicada y con su enlace vigente (Ventas lo puede revocar y la foto queda guardada).
+  const a = bc.access;
+  const laVeHoy = !!bc.publishedAt && !!a && !a.revokedAt && (!a.expiresAt || a.expiresAt > new Date());
+  return { texto: laVeHoy ? textoDeLaFoto(seccionesDeLaFoto(bc.publishedSnapshot), new Set()) : "", estado: { ...estado, enlaceVigente: laVeHoy }, otras };
 }
 
 export const DOCUMENTO = definir({

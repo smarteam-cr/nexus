@@ -2669,6 +2669,7 @@ model ConexionDeClaude {
   llamadas               LlamadaDelConector[]
 
   @@index([appUserId, createdAt])
+  @@index([refrescosUsados], type: Gin)
 }
 
 /// Una llamada a una herramienta del conector: quién, qué herramienta, qué cuenta pidió, cuándo y cuánto devolvió. Sin

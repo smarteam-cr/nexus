@@ -221,6 +221,52 @@ describe("las lecturas nuevas de la fase 1, dentro de la cuenta propia", () => {
     expect((await prisma.projectTimeline.findUniqueOrThrow({ where: { id: tl.id } })).publishedSnapshot).toEqual(foto);
   });
 
+  it("⛔ el kickoff publicado no trae una sección oculta por su id (como la oculta el editor)", async () => {
+    const { ctx, propia } = await mundo();
+    const foto = {
+      sections: [
+        { id: "sec-a", key: "bienvenida", label: "Bienvenida", order: 0, blocks: [{ id: "b1", blockType: "TEXT", content: "Lo visible." }] },
+        { id: "sec-b", key: "notas", label: "Notas", order: 1, blocks: [{ id: "b2", blockType: "TEXT", content: "Lo oculto por id." }] },
+      ],
+      procesos: [],
+    };
+    await prisma.projectCanvas.create({ data: { projectId: propia.proyecto, name: "Kickoff", slug: "kickoff", publishedSnapshot: foto, publishedSnapshotAt: new Date() } });
+    await prisma.project.update({ where: { id: propia.proyecto }, data: { hiddenKickoffKeys: ["sec-b"], kickoffPublishedAt: new Date() } });
+    const r = await DOCUMENTO.leer(ctx, { cuenta: propia.id, tipo: "kickoff", version: "publicado" });
+    expect(r.ok && String(r.datos.texto)).toContain("Lo visible.");
+    expect(r.ok && String(r.datos.texto)).not.toContain("Lo oculto por id.");
+  });
+
+  it("⛔ la planificación publicada: la foto (sin ids), sin las secciones ocultas en el canvas", async () => {
+    const { ctx, propia } = await mundo();
+    const foto = {
+      sections: [
+        { key: "objetivos", titleOverride: null, eyebrowOverride: null, blocks: [{ blockType: "TEXT", content: "Los objetivos del plan.", data: null }] },
+        { key: "interno", titleOverride: null, eyebrowOverride: null, blocks: [{ blockType: "TEXT", content: "Lo que se ocultó.", data: null }] },
+      ],
+    };
+    await prisma.projectCanvas.create({
+      data: { projectId: propia.proyecto, name: "Planificación", slug: "planning", sections: [{ key: "objetivos", label: "Objetivos" }, { key: "interno", label: "Interno", hidden: true }], publishedSnapshot: foto, publishedSnapshotAt: new Date() },
+    });
+    await prisma.project.update({ where: { id: propia.proyecto }, data: { planificacionPublishedAt: new Date() } });
+    const r = await DOCUMENTO.leer(ctx, { cuenta: propia.id, tipo: "planificacion", version: "publicado" });
+    expect(r.ok && String(r.datos.texto)).toContain("[Sección: Objetivos]");
+    expect(r.ok && String(r.datos.texto)).toContain("Los objetivos del plan.");
+    expect(r.ok && String(r.datos.texto)).not.toContain("Lo que se ocultó.");
+  });
+
+  it("⛔ una propuesta con el enlace revocado no se da por publicada", async () => {
+    const { ctx, cse, propia } = await mundo();
+    const conVentas = await prisma.teamMember.update({ where: { id: cse.id }, data: { permissionOverrides: { v: 1, sections: { ventas: { read: true } } } } });
+    const bc = await prisma.businessCase.create({ data: { clientId: propia.id, name: "Propuesta", slug: `bc-${++serie}`, publishedAt: new Date(), publishedSnapshot: { sections: [{ key: "inversion", label: "Inversión", blocks: [{ blockType: "TEXT", content: "USD 9.900" }] }] } } });
+    const acceso = await prisma.businessCaseExternalAccess.create({ data: { businessCaseId: bc.id, accessToken: "a".repeat(63) + String(serie % 10), passwordHash: "x" } });
+    const vigente = await DOCUMENTO.leer(contextoDeOperacion(conVentas), { cuenta: propia.id, tipo: "propuesta", version: "publicado" });
+    expect(vigente.ok && String(vigente.datos.texto)).toContain("USD 9.900");
+    await prisma.businessCaseExternalAccess.update({ where: { id: acceso.id }, data: { revokedAt: new Date() } });
+    expect(await DOCUMENTO.leer(contextoDeOperacion(conVentas), { cuenta: propia.id, tipo: "propuesta", version: "publicado" })).toMatchObject({ ok: true, datos: { texto: null } });
+    void ctx;
+  });
+
   it("⛔ un documento interno no tiene versión publicada", async () => {
     const { ctx, propia } = await mundo();
     expect(await DOCUMENTO.leer(ctx, { cuenta: propia.id, tipo: "handoff", version: "publicado" })).toMatchObject({ ok: false, texto: expect.stringContaining("interno") });
@@ -228,7 +274,8 @@ describe("las lecturas nuevas de la fase 1, dentro de la cuenta propia", () => {
 
   it("⛔ la propuesta solo con Ventas, La escala solo con la preventa", async () => {
     const { ctx, cse, propia } = await mundo();
-    await prisma.businessCase.create({ data: { clientId: propia.id, name: "Propuesta", slug: `bc-${++serie}`, publishedAt: new Date(), publishedSnapshot: { sections: [{ key: "inversion", label: "Inversión", blocks: [{ blockType: "TEXT", content: "USD 9.900" }] }] } } });
+    const bc = await prisma.businessCase.create({ data: { clientId: propia.id, name: "Propuesta", slug: `bc-${++serie}`, publishedAt: new Date(), publishedSnapshot: { sections: [{ key: "inversion", label: "Inversión", blocks: [{ blockType: "TEXT", content: "USD 9.900" }] }] } } });
+    await prisma.businessCaseExternalAccess.create({ data: { businessCaseId: bc.id, accessToken: "b".repeat(63) + String(serie % 10), passwordHash: "x" } });
     expect(await DOCUMENTO.leer(ctx, { cuenta: propia.id, tipo: "propuesta", version: "publicado" })).toEqual({ ok: false, texto: "Tu usuario no ve las propuestas comerciales en Nexus." });
     const conVentas = await prisma.teamMember.update({ where: { id: cse.id }, data: { permissionOverrides: { v: 1, sections: { ventas: { read: true }, preventa: { read: false } } } } });
     const r = await DOCUMENTO.leer(contextoDeOperacion(conVentas), { cuenta: propia.id, tipo: "propuesta", version: "publicado" });
