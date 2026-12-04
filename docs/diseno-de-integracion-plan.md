@@ -16,6 +16,50 @@
 > dos pestañas: «Flujo general» y «Tramas y propiedades»), el PDF `mapeo hubspot TAE.pdf` (el mapeo de campos de la
 > segunda pestaña) y la conversación con Marco del 3 dic.
 
+## Lo acordado el 4 dic (manda sobre todo lo de abajo)
+
+Elías aprobó el plan y lo recortó: «Nexus tiene que ser muy sencillo», «No quiero sobre ingeniería», y nada obstaculiza:
+«yo debo poder llegar y validar, incluso un Customer Success debería poder avanzar, pero siempre aceptando el
+consentimiento, por ejemplo, de que Alejandro no firmó». Lo de abajo es el plan del 3 dic: donde choque con esto, manda
+esta sección.
+
+**Lo que se construye (cuatro piezas, una etapa cada una, un commit cada una):**
+
+- **A · El Diagnóstico de rendimiento de la ficha lee las reuniones de la empresa.** Hecho el 4 dic (ver su sección).
+- **B · El diseño de la integración, un documento de la empresa.** Se abre igual desde la preventa y desde la ficha (sirve
+  para prospectos y clientes), con las dos vistas y los tres diagramas en SVG que salen también en el enlace y en el PDF.
+  Su contexto: la reunión interna «Sales & Service Handoff» del cliente como fuente principal y de más peso (la regla de
+  lo comprado, `lib/handoff/lo-comprado.ts`), más las reuniones del cliente y las INTERNAS sobre ese cliente que una
+  persona elija para el documento, siempre por el chokepoint. El handoff ya no crea el «Desarrollo» en los proyectos de
+  integración y ofrece el diseño; los 88 que existen se quedan.
+- **C · Lo vendido arriba y los cambios frente a lo vendido como una lista simple:** qué cambió, por qué, quién lo
+  aceptó y cuándo. Lo decide quien vendió; si no está, cualquiera de los tres (Elías, Alex o Marco). Sin temporizador.
+  El cliente no ve la lista.
+- **D · Una sola pieza de validación, común para los documentos de CS** (se estrena aquí; después diagnóstico,
+  Planificación y handoff):
+  - Tres firmas: **CSE** (el dueño del diseño), **técnica** (Alejandro) y **validado** (Alex, Marco o Elías, después de
+    la mesa de alineación, que es una reunión y no pasa en Nexus). Cada una con quién y cuándo.
+  - **Sin candados:** cualquiera con permiso firma aunque falte otra. Al hacerlo acepta en un clic lo que falta, en
+    palabras simples («Valido sin la firma técnica de Alejandro», «Valido sin haber hecho el recorrido»), y eso queda
+    escrito en su firma y se ve en el estado.
+  - El botón dice lo que significa: «Lo leí, lo entiendo y lo puedo defender con el cliente».
+  - Si el documento cambia después de firmar, las firmas se caen solas, como en «Confirmar resultados» del handoff.
+  - **El recorrido es lo recomendado, no una condición.** Se arma al mostrarlo, con el contenido vigente de cada sección:
+    su título y una explicación que sale de lo que dice hoy esa sección. No se guarda un recorrido aparte, así que nunca
+    contradice lo que cambió CS. Sin IA (si hace falta, liviana y en el momento). Usa el motor de recorridos que ya
+    existe. Nada de cuestionario corregido por IA.
+
+**Lo que queda fuera o para después:**
+
+- El panel de métricas: las dos métricas se cuentan con una consulta cuando haga falta.
+- El escalamiento de los dos días hábiles y el aviso automático al vendedor (salvo que salga gratis con lo que existe).
+- Subir el dibujo del vendedor como algo nuevo: entra por «Sumar una fuente › Subir un archivo», que ya existe en el
+  contexto del documento.
+- La agenda de la mesa de alineación en «Para ti» y los flujos con estados encadenados (el recorrido de cinco pasos de
+  abajo queda como lista de firmas).
+- La marca «Se empezó sin el diseño validado» en el cronograma: después, si hace falta.
+- El TAE como primer diseño real: después del 11 dic. El piloto es CEMACO (Cemaco · Costa Rica), en la base local.
+
 ## Qué se quiere, en una línea
 
 Que todo proyecto de integración llegue a construirse con un **diseño validado**, y que lo que se aparte de lo vendido
