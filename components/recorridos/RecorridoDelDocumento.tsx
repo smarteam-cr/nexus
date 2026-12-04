@@ -163,7 +163,7 @@ export default function RecorridoDelDocumento({
           <p className={cn("text-[13px] leading-normal", paso.vacia ? "text-fg-muted" : "text-fg-secondary")} aria-live="polite">
             {paso.explicacion}
           </p>
-          {explicando && !paso.deLaIa && <p className="-mt-1.5 text-[11px] text-fg-muted">Nexus está preparando una explicación más clara…</p>}
+          {explicando && !paso.deLaIa && <p className="-mt-1.5 text-[11px] text-fg-muted">Nexus está preparando una explicación más clara: la primera vez tarda alrededor de medio minuto. Mientras, ves este resumen.</p>}
 
           {deLaSeccion.length > 0 && (
             <ul className="space-y-1.5" aria-label="Comentarios de esta sección">

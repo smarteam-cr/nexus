@@ -23,6 +23,7 @@ import {
   porExplicar,
   REGLAS_DEL_RECORRIDO,
   seccionDeLaFila,
+  sinNombresDeCampo,
   TOPE_DEL_CONTENIDO,
   textoDeLaExplicacion,
   vigentes,
@@ -247,5 +248,24 @@ describe("la caché por la huella del contenido", () => {
     expect(despues.filter((e) => e.key === CLAVE_DEL_RECORRIDO)).toHaveLength(1);
     expect(explicacionesGuardadas([{ key: CLAVE_DEL_RECORRIDO, explicaciones: { x: { huella: 1 }, y: "z", w: { huella: "h", texto: "" } } }])).toEqual({});
     expect(explicacionesGuardadas("basura")).toEqual({});
+  });
+});
+
+describe("sin nombres internos de campos (4 dic: se colaban «el subhead», «el hallazgo»)", () => {
+  it("el pedido habla de lo que se ve, no de los campos", () => {
+    const portada = seccion("portada", { headline: "Un negocio por compra", subhead: "Las ventas llegan a HubSpot", tags: ["HubSpot", "ERP"] });
+    const p = pedidoDelRecorrido({ documento: "D", cliente: "C", secciones: [portada] }).replace(REGLAS_DEL_RECORRIDO, "");
+    expect(p).not.toMatch(/headline|subhead|hallazgo|\btags\b|\bchips\b|eyebrow/i);
+  });
+
+  it("cambia cada nombre por lo que se ve, sin tocar otras palabras", () => {
+    expect(sinNombresDeCampo("El `headline` y el subhead, con sus chips; el hallazgo en una frase.")).toBe(
+      "El el título y el la frase de abajo del título, con sus las etiquetas; la frase principal en una frase.",
+    );
+    expect(sinNombresDeCampo("Factura electrónica")).toBe("Factura electrónica");
+  });
+
+  it("la regla lo dice", () => {
+    expect(REGLAS_DEL_RECORRIDO).toMatch(/Nunca uses nombres internos de campos/);
   });
 });
