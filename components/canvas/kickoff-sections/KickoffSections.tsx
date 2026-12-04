@@ -27,7 +27,7 @@ import { Editable, RemoveBtn, AddBtn, replaceAt, removeAt, appendItem } from "@/
 import { SortableItems } from "@/components/landing/sortable";
 import { CardGrid } from "@/components/landing/card-grid";
 import { PartesDeLaSeccion } from "@/components/landing/partes";
-import { ProsaConDiseno } from "@/components/landing/prosa-con-diseno";
+import { CitaQueManda, ProsaConDiseno } from "@/components/landing/prosa-con-diseno";
 import { MarcaDeRevision } from "@/components/landing/marca-de-revision";
 import { HeroUploadButtons, BrandRow, TagRow, HeroStatFecha, FilaDeDatos } from "@/components/landing/hero-parts";
 import { CtaEditor, CtaButton } from "@/components/landing/sections";
@@ -116,6 +116,8 @@ const AYUDA_DE_LA_INTRO: Record<DisenoDeProsa, string> = {
   numerada: "La pregunta que lo resume…",
   check: "Una frase que enmarca la sección…",
   enfoque: "El enfoque en una frase…",
+  cita: "«La frase que manda» — quién la dijo, su rol y el mes",
+  reglas: "Una frase que enmarca las reglas (opcional)…",
 };
 
 export const KickoffProseSection: FC<SectionProps<ProseData>> = ({ data, editable, onChange, sectionDiseno, sectionRevision }) => {
@@ -186,10 +188,14 @@ export const KickoffProseSection: FC<SectionProps<ProseData>> = ({ data, editabl
             opcional: true,
             conContenido: !!d.intro?.trim(),
             alQuitar: { intro: "" },
-            render: () => (
+            render: () =>
+              /* `cita` (2026-12-04): en lectura, la frase que manda con su borde naranja y, debajo, quién la dijo. */
+              diseno === "cita" && !editable ? (
+                <CitaQueManda texto={d.intro ?? ""} />
+              ) : (
               <Editable
                 as="p"
-                className={introGrande ? "stl-prosa-pregunta" : "stl-prose"}
+                className={diseno === "cita" ? "stl-cita" : introGrande ? "stl-prosa-pregunta" : "stl-prose"}
                 editable={editable}
                 value={d.intro ?? ""}
                 placeholder={AYUDA_DE_LA_INTRO[diseno]}

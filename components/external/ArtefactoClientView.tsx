@@ -53,15 +53,17 @@ export default function ArtefactoClientView({ data }: { data: ArtefactoViewData 
         ...ctxDelTipo,
         // La línea base y la meta de los objetivos (sin esto, cada objetivo dice «Por validar»).
         ...(data.resultados && ctxDelTipo.diagnostico ? { diagnostico: { ...ctxDelTipo.diagnostico, resultados: data.resultados } } : {}),
+        vistaAbierta: conVistas ? vista : undefined,
       }}
       sections={sections}
       mode="read"
+      // Las pestañas, debajo de la portada (el diseño aprobado del 4 dic).
+      trasLaPortada={conVistas ? <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} /> : undefined}
     />
   );
   if (!conVistas) return documento;
   return (
     <>
-      <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} />
       <div id={idDelPanel} role="tabpanel" aria-labelledby={idDeLaPestana(idDelPanel, vista)}>
         {documento}
       </div>

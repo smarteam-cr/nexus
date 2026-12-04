@@ -12,7 +12,7 @@
  * el registry es la fuente de composición; BC_SECTION_DEFS/BC_DEF_BY_KEY se mantienen
  * exportados por compatibilidad.
  */
-import type { CompararLabels, DisenoDeProsa, InvestLabels, LandingContext, VistaDeLaSeccion } from "../types";
+import type { CompararLabels, DisenoDeProsa, FormaDeTabla, InvestLabels, LandingContext, PortadaDelDocumento, VistaDeLaSeccion } from "../types";
 
 export interface BCSectionDef {
   key: string;
@@ -57,6 +57,12 @@ export interface BCSectionDef {
   /** En qué VISTA del documento vive la sección (2026-12-04, el diseño de la integración: «Para el negocio» y «Para quien
    *  integra»). Entra por la DEFINICIÓN, como `diseno`. Ausente = el documento no tiene vistas. Ver `SectionDef.vista`. */
   vista?: VistaDeLaSeccion;
+  /** Cómo se pintan las filas de una tabla, por documento (2026-12-04). Ver `FormaDeTabla`. */
+  tabla?: FormaDeTabla;
+  /** La forma de la portada, por documento (2026-12-04). Ver `PortadaDelDocumento`. */
+  portada?: PortadaDelDocumento;
+  /** Fondo fuera de los tres temas (`crema`). Ver `SectionDef.fondo`. */
+  fondo?: "crema";
   /** La sección nace OCULTA: createBusinessCaseCanvas siembra `hidden:true` en el Json
    *  del canvas (publish filtra por ese Json, no por la config). El CSE la muestra cuando aplica. */
   defaultHidden?: boolean;

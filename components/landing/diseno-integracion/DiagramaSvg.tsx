@@ -6,7 +6,7 @@
  * Colores LITERALES del motor de documentos (ARCHITECTURE §1-WEB: un documento nunca cambia entre claro y oscuro).
  */
 import type { FC } from "react";
-import type { Caja, EstadoDelCamino, Geometria, Tono } from "@/lib/diseno-integracion/diagramas";
+import { cajaDelRotulo, type Caja, type EstadoDelCamino, type Geometria, type Tono } from "@/lib/diseno-integracion/diagramas";
 
 const TONOS: Record<Tono, { fondo: string; borde: string; texto: string; numero: string }> = {
   persona: { fondo: "#FFFFFF", borde: "#051849", texto: "#051849", numero: "#E8481C" },
@@ -29,10 +29,13 @@ export const COLOR_DEL_CAMINO: Record<EstadoDelCamino, string> = {
 
 export const colorDelTono = (t: Tono) => TONOS[t];
 
-const LETRA = "'Plus Jakarta Sans', system-ui, 'Segoe UI', sans-serif";
-const CODIGO = "'JetBrains Mono', ui-monospace, Menlo, monospace";
+/* Por `style`, no por el atributo: la letra la carga next/font con un nombre propio que solo se alcanza por su variable, y
+   un atributo de presentación del SVG no lee variables de CSS. */
+const LETRA = "var(--font-jakarta), 'Plus Jakarta Sans', system-ui, 'Segoe UI', sans-serif";
+const CODIGO = "var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, Menlo, monospace";
 
-/** Las líneas de una caja, centradas en alto: las del título (la primera, o las dos de un título largo) en negrita. */
+/** Las líneas de una caja, centradas en alto: las del título (la primera, o las dos de un título largo) en negrita. El
+ *  número del paso va delante del título, «1 · …», como en el diseño aprobado (4 dic): sin círculo en la esquina. */
 function TextoDeLaCaja({ c }: { c: Caja }) {
   const t = TONOS[c.tono];
   const alto = 17;
@@ -48,12 +51,12 @@ function TextoDeLaCaja({ c }: { c: Caja }) {
           x={x}
           y={y0 + i * alto}
           textAnchor={centrado ? "middle" : "start"}
-          fontFamily={c.codigo?.includes(i) ? CODIGO : LETRA}
-          fontSize={i < titulo ? 13.5 : c.codigo?.includes(i) ? 11.5 : 12}
+          style={{ fontFamily: c.codigo?.includes(i) ? CODIGO : LETRA }}
+          fontSize={i < titulo ? 13.5 : c.codigo?.includes(i) ? 11.5 : 12.5}
           fontWeight={i < titulo ? 700 : 400}
-          fill={i < titulo || c.tono === "centro" ? t.texto : "#3B4668"}
+          fill={i < titulo || c.tono === "centro" ? t.texto : c.codigo?.includes(i) ? "#051849" : c.tono === "neutro" ? "#5F6A88" : "#051849"}
         >
-          {l}
+          {i === 0 && c.numero ? `${c.numero} · ${l}` : l}
         </text>
       ))}
     </>
@@ -83,8 +86,9 @@ export const DiagramaSvg: FC<{ g: Geometria; titulo: string; idMarcador: string 
           points={l.puntos.map((p) => `${p.x},${p.y}`).join(" ")}
           fill="none"
           stroke={COLOR_DEL_CAMINO[l.estado]}
-          strokeWidth={l.flecha ? 1.8 : 1.4}
-          strokeDasharray={l.punteada ? (l.estado === "vuelta" ? "3 5" : "6 5") : undefined}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeDasharray={l.punteada ? (l.estado === "vuelta" ? "3 5" : "6 6") : undefined}
           strokeLinejoin="round"
           markerEnd={l.flecha ? `url(#${idMarcador}-${l.estado})` : undefined}
         />
@@ -93,18 +97,16 @@ export const DiagramaSvg: FC<{ g: Geometria; titulo: string; idMarcador: string 
         const t = TONOS[c.tono];
         return (
           <g key={c.id}>
-            <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={10} fill={t.fondo} stroke={t.borde} strokeWidth={c.tono === "centro" ? 2 : 1.5} strokeDasharray={c.punteada ? "5 3" : undefined} />
+            <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={c.tono === "centro" ? 12 : 10} fill={t.fondo} stroke={t.borde} strokeWidth={c.tono === "centro" ? 2 : 1.5} strokeDasharray={c.punteada ? "6 4" : undefined} />
             <TextoDeLaCaja c={c} />
-            {c.numero ? (
-              <g>
-                <circle cx={c.x + 6} cy={c.y + 6} r={10} fill={t.numero} />
-                <text x={c.x + 6} y={c.y + 10} textAnchor="middle" fontFamily={LETRA} fontSize={11} fontWeight={700} fill="#FFFFFF">
-                  {c.numero}
-                </text>
-              </g>
-            ) : null}
           </g>
         );
+      })}
+      {/* Lo roto lleva su rótulo sobre una pastilla roja clara, como en el diseño aprobado. */}
+      {g.rotulos.map((r, i) => {
+        if (r.estado !== "roto" || r.tipo === "zona") return null;
+        const b = cajaDelRotulo(r);
+        return <rect key={`rr${i}`} x={b.x - 8} y={b.y - 1} width={b.w + 16} height={b.h + 4} rx={8} fill="#FDE8E6" />;
       })}
       {g.rotulos.map((r, i) => (
         <text
@@ -112,12 +114,18 @@ export const DiagramaSvg: FC<{ g: Geometria; titulo: string; idMarcador: string 
           x={r.x}
           y={r.y}
           textAnchor={r.ancla}
-          fontFamily={LETRA}
-          fontSize={r.tipo === "zona" ? 11 : r.tipo === "cardinalidad" ? 12 : 12}
+          style={{ fontFamily: LETRA }}
+          fontSize={12}
           fontWeight={r.tipo === "zona" || r.tipo === "cardinalidad" || (r.estado && r.estado !== "ok") ? 700 : 400}
-          letterSpacing={r.tipo === "zona" ? 0.8 : undefined}
-          fill={r.tipo === "cardinalidad" ? "#0B58D3" : r.tipo === "zona" ? "#5F6A88" : r.estado && r.estado !== "ok" ? COLOR_DEL_CAMINO[r.estado] : r.tipo === "mensaje" ? "#051849" : "#5F6A88"}
-          stroke="#FFFFFF"
+          letterSpacing={r.tipo === "zona" ? 0.7 : undefined}
+          fill={
+            r.tipo === "cardinalidad" ? "#0B58D3"
+            : r.tipo === "zona" ? (g.bandas.some((b) => b.hubspot && Math.abs(b.y + 22 - r.y) < 1) ? "#C2400F" : "#5F6A88")
+            : r.estado && r.estado !== "ok" ? COLOR_DEL_CAMINO[r.estado]
+            : r.tipo === "mensaje" ? "#051849"
+            : "#5F6A88"
+          }
+          stroke={r.estado === "roto" ? "#FDE8E6" : "#FFFFFF"}
           strokeWidth={r.tipo === "zona" ? 0 : 3}
           paintOrder="stroke"
         >
@@ -131,6 +139,7 @@ export const DiagramaSvg: FC<{ g: Geometria; titulo: string; idMarcador: string 
 /** La leyenda de colores por sistema (va arriba del diagrama de la historia y de la secuencia). */
 export const LeyendaDeSistemas: FC<{ g: Geometria }> = ({ g }) => {
   if (g.leyenda.length < 2) return null;
+  const conRoto = g.lineas.some((l) => l.estado === "roto");
   return (
     <div className="stl-di-leyenda">
       {g.leyenda.map((l) => {
@@ -142,6 +151,12 @@ export const LeyendaDeSistemas: FC<{ g: Geometria }> = ({ g }) => {
           </span>
         );
       })}
+      {conRoto && (
+        <span className="stl-di-leyenda-item stl-di-leyenda-roto">
+          <i />
+          Roto hoy
+        </span>
+      )}
     </div>
   );
 };

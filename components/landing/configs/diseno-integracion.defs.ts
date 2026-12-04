@@ -20,7 +20,7 @@
  */
 import type { BCSectionDef } from "./business-case.defs";
 import type { BcTemplateDef } from "./templates.defs";
-import type { VistaDeLaSeccion } from "../types";
+import type { FormaDeTabla, VistaDeLaSeccion } from "../types";
 import { DESARROLLO_DEF_BY_KEY, DESARROLLO_HANDOFF_KEYS } from "./desarrollo.defs";
 import { PROSA_DE_LA_PLANIFICACION, reglaDeLasColumnas, tablaConColumnas } from "./adopcion.defs";
 import { COLUMNAS_DE_LOS_ENTREGABLES_DE_TERCEROS } from "./integracion.defs";
@@ -58,6 +58,9 @@ function tabla(o: {
   agentHint: string;
   brief: string;
   theme?: "light" | "soft";
+  /** Cómo se pintan sus filas (el diseño aprobado del 4 dic). Ausente = la tabla editorial. */
+  forma?: FormaDeTabla;
+  fondo?: "crema";
 }): BCSectionDef {
   return {
     key: o.key,
@@ -67,6 +70,8 @@ function tabla(o: {
     sectionType: TABLA_TYPE,
     agentGenerated: true,
     vista: o.vista,
+    tabla: o.forma ?? { forma: "tabla" },
+    ...(o.fondo ? { fondo: o.fondo } : {}),
     empty: tablaConColumnas(o.columnas),
     tip: o.tip,
     agentHint: o.agentHint,
@@ -147,6 +152,8 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     label: "Diseño de la integración",
     eyebrow: "Diseño de la integración",
     vista: "ambas",
+    // La portada navy del diseño aprobado: el hallazgo, los chips por sistema y la fecha en su recuadro amarillo.
+    portada: { forma: "navy", chipDeLaFecha: "comprometid|fecha comprometida", rotuloDeLaFecha: "Fecha comprometida", compactaEn: ["tecnica"] },
     agentHint: "El hallazgo en una frase de negocio + qué conecta con qué + los sistemas y la fecha comprometida como chips.",
     brief:
       heroTitleBrief("Diseño de la integración") +
@@ -161,6 +168,7 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     eyebrow: "La frase que manda",
     theme: "light",
     vista: "negocio",
+    diseno: "cita",
     tip: "La frase de quien vendió que manda sobre todo el diseño, con su fecha, y qué entra, qué no y para qué. Lo confirma quien vendió.",
     agentHint: "La frase que manda, citada con quién y cuándo; después qué entra, qué no y para qué.",
     brief:
@@ -204,6 +212,7 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     vista: "negocio",
     theme: "soft",
     columnas: COLUMNAS_DEL_PAPEL_DE_CADA_SISTEMA,
+    forma: { forma: "tabla", chips: ["Hoy"] },
     tip: "Qué hace cada sistema, en qué dato manda (es la fuente de verdad), qué solo copia y cómo está hoy.",
     agentHint: "Una fila por sistema: qué hace, en qué manda, qué solo copia y cómo está hoy.",
     brief:
@@ -215,6 +224,7 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     eyebrow: "Para hablar de lo mismo",
     vista: "negocio",
     columnas: COLUMNAS_DE_LAS_PALABRAS,
+    forma: { forma: "columnas", cifra: 2, pie: 3 },
     tip: "Los conceptos que se mezclan (vendido, facturado, devuelto; el valor del contrato frente al monto pagado), con el número de la persona de ejemplo y dónde vive cada uno en HubSpot.",
     agentHint: "Una fila por concepto que se confunde: qué es, el número de la persona de ejemplo y dónde vive en HubSpot.",
     brief:
@@ -227,6 +237,7 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     vista: "negocio",
     theme: "soft",
     columnas: COLUMNAS_DE_CADA_QUIEN,
+    forma: { forma: "tarjetas" },
     tip: "Lo que cambia en el día a día de cada equipo del cliente cuando la integración funciona.",
     agentHint: "Una fila por equipo del cliente: qué cambia en su día.",
     brief:
@@ -238,6 +249,7 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     eyebrow: "Decisiones del negocio",
     vista: "negocio",
     columnas: COLUMNAS_DE_LO_QUE_FALTA_DECIDIR,
+    forma: { forma: "decisiones", lado: [2, 3, 4], prefijos: { 2: "Decide: ", 4: "Bloquea: " } },
     tip: "Las decisiones del negocio del cliente que faltan (aparte de lo técnico): quién decide, para cuándo y qué trama bloquea.",
     agentHint: "Una fila por decisión del negocio pendiente: por qué importa, quién decide, para cuándo y qué bloquea.",
     brief:
@@ -248,7 +260,6 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     label: "Las fechas",
     eyebrow: "Hasta la fecha comprometida",
     vista: "negocio",
-    theme: "soft",
     columnas: COLUMNAS_DE_LAS_FECHAS,
     tip: "Las fechas hasta la comprometida: qué pasa en cada una.",
     agentHint: "Una fila por fecha hasta la comprometida.",
@@ -261,6 +272,8 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     eyebrow: "Lo que viene después",
     vista: "negocio",
     columnas: COLUMNAS_DE_LA_FASE_2,
+    forma: { forma: "rejilla" },
+    fondo: "crema",
     tip: "Lo que viene después sobre la misma base, para que el diseño de hoy no lo cierre.",
     agentHint: "Una fila por lo que vendría después, sobre la misma base.",
     brief:
@@ -271,8 +284,8 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     label: "Cómo lo compruebas tú",
     eyebrow: "Pruebas sin nosotros",
     vista: "negocio",
-    theme: "soft",
     columnas: COLUMNAS_DE_LAS_PRUEBAS,
+    forma: { forma: "pruebas" },
     tip: "Pruebas que el cliente hace solo, sin Smarteam: qué hace y qué debería ver.",
     agentHint: "Una fila por prueba que el cliente hace solo: qué hace y qué debería ver.",
     brief:
@@ -286,6 +299,7 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     eyebrow: "Valen para todas las tramas",
     theme: "light",
     vista: "tecnica",
+    diseno: "reglas",
     tip: "Las reglas que valen para todas las tramas: la llave del contacto, un negocio por qué, quién manda en cada dato, qué pasa con lo que falla.",
     agentHint: "Las reglas que valen para todas las tramas, una por tarjeta.",
     brief:
@@ -325,7 +339,7 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     key: "tramas",
     label: "Las tramas",
     eyebrow: "Mensaje por mensaje",
-    theme: "light",
+    theme: "soft",
     sectionType: DI_TRAMAS_TYPE,
     agentGenerated: true,
     vista: "tecnica",
@@ -344,8 +358,8 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     label: "Lo que tienen que entregarnos",
     eyebrow: "Del cliente o de un tercero",
     vista: "tecnica",
-    theme: "soft",
     columnas: COLUMNAS_DE_LOS_ENTREGABLES_DE_TERCEROS,
+    forma: { forma: "tabla", chips: ["Estado"] },
     tip: "La API, las credenciales, los campos que el cliente debe crear y las licencias: quién lo entrega, para cuándo y en qué está.",
     agentHint: "Una fila por cosa que falta del cliente o de un tercero: quién, para cuándo y estado.",
     brief:
@@ -356,7 +370,9 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     label: "Pendientes técnicos",
     eyebrow: "Para llegar a la fecha",
     vista: "tecnica",
+    theme: "soft",
     columnas: COLUMNAS_DE_LOS_PENDIENTES,
+    forma: { forma: "casillas", chips: ["Estado"] },
     tip: "La lista de lo técnico que falta para llegar a la fecha comprometida.",
     agentHint: "Una fila por pendiente técnico: quién lo tiene y en qué estado está.",
     brief:

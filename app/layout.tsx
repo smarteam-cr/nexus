@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { Geist, Geist_Mono, Montserrat, Open_Sans, Plus_Jakarta_Sans } from "next/font/google";
+import { Geist, Geist_Mono, JetBrains_Mono, Montserrat, Open_Sans, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import "react-day-picker/style.css";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -54,6 +54,16 @@ const jakarta = Plus_Jakarta_Sans({
   preload: false,
 });
 
+// La letra de los datos técnicos del aspecto EDITORIAL del motor de documentos (2026-12-04, el diseño de la integración
+// aprobado en Claude Design): las llaves, las cifras y los mensajes de ejemplo. Solo `.stl.stl-editorial` la usa.
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: "Nexus",
   description: "Nexus — planifica y ejecuta tu implementación de HubSpot con IA",
@@ -93,7 +103,7 @@ export default async function RootLayout({
           reportándose normalmente, así que los de verdad no se tapan. */}
       <body
         suppressHydrationWarning
-        className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} ${openSans.variable} ${jakarta.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} ${openSans.variable} ${jakarta.variable} ${jetbrainsMono.variable} antialiased`}
       >
         <ToastProvider>
           <UndoProvider>

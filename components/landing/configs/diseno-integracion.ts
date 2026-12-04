@@ -29,6 +29,8 @@ export const DISENO_INTEGRACION_SECTION_COMPONENTS: Record<string, FC<SectionPro
 const DISENO_INTEGRACION_LANDING_CONFIG: LandingConfig = {
   type: "diseno-integracion",
   sections: DISENO_INTEGRACION_SECTION_DEFS.map((d) => toSectionDef(d, DISENO_INTEGRACION_SECTION_COMPONENTS)).filter((s): s is SectionDef => s !== null),
+  // El aspecto del diseño aprobado en Claude Design (4 dic): ver `AparienciaDelDocumento`.
+  apariencia: "editorial",
 };
 
 /** Config completa del diseño de la integración (todas las secciones en orden canónico, las dos vistas). */

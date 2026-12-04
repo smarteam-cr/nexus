@@ -157,21 +157,18 @@ export const HistoriaSection: FC<SectionProps<unknown>> = ({ data, editable, onC
       <Lienzo g={g} titulo={`La historia${d.persona ? ` de ${d.persona}` : ""}`} id={id} />
       {editable && !g.cajas.length && <p className="stl-di-vacio">Agrega los pasos abajo: el dibujo se arma solo.</p>}
       {!editable ? (
-        <>
-          <Subtitulo>Los pasos, en palabras</Subtitulo>
-          <ol className="stl-di-pasos">
-            {pasos.map((p, i) => (
-              <li key={i}>
-                <span className="stl-di-num">{p.n.trim() || i + 1}</span>
-                <div>
-                  <b>{p.titulo}</b>
-                  {p.detalle.trim() ? ` — ${p.detalle}` : ""}
-                  {(p.zona.trim() || p.sistema.trim()) && <small>{[p.zona, p.sistema].map((x) => x.trim()).filter(Boolean).join(" · ")}</small>}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </>
+        /* Los pasos en palabras, como en el diseño aprobado (4 dic): «1. El título» en negrita y el dato del ejemplo, en dos
+           columnas. La etapa y el sistema de cada paso los dice el dibujo (su franja y su color). */
+        <div className="stl-di-pasos-negocio">
+          {pasos.map((p, i) => (
+            <p key={i}>
+              <b>
+                {p.n.trim() || i + 1}. {p.titulo}
+              </b>
+              {p.detalle.trim() ? ` ${p.detalle}` : ""}
+            </p>
+          ))}
+        </div>
       ) : (
         <>
           <div className="stl-di-campo">
@@ -281,9 +278,20 @@ export const ModeloSection: FC<SectionProps<unknown>> = ({ data, editable, onCha
 
 const EstadoDeLaTrama: FC<{ estado: string }> = ({ estado }) => <span className={`stl-di-estado stl-di-estado--${tonoDelEstado(estado)}`}>{rotuloDelEstado(estado)}</span>;
 
+/** Un JSON escrito en una sola línea se lee indentado (como en el diseño aprobado); lo que no es JSON, tal cual. */
+function legible(texto: string): string {
+  const t = texto.trim();
+  if (!/^[[{]/.test(t) || t.includes(String.fromCharCode(10))) return texto;
+  try {
+    return JSON.stringify(JSON.parse(t), null, 2);
+  } catch {
+    return texto;
+  }
+}
+
 /** El mensaje de ejemplo: en lectura un bloque de código; en edición, un área de texto que guarda al salir. */
 function Ejemplo({ value, editable, onCommit }: { value: string; editable?: boolean; onCommit: (v: string) => void }) {
-  if (!editable) return value.trim() ? <pre className="stl-di-codigo">{value}</pre> : null;
+  if (!editable) return value.trim() ? <pre className="stl-di-codigo">{legible(value)}</pre> : null;
   return (
     <textarea
       key={value}
@@ -393,7 +401,7 @@ function UnaTrama({ t, i, editable, onChange, onQuitar, idBase }: { t: Trama; i:
           </div>
         ))}
       </dl>
-      {(g.cajas.length > 0 || editable) && <Subtitulo>La secuencia</Subtitulo>}
+      {editable && <Subtitulo>La secuencia</Subtitulo>}
       {editable && (
         <div className="stl-di-campo">
           <span>Los sistemas, de izquierda a derecha</span>
@@ -417,6 +425,9 @@ function UnaTrama({ t, i, editable, onChange, onQuitar, idBase }: { t: Trama; i:
           quitar="Quitar este mensaje"
         />
       )}
+      {/* Debajo de la secuencia, dos columnas: los datos y las reglas a la izquierda, el mensaje de ejemplo a la derecha. */}
+      <div className="stl-di-trama-cuerpo">
+      <div className="stl-di-trama-izq">
       {(t.datos.length > 0 || editable) && <Subtitulo>Los datos</Subtitulo>}
       <TablaDeFilas
         columnas={[
@@ -431,10 +442,16 @@ function UnaTrama({ t, i, editable, onChange, onQuitar, idBase }: { t: Trama; i:
         agregar="Agregar dato"
         quitar="Quitar este dato"
       />
-      {(reglasDeLaTrama(t).length > 0 || editable) && <Subtitulo>Las reglas</Subtitulo>}
+      {editable && <Subtitulo>Las reglas</Subtitulo>}
       <Reglas value={t.reglas} editable={editable} onCommit={(v) => set({ reglas: v })} />
-      {(t.ejemplo.trim() || editable) && <Subtitulo>Un mensaje de ejemplo</Subtitulo>}
-      <Ejemplo value={t.ejemplo} editable={editable} onCommit={(v) => set({ ejemplo: v })} />
+      </div>
+      {(t.ejemplo.trim() || editable) && (
+        <div className="stl-di-trama-der">
+          <Subtitulo>Un mensaje de ejemplo</Subtitulo>
+          <Ejemplo value={t.ejemplo} editable={editable} onCommit={(v) => set({ ejemplo: v })} />
+        </div>
+      )}
+      </div>
     </article>
   );
 }
@@ -457,7 +474,7 @@ export const TramasSection: FC<SectionProps<unknown>> = ({ data, editable, onCha
               <BotonCopiar d={{ ...d, tramas }} />
             </div>
           )}
-          <div className="stl-props-scroll stl-di-filas">
+          <div className="stl-props-scroll stl-di-filas stl-di-resumen">
             <table className="stl-props">
               <thead>
                 <tr>

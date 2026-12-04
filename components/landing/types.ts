@@ -398,6 +398,9 @@ export interface LandingContext {
    *  deben renderizar su variante ESTÁTICA — el export dispara al `data-pdf-ready`
    *  y un canvas interactivo saldría vacío. Lo setea app/print/doc. */
   pdfMode?: boolean;
+  /** La vista abierta de un documento con vistas (el id de la pestaña: `negocio` / `tecnica`). Ausente en el PDF, que
+   *  pinta las dos. Lo lee la portada editorial para ir compacta (`PortadaDelDocumento.compactaEn`). */
+  vistaAbierta?: string;
   clientLogoUrl?: string | null;
   /** Segundo archivo de logo del cliente, para FONDO OSCURO. El hero del motor SIEMPRE
    *  es navy (los 7 defs con `backdrop:true` son `theme:"dark"`, congelado por
@@ -710,6 +713,10 @@ export interface SectionProps<T> {
   sectionDiseno?: DisenoDeProsa;
   /** La sección lleva marca de revisión: qué tiene que hacer la persona mientras no está revisada. Ver `SectionDef.revision`. */
   sectionRevision?: string;
+  /** Cómo se pintan las filas de una tabla en ESTE documento. Ver `SectionDef.tabla` y `FormaDeTabla`. */
+  sectionTabla?: FormaDeTabla;
+  /** La portada de este documento. Ver `SectionDef.portada` y `PortadaDelDocumento`. */
+  sectionPortada?: PortadaDelDocumento;
 }
 
 /**
@@ -722,7 +729,63 @@ export interface SectionProps<T> {
  *   · `enfoque`  — la intro grande pegada al título y los principios numerados (el enfoque de la solución).
  * Todos son CSS estático: salen igual en el PDF.
  */
-export type DisenoDeProsa = "tarjetas" | "datos" | "numerada" | "check" | "enfoque";
+export type DisenoDeProsa = "tarjetas" | "datos" | "numerada" | "check" | "enfoque" | "cita" | "reglas";
+/*   · `cita`     — la intro como LA FRASE QUE MANDA (cita grande con el borde naranja y, debajo, quién la dijo) y los puntos
+ *                  agrupados por su título en columnas con la raya navy arriba («Entra» / «No entra» / «Para qué»).
+ *   · `reglas`   — lista numerada corrida: el título en negrita y el detalle en la misma línea (las reglas generales).
+ *   (2026-12-04, el diseño de la integración; ver `AparienciaDelDocumento`.) */
+
+/**
+ * El ASPECTO de un documento entero (2026-12-04, el diseño de la integración aprobado en Claude Design). Entra por la
+ * config del tipo (`LandingConfig.apariencia`), nunca por `data`:
+ *   · `editorial` — secciones de 44 px con raya fina abajo y ancho de 1120, rótulo chico en royal sin rayita, título de
+ *                   30 px, prosa a 70 caracteres, y la tabla del motor con encabezado en mayúsculas sobre raya navy y la
+ *                   primera columna en negrita. Es CSS estático (`.stl-editorial`): sale igual en el enlace y en el PDF.
+ * Ausente = el aspecto de siempre del motor (kickoff, propuestas, diagnóstico…), que no cambia.
+ */
+export type AparienciaDelDocumento = "editorial";
+
+/**
+ * Cómo se dibuja una TABLA (`sectionType: "tabla"`) en este documento (2026-12-04). El esquema es el de siempre
+ * (columnas + filas): la forma solo elige cómo se pintan las filas. La columna 0 es el TÍTULO de cada fila en todas.
+ *   · `tabla`      — la tabla, con `chips`: los títulos de columna cuyas celdas van como chip de estado.
+ *   · `columnas`   — una columna por fila, en una caja con divisiones: título, `cifra` (monoespaciada grande), el resto
+ *                    como texto y `pie` en royal (las palabras que se confunden).
+ *   · `tarjetas`   — tarjetas blancas sobre el fondo suave: título y el resto (qué hace cada quien).
+ *   · `decisiones` — una franja por fila: título y texto a la izquierda; a la derecha `lado` (índices), con `prefijos`.
+ *   · `rejilla`    — sin caja: título en negrita y el texto debajo, en rejilla (la fase 2).
+ *   · `pruebas`    — numeradas en círculo: título y la columna 1 debajo; la última en una caja suave (qué deberías ver).
+ *   · `casillas`   — lista con casilla vacía: el título y, en chico, las demás columnas (los pendientes).
+ * Todas son CSS estático y salen igual en el PDF. En el editor se edita celda por celda, igual que la tabla.
+ */
+export interface FormaDeTabla {
+  forma: "tabla" | "columnas" | "tarjetas" | "decisiones" | "rejilla" | "pruebas" | "casillas";
+  /** Títulos de columna (tal cual) cuyas celdas se pintan como chip de estado (rojo, ámbar o verde por su texto). */
+  chips?: readonly string[];
+  /** `columnas`: índice de la celda que va como cifra monoespaciada. */
+  cifra?: number;
+  /** `columnas`: índice de la celda que va al pie, en royal. */
+  pie?: number;
+  /** `decisiones`: índices de las celdas que van a la derecha (la primera en negrita). */
+  lado?: readonly number[];
+  /** Un prefijo por índice de celda («Decide: »). */
+  prefijos?: Readonly<Record<number, string>>;
+}
+
+/**
+ * La PORTADA navy del aspecto editorial (2026-12-04): rótulo en royal claro, el hallazgo como título grande, la bajada,
+ * los chips coloreados por sistema (HubSpot en naranja, los demás en su color, en el orden de los diagramas) y, si un
+ * chip trae la fecha, el recuadro amarillo con ella. Entra por la definición (`SectionDef.portada`).
+ */
+export interface PortadaDelDocumento {
+  forma: "navy";
+  /** El chip que es la fecha (regex, sin barras, sin distinguir mayúsculas): sale del renglón de chips al recuadro. */
+  chipDeLaFecha?: string;
+  /** El rótulo del recuadro de la fecha. */
+  rotuloDeLaFecha?: string;
+  /** En estas vistas (`ctx.vistaAbierta`) la portada va compacta: título más chico y sin chips. */
+  compactaEn?: readonly string[];
+}
 
 /** Las vistas de un documento con dos lecturas (el diseño de la integración). `ambas` = sale en las dos (la portada). */
 export type VistaDeLaSeccion = "negocio" | "tecnica" | "ambas";
@@ -839,6 +902,12 @@ export interface SectionDef {
    * runtime, que toma la vista de la que la precede: lib/diseno-integracion/vistas.ts).
    */
   vista?: VistaDeLaSeccion;
+  /** Cómo se pintan las filas de una tabla (`sectionType: "tabla"`). Entra por la definición, como `diseno`. */
+  tabla?: FormaDeTabla;
+  /** La forma de la portada. Entra por la definición, como `diseno`. */
+  portada?: PortadaDelDocumento;
+  /** Un fondo que no es de los tres temas: `crema` (#FBF1E4, el rótulo en naranja texto), para lo que viene después. */
+  fondo?: "crema";
   empty: unknown;              // data inicial (template vacío)
   /**
    * ¿No tiene nada que mostrarle al cliente? Reemplaza a `isBlank` en lectura (la vista del cliente y el PDF), para
@@ -871,6 +940,8 @@ export interface SectionDef {
 export interface LandingConfig {
   type: string;                // "business-case" | "kickoff" | ...
   sections: SectionDef[];      // orden de render
+  /** El aspecto del documento entero. Ver `AparienciaDelDocumento`. Ausente = el de siempre. */
+  apariencia?: AparienciaDelDocumento;
 }
 
 /** Una sección con su `data` lista para render (desde el hook o el snapshot). */

@@ -19215,3 +19215,30 @@ Marco o Elías, después de la mesa de alineación, que es una reunión fuera de
   rótulo de arriba (el eyebrow, que también lee el cliente; solo si tiene uno propio), sus bloques y si está oculta, en su orden; sin `__falta` ni `__porQueVacia`, y sin las entries reservadas, así comentar o
   firmar no la cambia). Al mostrar se compara con la de hoy: si el documento cambió, la firma sale «Se cayó» y se vuelve a
   firmar. No se borra. Como «Confirmar resultados» del handoff (`lib/handoff/resultados-medibles.ts`).
+
+## El aspecto editorial del motor (2026-12-04, el diseño de la integración idéntico a Claude Design)
+
+Elías, para la demo del 4 dic: «que sea idéntico; la idea era expandir el motor de documentos». El diseño aprobado
+(«El documento», sus dos vistas) no se resolvió con estilos sueltos del tipo: entró al MOTOR como variantes que un tipo
+elige por su definición, igual que `diseno`, `chips`, `invest` y `compara` (la forma por la definición, nunca por `data`;
+el esquema, el agente y el chat no cambian):
+
+- **`LandingConfig.apariencia = "editorial"`**: una envoltura `.stl-editorial` alrededor del `.stl` del motor (no una clase
+  más en el mismo div: la guarda `landing-palette-scope` fija ese `className`). Ritmo, encabezados, prosa y la tabla del motor.
+- **`SectionDef.portada = { forma: "navy" }`** (`components/landing/portada-editorial.tsx`): la elige la portada de siempre
+  (`DesarrolloHeroSection`) por `sectionPortada`. El chip que cumple `chipDeLaFecha` sale al recuadro amarillo; en las
+  vistas de `compactaEn` (`ctx.vistaAbierta`) va compacta. Con título escrito y hallazgo, el título queda de rótulo: no se esconde.
+- **`SectionDef.tabla = { forma }`**: las MISMAS filas de la tabla genérica pintadas como tabla con chips de estado, columnas,
+  tarjetas, decisiones, rejilla, pruebas o casillas. La columna 0 es el título; los demás roles van por índice. En el editor
+  se edita celda por celda; los títulos de columna no se ven (son la definición).
+- **`diseno: "cita" | "reglas"`** en la prosa, **`fondo: "crema"`**, y **`trasLaPortada`** para las pestañas (debajo de la
+  portada, como en el diseño; el PDF no las lleva).
+- El color de un chip sale de su TEXTO (`lib/landing/chip-de-estado.ts`): la celda es texto libre y un enum no sobrevive a
+  `coerceToSchema`. Rojo lo que no funciona o falta, verde lo que ya está, ámbar lo demás.
+- JetBrains Mono entra por next/font (`--font-jetbrains-mono`, sin precarga) y los diagramas leen las letras por `style`: un
+  atributo de presentación del SVG no lee variables de CSS, así que el nombre literal nunca alcanzaba la letra cargada.
+
+Lo que NO entró y por qué (para no re-litigarlo como olvido): el renglón de los cinco pasos de la portada del diseño (lo vendido,
+el diseño, CS, la validación interna, se construye) necesita las firmas, que viven fuera del documento y el enlace del
+cliente no lee; «Cambios frente a lo vendido» y «Quién validó» no son secciones del documento hoy. Los textos del diseño son
+del ejemplo Almacenes Ceiba: se copió la forma, no el contenido.

@@ -18,6 +18,7 @@
 import { type FC } from "react";
 import { Editable } from "@/components/landing/inline";
 import { TagRow } from "@/components/landing/hero-parts";
+import { PortadaEditorial } from "@/components/landing/portada-editorial";
 import { resolveHeroTitle } from "@/lib/landing/hero-title";
 import type { SectionProps } from "@/components/landing/types";
 import { normalizeHero, type KickoffHeroData } from "@/components/canvas/kickoff-sections/types";
@@ -27,7 +28,7 @@ import { normalizeHero, type KickoffHeroData } from "@/components/canvas/kickoff
 // normalizador y su persistencia, pero SIN brands/cover/stats: es un documento técnico
 // interno, no una portada de cara al cliente.
 export const DesarrolloHeroSection: FC<SectionProps<KickoffHeroData>> = ({
-  data, editable, onChange, sectionTitle, sectionEyebrow,
+  data, ctx, editable, onChange, sectionTitle, sectionEyebrow, sectionPortada,
 }) => {
   const d = normalizeHero(data);
   const set = (next: Partial<KickoffHeroData>) => {
@@ -41,6 +42,21 @@ export const DesarrolloHeroSection: FC<SectionProps<KickoffHeroData>> = ({
      "Requerimiento técnico de integración"—, así que una Planificación sin generar se
      presentaba como un requerimiento técnico. Ahora el respaldo entra por props: es el
      rótulo del documento que se está pintando, sea cual sea. */
+  /* La portada NAVY del aspecto editorial, si la definición la elige (2026-12-04, el diseño de la integración): el mismo
+     esquema, otra forma (components/landing/portada-editorial.tsx). */
+  if (sectionPortada?.forma === "navy") {
+    return (
+      <PortadaEditorial
+        d={{ titulo: d.titulo, headline: d.headline, subhead: d.subhead, tags: d.tags }}
+        set={(next) => set(next)}
+        portada={sectionPortada}
+        ctx={ctx}
+        editable={editable}
+        sectionTitle={sectionTitle}
+        sectionEyebrow={sectionEyebrow}
+      />
+    );
+  }
   const eyebrow = d.eyebrow?.trim() || (sectionEyebrow ?? "").trim();
   // El titular del caso es título O bajada, nunca los dos: mientras el documento no
   // tenga título propio, su titular sigue arriba y los ya generados no cambian solos.

@@ -384,8 +384,15 @@ export function BrandRow({
 
 /** Chips del hero: arrastrables (⠿), con `×` para quitar y `+ Tag` para agregar. */
 export function TagRow({
-  tags, editable, onChange, placeholder = "Hub / integración / diferenciador…",
-}: { tags: string[]; editable?: boolean; onChange: (next: string[]) => void; placeholder?: string }) {
+  tags, editable, onChange, placeholder = "Hub / integración / diferenciador…", claseDe,
+}: {
+  tags: string[];
+  editable?: boolean;
+  onChange: (next: string[]) => void;
+  placeholder?: string;
+  /** Una clase más por chip (2026-12-04: la portada editorial colorea cada sistema). Ausente = el chip de siempre. */
+  claseDe?: (tag: string, i: number) => string | undefined;
+}) {
   if (tags.length === 0 && !editable) return null;
   return (
     <SortableItems items={tags} disabled={!editable} onReorder={onChange}
@@ -396,7 +403,7 @@ export function TagRow({
         </div>
       )}>
       {(tag, i, handle) => (
-        <span className="stl-item stl-tag">
+        <span className={`stl-item stl-tag${claseDe?.(tag, i) ? ` ${claseDe(tag, i)}` : ""}`}>
           {handle}
           {editable && <RemoveBtn onClick={() => onChange(removeAt(tags, i))} />}
           <Editable as="span" editable={editable} value={tag} placeholder={placeholder}

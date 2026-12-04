@@ -3317,24 +3317,6 @@
    Dos pestañas arriba («Para el negocio» / «Para quien integra»), los tres diagramas en SVG con su
    lienzo y su leyenda, las filas de la especificación y las tramas. Hex/variables del motor: el
    documento no cambia entre claro y oscuro. Las pestañas no existen en el PDF (salen las dos vistas). */
-.stl .stl-di-vistas {
-  display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch;
-  max-width: var(--stl-w-pagina); margin: 0 auto; padding: 12px 16px;
-  border-bottom: 1px solid var(--border); background: var(--bg);
-  font-family: var(--font-jakarta), system-ui, sans-serif;
-}
-.stl .stl-di-vista {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
-  padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-  background: var(--bg); color: var(--text-2); font-size: 14px; font-weight: 600; cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
-}
-.stl .stl-di-vista small { font-size: 11px; font-weight: 500; color: var(--text-muted); }
-.stl .stl-di-vista:hover { border-color: var(--blue); }
-.stl .stl-di-vista:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
-.stl .stl-di-vista--activa { background: var(--dark-bg); border-color: var(--dark-bg); color: #FFFFFF; }
-.stl .stl-di-vista--activa small { color: var(--dark-text-2); }
-
 .stl .stl-di-lienzo {
   margin-top: 20px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px;
   background: var(--bg); padding: 8px;
@@ -3342,7 +3324,7 @@
 /* El dibujo, a su tamaño natural: si no cabe, se desplaza de lado DENTRO de su lienzo (la página nunca). En el PDF no hay
    desplazamiento: se ajusta al ancho de la hoja, y como la geometría no pasa de unos 1000 de ancho
    (lib/diseno-integracion/diagramas.ts), la letra no baja de 11. */
-.stl .stl-di-lienzo svg { max-width: none; height: auto; }
+.stl .stl-di-lienzo svg { max-width: none; height: auto; margin: 0 auto; }
 .stl-pdf-mode .stl-di-lienzo { overflow: visible !important; }
 .stl-pdf-mode .stl-di-lienzo svg { max-width: 100%; }
 .stl .stl-di-leyenda { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 18px; font-size: 13px; color: var(--text-2); }
@@ -3411,3 +3393,240 @@
 .stl .stl-di-estado--construccion { color: #9A5B00; background: #FDF1DC; }
 .stl .stl-di-estado--roto { color: #B42318; background: #FDE8E6; }
 .stl .stl-di-estado--por-validar { color: #051849; background: #FBF1E4; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   EL ASPECTO EDITORIAL (2026-12-04) — el diseño de la integración aprobado en Claude Design («El documento», sus dos
+   vistas), llevado al MOTOR para que otro tipo lo elija por su definición:
+     · `LandingConfig.apariencia = "editorial"` → `.stl-editorial .stl` (una envoltura del motor) (ritmo de secciones, encabezados, prosa, tabla);
+     · `SectionDef.portada = { forma: "navy" }`  → `.stl-portada` (components/landing/portada-editorial.tsx);
+     · `SectionDef.tabla = { forma }`            → `.stl-ft-*` y `.stl-chip-estado` (components/landing/sections-tabla.tsx);
+     · `SectionDef.diseno = "cita" | "reglas"`   → `.stl-cita*`, `.stl-prosa-cita`, `.stl-prosa-reglas`;
+     · `SectionDef.fondo = "crema"`              → `.stl-crema`;
+     · `LandingView › trasLaPortada`             → `.stl-pestanas` (las pestañas de un documento con vistas).
+   Medidas y colores tal cual el diseño (hex literal, §1-WEB): el documento no cambia entre claro y oscuro y sale igual en el
+   PDF. Lo de siempre del motor (kickoff, propuestas, diagnóstico…) no lleva estas clases y no cambia.
+   ════════════════════════════════════════════════════════════════════════════ */
+.stl-editorial > .stl { line-height: 1.55; }
+.stl-editorial .stl .stl-sec { padding: 44px 0; border-bottom: 1px solid #D9E0EC; }
+.stl-editorial .stl .stl-wrap { max-width: 1184px; padding: 0 32px; }
+.stl-editorial .stl .stl-soft { background: #F3F6FB; border-top: 0; }
+.stl-editorial .stl .stl-sec-head { margin-bottom: 16px; }
+.stl-editorial .stl .stl-eyebrow { font-size: 12px; letter-spacing: 0.08em; color: #0B58D3; margin: 0 0 16px; }
+.stl-editorial .stl .stl-eyebrow::before { display: none; }
+.stl-editorial .stl .stl-title { font-size: 30px; line-height: 1.2; letter-spacing: 0; color: #051849; }
+.stl-editorial .stl .stl-lead,
+.stl-editorial .stl .stl-partes-prosa .stl-lead { font-size: 16px; line-height: 1.55; color: #3B4668; max-width: 70ch; margin: 0 0 16px; }
+.stl-editorial .stl .stl-partes-prosa .stl-lead { margin: 0; }
+.stl-editorial .stl .stl-note { margin-top: 12px; font-size: 13px; color: #5F6A88; }
+@media (max-width: 640px) {
+  .stl-editorial .stl .stl-wrap { padding: 0 16px; }
+  .stl-editorial .stl .stl-title { font-size: 24px; }
+}
+
+/* La tabla del motor, en editorial: encabezado en mayúsculas sobre la raya navy, la primera columna en negrita. */
+.stl-editorial .stl .stl-props-scroll { margin-top: 0; }
+.stl-editorial .stl .stl-props { min-width: 560px; border: 0; border-radius: 0; background: transparent; font-size: 14px; }
+.stl-editorial .stl .stl-props th {
+  font-size: 12px; letter-spacing: 0.05em; color: #5F6A88; padding: 10px 12px; border-bottom: 2px solid #051849;
+}
+.stl-editorial .stl .stl-props td { padding: 12px; border-bottom: 1px solid #D9E0EC; color: #3B4668; line-height: 1.5; }
+.stl-editorial .stl .stl-props tbody tr:last-child td { border-bottom: 1px solid #D9E0EC; }
+.stl-editorial .stl .stl-props tbody tr:hover { background: transparent; }
+.stl-editorial .stl .stl-props td:first-child { color: #051849; font-weight: 600; }
+.stl-editorial .stl .stl-props-campo {
+  font-family: var(--font-jetbrains-mono), "JetBrains Mono", var(--font-geist-mono), ui-monospace, Menlo, monospace; font-size: 12.5px;
+  background: #F3F6FB; color: #051849; border-radius: 4px;
+}
+
+/* Los chips de estado (rojo lo que no funciona, ámbar lo que está a medias, verde lo que ya está). */
+.stl .stl-chip-estado {
+  display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.45; padding: 2px 9px; border-radius: 12px;
+}
+.stl .stl-chip-estado--rojo { color: #B42318; background: #FDE8E6; }
+.stl .stl-chip-estado--ambar { color: #9A5B00; background: #FDF1DC; }
+.stl .stl-chip-estado--verde { color: #157347; background: #E4F4EC; }
+.stl-editorial .stl .stl-props td:first-child .stl-chip-estado { font-weight: 700; }
+
+/* El fondo crema (lo que viene después): el rótulo en naranja texto. */
+.stl .stl-crema { background: #FBF1E4; --accent: #C2400F; }
+.stl-editorial .stl .stl-crema .stl-eyebrow { color: #C2400F; }
+
+/* ── La portada navy ── */
+.stl-editorial .stl .stl-sec.hero-backdrop { padding: 48px 0 36px; background: #051849; border-bottom: 0; }
+.stl-editorial .stl .stl-sec.hero-backdrop:has(.stl-portada--compacta) { padding: 36px 0 28px; }
+.stl-editorial .stl .hero-backdrop::before,
+.stl-editorial .stl .hero-backdrop::after { display: none; }
+.stl .stl-portada { display: flex; flex-direction: column; gap: 18px; color: #FFFFFF; text-align: left; }
+.stl .stl-portada-fila { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-end; justify-content: space-between; }
+.stl .stl-portada-texto { display: flex; flex-direction: column; gap: 12px; flex: 1 1 560px; min-width: 0; }
+.stl .stl-portada-rotulo { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #1E8FF6; }
+.stl .stl-portada-titulo {
+  margin: 0; font-size: 46px; line-height: 1.08; font-weight: 800; letter-spacing: -0.02em; max-width: 18ch;
+  text-wrap: balance; color: #FFFFFF;
+}
+.stl .stl-portada-bajada { margin: 0; font-size: 18px; line-height: 1.55; color: #C9D5F2; max-width: 62ch; }
+.stl .stl-portada-fecha {
+  background: #FFD84A; color: #051849; padding: 16px 20px; border-radius: 8px; display: flex; flex-direction: column;
+}
+.stl .stl-portada-fecha span { font-size: 13px; font-weight: 700; }
+.stl .stl-portada-fecha b { font-size: 36px; line-height: 1.05; font-weight: 800; }
+.stl .stl-portada--compacta { gap: 10px; }
+.stl .stl-portada--compacta .stl-portada-texto { gap: 10px; }
+.stl .stl-portada--compacta .stl-portada-titulo { font-size: 38px; line-height: 1.1; max-width: none; }
+.stl .stl-portada--compacta .stl-portada-bajada { font-size: 16px; max-width: 64ch; }
+.stl .stl-portada--compacta .stl-portada-fecha { padding: 14px 18px; }
+.stl .stl-portada--compacta .stl-portada-fecha b { font-size: 32px; }
+@media (max-width: 640px) { .stl .stl-portada-titulo { font-size: 34px; } }
+/* Los chips de la portada, cada sistema con su color (lib/landing/chip-de-estado.ts › tonosDeLosChipsDeSistemas). */
+.stl .stl-portada .stl-tags { margin-top: 0; gap: 8px; }
+.stl .stl-portada .stl-tag {
+  font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35); color: #FFFFFF;
+}
+.stl .stl-portada .stl-tag--hubspot { border-color: #FF7A59; color: #FFD3C6; }
+.stl .stl-portada .stl-tag--s1 { border-color: #4FC7B3; color: #CFF3EC; }
+.stl .stl-portada .stl-tag--s2 { border-color: #7EA2FF; color: #DCE6FF; }
+.stl .stl-portada .stl-tag--s3 { border-color: #E8B04A; color: #FBE7C2; }
+.stl .stl-portada .stl-tag--s4 { border-color: #6FCF97; color: #D7F5E3; }
+.stl .stl-portada .stl-tag--s5 { border-color: #A9B6D3; color: #E4E9F3; }
+
+/* ── Las pestañas de un documento con vistas, debajo de la portada ── */
+.stl .stl-pestanas { border-bottom: 1px solid #D9E0EC; background: #FFFFFF; padding: 0 32px; }
+.stl .stl-pestanas-fila { max-width: 1120px; margin: 0 auto; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.stl .stl-pestana {
+  display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-family: inherit; font-size: 16px;
+  font-weight: 700; color: #5F6A88; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer;
+}
+.stl .stl-pestana:hover { color: #051849; }
+.stl .stl-pestana:focus-visible { outline: 3px solid #1E8FF6; outline-offset: -3px; }
+.stl .stl-pestana--activa { color: #051849; border-bottom-color: #051849; }
+.stl .stl-pestanas-nota { margin-left: auto; font-size: 13px; color: #5F6A88; }
+@media (max-width: 640px) { .stl .stl-pestanas { padding: 0 16px; } .stl .stl-pestanas-nota { margin-left: 0; padding-bottom: 10px; } }
+
+/* ── La frase que manda (`diseno: "cita"`) ── */
+.stl .stl-cita-fig { margin: 0; display: flex; flex-direction: column; gap: 18px; }
+.stl .stl-cita {
+  margin: 0; border-left: 4px solid #E8481C; padding: 4px 0 4px 18px; font-size: 20px; font-weight: 600; line-height: 1.45;
+  max-width: 60ch; color: #051849;
+}
+.stl .stl-cita-quien { margin: 0; font-size: 13px; color: #5F6A88; padding-left: 22px; }
+.stl .stl-prosa.stl-prosa-cita { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px; margin-top: 2px; }
+.stl .stl-prosa-cita .stl-prosa-grupo { border-top: 2px solid #051849; padding-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+.stl .stl-prosa-cita .stl-prosa-titulo { margin: 0; font-size: 15px; font-weight: 700; color: #051849; letter-spacing: 0; }
+.stl .stl-prosa-cita .stl-prosa-detalle { margin: 0; font-size: 14px; line-height: 1.55; color: #3B4668; }
+.stl .stl-prosa-cita .stl-prosa-linea + .stl-prosa-linea { margin-top: 4px; }
+
+/* ── Las reglas generales (`diseno: "reglas"`): lista numerada corrida ── */
+.stl .stl-prosa.stl-prosa-reglas { display: flex; flex-direction: column; gap: 8px; margin-top: 0; max-width: 80ch; }
+.stl .stl-prosa-reglas .stl-prosa-punto { display: flex; gap: 8px; column-gap: 8px; }
+.stl .stl-prosa-regla-num { flex: none; min-width: 16px; color: #3B4668; }
+.stl .stl-prosa-reglas .stl-prosa-texto { display: block; }
+.stl .stl-prosa-reglas .stl-prosa-titulo { display: inline; margin: 0 0.3em 0 0; font-size: 16px; font-weight: 700; color: #051849; letter-spacing: 0; }
+.stl .stl-prosa-reglas .stl-prosa-detalle { display: inline; margin: 0; font-size: 16px; color: #3B4668; }
+
+/* ── Las formas de la tabla (`SectionDef.tabla`) ── */
+.stl .stl-ft-titulo { color: #051849; font-weight: 700; }
+.stl .stl-ft-texto { font-size: 14px; color: #3B4668; line-height: 1.55; }
+/* columnas: las palabras que se confunden */
+.stl .stl-ft-columnas {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  border: 1px solid #D9E0EC; border-radius: 12px; overflow: hidden; background: #FFFFFF;
+}
+.stl .stl-ft-col { padding: 20px; border-right: 1px solid #D9E0EC; display: flex; flex-direction: column; gap: 8px; }
+.stl .stl-ft-col:last-child { border-right: 0; }
+.stl .stl-ft-col .stl-ft-titulo { font-size: 17px; }
+.stl .stl-ft-cifra { font-family: var(--font-jetbrains-mono), "JetBrains Mono", var(--font-geist-mono), ui-monospace, Menlo, monospace; font-size: 22px; line-height: 1.3; color: #051849; }
+.stl .stl-ft-pie { font-size: 12px; font-weight: 600; color: #0B58D3; }
+/* tarjetas: qué hace cada quien */
+.stl .stl-ft-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.stl .stl-ft-tarjeta { background: #FFFFFF; border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; }
+.stl .stl-ft-tarjeta .stl-ft-titulo { font-size: 16px; }
+/* decisiones: lo que falta decidir */
+.stl .stl-ft-decisiones { display: flex; flex-direction: column; gap: 12px; }
+.stl .stl-ft-decision { display: flex; flex-wrap: wrap; gap: 8px 24px; background: #F3F6FB; border-radius: 10px; padding: 16px 20px; }
+.stl .stl-soft .stl-ft-decision { background: #FFFFFF; }
+.stl .stl-ft-decision-main { flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.stl .stl-ft-decision-main .stl-ft-titulo { font-size: 16px; }
+.stl .stl-ft-decision-lado { flex: 0 1 240px; font-size: 13px; line-height: 1.5; color: #5F6A88; }
+.stl .stl-ft-lado-fuerte { display: block; color: #051849; font-weight: 700; }
+.stl .stl-ft-lado + .stl-ft-lado::before { content: " · "; }
+/* rejilla: la fase 2 */
+.stl .stl-ft-rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 18px; }
+.stl .stl-ft-punto .stl-ft-titulo { display: block; font-size: 15px; }
+.stl .stl-ft-punto .stl-ft-texto { display: block; }
+/* pruebas: cómo lo compruebas tú */
+.stl .stl-ft-pruebas { display: flex; flex-direction: column; }
+.stl .stl-ft-prueba {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 16px 0;
+  border-bottom: 1px solid #D9E0EC; align-items: start;
+}
+.stl .stl-ft-num {
+  width: 28px; height: 28px; border-radius: 50%; border: 2px solid #051849; display: flex; align-items: center;
+  justify-content: center; font-weight: 700; font-size: 13px; color: #051849;
+}
+.stl .stl-ft-prueba-que { display: flex; flex-direction: column; }
+.stl .stl-ft-prueba-que .stl-ft-titulo { font-size: 16px; }
+.stl .stl-ft-prueba-ver { font-size: 14px; line-height: 1.55; color: #3B4668; background: #F3F6FB; border-radius: 8px; padding: 10px 12px; }
+.stl .stl-soft .stl-ft-prueba-ver { background: #FFFFFF; }
+@media (max-width: 640px) {
+  .stl .stl-ft-prueba { grid-template-columns: 36px minmax(0, 1fr); }
+  .stl .stl-ft-prueba-ver { grid-column: 2; }
+}
+/* casillas: los pendientes técnicos */
+.stl .stl-ft-casillas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; color: #3B4668; max-width: 84ch; }
+.stl .stl-ft-casilla { display: flex; gap: 10px; }
+.stl .stl-ft-caja { flex: 0 0 16px; height: 16px; margin-top: 4px; border: 1.5px solid #5F6A88; border-radius: 4px; }
+.stl .stl-ft-meta { margin-left: 8px; font-size: 13px; color: #5F6A88; }
+.stl .stl-ft-meta-dato + .stl-ft-meta-dato::before { content: " · "; }
+.stl .stl-ft .stl-item > .stl-remove { top: 6px; right: 6px; }
+
+/* ── Los diagramas y las tramas del diseño de la integración, con las medidas del diseño ── */
+.stl-editorial .stl .stl-di-leyenda { margin: 0 0 16px; gap: 8px 20px; color: #5F6A88; }
+.stl-editorial .stl .stl-di-leyenda-item i { width: 12px; height: 12px; border-radius: 3px; }
+.stl .stl-di-leyenda-roto i { width: 18px !important; height: 0 !important; border: 0 !important; border-top: 2px dashed #B42318 !important; border-radius: 0 !important; }
+.stl-editorial .stl .stl-di-lienzo { margin-top: 0; padding: 0; border: 1px solid #D9E0EC; border-radius: 12px; background: #FFFFFF; }
+.stl-editorial .stl .stl-di-pasos-negocio {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px 28px;
+  margin: 16px 0 0; font-size: 15px; line-height: 1.55; color: #3B4668;
+}
+.stl .stl-di-pasos-negocio p { margin: 0; }
+.stl .stl-di-pasos-negocio b { color: #051849; }
+.stl-editorial .stl .stl-di-resumen { background: #FFFFFF; border-radius: 12px; padding: 4px 8px; margin-top: 0; }
+.stl-editorial .stl .stl-di-trama {
+  margin-top: 18px; padding: 0; background: #FFFFFF; border: 1px solid #D9E0EC; border-radius: 12px; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.stl-editorial .stl .stl-di-trama-cab { gap: 10px 16px; padding: 14px 18px; border-bottom: 1px solid #D9E0EC; }
+.stl-editorial .stl .stl-di-trama-id {
+  font-family: var(--font-jetbrains-mono), "JetBrains Mono", var(--font-geist-mono), ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 400;
+  color: #0B58D3; background: none; padding: 0;
+}
+.stl-editorial .stl .stl-di-trama-nombre { font-size: 18px; flex: 0 1 auto; }
+.stl-editorial .stl .stl-di-trama-cab > .stl-di-estado,
+.stl-editorial .stl .stl-di-trama-cab > .stl-select { margin-left: auto; }
+.stl-editorial .stl .stl-di-datos {
+  margin: 0; gap: 0; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); border-bottom: 1px solid #D9E0EC;
+}
+.stl-editorial .stl .stl-di-datos > div { padding: 12px 18px; border-right: 1px solid #D9E0EC; }
+.stl-editorial .stl .stl-di-datos > div:last-child { border-right: 0; }
+.stl-editorial .stl .stl-di-datos dt { color: #5F6A88; }
+.stl-editorial .stl .stl-di-datos dd { color: #3B4668; }
+.stl-editorial .stl .stl-di-trama .stl-di-lienzo { border: 0; border-bottom: 1px solid #D9E0EC; border-radius: 0; }
+.stl .stl-di-trama-cuerpo { display: flex; flex-wrap: wrap; }
+.stl .stl-di-trama-izq { flex: 1 1 520px; min-width: 0; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.stl .stl-di-trama-der { flex: 1 1 380px; min-width: 0; padding: 16px 18px; border-left: 1px solid #D9E0EC; display: flex; flex-direction: column; gap: 10px; }
+.stl .stl-di-trama-izq > .stl-di-sub,
+.stl .stl-di-trama-der > .stl-di-sub { margin: 0; color: #5F6A88; }
+.stl .stl-di-trama-izq .stl-di-filas { margin-top: 0; }
+.stl-editorial .stl .stl-di-trama .stl-di-reglas { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: #3B4668; list-style: disc; }
+.stl-editorial .stl .stl-di-trama .stl-di-reglas li + li { margin-top: 4px; }
+.stl-editorial .stl .stl-di-codigo {
+  margin: 0; background: #051849; color: #E4EBFF; border: 0; border-radius: 8px; padding: 14px;
+  font-family: var(--font-jetbrains-mono), "JetBrains Mono", var(--font-geist-mono), ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.55;
+  white-space: pre; word-break: normal;
+}
+.stl-editorial .stl .stl-di-codigo--editable { white-space: pre-wrap; }
+.stl-pdf-mode .stl-editorial .stl .stl-di-codigo { white-space: pre-wrap; word-break: break-word; }
+.stl-editorial .stl .stl-di-trama-izq .stl-di-filas .stl-props { min-width: 480px; }
+.stl-editorial .stl .stl-di-estado--por-validar { color: #9A5B00; background: #FDF1DC; }
+.stl-editorial .stl .stl-props td:first-child .stl-props-campo { font-weight: 400; }

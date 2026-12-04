@@ -299,8 +299,10 @@ export default function ArtefactoWorkspace({
       ...(resultados && delTipo.diagnostico ? { diagnostico: { ...delTipo.diagnostico, resultados } } : {}),
       // El editor de una copia es del equipo: ve lo que el cliente no (el detalle técnico de las automatizaciones).
       planificacion: { ...delTipo.planificacion, delEquipo: true },
+      // La pestaña abierta: la portada editorial va compacta en la de quien integra.
+      vistaAbierta: vista,
     };
-  }, [adaptador, clientName, marca, resultados, sections]);
+  }, [adaptador, clientName, marca, resultados, sections, vista]);
   const conDeLaIa = cs.sections.some((s) => s.blocks.some((b) => b.source === "AGENT"));
   const conAlgo = cs.sections.some((s) => s.key !== "cierre" && s.blocks.length > 0);
   const generando = corrida?.estado === "RUNNING";
@@ -547,7 +549,6 @@ export default function ArtefactoWorkspace({
           }}
         />
       )}
-      {conVistas && <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} />}
       <div
         ref={documento}
         inert={generando}
@@ -562,6 +563,8 @@ export default function ArtefactoWorkspace({
           mode="edit"
           palette={adaptador.palette}
           showBriefs={false}
+          // Las pestañas, debajo de la portada (el diseño aprobado del 4 dic).
+          trasLaPortada={conVistas ? <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} /> : undefined}
           // Borrar, en toda sección menos la portada y el cierre (Elías, 30 oct). Ocultar y mover los pinta el motor.
           renderOverlay={(key) => {
             const s = cs.sections.find((x) => x.key === key);
