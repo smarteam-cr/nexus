@@ -3,12 +3,18 @@
 > Planificado el 2026-12-03 en una sesión aparte, a pedido de North Star | Nexus. **Estado: plan para que Elías lo
 > apruebe. No hay nada construido.**
 >
-> Ejemplo del formato (empresa inventada, caso retail como CEMACO; copia en `docs/diseno-de-integracion-ejemplo.html`):
-> https://claude.ai/artifact/TPSWB49vaAGCKijUNeqgoy
+> **El diseño, en Claude Design:** https://claude.ai/artifact/PLqKLmkd1MREJWjNkEGEHP. Dos páginas:
+> - «El documento»: la vista para el negocio, la vista para quien integra y sus tres diagramas, con el aspecto del
+>   motor de documentos (el ejemplo estándar, con Almacenes Ceiba, una empresa inventada con un caso retail como CEMACO);
+> - «Pantallas internas»: la ficha del proyecto donde el CSE valida, la preventa donde quien vendió confirma y decide un
+>   cambio, y «Para ti» de la validación interna, con el sistema «Nexus · interfaz interna».
 >
-> Material leído: `mapeo hubspot TAE.pdf` (Heiver y Marco) y la conversación con Marco del 3 dic. **Ojo:** el PDF que
-> llegó trae solo 2 páginas, el mapeo de campos de Contacto y de Negocio. Las vistas, la persona de ejemplo, las
-> tramas y lo demás que Elías describe no vienen ahí (pregunta 8).
+> Primer borrador del ejemplo, en una sola página: https://claude.ai/artifact/TPSWB49vaAGCKijUNeqgoy (copia en
+> `docs/diseno-de-integracion-ejemplo.html`). El de Claude Design lo reemplaza.
+>
+> Material leído: el artefacto «Integración TAE» de Heiver y Marco (https://claude.ai/artifact/N6Gk9fvkABPpGFJ7F8e6Kq,
+> dos pestañas: «Flujo general» y «Tramas y propiedades»), el PDF `mapeo hubspot TAE.pdf` (el mapeo de campos de la
+> segunda pestaña) y la conversación con Marco del 3 dic.
 
 ## Qué se quiere, en una línea
 
@@ -90,39 +96,47 @@ con trato). `Project.hubspotOwnerEmail` es el CSE, no quien vendió.
 
 ## El formato
 
-El diseño es UN documento con dos vistas. El ejemplo de Almacenes Ceiba es el estándar: cada sección de abajo está
-ahí.
+El diseño es UN documento con dos vistas, que son las dos pestañas de «Integración TAE» («Flujo general» y «Tramas y
+propiedades») llevadas a Nexus. El ejemplo de Almacenes Ceiba en Claude Design es el estándar: cada sección de abajo
+está ahí.
 
 **Arriba, en las dos vistas:**
 
-- **La portada**: qué se conecta con qué, en una frase de negocio («Cada compra de Ana, en un solo lugar») y los
-  sistemas como chips.
+- **La portada**: el hallazgo en una frase de negocio («Un negocio por compra, con sus productos y su factura»; en el
+  TAE, «Un negocio por inscripción, y su monto pagado sube con cada pago»), los sistemas como chips con su color, y la
+  **fecha comprometida** a la vista, como en el TAE.
 - **El recorrido del diseño**: Lo vendido → El diseño → Lo valida CS → Validación interna → Se construye, con quién y
   cuándo, y qué falta en el paso en que está.
+- **Las dos pestañas**: «Para el negocio» y «Para quien integra».
 
 ### Vista para el negocio (Ventas, dirección y el cliente)
 
 | # | Sección | Qué es | La llena |
 |---|---|---|---|
 | 1 | **Lo que se compró** | La frase que manda (cita de quien vendió, con fecha), qué entra, qué no y para qué | El agente desde el handoff, la reunión de handoff y la propuesta; **lo confirma quien vendió** |
-| 2 | **La historia de una compra** | El flujo contado como la historia de una persona de ejemplo, en un diagrama por carriles (un carril por sistema). Lo roto va en rojo | El agente propone la persona y los pasos; el CSE corrige |
-| 3 | **El papel de cada sistema** | Qué hace cada uno, en qué dato manda, qué solo copia y cómo está hoy | Agente + CSE |
-| 4 | **Palabras que se confunden** | Los conceptos que el cliente mezcla, con el número de la persona de ejemplo (vendido, facturado, devuelto; en el TAE: vendido y recaudado) y dónde vive cada uno en HubSpot | Agente + CSE |
-| 5 | **Lo que falta decidir** | Las decisiones del negocio del cliente, aparte de lo técnico: quién decide, para cuándo, qué trama bloquea | Agente + CSE |
-| 6 | **Fase 2, el mundo ideal** | Lo que viene después sobre la misma base, para que el diseño de hoy no lo cierre | Agente + quien vendió |
-| 7 | **Cómo lo compruebas tú** | Pruebas que el cliente hace solo: qué hace y qué debería ver | Agente + CSE |
-| 8 | **Cambios frente a lo vendido** | El registro: qué cambia, qué decía lo vendido, por qué, quién lo propuso y la decisión | Ver «El flujo» |
+| 2 | **Qué cambia** | Tabla «Hoy» y «Con la integración», tema por tema (del TAE) | Agente + CSE |
+| 3 | **La historia de una compra** | El flujo contado como la historia de una persona de ejemplo, en un diagrama: zonas por etapa, cada caja con el color de su sistema, pasos numerados, lo roto en rojo. Debajo, los pasos en palabras | El agente propone la persona y los pasos; el CSE corrige |
+| 4 | **El papel de cada sistema** | Qué hace cada uno, en qué dato manda, qué solo copia y cómo está hoy | Agente + CSE |
+| 5 | **Palabras que se confunden** | Los conceptos que el cliente mezcla, con el número de la persona de ejemplo (vendido, facturado, devuelto; en el TAE: el valor del contrato frente al monto pagado) y dónde vive cada uno en HubSpot | Agente + CSE |
+| 6 | **Qué tiene que hacer cada quien** | Lo que cambia en el día a día de cada equipo del cliente (del TAE: ejecutivas, jefatura, marketing) | Agente + CSE |
+| 7 | **Lo que falta decidir** | Las decisiones del negocio del cliente, aparte de lo técnico: quién decide, para cuándo, qué trama bloquea. Debajo, las **fechas** hasta la comprometida | Agente + CSE |
+| 8 | **Fase 2, el mundo ideal** | Lo que viene después sobre la misma base, para que el diseño de hoy no lo cierre | Agente + quien vendió |
+| 9 | **Cómo lo compruebas tú** | Pruebas que el cliente hace solo: qué hace y qué debería ver | Agente + CSE |
+| 10 | **Cambios frente a lo vendido** | El registro: qué cambia, qué decía lo vendido, por qué, quién lo propuso y la decisión | Ver «El flujo» |
 
 ### Vista para quien integra (desarrollo)
 
 | # | Sección | Qué es |
 |---|---|---|
-| 9 | **El modelo de objetos** | Diagrama: el objeto central marcado, sus asociaciones con cardinalidad, y en cada objeto si es estándar o personalizado y su llave única |
-| 10 | **Las tramas** | Una tabla resumen y, por trama: operación, dirección, disparador, qué pasa si falla, un **diagrama de secuencia**, la tabla de datos (propiedad en HubSpot · origen del dato · transformación, el formato del PDF del TAE), sus reglas y **un ejemplo del mensaje**. Cada trama tiene su estado: listo, en construcción, roto, por validar |
-| 11 | **Lo que tienen que entregarnos** | API, credenciales, campos que el cliente debe crear, licencias: quién, para cuándo y estado |
-| 12 | **Quién validó** | Quién vendió, quién validó en CS, la validación interna y quién construye, con fecha y versión |
+| 11 | **Reglas generales** | Las reglas que valen para todas las tramas: la llave del contacto, un negocio por qué, todo cambio sobre el mismo registro, quién manda en cada dato, qué pasa con lo que falla (del TAE) |
+| 12 | **El modelo de objetos** | Diagrama: el objeto central marcado, sus asociaciones con cardinalidad, y en cada objeto si es estándar o personalizado y su llave única |
+| 13 | **Etapas del pipeline y quién las mueve** | Cada etapa la mueve un solo sistema, para que nadie pise el trabajo del otro (del TAE) |
+| 14 | **Las tramas** | Una tabla resumen y, por trama: operación, dirección, disparador, qué pasa si falla, un **diagrama de secuencia**, la tabla de datos (propiedad en HubSpot · origen del dato · transformación, el formato del mapeo del TAE), sus reglas y **un ejemplo del mensaje**. Cada trama tiene su estado: listo, en construcción, roto, por validar. En pantalla, un botón «Copiar las tramas», como en el TAE |
+| 15 | **Lo que tienen que entregarnos** | API, credenciales, campos que el cliente debe crear, licencias: quién, para cuándo y estado |
+| 16 | **Pendientes técnicos** | La lista para llegar a la fecha comprometida, con casillas (del TAE) |
+| 17 | **Quién validó** | Quién vendió, quién validó en CS, la validación interna y quién construye, con fecha y versión |
 
-El recorrido de arriba resume la sección 12 en las dos vistas. En Nexus, todos ven las dos vistas completas. En el
+El recorrido de arriba resume la sección 17 en las dos vistas. En Nexus, todos ven las dos vistas completas. En el
 enlace del cliente también, pero sin el registro de cambios ni la estimación (pregunta 6). En el PDF salen una detrás
 de la otra.
 
@@ -137,7 +151,7 @@ Marco pidió un diagrama, no una lista de tarjetas. Son **tres diagramas**, cada
 
 | Diagrama | Dónde | Qué dibuja | Cómo se acomoda |
 |---|---|---|---|
-| **La historia** | Vista de negocio | Carriles (uno por sistema y uno por la persona), pasos numerados, flechas, lo roto en rojo punteado con su rótulo, la vuelta al inicio punteada | `lib/procesos/layout.ts`, el acomodo por carriles que ya usa Procesos (puro: columna = cuándo, fila = quién; sus «dolores» son lo roto) |
+| **La historia** | Vista de negocio | Zonas por etapa (como el TAE: atracción, cierre, cobro, reportes; en Ceiba: la compra, el negocio, la siguiente compra), cada caja con el color de su sistema y una leyenda, pasos numerados, flechas, lo roto en rojo punteado con su rótulo, lo a medias en ámbar, la vuelta al inicio punteada | Acomodo propio en zonas, con la lógica de `lib/procesos/layout.ts` (puro: columna = cuándo; aquí la fila es la etapa y el sistema va en el color) |
 | **El modelo de objetos** | Vista técnica | Cajas de objeto con su llave, el centro destacado, líneas con cardinalidad (1, N, 0..1) y su verbo («compra», «se vendió en») | Acomodo propio: el centro al medio y los demás alrededor por tipo de asociación. Son 4 a 8 objetos; dagre como respaldo |
 | **La secuencia de cada trama** | Vista técnica, una por trama | Columnas por sistema, mensajes numerados de arriba abajo, respuestas punteadas | Acomodo trivial y determinista |
 
@@ -150,6 +164,10 @@ entre claro y oscuro).
 texto** dentro del schema (sistemas, pasos de la historia con su carril, objetos con su llave, asociaciones con su
 cardinalidad, mensajes de cada trama) y un **conversor puro** la vuelve geometría. Así el dibujo se prueba con un test
 como el de los carriles, y regenerar una sección no rompe nada.
+
+**En la pantalla, un poco más**: el TAE deja pasar el mouse sobre un paso para ver su detalle y resaltar una flecha con
+un clic. Eso se suma encima del mismo SVG solo en la pantalla (el detalle sale de la especificación); el PDF y el enlace
+impreso muestran el dibujo tal cual.
 
 **Cómo se edita**: en el editor, el CSE no arrastra cajas. Edita la especificación en un panel al lado (pasos, objetos,
 asociaciones, mensajes, como filas) y el dibujo se rehace solo. Clic en una caja o una flecha abre su detalle. Arrastrar
@@ -299,9 +317,9 @@ integración y puede ir primero.
 
 | Etapa | Qué se hace | Lo que se ve al terminar |
 |---|---|---|
-| **0 · Decidir** | Elías contesta las preguntas. Se elige el piloto. Si hay otra versión del documento del TAE, se compara el formato | El plan con las respuestas en este archivo |
+| **0 · Decidir** | Elías contesta las preguntas y revisa el diseño en Claude Design. Se elige el piloto | El plan con las respuestas en este archivo y el diseño con sus comentarios |
 | **A · Diagnóstico de rendimiento en la ficha** (aparte, puede ir primero) | El resumen de la ficha lee las reuniones de la empresa; el botón sin el segundo freno | En la ficha de RC Inmobiliaria, «Generar con Nexus» saca el diagnóstico con sus 51 reuniones, igual que en la preventa |
-| **1 · El formato y los diagramas** | El tipo nuevo con sus 12 secciones; los tres diagramas en SVG con su acomodo y sus pruebas; el PDF. Sin agente todavía: se llena a mano | El ejemplo de Almacenes Ceiba armado dentro de Nexus, igual al artefacto, en el editor, en el enlace del cliente y en el PDF |
+| **1 · El formato y los diagramas** | El tipo nuevo con sus 17 secciones y las dos pestañas; los tres diagramas en SVG con su acomodo y sus pruebas; el PDF. Sin agente todavía: se llena a mano | El ejemplo de Almacenes Ceiba armado dentro de Nexus, igual a la página «El documento» de Claude Design, en el editor, en el enlace del cliente y en el PDF |
 | **2 · Compartido y generado** | Documento de la empresa; la pieza en la preventa y en la ficha; el handoff lo ofrece y deja de crear el «Desarrollo»; el agente genera con sus fuentes | Marco empieza un diseño en la preventa de un prospecto; el día del handoff, el CSE lo abre desde la ficha y es el mismo, con lo que Marco escribió |
 | **3 · Lo vendido y los cambios** | «Lo que se compró» con «Así lo vendí»; el registro de cambios; el agente compara y propone; el aviso a quien vendió | Si el CSE cambia el centro a facturas, aparece «Cambio frente a lo vendido» con las dos citas, y Marco lo ve en «Para ti» |
 | **4 · Las validaciones** | Los dos botones, las celdas de permiso, la validación que se cae al cambiar, «Diseños por validar» en «Para ti» | El CSE valida; Alex lo ve en su lista y lo valida; si alguien edita después, el recorrido vuelve a «Lo valida CS» |
@@ -350,10 +368,11 @@ lunes de North Star.
    pocos), y que el cliente **no** vea el registro: ve el diseño validado.
 7. **¿Quien vendió puede subir su dibujo y que el agente lo lea?** Contexto: en CEMACO, Marco dibujó la vista 360 en el
    handoff y se perdió; hoy el handoff solo guarda texto. *Recomiendo* que sí, en «Lo que se compró».
-8. **¿Hay otra versión del documento del TAE?** Contexto: el PDF que llegó tiene 2 páginas, el mapeo de campos de
-   Contacto y de Negocio («Monto pagado» que empieza en 0). Lo demás que describes (las vistas, la persona, las tramas
-   con ejemplo, lo roto, vendido frente a recaudado) no está ahí; el ejemplo lo toma de tu descripción. *Recomiendo*
-   mandarla antes de la etapa 1 para comparar.
+8. **¿El TAE es el primer diseño real en Nexus?** Contexto: «Integración TAE» ya tiene casi todo el formato (las dos
+   pestañas, el flujo por etapas con color por sistema, las tramas, quién mueve cada etapa, los pendientes). Le faltan
+   lo vendido confirmado, el registro de cambios, el modelo de objetos, las secuencias y un ejemplo de mensaje por
+   trama. *Recomiendo* pasarlo a Nexus apenas esté la etapa 1, después de su fecha del 11 dic, como prueba del formato
+   con un caso real.
 9. **¿El Diagnóstico de rendimiento de la ficha puede leer las reuniones de la empresa?** Contexto: hoy decide «la
    cuenta no tiene sesiones», y por eso nunca se genera ahí. *Recomiendo* que lea las mismas reuniones que ya usa para
    ubicar los niveles, y hacerlo primero (etapa A), aparte de este plan.
@@ -362,8 +381,8 @@ lunes de North Star.
 
 ## Para el roadmap
 
-- **Qué cambió**: nada en el código. Este plan (`docs/diseno-de-integracion-plan.md`) y el ejemplo del formato
-  (https://claude.ai/artifact/TPSWB49vaAGCKijUNeqgoy).
+- **Qué cambió**: nada en el código. Este plan (`docs/diseno-de-integracion-plan.md`) y el diseño en Claude Design
+  (https://claude.ai/artifact/PLqKLmkd1MREJWjNkEGEHP: el documento con sus dos vistas y las tres pantallas internas).
 - **Hallazgos con número**: la plantilla «Mapa de integración» se usó 0 veces; 88 «Desarrollo» automáticos, 3 editados
   a mano; el Diagnóstico de rendimiento nunca se generó en la ficha (3 de 3 escalas de cuenta en 0); 161 de 169
   clientes de cartera solo podrían tenerlo en la ficha.
