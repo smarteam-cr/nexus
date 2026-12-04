@@ -17487,6 +17487,22 @@ revirtió.
     documento. Una vuelta local (Claude Code) sí exige el documento, y uno que se bajó y no cuadra se rechaza.
   - **La dirección del conector abierta en el navegador muestra qué es y cómo se agrega** (4 dic): a un GET que pide
     HTML sin token. Claude (POST, o el GET del stream) sigue por el servidor MCP. Sin datos de nadie.
+- **Desde Claude se guarda en Nexus: tres herramientas** (Elías, 4 dic: «dale con todo, sin sobreingeniería»; meta:
+  hacer cosas en Nexus desde Claude). Cada una por el MISMO escritor que la pantalla, con su celda, una cuenta por
+  llamada, un `AgentRun` «conector-claude» y la fila del registro; `readOnlyHint: false`, así Claude pide aprobación.
+  - **`reuniones_al_contexto`**: elegir o sacar reuniones del «Contexto adicional» de un documento. La escritura salió de
+    la ruta a `lib/contexto/curar-server.ts` (la usan las dos puertas). Cada reunión tiene que ser YA de la cuenta por la
+    regla única: la pantalla puede adoptar una sin dueño, el conector no (y una ajena responde «No existe.», sin su título).
+  - **`nota_en_la_cuenta`**: solo en Nexus, NUNCA en HubSpot (como se decidió el 22 nov), con origen `claude` («vía
+    Claude» en la lista). SQL `2026-12-04-nota-via-claude.sql` (amplía la regla del origen). Los hechos sueltos, fuera.
+  - **`generar_documento`**: lo mismo que el botón «Generar», por `documento.generar`. *Cambia una regla del plan:* el
+    conector SÍ llama a la IA de Nexus para esto (gasta la API y cuenta para el tope diario, como el botón). Si el
+    documento ya existe, pide `reescribir: true` antes de pisarlo. Queda como borrador; no se publica.
+  - **El alcance `nexus.guardar`**, junto con `nexus.leer`. La ruta pide los dos: una conexión de antes recibe 403
+    `insufficient_scope` y Claude vuelve a pedir permiso (una vez).
+  - **`proponer_cambio_de_seccion` queda para después:** las propuestas de «✨ Mejorar con IA» no se guardan (viven en
+    la pantalla); una propuesta que llega desde Claude necesita dónde quedar pendiente, su validación por sección y su
+    lugar en el editor para aplicarla o descartarla.
 
 ## El Resumen con mejor criterio: el problema que cruza equipos, cada equipo con su peso y la cuenta con tus cifras (2026-11-24)
 

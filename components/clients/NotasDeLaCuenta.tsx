@@ -241,7 +241,7 @@ export default function NotasDeLaCuenta({ clientId, proyectos }: { clientId: str
               <article key={n.id} className="space-y-1.5 px-4 py-3 text-[13px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <p className="font-semibold text-fg">
-                    {ETIQUETA_DEL_CANAL[n.canal]} · {diaEnPalabras(n.fecha)} <span className="font-normal text-fg-muted">· {n.autor}</span>
+                    {ETIQUETA_DEL_CANAL[n.canal]} · {diaEnPalabras(n.fecha)} <span className="font-normal text-fg-muted">· {n.autor}{n.origen === "claude" ? " · vía Claude" : ""}</span>
                   </p>
                   <EstadoEnHubspot nota={n} reintentando={reintentando === n.id} onReintentar={() => reintentar(n)} />
                 </div>
@@ -301,7 +301,11 @@ export default function NotasDeLaCuenta({ clientId, proyectos }: { clientId: str
       <ConfirmDialog
         open={!!aSacar}
         title="¿Sacar la nota de Nexus?"
-        description="Deja de verse acá y Nexus deja de leerla como contexto de la cuenta. En HubSpot queda: si hace falta, bórrala allá."
+        description={
+          aSacar && (aSacar.hubspotEstado === "no_va" || aSacar.hubspotEstado === "sin_hubspot")
+            ? "Deja de verse acá y Nexus deja de leerla como contexto de la cuenta. No está en HubSpot: no hay nada que borrar allá."
+            : "Deja de verse acá y Nexus deja de leerla como contexto de la cuenta. En HubSpot queda: si hace falta, bórrala allá."
+        }
         confirmLabel="Sacar de Nexus"
         onCancel={() => setASacar(null)}
         onConfirm={() => (aSacar ? sacar(aSacar) : undefined)}

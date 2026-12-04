@@ -37,7 +37,9 @@ export interface LecturaParaLaTabla {
 const fecha = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("es-CR", { timeZone: "America/Costa_Rica", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 
-const RESULTADO: Record<string, string> = { ok: "Leyó", no_existe: "«No existe»", error: "Error", tope: "Frenada por el tope", ocupado: "Nexus ocupado" };
+const RESULTADO: Record<string, string> = { ok: "Bien", no_existe: "«No existe»", error: "Error", tope: "Frenada por el tope", ocupado: "Nexus ocupado" };
+/** Las herramientas que guardan (lib/conector-claude/escrituras-server.ts): se marcan para distinguirlas de las lecturas. */
+const GUARDAN = new Set(["reuniones_al_contexto", "nota_en_la_cuenta", "generar_documento"]);
 
 function estado(c: ConexionParaLaTabla): string {
   if (c.cortada) {
@@ -67,7 +69,7 @@ export default function ConexionesConClaude({ conexiones, lecturas, conPersona }
     { key: "cliente", header: "Desde", width: "w-32", render: (c) => c.cliente },
     { key: "creada", header: "Conectada el", width: "w-40", render: (c) => fecha(c.creada), hideOnMobile: true },
     { key: "uso", header: "Último uso", width: "w-40", render: (c) => fecha(c.ultimoUso) },
-    { key: "lecturas", header: "Lecturas (30 días)", width: "w-36", align: "right", render: (c) => c.llamadas30Dias.toLocaleString("es-CR"), hideOnMobile: true },
+    { key: "lecturas", header: "Llamadas (30 días)", width: "w-36", align: "right", render: (c) => c.llamadas30Dias.toLocaleString("es-CR"), hideOnMobile: true },
     { key: "estado", header: "Estado", render: (c) => <span className={c.cortada || !c.vigente ? "text-fg-muted" : "text-fg"}>{estado(c)}</span> },
     {
       key: "accion",
@@ -86,7 +88,17 @@ export default function ConexionesConClaude({ conexiones, lecturas, conPersona }
   const columnasDeLecturas: TableColumn<LecturaParaLaTabla>[] = [
     { key: "cuando", header: "Cuándo", width: "w-40", render: (l) => fecha(l.cuando) },
     ...(conPersona ? [{ key: "persona", header: "Persona", width: "w-44", render: (l: LecturaParaLaTabla) => l.persona }] : []),
-    { key: "herramienta", header: "Qué leyó", width: "w-48", render: (l) => <span className="font-mono text-xs text-fg">{l.herramienta}</span> },
+    {
+      key: "herramienta",
+      header: "Qué hizo",
+      width: "w-56",
+      render: (l) => (
+        <span className="text-xs text-fg">
+          {GUARDAN.has(l.herramienta) ? "Guardó · " : "Leyó · "}
+          <span className="font-mono">{l.herramienta}</span>
+        </span>
+      ),
+    },
     { key: "cuenta", header: "Cuenta", render: (l) => l.cuenta ?? "—" },
     { key: "resultado", header: "Resultado", width: "w-40", render: (l) => RESULTADO[l.resultado] ?? l.resultado },
     { key: "tamano", header: "Tamaño", width: "w-28", align: "right", render: (l) => `${l.caracteres.toLocaleString("es-CR")} car.`, hideOnMobile: true },
@@ -104,8 +116,8 @@ export default function ConexionesConClaude({ conexiones, lecturas, conPersona }
         />
       </section>
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold text-fg">Últimas lecturas</h2>
-        <p className="text-xs text-fg-muted">Una fila por cada lectura de Claude: qué herramienta, de qué cuenta y cuánto devolvió. Nunca el contenido.</p>
+        <h2 className="text-sm font-semibold text-fg">Lo último que hizo</h2>
+        <p className="text-xs text-fg-muted">Una fila por cada llamada de Claude: si leyó o guardó, con qué herramienta, de qué cuenta y cuánto devolvió. Nunca el contenido.</p>
         <Table columns={columnasDeLecturas} rows={lecturas} rowKey={(l) => l.id} empty={<EmptyState title="Sin lecturas todavía" description="Las lecturas de Claude aparecen acá en cuanto empieza a preguntar." />} />
       </section>
       <ConfirmDialog

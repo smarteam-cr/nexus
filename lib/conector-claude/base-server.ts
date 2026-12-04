@@ -26,6 +26,12 @@ export interface Herramienta<S extends z.ZodType> {
   entrada: S;
   /** Lee la memoria de la cuenta: espera su turno (lib/conector-claude/topes-server.ts › TURNOS_DE_LA_MEMORIA). */
   leeLaMemoria?: boolean;
+  /**
+   * ESCRIBE en Nexus (fase 3, ./escrituras-server.ts): pide el alcance `nexus.guardar` y va con `readOnlyHint: false`,
+   * así Claude pide aprobación. `reescribe`: puede pisar lo que ya había (`destructiveHint: true`).
+   */
+  escribe?: boolean;
+  reescribe?: boolean;
   leer(ctx: ContextoDeNexus, e: z.output<S>): Promise<Resultado>;
 }
 

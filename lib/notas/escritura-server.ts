@@ -49,8 +49,14 @@ function noEsDelFuturo(diaISO: string, ahora = new Date()): boolean {
   return diaISO <= diaDeCostaRica(ahora);
 }
 
-/** Una nota escrita a mano en La cuenta › Notas. Devuelve la fila, ya con lo que dijo HubSpot. */
-export async function crearNota(clientId: string, quien: QuienAnota, n: NuevaNota) {
+/**
+ * Una nota escrita a mano en La cuenta › Notas. Devuelve la fila, ya con lo que dijo HubSpot.
+ *
+ * `desdeClaude` (2026-12-04): la guarda el conector de Claude a nombre de la persona. Va SOLO a Nexus (`no_va`: ni la
+ * escribe ahora ni la reintenta el job; decisión del 22 nov, docs/plan-conector-claude.md › 2.5) y lleva el origen
+ * «claude», que la lista muestra como «vía Claude».
+ */
+export async function crearNota(clientId: string, quien: QuienAnota, n: NuevaNota, opciones: { desdeClaude?: boolean } = {}) {
   const cliente = await prisma.client.findUnique({ where: { id: clientId }, select: { id: true, hubspotCompanyId: true } });
   if (!cliente) throw new ErrorDeLaNota(404, "Ese cliente no existe.");
   if (!noEsDelFuturo(n.fecha)) throw new ErrorDeLaNota(400, "La fecha es de lo que ya pasó: no puede ser de más adelante.");
@@ -77,8 +83,8 @@ export async function crearNota(clientId: string, quien: QuienAnota, n: NuevaNot
       fecha: new Date(`${n.fecha}T00:00:00.000Z`),
       texto: n.texto.trim(),
       autorEmail: quien.email.toLowerCase(),
-      origen: "persona",
-      hubspotEstado: cliente.hubspotCompanyId ? "pendiente" : "sin_hubspot",
+      origen: opciones.desdeClaude ? "claude" : "persona",
+      hubspotEstado: opciones.desdeClaude ? "no_va" : cliente.hubspotCompanyId ? "pendiente" : "sin_hubspot",
     },
   });
   return fila.hubspotEstado === "pendiente" ? escribirNotaEnHubspot(fila.id) : fila;

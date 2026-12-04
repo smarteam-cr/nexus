@@ -88,7 +88,7 @@ export default async function PermisoDeClaude({ searchParams }: { searchParams: 
     <Marco>
       <div className="space-y-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-brand">Nexus · Smarteam</p>
-        <h1 className="text-xl font-semibold text-fg">{pedido.nombreDelCliente} quiere leer lo que puedes ver en Nexus</h1>
+        <h1 className="text-xl font-semibold text-fg">{pedido.nombreDelCliente} quiere trabajar en Nexus con tu usuario</h1>
         <p className="text-sm text-fg-secondary">
           Entras como <span className="font-medium text-fg">{persona.teamMember.name}</span> ({persona.appUser.email}).
         </p>
@@ -101,9 +101,14 @@ export default async function PermisoDeClaude({ searchParams }: { searchParams: 
           <li>Las tareas, la preventa, los negocios y las personas de HubSpot.</li>
           <li>Una cuenta por vez. Cada lectura queda registrada.</li>
         </ul>
+        <h2 className="pt-2 text-sm font-semibold text-fg">Podrá guardar, siempre con tu aprobación en Claude</h2>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-fg-secondary">
+          <li>Notas en la cuenta, marcadas «vía Claude» (solo en Nexus).</li>
+          <li>Qué reuniones lee un documento, y generar un documento como el botón «Generar»: queda como borrador.</li>
+        </ul>
         <h2 className="pt-2 text-sm font-semibold text-fg">No podrá</h2>
         <ul className="list-disc space-y-1 pl-5 text-sm text-fg-secondary">
-          <li>Cambiar, guardar ni publicar nada, ni escribir en HubSpot.</li>
+          <li>Publicar nada al cliente ni escribir en HubSpot. Generar un documento que ya existe reescribe lo que escribió la IA: te lo pregunta antes.</li>
           <li>Ver cobranza, facturación, rentabilidad, comisiones ni salarios.</li>
         </ul>
       </div>

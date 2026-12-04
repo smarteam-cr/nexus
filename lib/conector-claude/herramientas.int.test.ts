@@ -70,10 +70,14 @@ const ENTRADAS: Record<string, (cuenta: string) => Record<string, unknown>> = {
   tareas: (cuenta) => ({ cuenta }),
   preventa: (cuenta) => ({ cuenta }),
   negocios_y_personas: (cuenta) => ({ cuenta }),
+  // Las que escriben (fase 3): tampoco guardan nada en la ajena (lib/conector-claude/escrituras.int.test.ts lo mira entero).
+  reuniones_al_contexto: (cuenta) => ({ cuenta, documento: "kickoff", reuniones: ["x"] }),
+  nota_en_la_cuenta: (cuenta) => ({ cuenta, texto: "Algo." }),
+  generar_documento: (cuenta) => ({ cuenta, documento: "kickoff" }),
 };
 
 describe("⛔ una CSE sin acceso a una cuenta recibe «No existe.» en cada herramienta", () => {
-  it("las diez: todas menos buscar_cuenta piden una cuenta, y la ajena no existe en ninguna", async () => {
+  it("las trece: todas menos buscar_cuenta piden una cuenta, y la ajena no existe en ninguna", async () => {
     const { ctx, ajena } = await mundo();
     const conCuenta = HERRAMIENTAS_DEL_CONECTOR.filter((h) => h.nombre !== "buscar_cuenta");
     expect(conCuenta.map((h) => h.nombre).sort()).toEqual(Object.keys(ENTRADAS).sort());

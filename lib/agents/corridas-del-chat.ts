@@ -26,8 +26,12 @@ export const ETIQUETAS_DEL_CHAT = {
   respuesta: "Nexus responde sobre la cuenta",
 } as const;
 
-/** Los agentes que solo corren dentro de un chat: el de la cuenta (lib/nexus-chat) y el de La escala. */
-export const AGENTES_DEL_CHAT = ["nexus-chat", "pedirle-a-nexus"] as const;
+/**
+ * Los agentes que solo corren dentro de un chat: el de la cuenta (lib/nexus-chat) y el de La escala. Y, desde el
+ * 2026-12-04, el rastro de lo que guarda el conector de Claude (`conector-claude`, lib/conector-claude/escrituras-server.ts):
+ * no es una IA que se espera (la persona ve el resultado en Claude), y un «Listo» al instante de «generar» mentiría.
+ */
+export const AGENTES_DEL_CHAT = ["nexus-chat", "pedirle-a-nexus", "conector-claude"] as const;
 
 /** Cómo empieza el rótulo de la revisión de si una nota cambia un documento (lib/impacto/impacto-server.ts). */
 export const PREFIJO_DEL_IMPACTO = "¿La nota cambia ";

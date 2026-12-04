@@ -393,13 +393,14 @@ export const PERMISSION_SECTIONS = [
     ],
   },
   /* El conector de Claude (fase 1, 2026-12-03, docs/plan-conector-claude.md › 2.3): conectar el Claude de la persona a
-     Nexus para que LEA lo que ella ve (solo lectura). Ningún rol la trae en DEFAULT_MATRIX: solo SUPER_ADMIN (all-true),
+     Nexus para que LEA lo que ella ve y, desde la fase 3 (2026-12-04), guarde con su aprobación lo mismo que ella puede
+     guardar en la pantalla (cada herramienta pide además la celda de lo que hace). Ningún rol la trae en DEFAULT_MATRIX: solo SUPER_ADMIN (all-true),
      y Elías la enciende por persona en Equipo. Sin ella no se puede «Permitir» y una conexión ya hecha responde 401
      desde la próxima llamada (lib/conector-claude/persona-server.ts). */
   {
     key: "conectorClaude",
     label: "Conector de Claude",
-    actions: [{ key: "usar", label: "Conectar su Claude a Nexus (solo lectura)", enforced: true }],
+    actions: [{ key: "usar", label: "Conectar su Claude a Nexus (leer y, con su aprobación, guardar notas, elegir reuniones y generar documentos)", enforced: true }],
   },
   {
     key: "equipo",

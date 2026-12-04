@@ -49,7 +49,7 @@ const TEXTO: Record<ClaseDeTexto, string> = { transcripcion: "transcripción", s
  * ⛔ El filtro de una reunión de ESTA cuenta, por la regla única de pertenencia (`whereBelongsToClient`), con los mismos
  * cortes que el chokepoint: que ya ocurrió y que no es una cancelada sin texto. Una reunión que no lo pasa no existe.
  */
-const deLaCuenta = (clientId: string, ahora: Date) => ({ ...whereBelongsToClient(clientId), date: { lte: ahora }, AND: [NO_ES_CANCELADA_SIN_TEXTO] });
+export const deLaCuenta = (clientId: string, ahora: Date) => ({ ...whereBelongsToClient(clientId), date: { lte: ahora }, AND: [NO_ES_CANCELADA_SIN_TEXTO] });
 
 export const BUSCAR_CUENTA = definir({
   nombre: "buscar_cuenta",

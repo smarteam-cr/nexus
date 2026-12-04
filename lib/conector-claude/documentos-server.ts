@@ -37,7 +37,7 @@ import { can } from "@/lib/auth/permissions/engine";
 import { TAMANO_DE_PARTE, definir, idDeCuenta, idDeProyecto, laCuenta, noExiste, numeroDeParte, partesQueTiene, unaParte, type Cuenta, type Resultado } from "./base-server";
 
 /** Los documentos de un proyecto: el nombre para Claude → el slug de la pieza (lib/pieces/registry.ts). */
-const DEL_PROYECTO = {
+export const DEL_PROYECTO = {
   handoff: "handoff",
   kickoff: "kickoff",
   diagnostico: "diagnosis",
@@ -131,7 +131,7 @@ function textoDelCronogramaPublicado(raw: unknown): string {
 }
 
 /** El proyecto de la cuenta: el pedido, o el único que tiene. */
-async function elProyecto(c: Cuenta, pedido: string | undefined): Promise<{ id: string; nombre: string } | Resultado> {
+export async function elProyecto(c: Cuenta, pedido: string | undefined): Promise<{ id: string; nombre: string } | Resultado> {
   if (pedido) {
     const p = await prisma.project.findFirst({ where: { id: pedido, clientId: c.id }, select: { id: true, name: true } });
     return p ? { id: p.id, nombre: p.name } : noExiste();

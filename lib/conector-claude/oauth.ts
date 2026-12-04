@@ -12,14 +12,17 @@
  *    que acá NO guarda nada: si todas las direcciones de vuelta son las de Claude, devuelve uno de dos ids fijos
  *    («nexus-claude» para claude.ai, la app de escritorio y el teléfono; «nexus-claude-code» para la vuelta local de
  *    Claude Code). Cualquier otra dirección de vuelta se rechaza, también si el documento de Claude la nombrara.
- *  - **Un solo alcance:** `nexus.leer`. `nexus.guardar` no existe todavía (fases 3 y 4, en espera).
+ *  - **Dos alcances:** `nexus.leer` y, desde el 2026-12-04, `nexus.guardar` (las herramientas que escriben). Se dan
+ *    siempre los dos: lo que la persona puede hacer lo decide su celda y cada herramienta, no el alcance.
  *  - **Vidas:** el código, 60 s; el acceso, 1 hora; el refresco, 30 días desde el último uso (se renueva cada vez).
  *  - **Tokens opacos**, al azar (32 bytes), guardados solo como huella sha256.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const ALCANCE_LEER = "nexus.leer";
-export const ALCANCES_QUE_HAY = [ALCANCE_LEER] as const;
+/** Guardar en Nexus desde Claude (fase 3, 2026-12-04): notas, reuniones al contexto de un documento, generar un documento. */
+export const ALCANCE_GUARDAR = "nexus.guardar";
+export const ALCANCES_QUE_HAY = [ALCANCE_LEER, ALCANCE_GUARDAR] as const;
 
 export const VIDA_DEL_CODIGO_S = 60;
 export const VIDA_DEL_ACCESO_S = 3_600;
@@ -251,7 +254,10 @@ export function validarPedido(p: ParametrosDelPedido, cliente: ClienteConocido |
       hostDeLaVuelta: new URL(redirectUri).host,
       codeChallenge: p.code_challenge,
       state,
-      alcances: pedidos.length ? [...new Set(pedidos)] : [ALCANCE_LEER],
+      // Siempre los dos (RFC 6749 3.3 deja dar otro alcance que el pedido; la respuesta del token lo dice): la ruta exige los
+      // dos, y una conexión solo para leer quedaría aceptada e inútil. Lo que la persona puede hacer lo deciden su celda y
+      // cada herramienta.
+      alcances: [...ALCANCES_QUE_HAY],
       recurso: d.recurso,
     },
   };

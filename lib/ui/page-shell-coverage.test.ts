@@ -110,7 +110,7 @@ describe("D-01: las páginas FUERA de app/(shell) están declaradas, con el moti
     "app/(juego)/trivia/play/[code]/page.tsx": "el teléfono del jugador de una trivia: la partida en vivo, sin menú",
     // El conector de Claude (2026-12-03): la pantalla de permiso de OAuth, que Claude abre en el navegador fuera del menú.
     // Pide el login (middleware.ts) y la celda del conector en la página. Ver docs/plan-conector-claude.md › 2.2.
-    "app/oauth/authorize/page.tsx": "la pantalla de permiso del conector de Claude: «Claude quiere leer lo que puedes ver en Nexus»",
+    "app/oauth/authorize/page.tsx": "la pantalla de permiso del conector de Claude: «Claude quiere trabajar en Nexus con tu usuario»",
   };
 
   function paginasFueraDelShell(dir: string, acc: string[] = []): string[] {

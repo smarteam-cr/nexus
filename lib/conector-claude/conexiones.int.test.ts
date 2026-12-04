@@ -34,7 +34,7 @@ const PEDIDO: PedidoDeAutorizacion = {
   hostDeLaVuelta: "claude.ai",
   codeChallenge: CHALLENGE,
   state: "s",
-  alcances: ["nexus.leer"],
+  alcances: ["nexus.leer", "nexus.guardar"],
   recurso: D.recurso,
 };
 
@@ -89,7 +89,7 @@ function llamar(token: string, name: string, args: Record<string, unknown>) {
 describe("el código: una vez, 60 segundos y con su PKCE", () => {
   it("se canjea por un token de acceso y uno de refresco, y nunca se guardan en claro", async () => {
     const { tokens } = await conectado();
-    expect(tokens).toMatchObject({ token_type: "Bearer", expires_in: 3600, scope: "nexus.leer" });
+    expect(tokens).toMatchObject({ token_type: "Bearer", expires_in: 3600, scope: "nexus.leer nexus.guardar" });
     const fila = await prisma.conexionDeClaude.findFirstOrThrow({ where: { accesoHuella: huellaDe(tokens.access_token) } });
     expect(fila.refrescoHuella).toBe(huellaDe(tokens.refresh_token));
     expect(JSON.stringify(fila)).not.toContain(tokens.access_token);
@@ -151,6 +151,17 @@ describe("⛔ en cada llamada: vigente, sin cortar, para Nexus y de alguien que 
     const r = await pedirHerramientas(tokens.access_token);
     expect(r.status).toBe(401);
     expect(r.headers.get("www-authenticate")).toContain(`resource_metadata="${RAIZ}/.well-known/oauth-protected-resource/api/mcp"`);
+  });
+
+  it("⛔ una conexión de antes, solo para leer, recibe 403 insufficient_scope (Claude vuelve a pedir permiso con los dos)", async () => {
+    const p = await persona();
+    const code = await crearCodigo(p.u.id, { ...PEDIDO, alcances: ["nexus.leer"] });
+    const t = await canje(code);
+    if (!t.ok) throw new Error("no canjeó");
+    const r = await pedirHerramientas(t.tokens.access_token);
+    expect(r.status).toBe(403);
+    expect(r.headers.get("www-authenticate")).toContain('error="insufficient_scope"');
+    expect(r.headers.get("www-authenticate")).toContain("nexus.guardar");
   });
 
   it("el token vencido responde 401 en la ruta", async () => {

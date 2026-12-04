@@ -24,7 +24,8 @@ export const ETIQUETA_DEL_CANAL: Record<CanalDeLaNota, string> = {
   otro: "Otro",
 };
 
-export type OrigenDeLaNota = "persona" | "reunion" | "chat";
+/** `claude`: la guardó el conector de Claude a nombre de la persona (2026-12-04): solo en Nexus, nunca en HubSpot. */
+export type OrigenDeLaNota = "persona" | "reunion" | "chat" | "claude";
 export type EstadoDeLaNota = "vigente" | "descartada" | "archivada";
 export type EstadoEnHubspot = "pendiente" | "escrita" | "error" | "sin_hubspot" | "no_va";
 
