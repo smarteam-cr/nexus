@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { armarPasosDeLaPortada, construccionDe, esFaseDeConstruccion, type DatosDeLaFranja } from "./pasos-de-la-portada";
+import { armarPasosDeLaPortada, construccionDe, elegirLaVenta, esFaseDeConstruccion, type DatosDeLaFranja } from "./pasos-de-la-portada";
 import type { EstadoDeLaFirma, Firma, PapelDeLaFirma } from "@/lib/firmas/firmas";
 import { FranjaDePasos, PortadaEditorial, franjaVisible } from "@/components/landing/portada-editorial";
 import type { LandingContext, PasoDeLaPortada } from "@/components/landing/types";
@@ -127,5 +127,52 @@ describe("la franja en la portada", () => {
     expect(html.match(/<li/g)).toHaveLength(5);
     expect(html).toContain("✓ Handoff del 12 sep");
     expect(html).toContain("● Falta su firma");
+  });
+});
+
+describe("elegirLaVenta (el paso 1, la coordinadora, 4 dic: Cemaco)", () => {
+  const ROSTER = [
+    { email: "marco@smarteamcr.com", name: "Marco Salas", area: "Ventas", roleEnum: "SUPER_ADMIN" },
+    { email: "breiner@smarteamcr.com", name: "Breiner", area: "CSE", roleEnum: "CSE" },
+  ];
+  const REUNION = { fecha: "2026-10-01", participants: ["breiner@smarteamcr.com", "Marco@SmarteamCR.com", "ana@cemaco.com"] };
+  const base = { dealDelProyecto: null, dealsDeOtrosProyectos: [] as string[], tratos: [], reunion: null, roster: ROSTER, handoffGeneradoEn: null };
+
+  it("sin trato ni handoff propios: la fecha de la reunión de handoff y el vendedor del trato de otro proyecto de la ficha", () => {
+    const venta = elegirLaVenta({
+      ...base,
+      dealsDeOtrosProyectos: ["d-crm"],
+      tratos: [
+        { hubspotDealId: "d-otro", vendedor: "Otra Persona", cerradaEn: "2026-11-01" },
+        { hubspotDealId: "d-crm", vendedor: "Marco Salas", cerradaEn: "2026-09-01" },
+      ],
+      reunion: REUNION,
+    });
+    expect(venta).toEqual({ vendedor: "Marco Salas", handoffEn: "2026-10-01", cerradaEn: "2026-09-01" });
+    const paso = armarPasosDeLaPortada({ venta, version: null, construccion: null }, [])[0];
+    expect(paso).toMatchObject({ quien: "Marco Salas", detalle: "Handoff del 1 oct", estado: "hecho" });
+  });
+
+  it("el trato del proyecto manda; sin vendedor en él, el de la empresa", () => {
+    const tratos = [
+      { hubspotDealId: "d-emp", vendedor: "De la Empresa", cerradaEn: "2026-08-01" },
+      { hubspotDealId: "d-propio", vendedor: "Del Proyecto", cerradaEn: "2026-07-01" },
+    ];
+    expect(elegirLaVenta({ ...base, dealDelProyecto: "d-propio", tratos })?.vendedor).toBe("Del Proyecto");
+    const sinVendedor = elegirLaVenta({ ...base, dealDelProyecto: "d-propio", tratos: [tratos[0], { ...tratos[1], vendedor: null }] });
+    expect(sinVendedor).toMatchObject({ vendedor: "De la Empresa", cerradaEn: "2026-07-01" });
+  });
+
+  it("sin ningún trato: la persona de Ventas que estuvo en la reunión, por el equipo (nunca un CSE ni alguien del cliente)", () => {
+    expect(elegirLaVenta({ ...base, reunion: REUNION })).toEqual({ vendedor: "Marco Salas", handoffEn: "2026-10-01", cerradaEn: null });
+    const sinVentas = elegirLaVenta({ ...base, reunion: { ...REUNION, participants: ["breiner@smarteamcr.com", "ana@cemaco.com"] } });
+    expect(sinVentas).toEqual({ vendedor: null, handoffEn: "2026-10-01", cerradaEn: null });
+  });
+
+  it("sin reunión, la fecha de cuando se generó el handoff; sin nada, «Falta»", () => {
+    expect(elegirLaVenta({ ...base, handoffGeneradoEn: "2026-09-12T18:00:00.000Z" })?.handoffEn).toBe("2026-09-12T18:00:00.000Z");
+    const nada = elegirLaVenta(base);
+    expect(nada).toBeNull();
+    expect(armarPasosDeLaPortada({ venta: nada, version: null, construccion: null }, [])[0].detalle).toBe("Falta quién lo vendió y el handoff");
   });
 });
