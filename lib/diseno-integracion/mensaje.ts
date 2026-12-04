@@ -65,3 +65,22 @@ export function pedidoDeUnaSeccion(o: { label: string; falta: string | null; con
   }
   return `${lineas.join("\n")}\n\n`;
 }
+
+/**
+ * El pedido de «Regenerar con mis comentarios» (el recorrido, 4 dic): SOLO las secciones comentadas, cada una con lo que
+ * dijo el equipo al revisarla (lib/recorridos/comentarios.ts). Un comentario corrige («esto está mal», «falta el ERP»):
+ * pesa más que la reunión de handoff, que es más vieja, pero no autoriza a inventar lo que nadie dijo.
+ */
+export function pedidoDeLasSecciones(secciones: readonly { label: string; falta: string | null; comentarios: string }[]): string {
+  const lineas = [
+    `=== REGENERAS SOLO ${secciones.length === 1 ? "LA SECCIÓN" : "ESTAS SECCIONES"}: ${secciones.map((s) => `«${s.label}»`).join(", ")} ===`,
+    `Reescribe ${secciones.length === 1 ? "esa sección entera" : "cada una entera"} con todas las fuentes de este mensaje y lo que pidió el equipo al revisarla. Las demás secciones no cambian: que lo de estas cuadre con ellas (la persona de ejemplo, sus números y los nombres de los sistemas).`,
+    "Lo que pidió el equipo son correcciones y faltantes: cúmplelos. Si contradicen la reunión de handoff, gana lo del equipo, que es más reciente. Si piden algo que ninguna fuente respalda, no lo inventes: dilo en `__faltas` de esa sección.",
+  ];
+  for (const s of secciones) {
+    lineas.push("", `--- «${s.label}» ---`);
+    if (s.falta?.trim()) lineas.push(`Lo que la versión anterior dijo que faltaba: ${s.falta.trim()}`);
+    if (s.comentarios.trim()) lineas.push("Lo que pidió el equipo al revisarla:", s.comentarios.trim());
+  }
+  return `${lineas.join("\n")}\n\n`;
+}

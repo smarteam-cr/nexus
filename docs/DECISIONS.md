@@ -19034,3 +19034,56 @@ historial de versiones, enlace y PDF). El de la empresa (arriba) se queda como e
 - **Los ejemplos de las guías son de forma, no de contenido** (prueba con Cemaco): la primera corrida copió «se reintenta
   hasta 3 veces» de un ejemplo de la guía de las reglas; nadie lo había dicho. Las guías lo dicen ahora, y `si_falla` va
   solo si alguien lo definió.
+
+## Recorrer el diseño y regenerar con los comentarios (2026-12-04)
+
+Elías, 4 dic: antes de compartir el diseño de la integración, alguien lo recorre sección por sección, deja lo que ve mal
+o lo que falta, y la IA reescribe solo eso. Recomendado, nunca obligatorio: nada se bloquea.
+
+- **El recorrido se arma AL MOSTRARLO y no se guarda** (`lib/recorridos/del-documento.ts`, explicadores del diseño en
+  `lib/diseno-integracion/recorrido.ts`): un paso por sección, en el orden de las pestañas (negocio, después quien
+  integra; la portada en la primera), con una explicación sin IA desde lo que dice hoy (cuántas filas y las primeras, las
+  primeras frases, «7 pasos en 3 etapas; el camino de POS a HubSpot está roto», «6 objetos; el centro es Negocio»…) y lo
+  que le falta al final. Así nunca contradice lo que corrigió CS. Las vacías se dicen vacías (ahí más sirve un
+  comentario); las ocultas y las que pinta el contexto (el cierre) se saltan.
+- **Es un panel fijo, no el globo de React Joyride** (`components/recorridos/RecorridoDelDocumento.tsx`): una sección
+  del documento suele ser más alta que la pantalla y el globo pegado a ella quedaba cortado o tapándola, y el velo no deja
+  leer mientras se escribe. El panel va abajo a la derecha, cambia de pestaña solo, desplaza y marca la sección. Teclado:
+  → y ← cambian de paso salvo dentro del cuadro de texto; Esc sale; avanzar guarda el comentario escrito.
+- **Los comentarios viven en la entry `__comentarios` del Json `ProjectCanvas.sections`** (`lib/recorridos/comentarios.ts`):
+  sin SQL, con quién y cuándo, por key de sección. Ruta `/api/projects/[projectId]/artefactos/[canvasId]/comentarios`
+  (GET con el acceso al proyecto; POST y DELETE además con la celda de generar del tipo, la de `desarrollo` en el diseño),
+  la copia buscada por proyecto e id (la de otro proyecto, 404). Se escribe con la fila bloqueada
+  (`lib/artefactos/comentarios-server.ts`) y sin tocar `contentUpdatedAt`: un comentario no es contenido.
+- **«Regenerar con mis comentarios» va por la misma puerta de generar** (`comentarios: true`, `generarCopia` con
+  `conComentarios`): una sola corrida con SOLO las secciones con comentarios pendientes que escribe la IA, cada una con
+  los suyos como instrucción (`pedidoDeLasSecciones`), con la foto de antes y la de después en el historial. Los de las
+  secciones escritas quedan con su fecha de aplicado (no se borran: se ven en «Ver los comentarios aplicados» y no vuelven
+  a entrar); los de una sección que la IA no escribe (el cierre) siguen pendientes. Aplica todos los pendientes del
+  documento, no solo los de quien aprieta: en una mesa comentan varios.
+- **Probado con Cemaco en la base local**: un comentario en «Qué cambia» (falta la lista de regalos) y otro en «Reglas
+  generales» (borrar en HubSpot no borra en el ERP); la corrida escribió solo esas dos, con la fila y la regla pedidas, y
+  las demás quedaron idénticas.
+
+## Las firmas del diseño de la integración, sin candados (2026-12-04)
+
+Elías, 4 dic: tres firmas, CSE (quien es dueño del diseño), Técnica (Alejandro, desarrollo) y Validado (Alex Vanegas,
+Marco o Elías, después de la mesa de alineación, que es una reunión fuera de Nexus). Nada bloquea.
+
+- **Una pieza común** (`lib/firmas/firmas.ts`, pantalla `components/firmas/FirmasDelDocumento.tsx`, ruta
+  `/api/projects/[projectId]/artefactos/[canvasId]/firmas`), hoy solo para el diseño de la integración
+  (`TIPOS_CON_FIRMAS`). Viven en la entry `__firmas` del Json `ProjectCanvas.sections`, una por papel, con quién y cuándo.
+  Sin SQL.
+- **Sin candados**: cualquiera con la celda de su papel firma aunque falte otra firma. Al firmar acepta en un clic lo que
+  falta, en palabras simples («Valido sin la firma técnica de Alejandro», «Valido sin haber hecho el recorrido»), y eso
+  queda escrito en su firma, a la vista. Solo cuenta lo de ANTES en el orden natural (la técnica no espera a Validado). El
+  recorrido lo dice quien firma: llegó al final de «Recorrer el diseño» en esa visita. Si entre ver y firmar cambió lo que
+  falta, la ruta responde 409 con la lista nueva. El botón dice lo que significa: «Lo leí, lo entiendo y lo puedo defender
+  con el cliente».
+- **Las celdas**: CSE, la de generar el tipo (`desarrollo.generate`); Técnica, `desarrollo.estimate` (la del equipo técnico
+  que estima el requerimiento: DEV por defecto); Validado, una celda nueva, `desarrollo.validate` (SUPER_ADMIN siempre y la
+  CSL por defecto; a Marco se le prende desde /team). Sin SQL: la matriz vive en el código y en la plantilla de cada rol.
+- **Se caen solas**: al firmar se guarda la huella del contenido (`lib/firmas/huella.ts`: cada sección con su título, sus
+  bloques y si está oculta, en su orden; sin `__falta` ni `__porQueVacia`, y sin las entries reservadas, así comentar o
+  firmar no la cambia). Al mostrar se compara con la de hoy: si el documento cambió, la firma sale «Se cayó» y se vuelve a
+  firmar. No se borra. Como «Confirmar resultados» del handoff (`lib/handoff/resultados-medibles.ts`).

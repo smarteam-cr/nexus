@@ -11,6 +11,9 @@
  *
  * Con `seccion` (4 dic, el recuadro de lo que le falta a una sección): regenera SOLO esa sección, con las mismas fuentes, y
  * `instrucciones` es lo que agregó la persona. Pide `regenerate`: la sección ya la escribió la IA.
+ *
+ * Con `comentarios: true` («Regenerar con mis comentarios», el recorrido): regenera SOLO las secciones con comentarios
+ * pendientes, cada una con los suyos, y los marca aplicados (lib/recorridos/comentarios.ts). También pide `regenerate`.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -24,12 +27,14 @@ import { ErrorDelArtefacto } from "@/lib/artefactos/copias-server";
 import { copiaParaGenerar, generarCopia } from "@/lib/artefactos/generar-server";
 import { TOPE_INSTRUCCIONES_DEL_PEDIDO } from "@/lib/entregables/registro";
 import { nombreDelArtefacto } from "@/lib/artefactos/copias";
+import { comentariosDe, pendientes } from "@/lib/recorridos/comentarios";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
 
 const cuerpo = z.strictObject({
   instrucciones: z.string().max(TOPE_INSTRUCCIONES_DEL_PEDIDO).nullish(),
   seccion: z.string().min(1).max(120).nullish(),
+  comentarios: z.literal(true).nullish(),
 });
 
 /** Una corrida de esta copia empezada hace menos de esto se da por en curso. */
@@ -53,10 +58,15 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
   // La celda sale del REGISTRO de tipos (como canvas-assist la saca del de piezas): todas las secciones tienen las dos.
   const perm = await guardPermission(
     copia.tipo.permiso as Parameters<typeof guardPermission>[0],
-    (copia.yaTieneDeLaIa || parsed.data.seccion ? "regenerate" : "generate") as never,
+    (copia.yaTieneDeLaIa || parsed.data.seccion || parsed.data.comentarios ? "regenerate" : "generate") as never,
   );
   if (perm instanceof NextResponse) return perm;
   const seccion = parsed.data.seccion ?? null;
+  const conComentarios = parsed.data.comentarios === true;
+  if (conComentarios && seccion) return NextResponse.json({ error: "Una sección o los comentarios, no las dos cosas." }, { status: 400 });
+  if (conComentarios && !pendientes(comentariosDe(copia.canvas.sections)).length) {
+    return NextResponse.json({ error: "No hay comentarios por aplicar." }, { status: 400 });
+  }
   if (seccion && !copia.canvas.canvasSections.some((s) => s.key === seccion)) {
     return NextResponse.json({ error: "Ese documento no tiene esa sección." }, { status: 400 });
   }
@@ -102,9 +112,9 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
     try {
       const r = await conContextoDeIA(
         { agentSlug, agentRunId: toma.id, clientId: guard.clientId, projectId, triggeredByEmail: quien, origen: "artefactos/generar" },
-        () => generarCopia({ projectId, canvasId, agentRunId: toma.id, instrucciones: parsed.data.instrucciones ?? null, seccion, alFase: setPhase, porEmail: quien }),
+        () => generarCopia({ projectId, canvasId, agentRunId: toma.id, instrucciones: parsed.data.instrucciones ?? null, seccion, conComentarios, alFase: setPhase, porEmail: quien }),
       );
-      await prisma.agentRun.update({ where: { id: toma.id }, data: { status: "DONE", output: JSON.stringify({ sectionCount: r.sectionCount }) } }).catch(() => {});
+      await prisma.agentRun.update({ where: { id: toma.id }, data: { status: "DONE", output: JSON.stringify({ sectionCount: r.sectionCount, comentariosAplicados: r.comentariosAplicados }) } }).catch(() => {});
     } catch (err) {
       console.error("[artefactos] generar:", err);
       await prisma.agentRun

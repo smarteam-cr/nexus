@@ -23,13 +23,17 @@
  * El DISEÑO DE LA INTEGRACIÓN (4 dic) lee además, primero y por encima de todo, la reunión interna de handoff del cliente
  * (lib/diseno-integracion/fuente-principal-server.ts), y cada sección dice lo que le falta (`__falta`,
  * lib/landing/lo-que-falta.ts). Con `seccion`, cualquier copia regenera SOLO esa sección, con las mismas fuentes: es el
- * botón del recuadro ámbar de lo que falta.
+ * botón del recuadro ámbar de lo que falta. Con `conComentarios` (el recorrido, 4 dic), regenera SOLO las secciones con
+ * comentarios pendientes (lib/recorridos/comentarios.ts), en una sola corrida, cada una con sus comentarios como
+ * instrucción; al terminar, los de las secciones escritas quedan con su fecha de aplicado.
  */
 import { anotarPorQueDeLaCurada, modalidadDeAdopcion } from "@/lib/canvas/planificacion-generate";
 import { TIPO_CUESTIONARIOS, TIPO_DISENO_DE_INTEGRACION, TIPO_PLAN_DE_ADOPCION } from "./tipos";
 import { conLoQueFalta, loQueFalta } from "@/lib/landing/lo-que-falta";
 import { fuentePrincipalDelDiseno } from "@/lib/diseno-integracion/fuente-principal-server";
-import { pedidoDeUnaSeccion } from "@/lib/diseno-integracion/mensaje";
+import { pedidoDeLasSecciones, pedidoDeUnaSeccion } from "@/lib/diseno-integracion/mensaje";
+import { comentariosDe, conAplicados, instruccionDeLosComentarios, pendientesPorSeccion } from "@/lib/recorridos/comentarios";
+import { cambiarComentarios } from "./comentarios-server";
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -129,7 +133,9 @@ export async function generarCopia(o: {
   porEmail?: string | null;
   /** Regenerar SOLO esta sección (el botón de lo que le falta). `instrucciones` es entonces lo que agregó la persona. */
   seccion?: string | null;
-}): Promise<{ sectionCount: number }> {
+  /** Regenerar SOLO las secciones con comentarios pendientes, cada una con los suyos («Regenerar con mis comentarios»). */
+  conComentarios?: boolean;
+}): Promise<{ sectionCount: number; comentariosAplicados: number }> {
   const { canvas, tipo } = await copiaParaGenerar(o.projectId, o.canvasId);
   const { plantilla } = plantillaGuardadaDelTipo(tipo.id, canvas.sections);
   /* Las secciones del catálogo que una persona agregó a la copia («+ Agregar sección», 2026-11-12) entran al template:
@@ -149,9 +155,22 @@ export async function generarCopia(o: {
   const filas = await prisma.canvasSection.findMany({ where: { canvasId: o.canvasId }, select: { id: true, key: true } });
   const keysDeLaCopia = new Set(filas.map((s) => s.key));
   // El template, recortado a lo que la copia tiene: no se paga por escribir secciones que no se van a guardar.
-  const template = { ...base, sections: base.sections.filter((s) => keysDeLaCopia.has(s.key) && (!o.seccion || s.key === o.seccion)) };
+  /* Los comentarios pendientes, por sección, leídos al empezar: los que lleguen durante la corrida quedan pendientes. */
+  const comentados = o.conComentarios ? pendientesPorSeccion(comentariosDe(canvas.sections)) : null;
+  const template = {
+    ...base,
+    sections: base.sections.filter(
+      (s) =>
+        keysDeLaCopia.has(s.key) &&
+        (!o.seccion || s.key === o.seccion) &&
+        (!comentados || (comentados.has(s.key) && s.agentGenerated !== false)),
+    ),
+  };
   const laSeccion = o.seccion ? template.sections.find((s) => s.key === o.seccion) : null;
   if (o.seccion && (!laSeccion || laSeccion.agentGenerated === false)) throw new ErrorDelArtefacto(400, "Esa sección no la escribe la IA en este documento.");
+  if (comentados && !template.sections.length) {
+    throw new ErrorDelArtefacto(400, comentados.size ? "Los comentarios son de secciones que no escribe la IA." : "No hay comentarios por aplicar.");
+  }
 
   o.alFase?.(`Leyendo el contexto de ${tipo.conArticulo}…`);
   const doc = tipo.contextoDe ? documentoConContexto(tipo.contextoDe) : null;
@@ -246,7 +265,15 @@ export async function generarCopia(o: {
     if (d && typeof d === "object") prevDataByKey[s.key] = d;
   }
   // Una sola sección: qué es, lo que decía que le faltaba y lo que agregó la persona (cuenta como fuente).
-  const pedidoDelBoton = laSeccion
+  const pedidoDelBoton = comentados
+    ? pedidoDeLasSecciones(
+        template.sections.map((d) => ({
+          label: d.label,
+          falta: loQueFalta(prevDataByKey[d.key]),
+          comentarios: instruccionDeLosComentarios(comentados.get(d.key) ?? []),
+        })),
+      )
+    : laSeccion
     ? pedidoDeUnaSeccion({ label: laSeccion.label, falta: loQueFalta(prevDataByKey[laSeccion.key]), contexto: o.instrucciones ?? null })
     : bloqueDeInstruccionesDelPedido(o.instrucciones);
   const mensaje = mensajeDeLaCopia({
@@ -308,11 +335,14 @@ export async function generarCopia(o: {
     if (s.key === "pipelines" && tipo.id === "planning") s.data = separarLeadsDeNegocios(s.data);
   }
 
-  await guardarVersionDelDocumento(o.canvasId, { origen: laSeccion ? `Antes de regenerar «${laSeccion.label}»` : "Antes de regenerar" });
+  await guardarVersionDelDocumento(o.canvasId, {
+    origen: comentados ? "Antes de regenerar con los comentarios" : laSeccion ? `Antes de regenerar «${laSeccion.label}»` : "Antes de regenerar",
+  });
   if (sinEscala) await prisma.canvasBlock.deleteMany({ where: { section: { canvasId: o.canvasId, key: SECCION_DE_ESCALA.kickoff } } });
 
   const idPorKey = new Map(filas.map((s) => [s.key, s.id]));
   let sectionCount = 0;
+  const escritas: string[] = [];
   for (const s of gen.sections) {
     const sectionId = idPorKey.get(s.key);
     if (!sectionId) continue;
@@ -341,7 +371,12 @@ export async function generarCopia(o: {
       }),
     ]);
     sectionCount++;
+    escritas.push(s.key);
   }
+  /* Los comentarios de las secciones que se escribieron quedan aplicados, con su fecha (no se borran). Los de una sección
+     que la IA no devolvió siguen pendientes. */
+  const aplicados = comentados ? escritas.flatMap((k) => (comentados.get(k) ?? []).map((c) => c.id)) : [];
+  if (aplicados.length) await cambiarComentarios(o.canvasId, (sections) => conAplicados(sections, aplicados, new Date().toISOString()));
   if (sectionCount > 0) {
     // Lo retirado de una copia duplicada de un documento viejo se oculta al regenerar, como en el de siempre: se contradice.
     const retiradas = tipo.id === "diagnosis" ? SECCIONES_RETIRADAS_DEL_DIAGNOSTICO : tipo.id === "planning" ? SECCIONES_RETIRADAS_DE_PLANIFICACION : [];
@@ -363,5 +398,5 @@ export async function generarCopia(o: {
   }
   // El historial de versiones (21 nov): lo que acaba de escribir la IA. Nunca lanza.
   await guardarVersionDeLaIA(o.canvasId, o.porEmail ?? null);
-  return { sectionCount };
+  return { sectionCount, comentariosAplicados: aplicados.length };
 }

@@ -93,6 +93,9 @@ export const PERMISSION_SECTIONS = [
       // de roles en código) justamente para que sumar un perfil técnico nuevo sea prender un
       // switch en /team, sin deploy.
       { key: "estimate", label: "Estimar esfuerzo (horas/fecha)", enforced: true },
+      // La firma «Validado» del diseño de la integración (2026-12-04, lib/firmas/firmas.ts): después de la mesa de
+      // alineación, quien lo puede defender con el cliente. La firma técnica pide `estimate` (el equipo técnico).
+      { key: "validate", label: "Validar el diseño de la integración", enforced: true },
     ],
   },
   {
