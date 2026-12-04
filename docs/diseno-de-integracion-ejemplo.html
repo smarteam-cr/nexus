@@ -1,0 +1,687 @@
+<title>Diseño de integración · Almacenes Ceiba</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Documento del motor de Smarteam: una sola apariencia clara (como en el PDF y en /external), dos vistas que se eligen arriba. */
+:root {
+  color-scheme: light;
+  --navy: #051849;       /* tinta y fondo oscuro */
+  --royal: #0B58D3;      /* interactivo sobre claro */
+  --cielo: #1E8FF6;      /* acento sobre navy */
+  --naranja: #E8481C;    /* solo fondo de botón o display */
+  --naranja-txt: #C2400F;
+  --crema: #FBF1E4;      /* lo futuro */
+  --hubspot: #FF7A59;
+  --papel: #FFFFFF;
+  --suave: #F3F6FB;
+  --linea: #D9E0EC;
+  --tinta-2: #3B4668;
+  --tinta-3: #5F6A88;
+  --ok: #157347;  --ok-bg: #E4F4EC;
+  --aviso: #9A5B00; --aviso-bg: #FDF1DC;
+  --roto: #B42318; --roto-bg: #FDE8E6;
+  --f: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--papel); color: var(--navy); font-family: var(--f); font-size: 16px; line-height: 1.55; }
+.envoltura { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+p { margin: 0; }
+.cejilla { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--royal); }
+.nota-ejemplo { background: var(--crema); color: var(--navy); font-size: 13px; padding-block: 8px; }
+.nota-ejemplo .envoltura { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Portada */
+.portada { background: var(--navy); color: #fff; padding-block: 48px 40px; }
+.portada .cejilla { color: var(--cielo); }
+.portada h1 { font-size: clamp(30px, 4.6vw, 48px); font-weight: 800; line-height: 1.1; margin-top: 10px; max-width: 18ch; }
+.portada h1 em { font-style: normal; color: #F87B5B; }
+.portada .bajada { margin-top: 14px; font-size: 18px; color: #C9D5F2; max-width: 62ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.chip { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.28); color: #fff; }
+.chip.hs { border-color: var(--hubspot); color: #FFD3C6; }
+
+/* Recorrido del diseño (vendido → ejecución) */
+.recorrido { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-top: 30px; border: 1px solid rgba(255,255,255,.18); border-radius: 10px; overflow: hidden; }
+.paso { padding: 12px 14px; border-right: 1px solid rgba(255,255,255,.18); min-width: 0; }
+.paso:last-child { border-right: 0; }
+.paso .n { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9FB2DE; }
+.paso .t { font-weight: 700; font-size: 14px; margin-top: 2px; }
+.paso .e { font-size: 12px; margin-top: 4px; color: #C9D5F2; }
+.paso.hecho .e::before { content: "✓ "; color: #6EE7A8; font-weight: 700; }
+.paso.ahora { background: rgba(30,143,246,.16); }
+.paso.ahora .e::before { content: "● "; color: #FFC266; }
+@media (max-width: 760px) { .recorrido { grid-template-columns: 1fr; } .paso { border-right: 0; border-bottom: 1px solid rgba(255,255,255,.18); } .paso:last-child { border-bottom: 0; } }
+
+/* Selector de vista: radios sin JS, como saldría en el PDF (cada vista, una parte) */
+.vista-radio { position: absolute; opacity: 0; pointer-events: none; }
+.selector { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--papel); border-bottom: 1px solid var(--linea); }
+.selector .envoltura { display: flex; gap: 6px; padding-block: 10px; flex-wrap: wrap; align-items: center; }
+.selector label { cursor: pointer; font-weight: 600; font-size: 14px; padding: 8px 14px; border-radius: 8px; color: var(--tinta-2); border: 1px solid var(--linea); }
+.selector label small { display: block; font-weight: 500; font-size: 11px; color: var(--tinta-3); }
+.selector .ayuda { margin-left: auto; font-size: 12px; color: var(--tinta-3); }
+#v-negocio:checked ~ .selector label[for="v-negocio"],
+#v-tecnica:checked ~ .selector label[for="v-tecnica"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+#v-negocio:checked ~ .selector label[for="v-negocio"] small,
+#v-tecnica:checked ~ .selector label[for="v-tecnica"] small { color: #C9D5F2; }
+#v-negocio:focus-visible ~ .selector label[for="v-negocio"],
+#v-tecnica:focus-visible ~ .selector label[for="v-tecnica"] { outline: 3px solid var(--cielo); outline-offset: 2px; }
+#v-negocio:checked ~ main .tecnica { display: none; }
+#v-tecnica:checked ~ main .negocio { display: none; }
+
+/* Secciones */
+section.sec { padding-block: 44px; border-bottom: 1px solid var(--linea); }
+section.sec.suave { background: var(--suave); }
+section.sec.crema { background: var(--crema); }
+.sec h2 { font-size: clamp(22px, 3vw, 30px); font-weight: 800; margin-top: 6px; line-height: 1.2; }
+.sec .intro { margin-top: 10px; color: var(--tinta-2); max-width: 70ch; }
+.cuerpo { margin-top: 24px; }
+
+/* Lo vendido */
+.cita { border-left: 4px solid var(--naranja); padding: 4px 0 4px 18px; font-size: 20px; font-weight: 600; line-height: 1.45; max-width: 60ch; }
+.cita-de { margin-top: 10px; font-size: 13px; color: var(--tinta-3); padding-left: 22px; }
+.vendido-lista { margin-top: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.vendido-lista div { border-top: 2px solid var(--navy); padding-top: 10px; font-size: 14px; color: var(--tinta-2); }
+.vendido-lista b { display: block; color: var(--navy); font-size: 15px; }
+
+/* Diagramas */
+.lienzo { margin-top: 24px; overflow-x: auto; border: 1px solid var(--linea); border-radius: 12px; background: var(--papel); }
+.lienzo svg { display: block; min-width: 860px; width: 100%; height: auto; }
+.pie { font-size: 13px; color: var(--tinta-3); margin-top: 10px; }
+svg text { font-family: var(--f); }
+svg .mono { font-family: var(--mono); }
+
+/* Pasos de la historia */
+.historia { margin-top: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 28px; counter-reset: h; }
+.historia p { font-size: 15px; color: var(--tinta-2); padding-left: 34px; position: relative; }
+.historia p::before { counter-increment: h; content: counter(h); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.historia p b { color: var(--navy); }
+
+/* Tablas */
+.tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.marco-tabla { overflow-x: auto; margin-top: 20px; }
+.tabla th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--tinta-3); font-weight: 700; padding: 10px 12px; border-bottom: 2px solid var(--navy); white-space: nowrap; }
+.tabla td { padding: 12px; border-bottom: 1px solid var(--linea); vertical-align: top; color: var(--tinta-2); }
+.tabla td:first-child { color: var(--navy); font-weight: 600; }
+.tabla code, code { font-family: var(--mono); font-size: 12.5px; background: var(--suave); padding: 1px 5px; border-radius: 4px; color: var(--navy); }
+.estado { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.estado.ok { color: var(--ok); background: var(--ok-bg); }
+.estado.aviso { color: var(--aviso); background: var(--aviso-bg); }
+.estado.roto { color: var(--roto); background: var(--roto-bg); }
+.estado.futuro { color: var(--navy); background: var(--crema); }
+
+/* Conceptos que se confunden */
+.conceptos { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; margin-top: 22px; background: var(--papel); }
+.concepto { padding: 20px; border-right: 1px solid var(--linea); min-width: 0; }
+.concepto:last-child { border-right: 0; }
+.concepto .q { font-family: var(--mono); font-size: 22px; font-weight: 500; color: var(--navy); margin-top: 6px; }
+.concepto h3 { font-size: 17px; }
+.concepto p { font-size: 14px; color: var(--tinta-2); margin-top: 8px; }
+.concepto .donde { font-size: 12px; color: var(--royal); font-weight: 600; margin-top: 10px; }
+
+/* Decisiones */
+.decisiones { margin-top: 20px; display: grid; gap: 12px; }
+.decision { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; padding: 16px 18px; border: 1px solid var(--linea); border-left: 4px solid var(--aviso); border-radius: 8px; background: var(--papel); }
+.decision h3 { font-size: 16px; }
+.decision p { font-size: 14px; color: var(--tinta-2); margin-top: 6px; }
+.decision .lado { font-size: 13px; color: var(--tinta-3); }
+.decision .lado b { color: var(--navy); display: block; }
+@media (max-width: 640px) { .decision { grid-template-columns: 1fr; } }
+
+/* Fase 2 */
+.fase2 { margin-top: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.fase2 div { font-size: 14px; color: var(--tinta-2); }
+.fase2 b { display: block; color: var(--navy); font-size: 15px; margin-bottom: 4px; }
+
+/* Pruebas */
+.prueba { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--linea); }
+.prueba .num { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--navy); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.prueba h3 { font-size: 15px; }
+.prueba p { font-size: 14px; color: var(--tinta-2); margin-top: 4px; }
+.prueba .ves { font-size: 14px; color: var(--tinta-2); background: var(--suave); border-radius: 8px; padding: 10px 12px; }
+.prueba .ves b { color: var(--ok); }
+@media (max-width: 640px) { .prueba { grid-template-columns: 34px minmax(0, 1fr); } .prueba .ves { grid-column: 2; } }
+
+/* Cambios frente a lo vendido */
+.cambio-dec { font-weight: 700; }
+.cambio-dec.si { color: var(--ok); }
+.cambio-dec.no { color: var(--roto); }
+
+/* Tramas */
+.trama { margin-top: 26px; border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; background: var(--papel); }
+.trama-cab { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 18px; background: var(--suave); border-bottom: 1px solid var(--linea); }
+.trama-cab .id { font-family: var(--mono); font-weight: 500; font-size: 13px; color: var(--royal); }
+.trama-cab h3 { font-size: 17px; }
+.trama-cab .estado { margin-left: auto; }
+.trama-datos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--linea); }
+.trama-datos div { padding: 12px 18px; border-right: 1px solid var(--linea); min-width: 0; font-size: 14px; color: var(--tinta-2); }
+.trama-datos div:last-child { border-right: 0; }
+.trama-datos b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-3); margin-bottom: 3px; }
+@media (max-width: 760px) { .trama-datos { grid-template-columns: 1fr 1fr; } .trama-datos div:nth-child(2) { border-right: 0; } .trama-datos div:nth-child(-n+2) { border-bottom: 1px solid var(--linea); } }
+.trama-cuerpo { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.trama-cuerpo > div { padding: 16px 18px; min-width: 0; }
+.trama-cuerpo > div + div { border-left: 1px solid var(--linea); }
+.trama-cuerpo h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-3); margin: 0 0 8px; }
+@media (max-width: 820px) { .trama-cuerpo { grid-template-columns: 1fr; } .trama-cuerpo > div + div { border-left: 0; border-top: 1px solid var(--linea); } }
+.trama .tabla td, .trama .tabla th { padding: 7px 8px; font-size: 13px; }
+pre.mensaje { margin: 0; font-family: var(--mono); font-size: 12px; line-height: 1.55; background: var(--navy); color: #E4EBFF; padding: 14px; border-radius: 8px; overflow-x: auto; }
+pre.mensaje .k { color: #8FC3FF; }
+pre.mensaje .s { color: #FFC9B8; }
+pre.mensaje .c { color: #8C9AC2; }
+.reglas { margin: 12px 0 0; padding-left: 18px; font-size: 13px; color: var(--tinta-2); }
+.reglas li + li { margin-top: 4px; }
+
+/* Firma */
+.firmas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 20px; }
+.firma { border: 1px solid var(--linea); border-radius: 10px; padding: 14px 16px; background: var(--papel); }
+.firma .quien { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-3); font-weight: 700; }
+.firma .nom { font-weight: 700; margin-top: 4px; }
+.firma .cuando { font-size: 13px; color: var(--tinta-2); margin-top: 2px; }
+footer { padding-block: 28px 48px; font-size: 13px; color: var(--tinta-3); }
+
+@media (prefers-reduced-motion: no-preference) { .selector label { transition: background .15s, color .15s; } }
+</style>
+
+<input type="radio" name="vista" id="v-negocio" class="vista-radio" checked>
+<input type="radio" name="vista" id="v-tecnica" class="vista-radio">
+
+<div class="nota-ejemplo"><div class="envoltura"><b>Ejemplo del formato.</b> <span>Almacenes Ceiba es una empresa inventada, con un caso de retail como el que vende Smarteam. Los nombres de Smarteam son los del equipo.</span></div></div>
+
+<header class="portada">
+  <div class="envoltura">
+    <div class="cejilla">Diseño de la integración · Almacenes Ceiba</div>
+    <h1>Cada compra de Ana, <em>en un solo lugar</em></h1>
+    <p class="bajada">Las ventas de las 14 tiendas, la tienda en línea y las facturas del ERP llegan a HubSpot como negocios. Con eso ves a cada cliente entero y le hablas según lo que compró.</p>
+    <div class="chips"><span class="chip hs">HubSpot · Sales y Marketing Hub</span><span class="chip">POS de las tiendas</span><span class="chip">Tienda en línea (VTEX)</span><span class="chip">ERP (SAP Business One)</span><span class="chip">API de Smarteam en medio</span></div>
+    <div class="recorrido" aria-label="Dónde está este diseño">
+      <div class="paso hecho"><div class="n">1 · Lo vendido</div><div class="t">Handoff de Marco</div><div class="e">12 sep 2026</div></div>
+      <div class="paso hecho"><div class="n">2 · El diseño</div><div class="t">Esta página</div><div class="e">Versión 3, 6 oct</div></div>
+      <div class="paso hecho"><div class="n">3 · Lo valida CS</div><div class="t">Valentina</div><div class="e">7 oct 2026</div></div>
+      <div class="paso ahora"><div class="n">4 · Validación interna</div><div class="t">Marco o Alex</div><div class="e">Falta: 1 cambio por revisar</div></div>
+      <div class="paso"><div class="n">5 · Se construye</div><div class="t">Desarrollo</div><div class="e">Después de la 4</div></div>
+    </div>
+  </div>
+</header>
+
+<nav class="selector" aria-label="Elegir la vista">
+  <div class="envoltura">
+    <label for="v-negocio">Para el negocio<small>Ventas, dirección y el cliente</small></label>
+    <label for="v-tecnica">Para quien integra<small>Desarrollo y el equipo técnico</small></label>
+    <span class="ayuda">Es el mismo diseño, contado de dos formas.</span>
+  </div>
+</nav>
+
+<main>
+<!-- ═══════════════════ VISTA DEL NEGOCIO ═══════════════════ -->
+<div class="negocio">
+
+  <section class="sec">
+    <div class="envoltura">
+      <div class="cejilla">Lo que se compró</div>
+      <h2>El negocio es el centro</h2>
+      <div class="cuerpo">
+        <p class="cita">«Cada compra en una tienda o en línea es un negocio en HubSpot, con sus productos, su factura, el contacto y la empresa si compra como empresa. Con eso armamos la vista 360 del cliente.»</p>
+        <p class="cita-de">Marco Salas, en la reunión de handoff del 12 sep 2026. Es la línea que manda en este diseño: si algo de abajo la contradice, está en «Cambios frente a lo vendido».</p>
+        <div class="vendido-lista">
+          <div><b>Lo que entra</b>Ventas de tienda y en línea, facturas, devoluciones, clientes con DPI o correo.</div>
+          <div><b>Lo que no entra</b>Inventario, precios por tienda y el programa de lealtad (fase 2).</div>
+          <div><b>Para qué</b>Ver a cada cliente entero y mandarle campañas según lo que compró, en qué tienda y cuándo.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec suave">
+    <div class="envoltura">
+      <div class="cejilla">La historia de una compra</div>
+      <h2>Lo que pasa cuando Ana compra un sartén</h2>
+      <p class="intro">Ana Martínez es una clienta de ejemplo. Cada fila es un sistema y cada caja es lo que ese sistema hace con su compra. La línea roja es lo que hoy no funciona.</p>
+      <div class="lienzo" role="img" aria-label="Diagrama de la compra de Ana pasando por el POS, el ERP, HubSpot y Marketing, y volviendo a comprar">
+        <svg viewBox="0 0 1030 420" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#051849"/></marker>
+            <marker id="flr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B42318"/></marker>
+            <marker id="flg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0B58D3"/></marker>
+          </defs>
+          <!-- carriles -->
+          <rect x="0" y="20" width="1030" height="76" fill="#FFFFFF"/>
+          <rect x="0" y="96" width="1030" height="76" fill="#F3F6FB"/>
+          <rect x="0" y="172" width="1030" height="76" fill="#FFFFFF"/>
+          <rect x="0" y="248" width="1030" height="76" fill="#FFF4EF"/>
+          <rect x="0" y="324" width="1030" height="76" fill="#F3F6FB"/>
+          <g stroke="#D9E0EC" stroke-width="1"><line x1="0" y1="20" x2="1030" y2="20"/><line x1="0" y1="96" x2="1030" y2="96"/><line x1="0" y1="172" x2="1030" y2="172"/><line x1="0" y1="248" x2="1030" y2="248"/><line x1="0" y1="324" x2="1030" y2="324"/><line x1="0" y1="400" x2="1030" y2="400"/><line x1="120" y1="20" x2="120" y2="400"/></g>
+          <g font-size="12" font-weight="700" fill="#3B4668">
+            <text x="14" y="55">Ana</text><text x="14" y="71" font-weight="500" fill="#5F6A88">la clienta</text>
+            <text x="14" y="131">Tienda</text><text x="14" y="147" font-weight="500" fill="#5F6A88">POS</text>
+            <text x="14" y="207">ERP</text><text x="14" y="223" font-weight="500" fill="#5F6A88">SAP B1</text>
+            <text x="14" y="283" fill="#C2400F">HubSpot</text><text x="14" y="299" font-weight="500" fill="#5F6A88">el centro</text>
+            <text x="14" y="359">Marketing</text><text x="14" y="375" font-weight="500" fill="#5F6A88">en HubSpot</text>
+          </g>
+
+          <!-- flechas -->
+          <path d="M195,85 V134 H268" fill="none" stroke="#051849" stroke-width="1.6" marker-end="url(#fl)"/>
+          <path d="M335,161 V210 H408" fill="none" stroke="#051849" stroke-width="1.6" marker-end="url(#fl)"/>
+          <path d="M402,134 H612 V256" fill="none" stroke="#B42318" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#flr)"/>
+          <rect x="446" y="112" width="122" height="18" rx="9" fill="#FDE8E6"/>
+          <text x="507" y="125" font-size="11" font-weight="700" fill="#B42318" text-anchor="middle">Roto: hoy no llega</text>
+          <path d="M475,237 V286 H546" fill="none" stroke="#051849" stroke-width="1.6" marker-end="url(#fl)"/>
+          <path d="M702,286 H722" fill="none" stroke="#051849" stroke-width="1.6" marker-end="url(#fl)"/>
+          <path d="M790,313 V362 H876" fill="none" stroke="#051849" stroke-width="1.6" marker-end="url(#fl)"/>
+          <path d="M945,335 V89" fill="none" stroke="#051849" stroke-width="1.6" marker-end="url(#fl)"/>
+          <path d="M880,58 H260" fill="none" stroke="#0B58D3" stroke-width="1.6" stroke-dasharray="3 4" marker-end="url(#flg)"/>
+          <rect x="500" y="40" width="148" height="18" rx="9" fill="#FFFFFF"/>
+          <text x="574" y="53" font-size="11" font-weight="700" fill="#0B58D3" text-anchor="middle">más compras, y vuelve a empezar</text>
+
+          <!-- cajas -->
+          <g font-size="12">
+            <rect x="135" y="31" width="120" height="54" rx="8" fill="#FFFFFF" stroke="#051849"/>
+            <text x="195" y="53" text-anchor="middle" font-weight="700" fill="#051849">Compra 3 productos</text>
+            <text x="195" y="70" text-anchor="middle" fill="#3B4668">en Ceiba Zona 10</text>
+
+            <rect x="270" y="107" width="130" height="54" rx="8" fill="#FFFFFF" stroke="#051849"/>
+            <text x="335" y="129" text-anchor="middle" font-weight="700" fill="#051849">Registra la venta</text>
+            <text x="335" y="146" text-anchor="middle" fill="#3B4668" class="mono" font-size="11">#48213 · Q 1,240</text>
+
+            <rect x="410" y="183" width="130" height="54" rx="8" fill="#FFFFFF" stroke="#051849"/>
+            <text x="475" y="205" text-anchor="middle" font-weight="700" fill="#051849">Emite la factura</text>
+            <text x="475" y="222" text-anchor="middle" fill="#3B4668" class="mono" font-size="11">FEL A-99812</text>
+
+            <rect x="548" y="258" width="154" height="56" rx="8" fill="#051849"/>
+            <text x="625" y="280" text-anchor="middle" font-weight="700" fill="#FFFFFF">Negocio «Compra #48213»</text>
+            <text x="625" y="297" text-anchor="middle" fill="#C9D5F2" font-size="11">3 productos · factura · Ana · tienda</text>
+
+            <rect x="724" y="259" width="132" height="54" rx="8" fill="#FFFFFF" stroke="#051849"/>
+            <text x="790" y="281" text-anchor="middle" font-weight="700" fill="#051849">Vista 360 de Ana</text>
+            <text x="790" y="298" text-anchor="middle" fill="#3B4668" font-size="11">3 compras · Q 4,870</text>
+
+            <rect x="878" y="335" width="134" height="54" rx="8" fill="#FFFFFF" stroke="#051849"/>
+            <text x="945" y="357" text-anchor="middle" font-weight="700" fill="#051849">A los 30 días, un correo</text>
+            <text x="945" y="374" text-anchor="middle" fill="#3B4668" font-size="11">cuidado del sartén + cupón</text>
+
+            <rect x="880" y="31" width="130" height="54" rx="8" fill="#FFFFFF" stroke="#0B58D3" stroke-width="1.6"/>
+            <text x="945" y="53" text-anchor="middle" font-weight="700" fill="#0B58D3">Vuelve y compra</text>
+            <text x="945" y="70" text-anchor="middle" fill="#3B4668" font-size="11">usa el cupón en línea</text>
+          </g>
+          <g font-size="10" font-weight="700" fill="#FFFFFF">
+            <circle cx="141" cy="31" r="9" fill="#E8481C"/><text x="141" y="34.5" text-anchor="middle">1</text>
+            <circle cx="276" cy="107" r="9" fill="#E8481C"/><text x="276" y="110.5" text-anchor="middle">2</text>
+            <circle cx="416" cy="183" r="9" fill="#E8481C"/><text x="416" y="186.5" text-anchor="middle">3</text>
+            <circle cx="554" cy="258" r="9" fill="#E8481C"/><text x="554" y="261.5" text-anchor="middle">4</text>
+            <circle cx="730" cy="259" r="9" fill="#E8481C"/><text x="730" y="262.5" text-anchor="middle">5</text>
+            <circle cx="884" cy="335" r="9" fill="#E8481C"/><text x="884" y="338.5" text-anchor="middle">6</text>
+            <circle cx="886" cy="31" r="9" fill="#E8481C"/><text x="886" y="34.5" text-anchor="middle">7</text>
+          </g>
+        </svg>
+      </div>
+      <div class="historia">
+        <p><b>Ana compra un sartén, una olla y unas pinzas</b> en la tienda de Zona 10 y da su DPI en caja.</p>
+        <p><b>El POS registra la venta</b> #48213 por Q 1,240. Hoy esa venta se queda en el POS.</p>
+        <p><b>El ERP emite la factura electrónica</b> (FEL) a nombre de Ana.</p>
+        <p><b>HubSpot crea el negocio «Compra #48213»</b> con los 3 productos, la factura, Ana y la tienda. Es el corazón del diseño.</p>
+        <p><b>La ficha de Ana se completa sola:</b> 3 compras este año, Q 4,870, su tienda es Zona 10, compra cocina.</p>
+        <p><b>Marketing le escribe a los 30 días</b> con cómo cuidar el sartén y un cupón para la tienda en línea.</p>
+        <p><b>Ana vuelve y compra en línea.</b> Esa compra es otro negocio, y el ciclo empieza de nuevo.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="envoltura">
+      <div class="cejilla">El papel de cada sistema</div>
+      <h2>Quién manda en cada dato</h2>
+      <p class="intro">Cuando dos sistemas tienen el mismo dato, uno manda y el otro copia. Así nadie corrige una factura en HubSpot ni una campaña en el ERP.</p>
+      <div class="marco-tabla">
+        <table class="tabla">
+          <thead><tr><th>Sistema</th><th>Qué hace en esta historia</th><th>Manda en</th><th>Solo copia</th><th>Hoy</th></tr></thead>
+          <tbody>
+            <tr><td>POS de las tiendas</td><td>Registra cada venta en caja y pide el DPI o el correo.</td><td>La venta y sus productos</td><td>—</td><td><span class="estado roto">No manda nada</span></td></tr>
+            <tr><td>Tienda en línea (VTEX)</td><td>Registra la venta en línea y el cliente que se registra.</td><td>La venta en línea</td><td>—</td><td><span class="estado aviso">Solo manda el contacto</span></td></tr>
+            <tr><td>ERP (SAP B1)</td><td>Emite la factura y la nota de crédito de una devolución.</td><td>Facturas y notas de crédito</td><td>La venta (la recibe del POS)</td><td><span class="estado aviso">Facturas en Excel</span></td></tr>
+            <tr><td>HubSpot</td><td>Junta todo en el negocio, arma la vista 360 y lanza las campañas.</td><td>Etapa del cliente, campañas, consentimiento</td><td>Ventas, productos y facturas</td><td><span class="estado ok">Listo para recibir</span></td></tr>
+            <tr><td>API de Smarteam</td><td>Recibe de cada sistema, busca o crea en HubSpot y asocia.</td><td>Nada: no guarda datos</td><td>—</td><td><span class="estado aviso">Por construir</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec suave">
+    <div class="envoltura">
+      <div class="cejilla">Tres palabras que se confunden</div>
+      <h2>Vendido, facturado y devuelto no son lo mismo</h2>
+      <p class="intro">En la compra de Ana los tres números existen a la vez. Cada uno vive en un lugar distinto de HubSpot, y los reportes dicen cuál usan.</p>
+      <div class="conceptos">
+        <div class="concepto"><h3>Vendido</h3><div class="q">Q 1,240</div><p>Lo que Ana pagó en caja. Es el monto del negocio y el que suman los reportes de ventas por tienda.</p><div class="donde">Negocio › Monto</div></div>
+        <div class="concepto"><h3>Facturado</h3><div class="q">Q 1,107.14 + IVA</div><p>Lo que dice la factura FEL. Puede llegar horas después de la venta y es el número de contabilidad, no el de ventas.</p><div class="donde">Factura asociada al negocio</div></div>
+        <div class="concepto"><h3>Devuelto</h3><div class="q">− Q 310</div><p>Si Ana devuelve las pinzas, el ERP emite una nota de crédito. La venta no se borra: el negocio guarda lo vendido y lo devuelto.</p><div class="donde">Negocio › Monto devuelto</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="envoltura">
+      <div class="cejilla">Lo que falta decidir</div>
+      <h2>Tres decisiones de Almacenes Ceiba</h2>
+      <p class="intro">No son técnicas: las decide el negocio. Mientras no se decidan, desarrollo construye lo demás.</p>
+      <div class="decisiones">
+        <div class="decision"><div><h3>¿Una compra sin DPI ni correo crea un negocio?</h3><p>Es el 38 % de las ventas en caja. Si crea negocio, cuenta en las ventas por tienda pero no tiene cliente. Si no, esos montos no están en HubSpot.</p></div><div class="lado"><b>Decide: Gerencia comercial de Ceiba</b>Para el 20 oct · bloquea la trama T1</div></div>
+        <div class="decision"><div><h3>¿Las tarjetas de regalo son una venta o un producto?</h3><p>Si son venta, cuentan dos veces: al comprarlas y al usarlas.</p></div><div class="lado"><b>Decide: Finanzas de Ceiba</b>Para el 20 oct · no bloquea</div></div>
+        <div class="decision"><div><h3>¿A qué tienda pertenece un cliente que compra en varias?</h3><p>La campaña de cada tienda necesita saber a quién le habla. Propuesta: la tienda de su última compra.</p></div><div class="lado"><b>Decide: Marketing de Ceiba</b>Para el 27 oct · no bloquea</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec crema">
+    <div class="envoltura">
+      <div class="cejilla">Fase 2 · el mundo ideal</div>
+      <h2>Lo que viene después, sobre la misma base</h2>
+      <p class="intro">Nada de esto entra ahora. Se anota para que el diseño de hoy no lo cierre.</p>
+      <div class="fase2">
+        <div><b>Lealtad</b>Los puntos de cada compra en la ficha de Ana, y campañas cuando está cerca de canjear.</div>
+        <div><b>Lista de espera</b>Ana se anota por un producto agotado y recibe el aviso cuando llega a su tienda.</div>
+        <div><b>Inventario por tienda</b>Las campañas solo ofrecen lo que hay en la tienda de cada cliente.</div>
+        <div><b>Recomendaciones</b>Qué suele comprar después quien compró un sartén, sacado de los negocios.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="envoltura">
+      <div class="cejilla">Cómo lo compruebas tú</div>
+      <h2>Cuatro pruebas que puedes hacer sin nosotros</h2>
+      <p class="intro">Cuando la integración esté lista, cualquiera de tu equipo puede hacer estas pruebas en una tienda y en HubSpot.</p>
+      <div class="cuerpo">
+        <div class="prueba"><div class="num">1</div><div><h3>Compra en una tienda con tu DPI</h3><p>Cualquier producto, en cualquier tienda.</p></div><div class="ves">En 15 minutos, busca tu nombre en HubSpot: <b>ves un negocio nuevo</b> con el producto, la tienda y el monto.</div></div>
+        <div class="prueba"><div class="num">2</div><div><h3>Espera la factura</h3><p>El ERP la emite como siempre.</p></div><div class="ves">Ese mismo día, el negocio <b>tiene la factura asociada</b> con el mismo número FEL del papel.</div></div>
+        <div class="prueba"><div class="num">3</div><div><h3>Devuelve uno de los productos</h3><p>Con la nota de crédito normal de la tienda.</p></div><div class="ves">El negocio <b>sigue ahí</b> con el monto vendido, y el monto devuelto aparece aparte.</div></div>
+        <div class="prueba"><div class="num">4</div><div><h3>Compra en línea con el mismo correo</h3><p>En la tienda en línea, otro día.</p></div><div class="ves">Tu ficha <b>tiene las dos compras</b>, una de tienda y otra en línea, sin un contacto repetido.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec suave">
+    <div class="envoltura">
+      <div class="cejilla">Cambios frente a lo vendido</div>
+      <h2>Lo que cambió desde el handoff, y quién lo aprobó</h2>
+      <p class="intro">Cada vez que el diseño se aparta de lo que se vendió, queda anotado aquí antes de construir. Lo confirma quien vendió o la validación interna. Esta sección se ve en Nexus; el enlace del cliente no la muestra.</p>
+      <div class="marco-tabla">
+        <table class="tabla">
+          <thead><tr><th>Qué cambia</th><th>Lo vendido decía</th><th>Por qué</th><th>Lo propuso</th><th>Decisión</th></tr></thead>
+          <tbody>
+            <tr><td>Las facturas como objeto central, sin negocios</td><td>El negocio es el centro; la factura se asocia</td><td>El cliente pidió «ver sus facturas» en HubSpot</td><td>CS, 2 oct</td><td><span class="cambio-dec no">No se aprueba</span><br>Marco, 3 oct: la factura se asocia al negocio, y así igual las ve</td></tr>
+            <tr><td>Lista de espera pasa a la fase 2</td><td>Entraba en la fase 1</td><td>El POS no la registra hoy; hace falta un cambio del proveedor</td><td>CS, 6 oct</td><td><span class="cambio-dec si">Se aprueba</span><br>Marco, 6 oct · el cliente lo sabe por correo</td></tr>
+            <tr><td>Monto devuelto como propiedad del negocio</td><td>No lo decía</td><td>Sin esto, las devoluciones inflan las ventas</td><td>Desarrollo, 6 oct</td><td><span class="estado aviso">Por revisar</span><br>Lo revisa la validación interna</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- ═══════════════════ VISTA TÉCNICA ═══════════════════ -->
+<div class="tecnica">
+
+  <section class="sec">
+    <div class="envoltura">
+      <div class="cejilla">El modelo de objetos</div>
+      <h2>Seis objetos y cómo se asocian</h2>
+      <p class="intro">El negocio está al centro: todo lo demás se asocia a él. Cada caja dice qué objeto de HubSpot es y con qué llave se reconoce.</p>
+      <div class="lienzo" role="img" aria-label="Modelo de objetos: el negocio al centro, asociado a contacto, empresa, líneas de pedido, factura y punto de venta">
+        <svg viewBox="0 0 1000 470" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="#3B4668" stroke-width="1.5" fill="none">
+            <line x1="230" y1="245" x2="390" y2="245"/>
+            <line x1="180" y1="118" x2="180" y2="190"/>
+            <line x1="280" y1="100" x2="400" y2="180"/>
+            <line x1="610" y1="200" x2="720" y2="118"/>
+            <line x1="610" y1="250" x2="750" y2="262"/>
+            <line x1="500" y1="305" x2="500" y2="350"/>
+          </g>
+          <g font-size="11" font-weight="700" fill="#0B58D3">
+            <text x="240" y="238">1</text><text x="372" y="238">N</text>
+            <text x="188" y="134">1</text><text x="188" y="184">N</text>
+            <text x="286" y="94">0..1</text><text x="384" y="170">N</text>
+            <text x="618" y="190">1</text><text x="700" y="114">N</text>
+            <text x="618" y="244">1</text><text x="714" y="253">1..N</text>
+            <text x="508" y="320">N</text><text x="508" y="346">1</text>
+          </g>
+          <g font-size="11" fill="#5F6A88">
+            <text x="310" y="262" text-anchor="middle">compra</text>
+            <text x="680" y="282" text-anchor="middle" font-size="10">facturas y</text>
+            <text x="680" y="294" text-anchor="middle" font-size="10">notas de crédito</text>
+            <text x="562" y="336">se vendió en</text>
+          </g>
+
+          <!-- Empresa -->
+          <rect x="80" y="18" width="200" height="100" rx="10" fill="#FFFFFF" stroke="#051849"/>
+          <text x="96" y="42" font-size="14" font-weight="800" fill="#051849">Empresa</text><text x="264" y="42" font-size="10" fill="#5F6A88" text-anchor="end">estándar</text>
+          <text x="96" y="66" font-size="11" class="mono" fill="#3B4668">llave: nit (única)</text>
+          <text x="96" y="84" font-size="11" class="mono" fill="#3B4668">name · domain</text>
+          <text x="96" y="104" font-size="11" fill="#5F6A88">solo si compra con NIT</text>
+
+          <!-- Contacto -->
+          <rect x="30" y="190" width="200" height="110" rx="10" fill="#FFFFFF" stroke="#051849"/>
+          <text x="46" y="214" font-size="14" font-weight="800" fill="#051849">Contacto</text><text x="214" y="214" font-size="10" fill="#5F6A88" text-anchor="end">estándar</text>
+          <text x="46" y="238" font-size="11" class="mono" fill="#3B4668">llave: dpi (única)</text>
+          <text x="46" y="256" font-size="11" class="mono" fill="#3B4668">y email si no hay dpi</text>
+          <text x="46" y="274" font-size="11" class="mono" fill="#3B4668">tienda_preferida</text>
+          <text x="46" y="292" font-size="11" fill="#5F6A88">Ana Martínez</text>
+
+          <!-- Negocio (centro) -->
+          <rect x="390" y="180" width="220" height="125" rx="12" fill="#051849"/>
+          <text x="406" y="205" font-size="15" font-weight="800" fill="#FFFFFF">Negocio</text>
+          <rect x="520" y="192" width="78" height="18" rx="9" fill="#E8481C"/><text x="559" y="205" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">EL CENTRO</text>
+          <text x="406" y="229" font-size="11" class="mono" fill="#C9D5F2">llave: id_venta (única)</text>
+          <text x="406" y="247" font-size="11" class="mono" fill="#C9D5F2">pipeline: Compras</text>
+          <text x="406" y="265" font-size="11" class="mono" fill="#C9D5F2">amount · monto_devuelto</text>
+          <text x="406" y="283" font-size="11" class="mono" fill="#C9D5F2">canal: tienda | en línea</text>
+          <text x="406" y="298" font-size="10" fill="#8FC3FF">«Compra #48213»</text>
+
+          <!-- Líneas de pedido -->
+          <rect x="720" y="18" width="250" height="100" rx="10" fill="#FFFFFF" stroke="#051849"/>
+          <text x="736" y="42" font-size="14" font-weight="800" fill="#051849">Líneas de pedido</text><text x="954" y="42" font-size="10" fill="#5F6A88" text-anchor="end">estándar</text>
+          <text x="736" y="66" font-size="11" class="mono" fill="#3B4668">sku · quantity · price</text>
+          <text x="736" y="84" font-size="11" class="mono" fill="#3B4668">del Producto por sku</text>
+          <text x="736" y="104" font-size="11" fill="#5F6A88">sartén, olla, pinzas</text>
+
+          <!-- Factura -->
+          <rect x="750" y="200" width="220" height="110" rx="10" fill="#FFFFFF" stroke="#051849"/>
+          <text x="766" y="224" font-size="14" font-weight="800" fill="#051849">Factura</text><text x="954" y="224" font-size="10" fill="#5F6A88" text-anchor="end">estándar</text>
+          <text x="766" y="248" font-size="11" class="mono" fill="#3B4668">llave: numero_fel (única)</text>
+          <text x="766" y="266" font-size="11" class="mono" fill="#3B4668">tipo: factura | nota_credito</text>
+          <text x="766" y="284" font-size="11" class="mono" fill="#3B4668">total · iva · fecha</text>
+          <text x="766" y="302" font-size="11" fill="#5F6A88">FEL A-99812</text>
+
+          <!-- Punto de venta -->
+          <rect x="390" y="350" width="220" height="100" rx="10" fill="#FFFFFF" stroke="#051849" stroke-dasharray="5 3"/>
+          <text x="406" y="374" font-size="14" font-weight="800" fill="#051849">Punto de venta</text><text x="594" y="374" font-size="10" fill="#C2400F" text-anchor="end">personalizado</text>
+          <text x="406" y="398" font-size="11" class="mono" fill="#3B4668">llave: codigo_tienda (única)</text>
+          <text x="406" y="416" font-size="11" class="mono" fill="#3B4668">nombre · ciudad · gerente</text>
+          <text x="406" y="436" font-size="11" fill="#5F6A88">14 tiendas + «En línea»</text>
+        </svg>
+      </div>
+      <p class="pie">Borde punteado: objeto personalizado que hay que crear en el portal (Operations Hub o Enterprise lo permite; confirmar la licencia antes de construir).</p>
+    </div>
+  </section>
+
+  <section class="sec suave">
+    <div class="envoltura">
+      <div class="cejilla">Las tramas</div>
+      <h2>Cuatro mensajes entre los sistemas</h2>
+      <p class="intro">Cada trama es un mensaje: quién lo manda, a quién, qué lleva y un ejemplo real. Si desarrollo tiene una pregunta, la respuesta debería estar aquí.</p>
+      <div class="marco-tabla">
+        <table class="tabla">
+          <thead><tr><th>Trama</th><th>Operación</th><th>Dirección</th><th>Cuándo</th><th>Estado</th></tr></thead>
+          <tbody>
+            <tr><td>T1 · Venta en tienda</td><td>Crear o actualizar negocio con sus líneas y asociaciones</td><td>POS → API → HubSpot</td><td>Al cerrar la venta en caja</td><td><span class="estado roto">Roto: no existe</span></td></tr>
+            <tr><td>T2 · Factura</td><td>Crear factura y asociarla al negocio</td><td>ERP → API → HubSpot</td><td>Al emitirse la FEL, en lotes cada 15 min</td><td><span class="estado aviso">En construcción</span></td></tr>
+            <tr><td>T3 · Devolución</td><td>Crear nota de crédito y sumar el monto devuelto</td><td>ERP → API → HubSpot</td><td>Al emitirse la nota de crédito</td><td><span class="estado aviso">Por validar</span></td></tr>
+            <tr><td>T4 · Venta en línea</td><td>La misma de T1 con canal «En línea»</td><td>VTEX → API → HubSpot</td><td>Webhook de pedido pagado</td><td><span class="estado aviso">Solo manda el contacto</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <article class="trama">
+        <div class="trama-cab"><span class="id">T1</span><h3>Venta en tienda → negocio con productos</h3><span class="estado roto">Roto: no existe</span></div>
+        <div class="trama-datos">
+          <div><b>Operación</b>Upsert de negocio por <code>id_venta</code></div>
+          <div><b>Dirección</b>POS → API de Smarteam → HubSpot</div>
+          <div><b>Disparador</b>Venta cerrada en caja</div>
+          <div><b>Si falla</b>3 reintentos y una cola que se revisa cada mañana</div>
+        </div>
+        <div class="lienzo" style="margin: 0; border: 0; border-bottom: 1px solid var(--linea); border-radius: 0;" role="img" aria-label="Secuencia de la trama T1 entre el POS, la API de Smarteam y HubSpot">
+          <svg viewBox="0 0 1000 330" xmlns="http://www.w3.org/2000/svg">
+            <defs><marker id="sq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#051849"/></marker></defs>
+            <g font-size="13" font-weight="700" text-anchor="middle">
+              <rect x="90" y="14" width="140" height="34" rx="8" fill="#F3F6FB" stroke="#051849"/><text x="160" y="36" fill="#051849">POS</text>
+              <rect x="430" y="14" width="140" height="34" rx="8" fill="#F3F6FB" stroke="#051849"/><text x="500" y="36" fill="#051849">API de Smarteam</text>
+              <rect x="770" y="14" width="140" height="34" rx="8" fill="#FFF4EF" stroke="#FF7A59"/><text x="840" y="36" fill="#C2400F">HubSpot</text>
+            </g>
+            <g stroke="#9AA6C2" stroke-dasharray="4 4"><line x1="160" y1="48" x2="160" y2="318"/><line x1="500" y1="48" x2="500" y2="318"/><line x1="840" y1="48" x2="840" y2="318"/></g>
+            <g stroke="#051849" stroke-width="1.5" fill="none" marker-end="url(#sq)">
+              <line x1="160" y1="80" x2="496" y2="80"/>
+              <line x1="500" y1="118" x2="836" y2="118"/>
+              <line x1="840" y1="152" x2="504" y2="152" stroke-dasharray="5 3"/>
+              <line x1="500" y1="190" x2="836" y2="190"/>
+              <line x1="500" y1="228" x2="836" y2="228"/>
+              <line x1="500" y1="266" x2="836" y2="266"/>
+              <line x1="500" y1="300" x2="164" y2="300" stroke-dasharray="5 3"/>
+            </g>
+            <g font-size="12" fill="#051849">
+              <text x="328" y="72" text-anchor="middle"><tspan font-weight="700">1</tspan>  POST /ventas · la venta cerrada</text>
+              <text x="668" y="110" text-anchor="middle"><tspan font-weight="700">2</tspan>  busca el contacto por dpi, si no por email</text>
+              <text x="668" y="144" text-anchor="middle" fill="#3B4668"><tspan font-weight="700">3</tspan>  contacto 9912 (si no existe, lo crea)</text>
+              <text x="668" y="182" text-anchor="middle"><tspan font-weight="700">4</tspan>  upsert del negocio por id_venta</text>
+              <text x="668" y="220" text-anchor="middle"><tspan font-weight="700">5</tspan>  crea las 3 líneas de pedido (batch)</text>
+              <text x="668" y="258" text-anchor="middle"><tspan font-weight="700">6</tspan>  asocia contacto, punto de venta y líneas</text>
+              <text x="328" y="292" text-anchor="middle" fill="#3B4668"><tspan font-weight="700">7</tspan>  200 · id del negocio</text>
+            </g>
+          </svg>
+        </div>
+        <div class="trama-cuerpo">
+          <div>
+            <h4>Los datos</h4>
+            <div class="marco-tabla" style="margin-top: 0;">
+              <table class="tabla">
+                <thead><tr><th>Propiedad en HubSpot</th><th>Origen del dato</th><th>Transformación</th></tr></thead>
+                <tbody>
+                  <tr><td><code>id_venta</code></td><td><code>Sale.Id</code></td><td>Ninguna · es la llave</td></tr>
+                  <tr><td><code>dealname</code></td><td><code>Sale.Id</code> + tienda</td><td>«Compra #48213 · Zona 10»</td></tr>
+                  <tr><td><code>amount</code></td><td><code>Sale.Total</code></td><td>Con IVA, en quetzales</td></tr>
+                  <tr><td><code>closedate</code></td><td><code>Sale.ClosedAt</code></td><td>A UTC</td></tr>
+                  <tr><td><code>pipeline</code> · <code>dealstage</code></td><td>Fijo</td><td>Compras · Pagada</td></tr>
+                  <tr><td><code>canal</code></td><td>Fijo</td><td>«Tienda»</td></tr>
+                  <tr><td>Línea · <code>hs_sku</code></td><td><code>Sale.Items[].Sku</code></td><td>Busca el producto por SKU</td></tr>
+                  <tr><td>Línea · <code>quantity</code>, <code>price</code></td><td><code>Items[].Qty</code>, <code>.UnitPrice</code></td><td>Ninguna</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <ul class="reglas">
+              <li>Si la venta llega dos veces, el upsert por <code>id_venta</code> la deja una sola vez.</li>
+              <li>Si no hay DPI ni correo, espera la decisión «¿Una compra sin DPI crea un negocio?».</li>
+              <li>Un SKU que no existe en Productos va a la cola de revisión; el negocio se crea igual.</li>
+            </ul>
+          </div>
+          <div>
+            <h4>Ejemplo del mensaje que manda el POS</h4>
+<pre class="mensaje"><span class="c">// POST https://api.smarteam…/ceiba/ventas</span>
+{
+  <span class="k">"Id"</span>: <span class="s">"48213"</span>,
+  <span class="k">"Store"</span>: <span class="s">"Z10"</span>,
+  <span class="k">"ClosedAt"</span>: <span class="s">"2026-10-14T16:42:08-06:00"</span>,
+  <span class="k">"Total"</span>: 1240.00,
+  <span class="k">"Customer"</span>: {
+    <span class="k">"Dpi"</span>: <span class="s">"2456 78901 0101"</span>,
+    <span class="k">"Email"</span>: <span class="s">"ana.martinez@correo.com"</span>,
+    <span class="k">"FirstName"</span>: <span class="s">"Ana"</span>,
+    <span class="k">"LastName"</span>: <span class="s">"Martínez"</span>
+  },
+  <span class="k">"Items"</span>: [
+    { <span class="k">"Sku"</span>: <span class="s">"COC-SAR-28"</span>, <span class="k">"Qty"</span>: 1, <span class="k">"UnitPrice"</span>: 640.00 },
+    { <span class="k">"Sku"</span>: <span class="s">"COC-OLL-24"</span>, <span class="k">"Qty"</span>: 1, <span class="k">"UnitPrice"</span>: 290.00 },
+    { <span class="k">"Sku"</span>: <span class="s">"COC-PIN-01"</span>, <span class="k">"Qty"</span>: 1, <span class="k">"UnitPrice"</span>: 310.00 }
+  ]
+}</pre>
+          </div>
+        </div>
+      </article>
+
+      <article class="trama">
+        <div class="trama-cab"><span class="id">T2</span><h3>Factura del ERP → factura asociada al negocio</h3><span class="estado aviso">En construcción</span></div>
+        <div class="trama-datos">
+          <div><b>Operación</b>Crear factura por <code>numero_fel</code> y asociarla</div>
+          <div><b>Dirección</b>ERP → API de Smarteam → HubSpot</div>
+          <div><b>Disparador</b>Lote cada 15 minutos</div>
+          <div><b>Si falla</b>La factura sin negocio espera 24 h a que llegue su venta</div>
+        </div>
+        <div class="trama-cuerpo">
+          <div>
+            <h4>Los datos</h4>
+            <div class="marco-tabla" style="margin-top: 0;">
+              <table class="tabla">
+                <thead><tr><th>Propiedad en HubSpot</th><th>Origen del dato</th><th>Transformación</th></tr></thead>
+                <tbody>
+                  <tr><td><code>numero_fel</code></td><td><code>OINV.U_FEL</code></td><td>Ninguna · es la llave</td></tr>
+                  <tr><td><code>tipo</code></td><td>Fijo</td><td>«factura»</td></tr>
+                  <tr><td><code>total</code> · <code>iva</code></td><td><code>OINV.DocTotal</code>, <code>.VatSum</code></td><td>Ninguna</td></tr>
+                  <tr><td>Asociación al negocio</td><td><code>OINV.U_IdVentaPOS</code></td><td>Busca el negocio por <code>id_venta</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <h4>Ejemplo del lote</h4>
+<pre class="mensaje">{
+  <span class="k">"facturas"</span>: [{
+    <span class="k">"U_FEL"</span>: <span class="s">"A-99812"</span>,
+    <span class="k">"U_IdVentaPOS"</span>: <span class="s">"48213"</span>,
+    <span class="k">"DocTotal"</span>: 1240.00,
+    <span class="k">"VatSum"</span>: 132.86,
+    <span class="k">"DocDate"</span>: <span class="s">"2026-10-14"</span>
+  }]
+}</pre>
+          </div>
+        </div>
+      </article>
+      <p class="pie">T3 y T4 tienen la misma forma. En el documento real, cada trama trae su tabla y su ejemplo.</p>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="envoltura">
+      <div class="cejilla">Lo que tienen que entregarnos</div>
+      <h2>Sin esto no se puede construir</h2>
+      <div class="marco-tabla">
+        <table class="tabla">
+          <thead><tr><th>Qué hace falta</th><th>Quién lo entrega</th><th>Para cuándo</th><th>Estado</th></tr></thead>
+          <tbody>
+            <tr><td>Documentación del webhook o la API del POS</td><td>Proveedor del POS</td><td>Antes de construir T1</td><td><span class="estado roto">Pendiente</span></td></tr>
+            <tr><td>Usuario de pruebas del ERP con permiso a OINV y ORIN</td><td>TI de Ceiba</td><td>Antes de construir T2</td><td><span class="estado ok">Entregado</span></td></tr>
+            <tr><td>Campo <code>U_IdVentaPOS</code> en la factura del ERP</td><td>Socio de SAP de Ceiba</td><td>Antes de construir T2</td><td><span class="estado aviso">En curso</span></td></tr>
+            <tr><td>Licencia que permita el objeto Punto de venta</td><td>Ceiba con HubSpot</td><td>Antes de empezar</td><td><span class="estado aviso">Por confirmar</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec suave">
+    <div class="envoltura">
+      <div class="cejilla">Quién validó este diseño</div>
+      <h2>Validado antes de construir</h2>
+      <p class="intro">Desarrollo empieza cuando las dos validaciones están y no queda un cambio frente a lo vendido sin decidir.</p>
+      <div class="firmas">
+        <div class="firma"><div class="quien">Vendió</div><div class="nom">Marco Salas</div><div class="cuando">Handoff del 12 sep 2026</div></div>
+        <div class="firma"><div class="quien">Lo valida CS</div><div class="nom">Valentina</div><div class="cuando">✓ 7 oct 2026 · versión 3</div></div>
+        <div class="firma"><div class="quien">Validación interna</div><div class="nom">Marco, Alex o Elías</div><div class="cuando">Pendiente · 1 cambio por revisar</div></div>
+        <div class="firma"><div class="quien">Construye</div><div class="nom">Alejandro y Breiner</div><div class="cuando">Cuando esté validado</div></div>
+      </div>
+    </div>
+  </section>
+
+</div>
+</main>
+
+<footer><div class="envoltura">Diseño de integración · ejemplo del formato estándar de Smarteam · versión 3 · Las dos vistas salen en el PDF, una detrás de la otra.</div></footer>
