@@ -20,7 +20,9 @@ export const DISENO_INTEGRACION_PINNED_TAIL = ["cierre"] as const;
 
 /** Config: portada primero, `cierre` último, contenido en el orden vivo en el medio. Las dos vistas. */
 export function buildDisenoIntegracionConfig(orderedKeys: string[]): LandingConfig {
-  return buildLandingConfigFromOrder(
+  // El aspecto (editorial) viaja con la config: el núcleo arma solo las secciones.
+  const { apariencia } = landingConfigForDisenoIntegracion();
+  const config = buildLandingConfigFromOrder(
     {
       type: "diseno-integracion",
       allDefs: landingConfigForDisenoIntegracion().sections,
@@ -31,6 +33,7 @@ export function buildDisenoIntegracionConfig(orderedKeys: string[]): LandingConf
     },
     orderedKeys,
   );
+  return apariencia ? { ...config, apariencia } : config;
 }
 
 /** Filas → `data` por sección (CARD tipada | `{__legacyMd}` + overrides de la portada). */

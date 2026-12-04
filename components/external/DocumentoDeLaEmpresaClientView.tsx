@@ -32,7 +32,6 @@ export default function DocumentoDeLaEmpresaClientView({ data }: { data: Documen
   }));
   return (
     <>
-      {conVistas && <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} />}
       <div {...(conVistas ? { id: idDelPanel, role: "tabpanel", "aria-labelledby": idDeLaPestana(idDelPanel, vista) } : {})}>
         <LandingView
           config={config}
@@ -45,9 +44,12 @@ export default function DocumentoDeLaEmpresaClientView({ data }: { data: Documen
             brandLogos: data.brandLogos,
             // Sin proyecto no hay resultados del handoff: los objetivos del diagnóstico se leen como están escritos.
             ...adaptador.ctx?.(sections),
+            vistaAbierta: conVistas ? vista : undefined,
           }}
           sections={sections}
           mode="read"
+          // Las pestañas, debajo de la portada (el diseño aprobado del 4 dic).
+          trasLaPortada={conVistas ? <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} /> : undefined}
         />
       </div>
     </>

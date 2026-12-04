@@ -60,6 +60,39 @@ esta sección.
 - La marca «Se empezó sin el diseño validado» en el cronograma: después, si hace falta.
 - El TAE como primer diseño real: después del 11 dic. El piloto es CEMACO (Cemaco · Costa Rica), en la base local.
 
+## Lo que se construyó y lo que queda (4 dic, al cierre del día)
+
+El giro del 4 dic: el diseño es un **artefacto del proyecto** («+ Nuevo artefacto», plantilla recomendada), no un
+documento de la empresa, y lo **genera la IA**. En producción desde 14a67cd8 y lo que siguió (rama
+`claude/diseno-integracion-plan-7a97dc`):
+
+- La generación por el camino de las copias, con la reunión de handoff como fuente principal (la del proyecto, respetando
+  la X; si no tiene, la de la empresa por título), sin montos, y las reuniones internas que alguien elige.
+- «Lo que falta» por sección (recuadro ámbar, solo interno) y regenerar una sola sección con contexto.
+- El recorrido: explica cada sección con IA liviana (Haiku, una llamada, caché por huella), un comentario por paso y
+  «Regenerar con mis comentarios».
+- Las firmas sin candados: CSE, Técnica y Validado; quien firma sin un paso lo acepta en un clic; se caen si el documento
+  cambia.
+- El aspecto del diseño de Claude Design, como piezas nuevas del motor de documentos que un tipo elige por su definición
+  (aspecto editorial, portada navy, formas de tabla, cita, crema, pestañas).
+- El documento de la empresa (Documentos de la empresa) quedó construido pero no es el camino; la versión de empresa de
+  la generación quedó aparte en `claude/diseno-integracion-b2-empresa`, sin juntar.
+
+**Queda para después:**
+
+- «Cambios frente a lo vendido» y «Quién validó» como secciones del documento (hoy el registro de cambios no existe y
+  las firmas no salen en el documento del cliente).
+- Diferencias menores de los diagramas frente al diseño: las líneas de vida de la secuencia en gris claro, la respuesta
+  en gris y no en azul, la letra de las cajas a 14 y no a 12,5.
+- Los títulos de sección escritos para cada cliente (hoy son los de la definición) y «Las fechas» dentro de «Lo que falta
+  decidir», como en el diseño.
+- Partir la llamada del recorrido (los primeros pasos primero) para que la primera explicación llegue antes de medio
+  minuto.
+- Decidir si «Sumar una reunión interna» queda en el contexto de todos los artefactos o solo en este.
+- Montos dichos de formas raras que el filtro todavía deja pasar («Fee: 3,800 al mes», «cuesta 2000» sin separador).
+- Subir el dibujo del vendedor (entra hoy por «Subir un archivo» del contexto), el panel de métricas, el TAE como primer
+  diseño real (después del 11 dic) y llevar el recorrido y las firmas al diagnóstico, la Planificación y el handoff.
+
 ## Qué se quiere, en una línea
 
 Que todo proyecto de integración llegue a construirse con un **diseño validado**, y que lo que se aparte de lo vendido

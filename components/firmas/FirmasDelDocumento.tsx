@@ -5,7 +5,8 @@
  * Técnica y Validado. Cada una dice quién y cuándo, lo que aceptó que faltaba, y si se cayó porque el documento cambió
  * después. Firmar es un botón que dice lo que significa; si falta algo, se acepta en un clic y queda escrito.
  *
- * Se vuelve a leer cuando cambia el documento (`cambio`): así una firma que se cayó se ve caída sin recargar.
+ * Se vuelve a leer cuando cambia el documento (`cambio`): así una firma que se cayó se ve caída sin recargar. Lo leído se
+ * avisa hacia arriba (`onFirmas`, `onFranja`): el workspace arma con eso la franja de pasos de la portada del editor.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Button, ConfirmDialog } from "@/components/ui";
@@ -18,6 +19,7 @@ import {
   type EstadoDeLaFirma,
   type PapelDeLaFirma,
 } from "@/lib/firmas/firmas";
+import type { DatosDeLaFranja } from "@/lib/diseno-integracion/pasos-de-la-portada";
 
 const fecha = (iso: string) => {
   const d = new Date(iso);
@@ -29,6 +31,7 @@ interface Respuesta {
   puede?: Partial<Record<PapelDeLaFirma, boolean>>;
   falta?: string[];
   error?: string;
+  franja?: DatosDeLaFranja | null;
 }
 
 export default function FirmasDelDocumento({
@@ -36,6 +39,8 @@ export default function FirmasDelDocumento({
   canvasId,
   hizoElRecorrido,
   cambio,
+  onFirmas,
+  onFranja,
 }: {
   projectId: string;
   canvasId: string;
@@ -43,6 +48,10 @@ export default function FirmasDelDocumento({
   hizoElRecorrido: boolean;
   /** Cualquier valor que cambie cuando cambia el documento. */
   cambio: unknown;
+  /** Cada vez que cambian las firmas (al leer y al firmar). Conviene pasar un `setState`: estable. */
+  onFirmas?: (firmas: EstadoDeLaFirma[]) => void;
+  /** Lo que el servidor juntó para la franja de pasos (solo al leer). */
+  onFranja?: (franja: DatosDeLaFranja | null) => void;
 }) {
   const url = `/api/projects/${projectId}/artefactos/${canvasId}/firmas`;
   const toast = useToast();
@@ -58,10 +67,14 @@ export default function FirmasDelDocumento({
           if (!j?.firmas) return;
           setFirmas(j.firmas);
           setPuede(j.puede ?? {});
+          onFranja?.(j.franja ?? null);
         })
         .catch(() => {}),
-    [url],
+    [url, onFranja],
   );
+  useEffect(() => {
+    onFirmas?.(firmas);
+  }, [firmas, onFirmas]);
   // Al abrir y cuando cambia el documento (con un respiro: una edición escribe en varios pasos).
   useEffect(() => {
     const t = window.setTimeout(() => void leer(), 800);

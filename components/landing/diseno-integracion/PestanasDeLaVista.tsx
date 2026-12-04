@@ -9,6 +9,9 @@
  * El patrón de pestañas (WAI-ARIA, el mismo que `<Tabs>`): solo la elegida entra en el orden del Tab, las flechas
  * izquierda/derecha (e Inicio/Fin) cambian de pestaña y le pasan el foco, y cada pestaña controla el panel de abajo
  * (`idDelPanel`: quien la usa le pone ese id y `role="tabpanel"` al documento, con `idDeLaPestana`).
+ *
+ * Desde el 4 dic va DEBAJO de la portada (`LandingView › trasLaPortada`), con la forma del diseño aprobado: texto en
+ * negrita con la raya navy debajo de la abierta, y a la derecha para quién es la vista (`.stl-pestanas`).
  */
 import { useRef, type KeyboardEvent } from "react";
 import { VISTAS, type Vista } from "@/lib/diseno-integracion/vistas";
@@ -34,9 +37,10 @@ export function PestanasDeLaVista({ vista, onCambio, idDelPanel }: { vista: Vist
     e.preventDefault();
     ir(destino.id);
   };
+  const abierta = VISTAS.find((v) => v.id === vista);
   return (
-    <div className="stl">
-      <div className="stl-di-vistas" role="tablist" aria-label="Vista del documento" onKeyDown={alTeclado}>
+    <div className="stl-pestanas">
+      <div className="stl-pestanas-fila" role="tablist" aria-label="Vista del documento" onKeyDown={alTeclado}>
         {VISTAS.map((v) => {
           const activa = vista === v.id;
           return (
@@ -52,14 +56,14 @@ export function PestanasDeLaVista({ vista, onCambio, idDelPanel }: { vista: Vist
               aria-selected={activa}
               aria-controls={idDelPanel}
               tabIndex={activa ? 0 : -1}
-              className={`stl-di-vista${activa ? " stl-di-vista--activa" : ""}`}
+              className={`stl-pestana${activa ? " stl-pestana--activa" : ""}`}
               onClick={() => onCambio(v.id)}
             >
               {v.nombre}
-              <small>{v.paraQuien}</small>
             </button>
           );
         })}
+        {abierta && <span className="stl-pestanas-nota">El mismo diseño, contado para {abierta.paraQuien}.</span>}
       </div>
     </div>
   );

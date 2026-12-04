@@ -10,8 +10,9 @@
  *
  * El dibujo es el SVG sin estado de `DiagramaSvg`, calculado de la especificación en cada render: en el editor la persona
  * edita la especificación como filas (agregar, quitar, cambiar una celda) y el dibujo se rehace solo. Nada se arrastra ni se
- * guardan posiciones (lo que dejó el PDF de hoy en círculo). En el enlace y en el PDF se pinta igual, sin controles. Los
- * colores son los literales del motor (`.stl-di-*` en app/landing-engine.css), como todo documento.
+ * guardan posiciones (lo que dejó el PDF de hoy en círculo). En el enlace y en el PDF se pinta igual, sin controles; las
+ * tablas del modelo de objetos, solo en el editor (`modeloConTablas`). Los colores son los literales del motor (`.stl-di-*`
+ * en app/landing-engine.css), como todo documento.
  */
 import { useId, useState, type FC, type ReactNode } from "react";
 import type { SectionProps } from "../types";
@@ -157,21 +158,18 @@ export const HistoriaSection: FC<SectionProps<unknown>> = ({ data, editable, onC
       <Lienzo g={g} titulo={`La historia${d.persona ? ` de ${d.persona}` : ""}`} id={id} />
       {editable && !g.cajas.length && <p className="stl-di-vacio">Agrega los pasos abajo: el dibujo se arma solo.</p>}
       {!editable ? (
-        <>
-          <Subtitulo>Los pasos, en palabras</Subtitulo>
-          <ol className="stl-di-pasos">
-            {pasos.map((p, i) => (
-              <li key={i}>
-                <span className="stl-di-num">{p.n.trim() || i + 1}</span>
-                <div>
-                  <b>{p.titulo}</b>
-                  {p.detalle.trim() ? ` — ${p.detalle}` : ""}
-                  {(p.zona.trim() || p.sistema.trim()) && <small>{[p.zona, p.sistema].map((x) => x.trim()).filter(Boolean).join(" · ")}</small>}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </>
+        /* Los pasos en palabras, como en el diseño aprobado (4 dic): «1. El título» en negrita y el dato del ejemplo, en dos
+           columnas. La etapa y el sistema de cada paso los dice el dibujo (su franja y su color). */
+        <div className="stl-di-pasos-negocio">
+          {pasos.map((p, i) => (
+            <p key={i}>
+              <b>
+                {p.n.trim() || i + 1}. {p.titulo}
+              </b>
+              {p.detalle.trim() ? ` ${p.detalle}` : ""}
+            </p>
+          ))}
+        </div>
       ) : (
         <>
           <div className="stl-di-campo">
@@ -228,51 +226,65 @@ const TIPOS_DE_OBJETO: readonly InlineOption[] = [
   { value: "personalizado", label: "Personalizado" },
 ];
 
-export const ModeloSection: FC<SectionProps<unknown>> = ({ data, editable, onChange }) => {
+/**
+ * ¿Se ven las tablas de los objetos y de las asociaciones? Solo en el EDITOR (la coordinadora, 4 dic): sirven para editar
+ * el dibujo. En el enlace del cliente y en el PDF se ve solo el dibujo. El PDF no edita nunca, aunque llegara `editable`.
+ */
+export function modeloConTablas({ editable, pdfMode }: { editable?: boolean; pdfMode?: boolean }): boolean {
+  return !!editable && !pdfMode;
+}
+
+export const ModeloSection: FC<SectionProps<unknown>> = ({ data, editable, onChange, ctx }) => {
   const id = useIdDelDibujo();
   const d = modeloDe(data);
   const set = (next: Partial<DatosDelModelo>) => onChange?.({ ...crudo(data), ...d, ...next });
   const g = geometriaDelModelo(d);
+  const conTablas = modeloConTablas({ editable, pdfMode: ctx.pdfMode });
   if (!editable && modeloVacio(d)) return null;
   return (
     <>
       <Intro value={d.intro} editable={editable} onCommit={(v) => set({ intro: v })} placeholder="Una frase sobre el modelo (opcional)…" />
       <Lienzo g={g} titulo="El modelo de objetos" id={id} leyenda={false} />
-      {g.sinLugar.length > 0 && <p className="stl-di-nota">No entraron en el dibujo: {g.sinLugar.join(", ")}. Están en la tabla.</p>}
+      {/* Sin las tablas, lo que no entró en el dibujo se nombra igual: nada se pierde de vista. */}
+      {g.sinLugar.length > 0 && <p className="stl-di-nota">No entraron en el dibujo: {g.sinLugar.join(", ")}.{conTablas ? " Están en la tabla." : ""}</p>}
       {editable && !g.cajas.length && <p className="stl-di-vacio">Agrega los objetos abajo: el dibujo se arma solo.</p>}
-      <Subtitulo>Los objetos</Subtitulo>
-      <TablaDeFilas
-        columnas={[
-          { key: "nombre", titulo: "Objeto", placeholder: "Negocio" },
-          { key: "tipo", titulo: "Tipo", tipo: "opciones", opciones: TIPOS_DE_OBJETO },
-          { key: "llave", titulo: "Llave única", mono: true, placeholder: "id_venta" },
-          { key: "campos", titulo: "Campos que importan", placeholder: "amount · canal" },
-          { key: "ejemplo", titulo: "Ejemplo", placeholder: "«Compra #48213»" },
-          { key: "centro", titulo: "Central", tipo: "casilla" },
-        ]}
-        filas={d.objetos}
-        editable={editable}
-        onChange={(objetos) => set({ objetos })}
-        nueva={() => ({ nombre: "", tipo: "estándar", llave: "", campos: "", ejemplo: "", centro: "" })}
-        agregar="Agregar objeto"
-        quitar="Quitar este objeto"
-      />
-      {(d.asociaciones.length > 0 || editable) && <Subtitulo>Las asociaciones</Subtitulo>}
-      <TablaDeFilas
-        columnas={[
-          { key: "de", titulo: "De", placeholder: "Contacto" },
-          { key: "cardinalidad_de", titulo: "Cuántos", placeholder: "1" },
-          { key: "verbo", titulo: "Cómo se lee", placeholder: "compra" },
-          { key: "cardinalidad_a", titulo: "Cuántos", placeholder: "N" },
-          { key: "a", titulo: "A", placeholder: "Negocio" },
-        ]}
-        filas={d.asociaciones}
-        editable={editable}
-        onChange={(asociaciones) => set({ asociaciones })}
-        nueva={() => ({ de: "", a: "", cardinalidad_de: "1", cardinalidad_a: "N", verbo: "" })}
-        agregar="Agregar asociación"
-        quitar="Quitar esta asociación"
-      />
+      {conTablas && (
+        <>
+          <Subtitulo>Los objetos</Subtitulo>
+          <TablaDeFilas
+            columnas={[
+              { key: "nombre", titulo: "Objeto", placeholder: "Negocio" },
+              { key: "tipo", titulo: "Tipo", tipo: "opciones", opciones: TIPOS_DE_OBJETO },
+              { key: "llave", titulo: "Llave única", mono: true, placeholder: "id_venta" },
+              { key: "campos", titulo: "Campos que importan", placeholder: "amount · canal" },
+              { key: "ejemplo", titulo: "Ejemplo", placeholder: "«Compra #48213»" },
+              { key: "centro", titulo: "Central", tipo: "casilla" },
+            ]}
+            filas={d.objetos}
+            editable
+            onChange={(objetos) => set({ objetos })}
+            nueva={() => ({ nombre: "", tipo: "estándar", llave: "", campos: "", ejemplo: "", centro: "" })}
+            agregar="Agregar objeto"
+            quitar="Quitar este objeto"
+          />
+          <Subtitulo>Las asociaciones</Subtitulo>
+          <TablaDeFilas
+            columnas={[
+              { key: "de", titulo: "De", placeholder: "Contacto" },
+              { key: "cardinalidad_de", titulo: "Cuántos", placeholder: "1" },
+              { key: "verbo", titulo: "Cómo se lee", placeholder: "compra" },
+              { key: "cardinalidad_a", titulo: "Cuántos", placeholder: "N" },
+              { key: "a", titulo: "A", placeholder: "Negocio" },
+            ]}
+            filas={d.asociaciones}
+            editable
+            onChange={(asociaciones) => set({ asociaciones })}
+            nueva={() => ({ de: "", a: "", cardinalidad_de: "1", cardinalidad_a: "N", verbo: "" })}
+            agregar="Agregar asociación"
+            quitar="Quitar esta asociación"
+          />
+        </>
+      )}
     </>
   );
 };
@@ -281,9 +293,20 @@ export const ModeloSection: FC<SectionProps<unknown>> = ({ data, editable, onCha
 
 const EstadoDeLaTrama: FC<{ estado: string }> = ({ estado }) => <span className={`stl-di-estado stl-di-estado--${tonoDelEstado(estado)}`}>{rotuloDelEstado(estado)}</span>;
 
+/** Un JSON escrito en una sola línea se lee indentado (como en el diseño aprobado); lo que no es JSON, tal cual. */
+function legible(texto: string): string {
+  const t = texto.trim();
+  if (!/^[[{]/.test(t) || t.includes(String.fromCharCode(10))) return texto;
+  try {
+    return JSON.stringify(JSON.parse(t), null, 2);
+  } catch {
+    return texto;
+  }
+}
+
 /** El mensaje de ejemplo: en lectura un bloque de código; en edición, un área de texto que guarda al salir. */
 function Ejemplo({ value, editable, onCommit }: { value: string; editable?: boolean; onCommit: (v: string) => void }) {
-  if (!editable) return value.trim() ? <pre className="stl-di-codigo">{value}</pre> : null;
+  if (!editable) return value.trim() ? <pre className="stl-di-codigo">{legible(value)}</pre> : null;
   return (
     <textarea
       key={value}
@@ -393,7 +416,7 @@ function UnaTrama({ t, i, editable, onChange, onQuitar, idBase }: { t: Trama; i:
           </div>
         ))}
       </dl>
-      {(g.cajas.length > 0 || editable) && <Subtitulo>La secuencia</Subtitulo>}
+      {editable && <Subtitulo>La secuencia</Subtitulo>}
       {editable && (
         <div className="stl-di-campo">
           <span>Los sistemas, de izquierda a derecha</span>
@@ -417,6 +440,9 @@ function UnaTrama({ t, i, editable, onChange, onQuitar, idBase }: { t: Trama; i:
           quitar="Quitar este mensaje"
         />
       )}
+      {/* Debajo de la secuencia, dos columnas: los datos y las reglas a la izquierda, el mensaje de ejemplo a la derecha. */}
+      <div className="stl-di-trama-cuerpo">
+      <div className="stl-di-trama-izq">
       {(t.datos.length > 0 || editable) && <Subtitulo>Los datos</Subtitulo>}
       <TablaDeFilas
         columnas={[
@@ -431,10 +457,16 @@ function UnaTrama({ t, i, editable, onChange, onQuitar, idBase }: { t: Trama; i:
         agregar="Agregar dato"
         quitar="Quitar este dato"
       />
-      {(reglasDeLaTrama(t).length > 0 || editable) && <Subtitulo>Las reglas</Subtitulo>}
+      {editable && <Subtitulo>Las reglas</Subtitulo>}
       <Reglas value={t.reglas} editable={editable} onCommit={(v) => set({ reglas: v })} />
-      {(t.ejemplo.trim() || editable) && <Subtitulo>Un mensaje de ejemplo</Subtitulo>}
-      <Ejemplo value={t.ejemplo} editable={editable} onCommit={(v) => set({ ejemplo: v })} />
+      </div>
+      {(t.ejemplo.trim() || editable) && (
+        <div className="stl-di-trama-der">
+          <Subtitulo>Un mensaje de ejemplo</Subtitulo>
+          <Ejemplo value={t.ejemplo} editable={editable} onCommit={(v) => set({ ejemplo: v })} />
+        </div>
+      )}
+      </div>
     </article>
   );
 }
@@ -457,7 +489,7 @@ export const TramasSection: FC<SectionProps<unknown>> = ({ data, editable, onCha
               <BotonCopiar d={{ ...d, tramas }} />
             </div>
           )}
-          <div className="stl-props-scroll stl-di-filas">
+          <div className="stl-props-scroll stl-di-filas stl-di-resumen">
             <table className="stl-props">
               <thead>
                 <tr>

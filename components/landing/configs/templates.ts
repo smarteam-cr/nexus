@@ -170,6 +170,10 @@ export function toSectionDef(
     revision: d.revision,
     /* La quinta vez de la misma trampa: sin esta línea las pestañas del diseño de la integración no filtran nada. */
     vista: d.vista,
+    /* Y la sexta, por adelantado: las variantes del aspecto editorial (2026-12-04). */
+    tabla: d.tabla,
+    portada: d.portada,
+    fondo: d.fondo,
     empty: d.empty,
     Component,
   };

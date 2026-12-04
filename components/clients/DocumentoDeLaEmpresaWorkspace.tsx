@@ -97,7 +97,7 @@ export default function DocumentoDeLaEmpresaWorkspace({
     }));
   }, [adaptador, cs.sections]);
   const idByKey = useMemo(() => new Map(cs.sections.map((s) => [s.key, s.id])), [cs.sections]);
-  const ctx: LandingContext = useMemo(() => ({ clientName, ...adaptador?.ctx?.(sections) }), [adaptador, clientName, sections]);
+  const ctx: LandingContext = useMemo(() => ({ clientName, ...adaptador?.ctx?.(sections), vistaAbierta: vista }), [adaptador, clientName, sections, vista]);
 
   if (cs.loading) {
     return (
@@ -161,7 +161,6 @@ export default function DocumentoDeLaEmpresaWorkspace({
           </div>
         )}
       </div>
-      {conVistas && <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} />}
       {cs.error && (
         <div className="mx-auto w-full max-w-[960px] px-4">
           <Alert variant="danger" onDismiss={() => cs.clearError()}>
@@ -179,6 +178,8 @@ export default function DocumentoDeLaEmpresaWorkspace({
              marca, como lo ven la empresa y el PDF. */
           palette={slug === "diagnosis" ? "internal" : adaptador.palette}
           showBriefs={false}
+          // Las pestañas, debajo de la portada (el diseño aprobado del 4 dic).
+          trasLaPortada={conVistas ? <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} /> : undefined}
           onSectionChange={(key, data) => {
             const s = cs.sections.find((x) => x.key === key);
             if (!s) return;

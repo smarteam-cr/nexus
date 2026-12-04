@@ -28,9 +28,10 @@
  * Estilos: reusa `.stl-props` / `.stl-props-scroll`, que ya son la tabla del motor (encabezado,
  * bordes, hover) y ya traen su propio scroll horizontal — la página nunca scrollea de lado.
  */
-import { type FC } from "react";
-import type { SectionProps } from "./types";
+import { type FC, type ReactNode } from "react";
+import type { FormaDeTabla, SectionProps } from "./types";
 import { Editable, RemoveBtn, AddBtn, replaceAt, removeAt, appendItem } from "./inline";
+import { tonoDelEstado } from "@/lib/landing/chip-de-estado";
 
 export interface TablaColumna {
   titulo: string;
@@ -62,7 +63,12 @@ function alineacionDe(v: string | undefined): "left" | "right" | "center" {
   return "left";
 }
 
-export const TablaSection: FC<SectionProps<TablaData>> = ({ data, editable, onChange }) => {
+/** Un chip de estado del aspecto editorial: el color sale del texto (lib/landing/chip-de-estado.ts). */
+export function ChipDeEstado({ texto, children }: { texto: string; children?: ReactNode }) {
+  return <span className={`stl-chip-estado stl-chip-estado--${tonoDelEstado(texto)}`}>{children ?? texto}</span>;
+}
+
+export const TablaSection: FC<SectionProps<TablaData>> = ({ data, editable, onChange, sectionTabla }) => {
   const columnas = Array.isArray(data.columnas) ? data.columnas : [];
   const filas = Array.isArray(data.filas) ? data.filas : [];
   const set = (next: Partial<TablaData>) => onChange?.({ ...data, ...next });
@@ -108,6 +114,27 @@ export const TablaSection: FC<SectionProps<TablaData>> = ({ data, editable, onCh
   // Sin columnas y sin permiso de edición no hay nada que dibujar: el motor ya la trata como vacía.
   if (columnas.length === 0 && !editable) return null;
 
+  /* Las columnas cuyas celdas van como chip de estado (`FormaDeTabla.chips`, por el título de la columna). */
+  const conChip = new Set((sectionTabla?.chips ?? []).map((t) => t.trim().toLowerCase()));
+  const esChip = (ci: number) => conChip.has((columnas[ci]?.titulo ?? "").trim().toLowerCase());
+
+  /* Otra forma de pintar las MISMAS filas (2026-12-04): entra por la definición. Ver `FormaDeTabla`. */
+  if (sectionTabla && sectionTabla.forma !== "tabla") {
+    return (
+      <FilasConForma
+        forma={sectionTabla}
+        data={data}
+        columnas={columnas}
+        filas={filas}
+        celdasDe={celdasDe}
+        esChip={esChip}
+        editable={editable}
+        set={set}
+        setCelda={setCelda}
+      />
+    );
+  }
+
   return (
     <>
       {(data.intro || editable) && (
@@ -147,13 +174,19 @@ export const TablaSection: FC<SectionProps<TablaData>> = ({ data, editable, onCh
               <tr key={fi}>
                 {celdasDe(f).map((celda, ci) => (
                   <td key={ci} style={{ textAlign: alineacionDe(columnas[ci]?.alineacion) }}>
-                    <Editable
-                      as="span"
-                      editable={editable}
-                      value={celda}
-                      placeholder="—"
-                      onCommit={(v) => setCelda(fi, ci, v)}
-                    />
+                    {esChip(ci) && (celda.trim() || editable) ? (
+                      <ChipDeEstado texto={celda}>
+                        <Editable as="span" editable={editable} value={celda} placeholder="—" onCommit={(v) => setCelda(fi, ci, v)} />
+                      </ChipDeEstado>
+                    ) : (
+                      <Editable
+                        as="span"
+                        editable={editable}
+                        value={celda}
+                        placeholder="—"
+                        onCommit={(v) => setCelda(fi, ci, v)}
+                      />
+                    )}
                   </td>
                 ))}
                 {editable && (
@@ -218,3 +251,128 @@ export const TablaSection: FC<SectionProps<TablaData>> = ({ data, editable, onCh
     </>
   );
 };
+
+/**
+ * Las filas de una tabla pintadas con otra FORMA (2026-12-04, el aspecto editorial: ver `FormaDeTabla`). La columna 0 es
+ * el título de cada fila; cada celda se edita en su lugar, como en la tabla, y en lectura una celda vacía no se pinta.
+ * Los títulos de las columnas no se ven (son la definición del documento): por eso acá no se agregan ni se quitan columnas.
+ */
+function FilasConForma({
+  forma,
+  data,
+  columnas,
+  filas,
+  celdasDe,
+  esChip,
+  editable,
+  set,
+  setCelda,
+}: {
+  forma: FormaDeTabla;
+  data: TablaData;
+  columnas: TablaColumna[];
+  filas: TablaFila[];
+  celdasDe: (f: TablaFila) => string[];
+  esChip: (ci: number) => boolean;
+  editable?: boolean;
+  set: (next: Partial<TablaData>) => void;
+  setCelda: (fi: number, ci: number, v: string) => void;
+}) {
+  const prefijos = forma.prefijos ?? {};
+  const hay = (v: string) => !!v.trim() || !!editable;
+  /** Una celda, editable en su lugar, con su prefijo y, si su columna lo pide, como chip. */
+  const celda = (fi: number, ci: number, className?: string) => {
+    const v = celdasDe(filas[fi])[ci] ?? "";
+    if (!hay(v)) return null;
+    const campo = <Editable as="span" editable={editable} value={v} placeholder={columnas[ci]?.titulo || "—"} onCommit={(nv) => setCelda(fi, ci, nv)} />;
+    return (
+      <span key={ci} className={className}>
+        {prefijos[ci] && <span className="stl-ft-prefijo">{prefijos[ci]}</span>}
+        {esChip(ci) ? <ChipDeEstado texto={v}>{campo}</ChipDeEstado> : campo}
+      </span>
+    );
+  };
+  const resto = (excluir: readonly number[]) => columnas.map((_, ci) => ci).filter((ci) => ci !== 0 && !excluir.includes(ci));
+  const quitar = (fi: number) => (editable ? <RemoveBtn onClick={() => set({ filas: removeAt(filas, fi) })} title="Quitar esta fila" /> : null);
+
+  const fila = (fi: number): ReactNode => {
+    switch (forma.forma) {
+      case "columnas": {
+        const extra = [forma.cifra, forma.pie].filter((x): x is number => typeof x === "number");
+        return (
+          <div key={fi} className="stl-item stl-ft-col">
+            {quitar(fi)}
+            {celda(fi, 0, "stl-ft-titulo")}
+            {typeof forma.cifra === "number" && celda(fi, forma.cifra, "stl-ft-cifra")}
+            {resto(extra).map((ci) => celda(fi, ci, "stl-ft-texto"))}
+            {typeof forma.pie === "number" && celda(fi, forma.pie, "stl-ft-pie")}
+          </div>
+        );
+      }
+      case "decisiones": {
+        const lado = forma.lado ?? [];
+        return (
+          <div key={fi} className="stl-item stl-ft-decision">
+            {quitar(fi)}
+            <div className="stl-ft-decision-main">
+              {celda(fi, 0, "stl-ft-titulo")}
+              {resto(lado).map((ci) => celda(fi, ci, "stl-ft-texto"))}
+            </div>
+            <div className="stl-ft-decision-lado">{lado.map((ci, j) => celda(fi, ci, j === 0 ? "stl-ft-lado-fuerte" : "stl-ft-lado"))}</div>
+          </div>
+        );
+      }
+      case "pruebas": {
+        const ultima = columnas.length - 1;
+        return (
+          <div key={fi} className="stl-item stl-ft-prueba">
+            {quitar(fi)}
+            <span className="stl-ft-num" aria-hidden>
+              {fi + 1}
+            </span>
+            <span className="stl-ft-prueba-que">
+              {celda(fi, 0, "stl-ft-titulo")}
+              {resto([ultima]).map((ci) => celda(fi, ci, "stl-ft-texto"))}
+            </span>
+            {ultima > 0 ? celda(fi, ultima, "stl-ft-prueba-ver") : <span />}
+          </div>
+        );
+      }
+      case "casillas":
+        return (
+          <li key={fi} className="stl-item stl-ft-casilla">
+            {quitar(fi)}
+            <span className="stl-ft-caja" aria-hidden />
+            <span>
+              {celda(fi, 0)}
+              {resto([]).some((ci) => hay(celdasDe(filas[fi])[ci] ?? "")) && (
+                <span className="stl-ft-meta">{resto([]).map((ci) => celda(fi, ci, "stl-ft-meta-dato"))}</span>
+              )}
+            </span>
+          </li>
+        );
+      default: // tarjetas, rejilla
+        return (
+          <div key={fi} className={`stl-item stl-ft-${forma.forma === "rejilla" ? "punto" : "tarjeta"}`}>
+            {quitar(fi)}
+            {celda(fi, 0, "stl-ft-titulo")}
+            {resto([]).map((ci) => celda(fi, ci, "stl-ft-texto"))}
+          </div>
+        );
+    }
+  };
+
+  const Contenedor = forma.forma === "casillas" ? "ul" : "div";
+  return (
+    <>
+      {(data.intro || editable) && (
+        <Editable as="p" className="stl-lead" editable={editable} value={data.intro ?? ""} placeholder="Una frase que enmarca la sección (opcional)…" onCommit={(v) => set({ intro: v })} />
+      )}
+      {filas.length > 0 && <Contenedor className={`stl-ft stl-ft-${forma.forma}`}>{filas.map((_, fi) => fila(fi))}</Contenedor>}
+      {editable && <AddBtn label="Agregar fila" onClick={() => set({ filas: appendItem(filas, { celdas: columnas.map(() => "") }) })} />}
+      {(data.nota || editable) && (
+        <Editable as="p" className="stl-note" editable={editable} value={data.nota ?? ""} placeholder="Nota al pie (opcional)…" onCommit={(v) => set({ nota: v })} />
+      )}
+    </>
+  );
+}

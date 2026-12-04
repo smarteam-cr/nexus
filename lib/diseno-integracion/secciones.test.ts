@@ -104,6 +104,10 @@ describe("las tramas", () => {
     expect(tonoDelEstado("roto")).toBe("roto");
     expect(tonoDelEstado("⚠️ Por validar")).toBe("por-validar");
     expect(tonoDelEstado("")).toBe("por-validar");
+    // La misma regla que las tablas: lo bueno negado no es «listo», ni lo que va a medias.
+    expect(tonoDelEstado("Aún no está listo")).toBe("roto");
+    expect(tonoDelEstado("Funciona a medias")).toBe("construccion");
+    expect(tonoDelEstado("Listo, por validar con el cliente")).toBe("por-validar");
     expect(rotuloDelEstado("en construcción")).toBe("En construcción");
     expect(rotuloDelEstado("")).toBe("Por validar");
   });

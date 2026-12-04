@@ -292,6 +292,7 @@ export default function LandingView({
   onDuplicate,
   renderOverlay,
   renderAntesDeLaSeccion,
+  trasLaPortada,
 }: {
   config: LandingConfig;
   ctx: LandingContext;
@@ -320,6 +321,12 @@ export default function LandingView({
    * diseño de la integración: lib/landing/lo-que-falta.ts). En lectura no se llama: el cliente y el PDF no lo ven.
    */
   renderAntesDeLaSeccion?: (key: string, data: unknown) => React.ReactNode;
+  /**
+   * Lo que va justo DEBAJO de la portada (la primera sección), a todo el ancho: las pestañas de un documento con vistas
+   * (2026-12-04, el diseño de la integración: la portada arriba, las pestañas debajo y las secciones de la vista abierta).
+   * No entra en el arrastre. El PDF no lo pasa.
+   */
+  trasLaPortada?: React.ReactNode;
   /**
    * Paleta del documento. "internal" = grises + un solo ámbar (los documentos que el
    * CLIENTE NO ve: exploración, implementación, planificación).
@@ -489,6 +496,8 @@ export default function LandingView({
         sectionRotulosDeListas={def.rotulosDeListas}
         sectionDiseno={def.diseno}
         sectionRevision={def.revision}
+        sectionTabla={def.tabla}
+        sectionPortada={def.portada}
         editable={editable}
         onChange={alCambiar}
       />
@@ -574,6 +583,8 @@ export default function LandingView({
           sectionRotulosDeListas={def.rotulosDeListas}
           sectionDiseno={def.diseno}
           sectionRevision={def.revision}
+          sectionTabla={def.tabla}
+          sectionPortada={def.portada}
           editable={editable}
           onChange={alCambiar}
         />
@@ -601,7 +612,7 @@ export default function LandingView({
         /* El índice de secciones del panel de la ficha salta acá (PanelDelDocumento). */
         data-seccion={def.key}
         ref={isHero ? heroRef : undefined}
-        className={`stl-sec stl-${def.theme}${isHero ? " hero-backdrop" : ""}${editable && hidden ? " stl-hidden" : ""}${def.soloInterna ? " stl-solo-interna" : ""}${collapsed ? " stl-collapsed" : ""}`}
+        className={`stl-sec stl-${def.theme}${isHero ? " hero-backdrop" : ""}${editable && hidden ? " stl-hidden" : ""}${def.soloInterna ? " stl-solo-interna" : ""}${def.fondo ? ` stl-${def.fondo}` : ""}${collapsed ? " stl-collapsed" : ""}`}
       >
         {coverUrl && !collapsed && (
           <div className="stl-sec-cover" style={{ backgroundImage: `url(${coverUrl})` }} aria-hidden />
@@ -655,25 +666,37 @@ export default function LandingView({
   const body = sortEnabled ? (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={sortableKeys} strategy={verticalListSortingStrategy}>
-        {config.sections.map((def) =>
+        {config.sections.map((def, i) =>
           def.pinned ? (
             // Pinneada: posición fija, sin handle ni wrapper sortable.
-            <Fragment key={def.key}>{renderSection(def)}</Fragment>
+            <Fragment key={def.key}>
+              {renderSection(def)}
+              {i === 0 && trasLaPortada}
+            </Fragment>
           ) : (
-            <SortableSection key={def.key} id={def.key}>
-              {(handleProps) => renderSection(def, handleProps)}
-            </SortableSection>
+            <Fragment key={def.key}>
+              <SortableSection id={def.key}>{(handleProps) => renderSection(def, handleProps)}</SortableSection>
+              {i === 0 && trasLaPortada}
+            </Fragment>
           ),
         )}
       </SortableContext>
     </DndContext>
   ) : (
-    config.sections.map((def) => renderSection(def))
+    config.sections.map((def, i) => (
+      <Fragment key={def.key}>
+        {renderSection(def)}
+        {i === 0 && trasLaPortada}
+      </Fragment>
+    ))
   );
 
-  return (
+  const raiz = (
     <div className={palette === "internal" ? "stl stl-internal" : "stl"} ref={rootRef}>
       {body}
     </div>
   );
+  /* El aspecto del documento entero entra por su config (`apariencia`, 2026-12-04): una envoltura con su clase
+     (`.stl-editorial .stl …` en landing-engine.css). Sin aspecto, el DOM de siempre. */
+  return config.apariencia ? <div className={`stl-${config.apariencia}`}>{raiz}</div> : raiz;
 }
