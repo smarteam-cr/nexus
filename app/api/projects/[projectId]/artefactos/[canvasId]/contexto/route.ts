@@ -8,17 +8,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { guardAccessToProject, guardContextoDelDocumento } from "@/lib/auth/api-guards";
 import { cuerpoInvalido } from "@/lib/api/cuerpo-invalido";
-import { prisma } from "@/lib/db/prisma";
-import { copiaDelProyecto, reunionesDelProyecto, reunionesParaElegir, sumarReunionDeLaEmpresa } from "@/lib/artefactos/contexto-server";
-import {
-  conReunionesDeLaCopia,
-  conReunionesDeLaEmpresaDeLaCopia,
-  reunionesDeLaEmpresaDeLaCopia,
-  TOPE_DE_REUNIONES_DE_LA_COPIA,
-} from "@/lib/artefactos/contexto-de-la-copia";
+import { copiaDelProyecto, guardarLasElegidas, reunionesParaElegir, sumarReunionDeLaEmpresa } from "@/lib/artefactos/contexto-server";
+import { TOPE_DE_REUNIONES_DE_LA_COPIA } from "@/lib/artefactos/contexto-de-la-copia";
 import { triggeredByEmail } from "@/lib/agents/triggered-by";
 import type { SeccionConContexto } from "@/lib/contexto/documento";
-import type { Prisma } from "@prisma/client";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
 
@@ -48,17 +41,10 @@ export async function PUT(req: NextRequest, { params }: { params: Params }) {
   const parsed = cuerpo.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return cuerpoInvalido(parsed.error);
 
-  const reuniones = await reunionesDelProyecto(projectId, parsed.data.reuniones);
-  /* Las de la empresa que siguen marcadas se quedan; la que se destildó sale. Por acá no se suma ninguna nueva: eso es el
-     POST, que la adopta y la revisa. */
-  const pedidas = new Set(parsed.data.reuniones);
-  const deLaEmpresa = reunionesDeLaEmpresaDeLaCopia(copia.sections).filter((id) => pedidas.has(id));
-  const conLasDelProyecto = conReunionesDeLaCopia(copia.sections, reuniones.filter((id) => !deLaEmpresa.includes(id)));
-  await prisma.projectCanvas.update({
-    where: { id: canvasId },
-    data: { sections: conReunionesDeLaEmpresaDeLaCopia(conLasDelProyecto, deLaEmpresa) as unknown as Prisma.InputJsonValue },
-  });
-  return NextResponse.json({ reuniones: [...deLaEmpresa, ...reuniones] });
+  /* Las del proyecto y las de la empresa que HOY son del cliente (también la que se destildó y se vuelve a tildar). Por acá
+     no se adopta ninguna sin dueño: eso es el POST, que la revisa (lib/artefactos/contexto-de-la-copia.ts › conLasElegidas). */
+  const reuniones = await guardarLasElegidas({ projectId, canvasId, clientId: acceso.clientId, pedidas: parsed.data.reuniones });
+  return NextResponse.json({ reuniones });
 }
 
 export async function POST(req: NextRequest, { params }: { params: Params }) {

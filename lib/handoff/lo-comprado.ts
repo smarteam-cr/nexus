@@ -276,13 +276,47 @@ export function sinMontos(texto: string): string {
   return limpio;
 }
 
+/* ── Los montos DICHOS (quitarMontos, 4 dic) ──────────────────────────────────────────────────────────────────────
+   Una transcripción no escribe «US$3,800»: dice «cinco mil dólares al mes», «2 millones de colones», «el fee es de 3.800
+   mensuales» o «15k». Cada forma tiene su patrón, y ninguno toca un número sin una señal de plata cerca (moneda, «k» suelta
+   o una palabra de cobro): «10 mil registros», «el 15 de marzo», «la versión 2.3» y «Q4» se quedan. */
+const NUM = String.raw`\d+(?:[.,]\d+)*`;
+const ESCALA = String.raw`(?:millones|mill[oó]n|mil)\b`;
+const MONEDA_EN_PALABRAS = String.raw`(?:us\s?d[oó]lares|d[oó]lares|d[oó]lar|usd|dls|colones|col[oó]n|quetzales|quetzal|soles|pesos|euros|lempiras|c[oó]rdobas|balboas|gtq|crc|mxn|cop|eur)\b`;
+const MONEDA_DELANTE = String.raw`(?:US\$|\$|₡|€|S\/\.?|Q(?=\s?\d{1,3}(?:[.,]\d{3})+\b|\s?\d{4,})|\b(?:USD|CRC|GTQ|PEN|MXN|COP|EUR)\b)`;
+const PERIODO = String.raw`(?:(?:al|por|cada)\s+(?:mes|año|ano|trimestre|usuario|licencia)|mensuales|mensual|anuales|anual|de\s+setup|de\s+implementaci[oó]n|(?:\+|m[aá]s)\s?iva)\b`;
+const EN_PALABRAS = String.raw`(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|medio)`;
+/** Lo que deja un monto al salir: fin de frase, «por usuario», «más IVA»… nunca un sustantivo («15k contactos» se queda). */
+const DESPUES_DE_UN_MONTO = String.raw`(?=\s*(?:$|[.,;:!?)\]\n]|por\b|m[aá]s\b|\+|y\b))`;
+/** Las palabras de cobro: un número que viene poco después (y no antes de un sustantivo) es plata. */
+const PALABRA_DE_COBRO = String.raw`(?:fee|precios?|costos?|cuestan?|costar[ií]an?|cobr(?:a|an|amos|ar|aron|o|ó|ando)|pag(?:a|an|amos|ar|aron|o|ó|ando)|inversi[oó]n|tarifas?|mensualidad(?:es)?|presupuesto|cotizaci[oó]n|cotiz(?:amos|aron|ó)|cerr(?:amos|aron|ó)\s+en|monto|descuento|suscripci[oó]n|retainer|setup)`;
+/** Lo que queda de una frase de cobro sin su número: «el fee es de» → «el fee es». */
+const sinElNumero = (_m: string, palabra: string, entre: string) => `${palabra}${entre.replace(/(?:[^\S\n]+(?:de|en|por|a))+$/i, "")}`;
+const MONTOS_DICHOS: ReadonlyArray<[RegExp, string | ((m: string, palabra: string, entre: string) => string)]> = [
+  // «US$ 3,800 al mes», «Q15,000», «S/ 1.500», «€500», «USD 5k».
+  [new RegExp(String.raw`\s*(?:\b(?:por|de|en)\s+)?${MONEDA_DELANTE}\s?${NUM}(?:\s?(?:${ESCALA}|[kK]\b))?(?:\s*(?:de\s+)?${MONEDA_EN_PALABRAS})?(?:\s*${PERIODO})?`, "gi"), ""],
+  // «5 mil dólares al mes», «2 millones de colones», «5000 euros», «3,5 millones de quetzales».
+  [new RegExp(String.raw`\s*(?:\b(?:por|de|en)\s+)?\b${NUM}(?:\s?(?:${ESCALA}|[kK]\b))?\s*(?:de\s+)?${MONEDA_EN_PALABRAS}(?:\s*${PERIODO})?`, "gi"), ""],
+  // «cinco mil dólares», «dos millones de colones», «quinientos dólares».
+  [new RegExp(String.raw`\s*(?:\b(?:por|de|en)\s+)?\b(?:${EN_PALABRAS}\s+(?:y\s+${EN_PALABRAS}\s+)?)?${ESCALA}\s+(?:de\s+)?${MONEDA_EN_PALABRAS}(?:\s*${PERIODO})?`, "gi"), ""],
+  [new RegExp(String.raw`\s*(?:\b(?:por|de|en)\s+)?\b${EN_PALABRAS}\s+(?:y\s+${EN_PALABRAS}\s+)?(?:de\s+)?${MONEDA_EN_PALABRAS}(?:\s*${PERIODO})?`, "gi"), ""],
+  // «15k», «15k al mes»: la «k» suelta, sin un sustantivo detrás.
+  [new RegExp(String.raw`\s*(?:\b(?:por|de|en)\s+)?\b${NUM}\s?[kK]\b(?:\s*${PERIODO})?${DESPUES_DE_UN_MONTO}`, "g"), ""],
+  // «el fee es de 3.800 mensuales», «lo cerramos en 15 mil al mes», «cuesta 50 por usuario».
+  [new RegExp(String.raw`\b(${PALABRA_DE_COBRO})\b((?:[^\S\n]+[^\s\d.,;:!?]+){0,3}?)[^\S\n]+${NUM}(?:\s?(?:${ESCALA}|[kK]\b))?(?:\s*${PERIODO})?${DESPUES_DE_UN_MONTO}`, "gi"), sinElNumero],
+];
+
 /**
- * Solo los MONTOS fuera (US$, $, ₡, USD, CRC, «por 3800 dólares»), sin cortar nada más: para el texto ENTERO de una
- * reunión que va a un documento que lee el cliente (el diseño de la integración, 4 dic). `sinMontos` corta desde la
- * primera palabra de negociación, y eso se comería media transcripción.
+ * Solo los MONTOS fuera, sin cortar nada más: para el texto ENTERO de una reunión que va a un documento que lee el cliente
+ * (el diseño de la integración, 4 dic). Además de los escritos (US$, $, ₡, USD, CRC, «por 3800 dólares»), los dichos de viva
+ * voz (`MONTOS_DICHOS`). `sinMontos` corta desde la primera palabra de negociación, y eso se comería media transcripción.
  */
 export function quitarMontos(texto: string): string {
-  return texto.replace(MONTO_EN_EL_TEXTO, "").replace(/\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ");
+  // Los dichos primero: son más largos («US$3,800 al mes» sale entero, con su «al mes»).
+  let t = texto;
+  for (const [re, por] of MONTOS_DICHOS) t = typeof por === "string" ? t.replace(re, por) : t.replace(re, por);
+  t = t.replace(MONTO_EN_EL_TEXTO, "");
+  return t.replace(/\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,;:!?])/g, "$1");
 }
 
 function items(x: unknown, reunion: string[]): ItemConCita[] {

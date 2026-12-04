@@ -4902,6 +4902,9 @@ encontró largos y difíciles los textos propuestos.
   ofrecido y no comprado, nunca al alcance, a las fases, a las promesas ni a las etiquetas. Qué reunión es: la del
   proyecto cuyo título la tipifica como handoff (`TITLE_RULES`, «handoff», «hand off», «traspaso»; el kickoff no), que
   alimenta el handoff (respeta la X del panel). Sin esa reunión, el handoff se arma como antes. Va ENTERA: sus notas y lo que se dijo (`textoDeLaReunionDeHandoff`); el lector de siempre entrega solo las notas de Gemini cuando son largas, y en Cúprica la frase «no lo contrataron» estaba solo en la transcripción.
+  El Diseño de la integración (4 dic) usa la MISMA regla primero, y solo si el proyecto no tiene ninguna busca la de la
+  empresa por su título (el caso Cemaco), sin las que alguien sacó con la X en cualquier proyecto de la cuenta; ver «El
+  diseño de la integración es un artefacto del proyecto».
 - **«Lo comprado» es una lectura de esa reunión, una sola para todos** (`lib/handoff/lo-comprado.ts` y `-server.ts`):
   una llamada corta (Haiku) lee la reunión de handoff y el handoff escrito, y devuelve qué se compró, qué se ofreció y
   no se compró, y en qué no coinciden, cada cosa con su cita de la reunión. La cita se verifica contra la reunión; lo
@@ -19010,27 +19013,67 @@ historial de versiones, enlace y PDF). El de la empresa (arriba) se queda como e
   (`ArtefactoClientView`) con las pestañas; el PDF, las dos una detrás de la otra, con un tipo de impresión propio
   (`project-integration-design`: `integration-design` es el de la empresa y autoriza por la empresa;
   `impresionDeLaCopia` en `lib/print/doc-types.ts`, como `integration` del requerimiento).
-- **La fuente que manda es la reunión INTERNA de handoff del cliente, buscada en TODA la empresa**
-  (`lib/diseno-integracion/fuente-principal-server.ts`): por `getClientSessions(clientId)` del cliente del proyecto, solo
-  las ocurridas, con la regla de título de `reunionesDeHandoff`. En la empresa y no en el proyecto porque en Cemaco
-  («Sales & Service Handoff | CEMACO») está ligada a OTRO proyecto de la cuenta. Va entera hasta el tope de
-  `textoDeLaReunionDeHandoff`, sin montos (`quitarMontos`: no depende de que la IA obedezca), marcada «⭐ FUENTE PRINCIPAL»,
-  detrás de la frontera; si un proyecto del cliente ya tiene una lectura de «lo comprado» de esa misma reunión, se suma sin
-  pagar otra. Lo demás que arma una copia (el handoff escrito, las elegidas, las notas, la memoria, el requerimiento y la
-  planificación) PRECISA: con fuente principal, las elegidas dejan de ser «la fuente principal» (`mensajeDeLaCopia`,
-  `fuentePrincipal`).
+- **La fuente que manda es la reunión INTERNA de handoff** (`lib/diseno-integracion/fuente-principal-server.ts`;
+  corregido en la revisión del mismo día, que encontró que la X del panel no se respetaba y que una reunión de handoff más
+  nueva de OTRO proyecto de la cuenta, p. ej. Marketing, desplazaba a la de la integración):
+  1. la de ESTE proyecto, con la regla de «Lo vendido manda» (`getProjectHandoffSessions` + `linkFeedsHandoff`: la X la
+     saca);
+  2. solo si el proyecto no tiene ninguna, la de la EMPRESA por su título (`getClientSessions(clientId)` del cliente del
+     proyecto, solo las ocurridas), sin las que alguien sacó con la X en cualquier proyecto de la cuenta
+     (`sacadasDelHandoffEnLaEmpresa`, en el chokepoint). Es el caso Cemaco: «Sales & Service Handoff | CEMACO» está ligada
+     a OTRO proyecto. El bloque se lo dice a la IA («NO está ligada a este proyecto»: lo que no calce con el handoff
+     escrito de este proyecto va como «⚠️ Por validar» y a `__faltas`).
+  Qué reunión es de handoff lo decide `reunionesDeHandoff` (las dos más nuevas). Va entera hasta el tope de
+  `textoDeLaReunionDeHandoff`, sin montos, marcada «⭐ FUENTE PRINCIPAL», detrás de la frontera; si un proyecto del cliente
+  ya tiene una lectura de «lo comprado» de esa misma reunión, se suma sin pagar otra. Lo demás que arma una copia (el
+  handoff escrito, las elegidas, las notas, la memoria, el requerimiento y la planificación) PRECISA: con fuente principal,
+  las elegidas dejan de ser «la fuente principal» (`mensajeDeLaCopia`, `fuentePrincipal`). La única excepción, dicha en el
+  mismo bloque para que no haya dos órdenes: lo que el equipo agrega o corrige para una sección (el recuadro ámbar, los
+  comentarios del recorrido) es más reciente y gana.
+  - **Sin reunión de handoff no manda nadie nuevo**: va un aviso como nota (`avisoSinFuentePrincipal`) y el orden de
+    siempre (las elegidas son la fuente principal y el handoff escrito el límite; nada «cede ante la reunión»).
+  - **La reunión principal no entra dos veces**: se calcula ANTES del material y sus ids salen de las elegidas, de las
+    sumadas de la empresa y de las que entran solas (elegirla igual decide el foco). Sin esto, marcarla en «Reuniones» la
+    mandaba otra vez, entera y con sus precios.
+  - **Los montos salen de TODO el material de reuniones y notas** del diseño (`quitarMontos` sobre lo que arma
+    `cargarMaterialDelDocumento`), no solo de la principal: una interna sumada a mano también nombra precios.
+    `quitarMontos` atrapa además los montos DICHOS («cinco mil dólares al mes», «2 millones de colones», «el fee es de
+    3.800 mensuales», «15k», quetzales, soles, pesos, euros): un número sin moneda solo sale con una palabra de cobro
+    cerca y sin un sustantivo detrás, así «10 mil registros», «15 mil al mes» de facturas, fechas y versiones se quedan
+    (pruebas en `lib/handoff/lo-comprado.test.ts`). `sinMontos` (los puntos de «lo comprado») no cambió.
 - **Una reunión interna sin dueño se suma a la copia a mano** (el contexto adicional de una copia solo ofrecía las del
   proyecto): «+ Sumar una reunión interna sin dueño» busca con `session-candidates/sin-duenio` y la suma por la puerta de
   la preventa (`prepararReunionParaElCliente`: se ADOPTA para el cliente del proyecto solo si nadie de afuera estuvo y no
   cuelga de otro cliente; una de otro cliente se rechaza). Se guarda en la entry `__deLaEmpresa` de la copia, sin vínculo
   al proyecto (no le cambia el handoff ni la memoria del proyecto), y se lee por el chokepoint de la empresa: una que hoy
   es de otro cliente se cae sola. Es de todas las copias, no solo de este tipo.
+  - **Tildar y destildar** (`conLasElegidas`, puro, en `lib/artefactos/contexto-de-la-copia.ts`): las del proyecto van a
+    `__contexto`; las que no son del proyecto pero HOY son del cliente, a `__deLaEmpresa` (así una sumada que se destildó
+    y se vuelve a tildar no se pierde); una que es de los dos lados, una vez, como del proyecto. Por esa vía nunca se adopta
+    una sin dueño: eso es «Sumar», con su revisión. El PUT y el POST escriben con la fila bloqueada, releyendo el Json, y la
+    pantalla no deja tildar mientras suma ni sumar mientras guarda.
+  - **Una sumada que después se reasignó a otro cliente no cuenta**: ni para el tope, ni para apagar las reuniones que
+    entran solas al generar; se poda al guardar.
 - **Cada sección dice qué le falta** (`__falta`, `lib/landing/lo-que-falta.ts`): la IA lo escribe en `__faltas` (una o
   dos frases: qué dato falta y a quién preguntárselo) en vez de inventar. El editor lo pinta arriba de la sección en un
   recuadro ámbar con «Agregar contexto y regenerar», que regenera SOLO esa sección por la misma puerta de generar la copia
   (`seccion`), con las mismas fuentes y lo que escribió la persona como fuente. No se usó «✨ Mejorar con IA» por sección:
   el assist lee solo el handoff, no la reunión de handoff ni las elegidas, y propone en el chat en vez de reescribir. El
   cliente nunca lo ve: no cuenta como contenido y el enlace, el enlace de la empresa y el PDF lo sacan (`sinLoQueFalta`).
+  - **Regenerar una parte manda EL DOCUMENTO COMO ESTÁ** (revisión del 4 dic; `bloqueDelDocumentoComoEsta`): al
+    regenerar una sección o las comentadas, la IA recibe lo que dicen hoy las demás, sin lo interno (`__falta`,
+    `__porQueVacia`, comentarios) ni el dibujo de los diagramas, con tope por sección y en total. La persona de ejemplo y
+    sus números son lo único que el documento inventa: sin esto, una trama regenerada salía con «Luis» donde la historia
+    decía «Ana».
+  - **Lo que la persona escribe en el recuadro queda como nota de la copia** («Para «…» (lo que faltaba)», pieza
+    `copia-<canvasId>`): la próxima regeneración entera lo lee, y se ve y se borra en «Contexto adicional». Antes se usaba
+    una vez y la siguiente regeneración volvía a «⚠️ Por definir».
+  - **«Ya lo completé»** quita el aviso sin regenerar, como el «Quitar» del aviso de la sección vacía. El recuadro avisa
+    que regenerar la sección reescribe también lo corregido a mano en ella.
+  - **Una sección duplicada no hereda los avisos de la IA** (`duplicarSeccion` saca `__falta` y `__porQueVacia`): es de
+    la persona y la IA no la regenera; y en una sección propia (`custom:`) el recuadro solo ofrece quitarlo.
+  - **Regenerar una parte es solo del diseño de la integración** (su pedido habla de la persona de ejemplo y de la reunión
+    de handoff): la ruta y `generarCopia` rechazan `seccion` y `comentarios` en otro tipo, y una sección `custom:`.
 - **Los ejemplos de las guías son de forma, no de contenido** (prueba con Cemaco): la primera corrida copió «se reintenta
   hasta 3 veces» de un ejemplo de la guía de las reglas; nadie lo había dicho. Las guías lo dicen ahora, y `si_falla` va
   solo si alguien lo definió.

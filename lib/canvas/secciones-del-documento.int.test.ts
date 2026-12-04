@@ -118,6 +118,15 @@ describe("«Duplicar»", () => {
     expect(parseSectionEntries(c.sections).find((e) => e.key === key)?.hidden).toBe(true);
   });
 
+  it("⛔ la copia no hereda los avisos de la IA (lo que falta, por qué quedó vacía): la IA no la regenera", async () => {
+    const { projectId, canvasId } = await diagnosticoEsencial();
+    const objetivos = (await filas(canvasId)).find((s) => s.key === "objetivos")!;
+    await escribir(objetivos.id, { intro: "Crecer", __falta: "Falta la línea base.", __porQueVacia: "No encontré metas." });
+    const { key } = await duplicarSeccion(projectId, objetivos.id);
+    const copia = (await filas(canvasId)).find((s) => s.key === key)!;
+    expect(copia.blocks[0].data).toEqual({ intro: "Crecer" });
+  });
+
   it("⭐ la copia nace justo debajo con su contenido y su nombre, y el ajuste a la plantilla la deja ahí", async () => {
     const { projectId, canvasId } = await diagnosticoEsencial();
     const objetivos = (await filas(canvasId)).find((s) => s.key === "objetivos")!;

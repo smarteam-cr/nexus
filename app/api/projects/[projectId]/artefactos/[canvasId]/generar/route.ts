@@ -10,7 +10,10 @@
  * despacharlos sin esta puerta (el mismo criterio que el revisor del cronograma).
  *
  * Con `seccion` (4 dic, el recuadro de lo que le falta a una sección): regenera SOLO esa sección, con las mismas fuentes, y
- * `instrucciones` es lo que agregó la persona. Pide `regenerate`: la sección ya la escribió la IA.
+ * `instrucciones` es lo que agregó la persona. Pide `regenerate`: la sección ya la escribió la IA. Lo que agregó queda como
+ * nota de la copia («Para «…»»), así la próxima regeneración entera también lo lee. Solo en el diseño de la integración (su
+ * pedido habla de la persona de ejemplo y de la reunión de handoff) y nunca en una sección propia (`custom:`), que la IA no
+ * escribe.
  *
  * Con `comentarios: true` («Regenerar con mis comentarios», el recorrido): regenera SOLO las secciones con comentarios
  * pendientes, cada una con los suyos, y los marca aplicados (lib/recorridos/comentarios.ts). También pide `regenerate`.
@@ -28,6 +31,9 @@ import { copiaParaGenerar, generarCopia } from "@/lib/artefactos/generar-server"
 import { TOPE_INSTRUCCIONES_DEL_PEDIDO } from "@/lib/entregables/registro";
 import { nombreDelArtefacto } from "@/lib/artefactos/copias";
 import { comentariosDe, pendientes } from "@/lib/recorridos/comentarios";
+import { TIPO_DISENO_DE_INTEGRACION } from "@/lib/artefactos/tipos";
+import { CUSTOM_PREFIX } from "@/lib/landing/custom-sections";
+import { guardarContextoDeLaSeccion } from "@/lib/artefactos/contexto-server";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
 
@@ -67,9 +73,12 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
   if (conComentarios && !pendientes(comentariosDe(copia.canvas.sections)).length) {
     return NextResponse.json({ error: "No hay comentarios por aplicar." }, { status: 400 });
   }
-  if (seccion && !copia.canvas.canvasSections.some((s) => s.key === seccion)) {
-    return NextResponse.json({ error: "Ese documento no tiene esa sección." }, { status: 400 });
+  if ((seccion || conComentarios) && copia.tipo.id !== TIPO_DISENO_DE_INTEGRACION) {
+    return NextResponse.json({ error: "En este documento solo se regenera entero." }, { status: 400 });
   }
+  const laSeccion = seccion ? copia.canvas.canvasSections.find((s) => s.key === seccion) : null;
+  if (seccion && !laSeccion) return NextResponse.json({ error: "Ese documento no tiene esa sección." }, { status: 400 });
+  if (seccion?.startsWith(CUSTOM_PREFIX)) return NextResponse.json({ error: "Esa sección la escribiste tú: la IA no la regenera." }, { status: 400 });
 
   const agentSlug = `artefacto:${copia.tipo.id}`;
   const quien = await triggeredByEmail();
@@ -103,6 +112,12 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
     { maxWait: 5000, timeout: 10000 },
   );
   if (!toma) return NextResponse.json({ error: "Este documento ya se está generando: espera a que termine." }, { status: 409 });
+
+  // Lo que la persona contó en el recuadro ámbar queda en las notas de la copia: la próxima regeneración entera lo lee.
+  const instrucciones = parsed.data.instrucciones?.trim() ?? "";
+  if (laSeccion && instrucciones) {
+    await guardarContextoDeLaSeccion({ projectId, canvasId, seccion: laSeccion.titleOverride?.trim() || laSeccion.label, texto: instrucciones, porEmail: quien });
+  }
 
   const setPhase = (fase: string) => {
     prisma.agentRun.update({ where: { id: toma.id }, data: { currentPhase: fase } }).catch(() => {});

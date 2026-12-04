@@ -116,6 +116,20 @@ export function whereVinculadaAlProyecto(projectId: string) {
 }
 
 /**
+ * Las reuniones que una persona SACÓ del handoff (la X del panel, `handoffOverride = false`) en ALGÚN proyecto de la
+ * empresa. Lo usa la fuente principal del Diseño de la integración (lib/diseno-integracion/fuente-principal-server.ts)
+ * cuando busca la reunión de handoff en toda la empresa: la X dice «esta no es lo vendido», y eso vale también fuera de su
+ * proyecto. Vive acá para que nadie lea `SessionProject` por su cuenta.
+ */
+export async function sacadasDelHandoffEnLaEmpresa(clientId: string): Promise<Set<string>> {
+  const filas = await prisma.sessionProject.findMany({
+    where: { handoffOverride: false, project: { clientId } },
+    select: { sessionId: true },
+  });
+  return new Set(filas.map((f) => f.sessionId));
+}
+
+/**
  * EL dueño de una sesión, cuando hace falta UNO solo (no "¿es de este cliente?", que es
  * `belongsToClient`, sino "¿de quién es?"). Es la precedencia que ya usan INV42 y Tareas:
  * `resolvedClientId` ya materializa el override manual (paso 1 de la cascada de

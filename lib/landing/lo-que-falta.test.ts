@@ -38,6 +38,11 @@ describe("lo que le falta a una sección", () => {
     for (const f of ["lib/external/artefacto-view.ts", "lib/external/documento-de-la-empresa-view.ts", "lib/print/load-doc.ts"]) {
       expect(leer(f), f).toContain("sinLoQueFalta(");
     }
+    /* El PDF tiene DOS caminos (el documento de un proyecto, con sus copias, y el de la empresa): cada uno lo saca. Con una
+       sola búsqueda, borrar la llamada de uno dejaba la prueba en verde por la otra (revisión del 4 dic). */
+    expect(leer("lib/print/load-doc.ts").match(/sinLoQueFalta\(/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(leer("lib/print/load-doc.ts")).toMatch(/data: sinLoQueFalta\(\s*assignments/);
+    expect(leer("lib/print/load-doc.ts")).toContain("blocks: s.blocks.map((b) => ({ ...b, data: sinLoQueFalta(b.data) }))");
     // Y el editor lo pinta solo en edición: el motor no llama al aviso en lectura.
     expect(leer("components/landing/LandingView.tsx")).toContain("{editable && renderAntesDeLaSeccion?.(def.key, raw)}");
   });

@@ -37,11 +37,27 @@ interface SinDuenio {
   motivoNoAdoptable: string | null;
 }
 
-/** Buscar una reunión interna sin dueño y sumarla a esta copia. */
-function SumarReunionInterna({ projectId, base, onSumada }: { projectId: string; base: string; onSumada: (lista: Reunion[]) => void }) {
+/**
+ * Buscar una reunión interna sin dueño y sumarla a esta copia. Mientras suma, la lista de «Reuniones» no se toca
+ * (`onOcupado`), y mientras la lista guarda, no se suma (`ocupado`): los dos escriben el mismo Json.
+ */
+function SumarReunionInterna({
+  projectId,
+  base,
+  onSumada,
+  ocupado,
+  onOcupado,
+}: {
+  projectId: string;
+  base: string;
+  onSumada: (lista: Reunion[]) => void;
+  ocupado: boolean;
+  onOcupado: (sumando: boolean) => void;
+}) {
   const [abierto, setAbierto] = useState(false);
   const [q, setQ] = useState("");
-  const [encontradas, setEncontradas] = useState<SinDuenio[] | null>(null);
+  /** El resultado de la búsqueda de `para` (así no se muestra el de una búsqueda anterior mientras busca la nueva). */
+  const [encontradas, setEncontradas] = useState<{ para: string; sesiones: SinDuenio[] | "error" } | null>(null);
   const [sumando, setSumando] = useState<string | null>(null);
   const toast = useToast();
 
@@ -51,23 +67,26 @@ function SumarReunionInterna({ projectId, base, onSumada }: { projectId: string;
     if (!buscando) return;
     const pedido = setTimeout(() => {
       void fetch(`/api/projects/${projectId}/session-candidates/sin-duenio?q=${encodeURIComponent(t)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j: { sesiones?: SinDuenio[] } | null) => setEncontradas(j?.sesiones ?? []))
-        .catch(() => setEncontradas([]));
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then((j: { sesiones?: SinDuenio[] }) => setEncontradas({ para: t, sesiones: j.sesiones ?? [] }))
+        .catch(() => setEncontradas({ para: t, sesiones: "error" }));
     }, 300);
     return () => clearTimeout(pedido);
   }, [buscando, t, projectId]);
-  // Con menos letras no se muestra lo de la búsqueda anterior.
-  const lista = buscando ? encontradas : null;
+  // Con menos letras no se muestra nada; con otras letras, «Buscando…» hasta que llegue lo de estas.
+  const lista = buscando && encontradas?.para === t ? encontradas.sesiones : null;
+  const esperando = buscando && encontradas?.para !== t;
 
   const sumar = async (id: string) => {
     setSumando(id);
+    onOcupado(true);
     const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sumar: id }) }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as { reuniones?: Reunion[]; error?: string } | null;
     setSumando(null);
+    onOcupado(false);
     if (!r?.ok || !j?.reuniones) return toast.error(j?.error ?? "No se pudo sumar. Vuelve a intentarlo.");
     onSumada(j.reuniones);
-    setEncontradas((xs) => xs?.filter((x) => x.sessionId !== id) ?? null);
+    setEncontradas((xs) => (xs && Array.isArray(xs.sesiones) ? { ...xs, sesiones: xs.sesiones.filter((x) => x.sessionId !== id) } : xs));
     toast.success("Sumada a este documento. Quedó como reunión del cliente.");
   };
 
@@ -82,8 +101,10 @@ function SumarReunionInterna({ projectId, base, onSumada }: { projectId: string;
     <div className="space-y-2 rounded-md border border-line p-2">
       <p className="text-xs text-fg-muted">Las reuniones del equipo que nadie asignó a un cliente (por ejemplo, la de arquitectura de la integración). Al sumarla, queda de este cliente.</p>
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca por el título (al menos 3 letras)" aria-label="Buscar una reunión interna" autoFocus />
-      {lista && lista.length === 0 && <p className="text-xs text-fg-muted">No hay reuniones sin dueño con ese nombre.</p>}
-      {lista && lista.length > 0 && (
+      {esperando && <p className="text-xs text-fg-muted">Buscando…</p>}
+      {lista === "error" && <Alert variant="danger">No se pudo buscar. Vuelve a intentarlo.</Alert>}
+      {Array.isArray(lista) && lista.length === 0 && <p className="text-xs text-fg-muted">No hay reuniones sin dueño con ese nombre.</p>}
+      {Array.isArray(lista) && lista.length > 0 && (
         <ul className="max-h-56 space-y-1 overflow-y-auto">
           {lista.map((x) => {
             const motivo = x.sinContenido ? "No tiene transcripción ni notas: no hay nada que leer." : x.motivoNoAdoptable;
@@ -95,7 +116,7 @@ function SumarReunionInterna({ projectId, base, onSumada }: { projectId: string;
                   </span>
                   <span className="block text-fg-muted">{motivo ?? fecha(x.date)}</span>
                 </span>
-                <Button size="xs" variant="secondary" disabled={!!motivo || sumando !== null} loading={sumando === x.sessionId} onClick={() => void sumar(x.sessionId)}>
+                <Button size="xs" variant="secondary" disabled={!!motivo || sumando !== null || ocupado} loading={sumando === x.sessionId} onClick={() => void sumar(x.sessionId)}>
                   Sumar
                 </Button>
               </li>
@@ -130,6 +151,9 @@ function ReunionesDeLaCopia({
   const [lista, setLista] = useState<Reunion[] | "error" | null>(null);
   const [filtro, setFiltro] = useState("");
   const [puedeEditar, setPuedeEditar] = useState(false);
+  /** Sumando una reunión de la empresa, o guardando las casillas: los dos escriben el mismo Json, uno a la vez. */
+  const [sumando, setSumando] = useState(false);
+  const [guardando, setGuardando] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -147,26 +171,30 @@ function ReunionesDeLaCopia({
 
   const alternar = useCallback(
     async (id: string) => {
-      if (!Array.isArray(lista) || !puedeEditar) return;
+      if (!Array.isArray(lista) || !puedeEditar || sumando) return;
       const nueva = lista.map((x) => (x.id === id ? { ...x, elegida: !x.elegida } : x));
       if (nueva.filter((x) => x.elegida).length > TOPE_DE_REUNIONES_DE_LA_COPIA) return toast.error(`Hasta ${TOPE_DE_REUNIONES_DE_LA_COPIA} reuniones por documento.`);
       setLista(nueva);
+      setGuardando(true);
       const r = await fetch(base, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reuniones: nueva.filter((x) => x.elegida).map((x) => x.id) }),
       }).catch(() => null);
+      setGuardando(false);
       if (!r?.ok) {
         setLista(lista);
         toast.error("No se pudo guardar. Vuelve a intentarlo.");
       }
     },
-    [base, lista, puedeEditar, toast],
+    [base, lista, puedeEditar, sumando, toast],
   );
 
   if (lista === "error") return <Alert variant="danger">No se pudieron cargar las reuniones del proyecto.</Alert>;
   if (lista === null) return <p className="text-xs text-fg-muted">Leyendo las reuniones…</p>;
-  const sumarInterna = puedeEditar ? <SumarReunionInterna projectId={projectId} base={base} onSumada={setLista} /> : null;
+  const sumarInterna = puedeEditar ? (
+    <SumarReunionInterna projectId={projectId} base={base} onSumada={setLista} ocupado={guardando} onOcupado={setSumando} />
+  ) : null;
   if (lista.length === 0) {
     return (
       <div className="space-y-2">
@@ -185,7 +213,7 @@ function ReunionesDeLaCopia({
       <ul className="max-h-72 space-y-0.5 overflow-y-auto">
         {visibles.map((x) => (
           <li key={x.id} className="flex items-start gap-2 rounded-md px-1.5 py-1 hover:bg-surface-hover">
-            <Casilla marcada={x.elegida} onCambiar={() => void alternar(x.id)} etiqueta={`Elegir «${x.titulo}»`} className="mt-0.5" />
+            <Casilla marcada={x.elegida} onCambiar={() => void alternar(x.id)} etiqueta={`Elegir «${x.titulo}»`} className="mt-0.5" deshabilitada={sumando} />
             <span className="min-w-0 text-xs">
               <span className="block truncate text-fg" title={x.titulo}>
                 {x.titulo}

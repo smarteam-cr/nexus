@@ -144,6 +144,21 @@ describe("el mensaje con que se genera una copia", () => {
     expect(mensajeDeLaCopia(base())).toBe(mensajeDeLaCopia(base({ fuentePrincipal: "" })));
   });
 
+  it("⛔ sin la reunión de handoff (revisión del 4 dic): el aviso va como nota y las elegidas siguen siendo lo principal; nadie cede ante una reunión que no existe", () => {
+    const m = mensajeDeLaCopia(
+      base({ tipo: tipoDeArtefacto("integration-design")!, fuentePrincipal: "", avisoSinFuentePrincipal: "=== SIN LA REUNIÓN DE HANDOFF ===", reuniones: "SESIÓN DE ARQUITECTURA" }),
+    );
+    expect(m).toContain("la fuente PRINCIPAL de este documento");
+    expect(m).toContain("=== SIN LA REUNIÓN DE HANDOFF ===");
+    expect(m).not.toContain("manda la reunión");
+    expect(m).not.toContain("HANDOFF ESCRITO DEL PROYECTO");
+    expect(m.indexOf("SESIÓN DE ARQUITECTURA")).toBeLessThan(m.indexOf("=== SIN LA REUNIÓN DE HANDOFF ==="));
+    // Sin elegidas, el handoff es el ancla, como siempre.
+    expect(mensajeDeLaCopia(base({ tipo: tipoDeArtefacto("integration-design")!, avisoSinFuentePrincipal: "AVISO" }))).toContain("lo vendido: tu fuente ancla");
+    // Con la reunión, el aviso no va (no se contradicen).
+    expect(mensajeDeLaCopia(base({ fuentePrincipal: "LA REUNIÓN", avisoSinFuentePrincipal: "AVISO" }))).not.toContain("AVISO");
+  });
+
   it("cada tipo que admite copias sabe de qué tipos se alimenta, y solo de tipos que existen", () => {
     for (const t of tiposCreablesEnElProyecto()) {
       expect(TIPOS_QUE_LO_ALIMENTAN[t.id], t.id).toBeDefined();

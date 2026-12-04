@@ -224,6 +224,18 @@ describe("varias copias de un tipo en un proyecto", () => {
     expect(keysI).toContain("mapa_integracion");
     expect(keysI).not.toContain("estimacion");
 
+    /* ⛔ El diseño de la integración (4 dic) es un artefacto del proyecto: copias sin slug, varias, también en OTRO proyecto
+       del mismo cliente (el índice único (clientId, slug) es solo del documento de la empresa, y no las frena). */
+    const otro = await prisma.project.create({ data: { clientId: proyecto.clientId, name: "Otro frente" } });
+    const d1 = await crearCopia({ projectId: proyecto.id, tipo: "integration-design", porEmail: null });
+    const d2 = await crearCopia({ projectId: otro.id, tipo: "integration-design", porEmail: null });
+    const disenos = await prisma.projectCanvas.findMany({ where: { id: { in: [d1.canvasId, d2.canvasId] } }, select: { slug: true, tipoArtefacto: true, projectId: true } });
+    expect(disenos).toHaveLength(2);
+    expect(disenos.every((d) => d.slug === null && d.tipoArtefacto === "integration-design")).toBe(true);
+    expect(new Set(disenos.map((d) => d.projectId))).toEqual(new Set([proyecto.id, otro.id]));
+    const keysD = (await prisma.canvasSection.findMany({ where: { canvasId: d1.canvasId }, select: { key: true } })).map((s) => s.key);
+    expect(keysD).toEqual(expect.arrayContaining(["lo_que_se_compro", "tramas"]));
+
     await expect(crearCopia({ projectId: proyecto.id, tipo: "timeline", porEmail: null })).rejects.toMatchObject({ status: 400 });
     await expect(crearCopia({ projectId: proyecto.id, tipo: "handoff", porEmail: null })).rejects.toMatchObject({ status: 400 });
     await expect(crearCopia({ projectId: proyecto.id, tipo: "planning", plantillaId: "no-existe", porEmail: null })).rejects.toMatchObject({ status: 400 });

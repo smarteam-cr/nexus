@@ -31,7 +31,8 @@ import AgregarSeccion from "@/components/canvas/AgregarSeccion";
 import { tipoDeArtefacto } from "@/lib/artefactos/tipos";
 import { PestanasDeLaVista, idDeLaPestana } from "@/components/landing/diseno-integracion/PestanasDeLaVista";
 import { configDeLaVista, ordenDespuesDeReordenarLaVista, tieneVistas, type Vista } from "@/lib/diseno-integracion/vistas";
-import { loQueFalta } from "@/lib/landing/lo-que-falta";
+import { conLoQueFalta, loQueFalta } from "@/lib/landing/lo-que-falta";
+import { CUSTOM_PREFIX } from "@/lib/landing/custom-sections";
 import FaltaDeLaSeccion from "./FaltaDeLaSeccion";
 import RecorridoDelDocumento from "@/components/recorridos/RecorridoDelDocumento";
 import ComentariosDelDocumento from "@/components/recorridos/ComentariosDelDocumento";
@@ -119,6 +120,8 @@ export default function ArtefactoWorkspace({
   const [porBorrar, setPorBorrar] = useState<{ id: string; nombre: string } | null>(null);
   const base = `/api/projects/${projectId}/artefactos/${canvasId}/generar`;
   const vigilando = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** Qué se pidió en la corrida en curso: el aviso del final lo dice (una sección no es «el documento quedó escrito»). */
+  const pedido = useRef<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [marca, setMarca] = useState<Partial<LandingContext> | null>(null);
   const [resultados, setResultados] = useState<NonNullable<LandingContext["diagnostico"]>["resultados"]>(undefined);
@@ -203,7 +206,8 @@ export default function ArtefactoWorkspace({
       if (defsDelRecorrido) void leerComentarios();
       setNonce((n) => n + 1);
       onGenerado?.();
-      toast.success(`Listo: ${t?.conArticulo ?? "el documento"} quedó escrito. Revísalo antes de compartirlo.`);
+      toast.success(pedido.current ?? `Listo: ${t?.conArticulo ?? "el documento"} quedó escrito. Revísalo antes de compartirlo.`);
+      pedido.current = null;
     };
   });
 
@@ -252,6 +256,12 @@ export default function ArtefactoWorkspace({
       toast.error(j?.error ?? "No se pudo empezar. Inténtalo de nuevo.");
       return false;
     }
+    const nombre = solo && "seccion" in solo ? (cs.sections.find((s) => s.key === solo.seccion)?.titleOverride?.trim() || cs.sections.find((s) => s.key === solo.seccion)?.label) : null;
+    pedido.current = !solo
+      ? null
+      : "comentarios" in solo
+        ? "Listo: las secciones comentadas quedaron reescritas. Lo de antes queda en las versiones."
+        : `Listo: «${nombre ?? "la sección"}» quedó reescrita.${solo.instrucciones ? " Lo que agregaste quedó en las notas de este documento." : ""} Lo de antes queda en las versiones.`;
     setCorrida({ id: j.runId, estado: "RUNNING", fase: "Empezando…", error: null });
     vigilar();
     return true;
@@ -537,7 +547,19 @@ export default function ArtefactoWorkspace({
           renderAntesDeLaSeccion={(key, data) => {
             const falta = loQueFalta(data);
             if (!falta) return null;
-            return <FaltaDeLaSeccion falta={falta} ocupado={generando} onRegenerar={(contexto) => generar({ seccion: key, instrucciones: contexto })} />;
+            const s = cs.sections.find((x) => x.key === key);
+            const card = s?.blocks.find((b) => b.blockType === "CARD");
+            return (
+              <FaltaDeLaSeccion
+                falta={falta}
+                ocupado={generando}
+                // Una sección propia (duplicada o creada a mano) no la escribe la IA: solo se puede quitar el aviso.
+                onRegenerar={key.startsWith(CUSTOM_PREFIX) ? undefined : (contexto) => generar({ seccion: key, instrucciones: contexto })}
+                onQuitar={
+                  s && card && card.data && typeof card.data === "object" ? () => void cs.upsertCardData(s.id, card.id, conLoQueFalta(card.data as object, null)) : undefined
+                }
+              />
+            );
           }}
           onDuplicate={(key) => {
             const id = idPorKey.get(key);

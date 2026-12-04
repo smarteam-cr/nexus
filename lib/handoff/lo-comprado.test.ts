@@ -22,6 +22,7 @@ import {
   hubsSinComprarVerificados,
   limitaALosGeneradores,
   sinMontos,
+  quitarMontos,
   reunionesDeHandoff,
   textoEnteroDeLaReunion,
   type LoComprado,
@@ -267,5 +268,41 @@ describe("el bloque de los generadores", () => {
     // Sin reunión de handoff no hay aviso: Desarrollo, Web y los proyectos viejos no la tienen.
     expect(hayQueAvisar({ estado: "sin-reunion", huella: "h" })).toBe(false);
     expect(hayQueAvisar(null)).toBe(false);
+  });
+});
+
+describe("⛔ quitarMontos: los montos DICHOS de viva voz (revisión del 4 dic)", () => {
+  it.each([
+    ["Marco: lo cerramos en 5 mil dólares al mes y el POS manda.", "Marco: lo cerramos y el POS manda."],
+    ["unos 2 millones de colones por la implementación", "unos por la implementación"],
+    ["el fee es de 3.800 mensuales, con el ERP", "el fee es, con el ERP"],
+    ["nos dijo que 15k.", "nos dijo que."],
+    ["la licencia cuesta 50 por usuario", "la licencia cuesta"],
+    ["el precio quedó en 12 mil", "el precio quedó"],
+    ["Lo cerramos por US$3,800 al mes y el POS manda el DPI.", "Lo cerramos y el POS manda el DPI."],
+  ])("«%s» → «%s»", (dicho, queda) => {
+    expect(quitarMontos(dicho)).toBe(queda);
+  });
+
+  it.each(["Q15,000 de setup", "S/ 1.500 al mes", "5000 euros", "10 mil pesos", "3,5 millones de quetzales", "cinco mil dólares", "dos millones de colones", "quinientos dólares mensuales", "USD 5k más IVA", "₡150.000", "son 15k al mes", "€500"])(
+    "quetzales, soles, pesos, euros, en palabras y la «k»: «%s» no deja ningún número ni moneda",
+    (dicho) => {
+      expect(quitarMontos(dicho)).not.toMatch(/\d|d[oó]lares|colones|quetzales|pesos|euros|€|₡|USD|S\//i);
+    },
+  );
+
+  it.each([
+    "son como 15k contactos en la base",
+    "pagan 3 meses por adelantado",
+    "el 15 de marzo de 2026 cerramos",
+    "cerramos el 15 de marzo",
+    "tienen 10 mil registros y 50.000 contactos",
+    "2 millones de registros al año",
+    "la versión 2.3 de la API; en el Q4 2026",
+    "unas 15 mil facturas al mes, 15 mil al mes",
+    "HubSpot 2024 y SAP B1 10.0",
+    "tres pipelines y 6 licencias de Sales",
+  ])("no se come lo que no es plata (fechas, volúmenes, versiones): «%s»", (texto) => {
+    expect(quitarMontos(texto)).toBe(texto);
   });
 });

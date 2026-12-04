@@ -31,7 +31,9 @@ import { anotarPorQueDeLaCurada, modalidadDeAdopcion } from "@/lib/canvas/planif
 import { TIPO_CUESTIONARIOS, TIPO_DISENO_DE_INTEGRACION, TIPO_PLAN_DE_ADOPCION } from "./tipos";
 import { conLoQueFalta, loQueFalta } from "@/lib/landing/lo-que-falta";
 import { fuentePrincipalDelDiseno } from "@/lib/diseno-integracion/fuente-principal-server";
-import { pedidoDeLasSecciones, pedidoDeUnaSeccion } from "@/lib/diseno-integracion/mensaje";
+import { bloqueDelDocumentoComoEsta, pedidoDeLasSecciones, pedidoDeUnaSeccion } from "@/lib/diseno-integracion/mensaje";
+import { quitarMontos } from "@/lib/handoff/lo-comprado";
+import { reunionesDeLaEmpresaLeibles } from "./contexto-server";
 import { comentariosDe, conAplicados, instruccionDeLosComentarios, pendientesPorSeccion } from "@/lib/recorridos/comentarios";
 import { cambiarComentarios } from "./comentarios-server";
 import "server-only";
@@ -110,7 +112,10 @@ export async function copiaParaGenerar(projectId: string, canvasId: string) {
       name: true,
       titulo: true,
       sections: true,
-      canvasSections: { select: { id: true, key: true, blocks: { where: { blockType: "CARD" }, select: { data: true, source: true }, take: 1 } } },
+      canvasSections: {
+        orderBy: { order: "asc" },
+        select: { id: true, key: true, label: true, titleOverride: true, blocks: { where: { blockType: "CARD" }, select: { data: true, source: true }, take: 1 } },
+      },
     },
   });
   if (!c) throw new ErrorDelArtefacto(404, "Ese documento no es de este proyecto.");
@@ -166,6 +171,11 @@ export async function generarCopia(o: {
         (!comentados || (comentados.has(s.key) && s.agentGenerated !== false)),
     ),
   };
+  /* Regenerar una parte (una sección, o las comentadas) es del diseño de la integración: su pedido habla de la persona de
+     ejemplo y de la reunión de handoff. La ruta ya lo rechaza; esto es la segunda barrera. */
+  if ((o.seccion || o.conComentarios) && tipo.id !== TIPO_DISENO_DE_INTEGRACION) {
+    throw new ErrorDelArtefacto(400, "En este documento solo se regenera entero.");
+  }
   const laSeccion = o.seccion ? template.sections.find((s) => s.key === o.seccion) : null;
   if (o.seccion && (!laSeccion || laSeccion.agentGenerated === false)) throw new ErrorDelArtefacto(400, "Esa sección no la escribe la IA en este documento.");
   if (comentados && !template.sections.length) {
@@ -197,12 +207,31 @@ export async function generarCopia(o: {
           posicion: await posicionDeLaPropuesta(o.projectId),
         })
       : null;
+  /* El diseño de la integración: la reunión interna de handoff (la de este proyecto o, si no tiene, la de la empresa) manda.
+     Va PRIMERO porque las demás fuentes no la vuelven a leer: entraría dos veces, la segunda con sus montos. Si no se puede
+     leer, el documento sale igual con lo demás (y la IA dice lo que falta). */
+  const esElDiseno = tipo.id === TIPO_DISENO_DE_INTEGRACION;
+  const principal =
+    esElDiseno && proyecto
+      ? await fuentePrincipalDelDiseno({ clientId: proyecto.clientId, projectId: o.projectId }).catch((e: unknown) => {
+          console.warn("[artefactos] la reunión de handoff no se pudo leer:", e instanceof Error ? e.message : e);
+          return null;
+        })
+      : null;
+  const yaPrincipal = new Set(principal?.sesionesUsadas ?? []);
+  const elegidasGuardadas = reunionesDeLaCopia(canvas.sections);
+  /* Las de la empresa sumadas a mano que HOY son del cliente (por el chokepoint): una que se reasignó a otro cliente deja un
+     id guardado que no se lee, y no puede apagar las que entran solas. */
+  const deLaEmpresaLeibles = proyecto
+    ? (await reunionesDeLaEmpresaLeibles(o.projectId, reunionesDeLaEmpresaDeLaCopia(canvas.sections)).catch(() => [])).map((s) => s.id)
+    : [];
+  // Lo que se lee como material: sin la que ya es la fuente principal (elegirla igual decide el foco, abajo).
+  const elegidas = elegidasGuardadas.filter((id) => !yaPrincipal.has(id));
+  const deLaEmpresa = deLaEmpresaLeibles.filter((id) => !yaPrincipal.has(id));
   /* Si las que entran solas no se pueden leer, la copia sale igual: nunca la frena (como los documentos de siempre). */
-  const elegidas = reunionesDeLaCopia(canvas.sections);
-  const deLaEmpresa = reunionesDeLaEmpresaDeLaCopia(canvas.sections);
   const ninguna = { todas: [] as string[], primero: [] as string[] };
   const solas =
-    !doc || elegidas.length || deLaEmpresa.length
+    !doc || elegidasGuardadas.length || deLaEmpresaLeibles.length
       ? ninguna
       : await reunionesDeUnaCopiaSinElegidas(o.projectId, doc.destino).catch((e: unknown) => {
           console.warn("[artefactos] las reuniones del proyecto no se pudieron leer:", e instanceof Error ? e.message : e);
@@ -218,8 +247,8 @@ export async function generarCopia(o: {
             notasDe: piezaDeLasNotas(o.canvasId),
             ...(proyecto && deLaEmpresa.length ? { deLaEmpresa: { clientId: proyecto.clientId, reuniones: deLaEmpresa } } : {}),
           },
-          sumarReuniones: solas.todas,
-          primero: solas.primero,
+          sumarReuniones: solas.todas.filter((id) => !yaPrincipal.has(id)),
+          primero: solas.primero.filter((id) => !yaPrincipal.has(id)),
         })
       : Promise.resolve(null),
     Promise.all(
@@ -231,15 +260,6 @@ export async function generarCopia(o: {
     LEE_EL_CRONOGRAMA.has(tipo.contextoDe) ? loadTimelineContext(o.projectId).catch(() => "") : Promise.resolve(""),
     LEE_LOS_CUESTIONARIOS.has(tipo.contextoDe) ? loadCuestionarioContext(o.projectId).catch(() => "") : Promise.resolve(""),
   ]);
-  /* El diseño de la integración: la reunión interna de handoff del CLIENTE, buscada en toda la empresa, manda. Si no se
-     puede leer, el documento sale igual con lo demás (y la IA dice lo que falta). */
-  const principal =
-    tipo.id === TIPO_DISENO_DE_INTEGRACION && proyecto
-      ? await fuentePrincipalDelDiseno(proyecto.clientId).catch((e: unknown) => {
-          console.warn("[artefactos] la reunión de handoff no se pudo leer:", e instanceof Error ? e.message : e);
-          return null;
-        })
-      : null;
   const memoria = tipo.contextoDe
     ? await memoriaDelDocumento(o.projectId, {
         ...LECTOR[tipo.contextoDe],
@@ -264,6 +284,17 @@ export async function generarCopia(o: {
     const d = s.blocks[0]?.data;
     if (d && typeof d === "object") prevDataByKey[s.key] = d;
   }
+  /* Regenerar una parte: lo que dicen HOY las demás secciones va con el pedido, para que lo nuevo cuadre (la persona de
+     ejemplo, sus números, los sistemas). Sin lo interno: `bloqueDelDocumentoComoEsta` saca `__falta` y compañía. */
+  const queSeReescribe = new Set(template.sections.map((s) => s.key));
+  const documentoComoEsta =
+    comentados || laSeccion
+      ? bloqueDelDocumentoComoEsta(
+          canvas.canvasSections
+            .filter((s) => !queSeReescribe.has(s.key) && prevDataByKey[s.key] !== undefined)
+            .map((s) => ({ label: s.titleOverride?.trim() || s.label, data: prevDataByKey[s.key] })),
+        )
+      : "";
   // Una sola sección: qué es, lo que decía que le faltaba y lo que agregó la persona (cuenta como fuente).
   const pedidoDelBoton = comentados
     ? pedidoDeLasSecciones(
@@ -272,9 +303,10 @@ export async function generarCopia(o: {
           falta: loQueFalta(prevDataByKey[d.key]),
           comentarios: instruccionDeLosComentarios(comentados.get(d.key) ?? []),
         })),
+        documentoComoEsta,
       )
     : laSeccion
-    ? pedidoDeUnaSeccion({ label: laSeccion.label, falta: loQueFalta(prevDataByKey[laSeccion.key]), contexto: o.instrucciones ?? null })
+    ? pedidoDeUnaSeccion({ label: laSeccion.label, falta: loQueFalta(prevDataByKey[laSeccion.key]), contexto: o.instrucciones ?? null, documento: documentoComoEsta })
     : bloqueDeInstruccionesDelPedido(o.instrucciones);
   const mensaje = mensajeDeLaCopia({
     pedido: `${modalidad}${pedidoDelBoton}`,
@@ -300,14 +332,17 @@ export async function generarCopia(o: {
           : "",
     frontera: fronteraDeLaPieza(tipo.id),
     handoff,
-    reuniones: material?.reuniones ?? "",
+    /* Un documento que lee el cliente con una reunión interna que nombra precios: los montos salen de TODO el material de
+       reuniones y notas (las internas sumadas a mano, la de handoff si además la eligieron), no solo de la principal. */
+    reuniones: esElDiseno ? quitarMontos(material?.reuniones ?? "") : (material?.reuniones ?? ""),
     avisoSinReuniones: material?.avisoSinReuniones ?? "",
-    notas: material?.notas ?? "",
+    notas: esElDiseno ? quitarMontos(material?.notas ?? "") : (material?.notas ?? ""),
     memoria: memoria?.texto ?? "",
     alimentan: [...alimentan, { tipo: "timeline", texto: fuenteConTope(cronograma) }, { tipo: TIPO_CUESTIONARIOS, texto: fuenteConTope(cuestionarios) }],
     reunionesSolas,
     cierreDeFrontera: material?.cierreDeFrontera ?? "",
     fuentePrincipal: principal?.texto ?? "",
+    avisoSinFuentePrincipal: principal?.aviso ?? "",
   });
 
   /* Lo que su tipo no reescribe. Diagnóstico: lo revisado por el ejecutivo (regenerar no lo devuelve a la sugerencia).

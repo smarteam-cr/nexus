@@ -87,6 +87,11 @@ export interface PartesDelMensaje {
    * frontera; las reuniones elegidas y el handoff escrito pasan a precisarla. "" o sin esto: el mensaje de siempre.
    */
   fuentePrincipal?: string;
+  /**
+   * El tipo tiene fuente principal y esta vez no la encontró (el diseño sin reunión de handoff): un aviso que va como nota.
+   * No cambia el orden de siempre: las reuniones elegidas siguen siendo lo principal y el handoff, el límite de lo vendido.
+   */
+  avisoSinFuentePrincipal?: string;
 }
 
 export function mensajeDeLaCopia(p: PartesDelMensaje): string {
@@ -136,6 +141,7 @@ export function mensajeDeLaCopia(p: PartesDelMensaje): string {
   }
   if (!conFoco && p.reuniones.trim()) partes.push(`=== LAS REUNIONES DEL PROYECTO (precisan el alcance; nada de acá agranda lo vendido) ===\n${p.reuniones.trim()}`);
   else if (!conFoco && p.avisoSinReuniones.trim()) partes.push(p.avisoSinReuniones.trim());
+  if (!principal && p.avisoSinFuentePrincipal?.trim()) partes.push(p.avisoSinFuentePrincipal.trim());
   if (p.notas.trim()) partes.push(`=== NOTAS DEL EQUIPO ===\n${p.notas.trim()}`);
   if (p.memoria.trim()) partes.push(`${p.memoria.trim()}\n(Lo de la memoria precisa el contexto; nada de acá agranda el alcance vendido.)`);
   if (p.cierreDeFrontera.trim()) partes.push(p.cierreDeFrontera.trim());

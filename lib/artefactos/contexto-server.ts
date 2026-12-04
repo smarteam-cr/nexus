@@ -12,6 +12,7 @@ import { getClientSessions, getProjectMemberSessions } from "@/lib/sessions/proj
 import { prepararReunionParaElCliente, type ResultadoDeAgregar } from "@/lib/sessions/agregar-sesion";
 import {
   canvasDeLaPieza,
+  conLasElegidas,
   conReunionesDeLaEmpresaDeLaCopia,
   piezaDeLasNotas,
   reunionesDeLaCopia,
@@ -70,11 +71,27 @@ export async function reunionesDeLaEmpresaLeibles(projectId: string, ids: readon
   return p ? getClientSessions(p.clientId, { ids }) : [];
 }
 
+/** Las `sections` de la copia, releídas con la fila bloqueada: quien escribe después de leer no pisa lo de otro. */
+async function conLaCopiaBloqueada<T>(canvasId: string, fn: (tx: Prisma.TransactionClient, sections: unknown) => Promise<T>): Promise<T> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "ProjectCanvas" WHERE id = ${canvasId} FOR UPDATE`;
+      const fila = await tx.projectCanvas.findUnique({ where: { id: canvasId }, select: { sections: true } });
+      return fn(tx, fila?.sections ?? []);
+    },
+    { maxWait: 5000, timeout: 10000 },
+  );
+}
+
 /**
  * SUMAR UNA REUNIÓN DE LA EMPRESA a una copia (4 dic): la del cliente entra; una interna SIN DUEÑO se adopta para el
  * cliente del proyecto (la misma puerta que la preventa, `prepararReunionParaElCliente`: solo si nadie de afuera estuvo y
  * no cuelga de otro cliente); una de otro cliente se rechaza (INV1). Después se relee por el chokepoint de la empresa y se
  * guarda en la copia. Sin texto que leer no se suma.
+ *
+ * El tope cuenta solo las de la empresa que HOY son del cliente (una reasignada a otro cliente no ocupa lugar, y se poda al
+ * guardar), y el Json se relee con la fila bloqueada justo antes de escribir: una casilla tildada mientras se sumaba no se
+ * pierde.
  */
 export async function sumarReunionDeLaEmpresa(o: {
   projectId: string;
@@ -85,9 +102,10 @@ export async function sumarReunionDeLaEmpresa(o: {
 }): Promise<ResultadoDeAgregar> {
   const copia = await copiaDelProyecto(o.projectId, o.canvasId);
   if (!copia) return { ok: false, status: 404, error: "Ese documento no es una copia de este proyecto." };
-  const yaEstan = reunionesDeLaEmpresaDeLaCopia(copia.sections);
-  if (yaEstan.includes(o.sessionId)) return { ok: true };
-  if (yaEstan.length + reunionesDeLaCopia(copia.sections).length >= TOPE_DE_REUNIONES_DE_LA_COPIA) {
+  const guardadas = reunionesDeLaEmpresaDeLaCopia(copia.sections);
+  const leibles = (await getClientSessions(o.clientId, { ids: guardadas })).map((s) => s.id);
+  if (leibles.includes(o.sessionId)) return { ok: true };
+  if (leibles.length + reunionesDeLaCopia(copia.sections).length >= TOPE_DE_REUNIONES_DE_LA_COPIA) {
     return { ok: false, status: 400, error: `Hasta ${TOPE_DE_REUNIONES_DE_LA_COPIA} reuniones por documento: quita una antes de sumar otra.` };
   }
   const r = await prepararReunionParaElCliente({ sessionId: o.sessionId, clientId: o.clientId, actorEmail: o.actorEmail, exigir: "algo", destino: "este documento" });
@@ -95,11 +113,36 @@ export async function sumarReunionDeLaEmpresa(o: {
   // Por el chokepoint: si no quedó del cliente (otra persona la asignó entretanto), no entra.
   const [leida] = await getClientSessions(o.clientId, { ids: [o.sessionId] });
   if (!leida) return { ok: false, status: 409, error: "Esa reunión no quedó de este cliente: revísala en Sesiones." };
-  await prisma.projectCanvas.update({
-    where: { id: o.canvasId },
-    data: { sections: conReunionesDeLaEmpresaDeLaCopia(copia.sections, [...yaEstan, o.sessionId]) as unknown as Prisma.InputJsonValue },
+  return conLaCopiaBloqueada(o.canvasId, async (tx, sections) => {
+    const ahora = reunionesDeLaEmpresaDeLaCopia(sections);
+    const siguen = new Set((await getClientSessions(o.clientId, { ids: ahora })).map((s) => s.id));
+    const deLaEmpresa = [...ahora.filter((id) => siguen.has(id) && id !== o.sessionId), o.sessionId];
+    if (deLaEmpresa.length + reunionesDeLaCopia(sections).length > TOPE_DE_REUNIONES_DE_LA_COPIA) {
+      return { ok: false as const, status: 400, error: `Hasta ${TOPE_DE_REUNIONES_DE_LA_COPIA} reuniones por documento: quita una antes de sumar otra.` };
+    }
+    await tx.projectCanvas.update({
+      where: { id: o.canvasId },
+      data: { sections: conReunionesDeLaEmpresaDeLaCopia(sections, deLaEmpresa) as unknown as Prisma.InputJsonValue },
+    });
+    return { ok: true as const };
   });
-  return { ok: true };
+}
+
+/**
+ * GUARDAR LAS ELEGIDAS de una copia (el PUT de «Reuniones», al tildar y destildar). La regla es `conLasElegidas` (pura):
+ * las del proyecto salen de la membresía y las de la empresa del chokepoint de la empresa, así que una id de otro cliente o
+ * una sin dueño no entra por acá. Escribe con la fila bloqueada. Devuelve las que quedaron elegidas.
+ */
+export async function guardarLasElegidas(o: { projectId: string; canvasId: string; clientId: string; pedidas: readonly string[] }): Promise<string[]> {
+  const { sessions } = await getProjectMemberSessions(o.projectId);
+  const delProyecto = new Set(sessions.map((s) => s.id));
+  const afuera = o.pedidas.filter((id) => !delProyecto.has(id));
+  const delCliente = new Set(afuera.length ? (await getClientSessions(o.clientId, { ids: afuera })).map((s) => s.id) : []);
+  return conLaCopiaBloqueada(o.canvasId, async (tx, sections) => {
+    const r = conLasElegidas(sections, { pedidas: o.pedidas, delProyecto, delCliente });
+    await tx.projectCanvas.update({ where: { id: o.canvasId }, data: { sections: r.sections as unknown as Prisma.InputJsonValue } });
+    return r.reuniones;
+  });
 }
 
 /** De las ids pedidas, las que de verdad son del proyecto. */
@@ -107,6 +150,25 @@ export async function reunionesDelProyecto(projectId: string, ids: readonly stri
   const { sessions } = await getProjectMemberSessions(projectId);
   const delProyecto = new Set(sessions.map((s) => s.id));
   return ids.filter((id) => delProyecto.has(id));
+}
+
+/**
+ * LO QUE EL EQUIPO CONTÓ EN EL RECUADRO DE LO QUE FALTA (revisión del 4 dic): queda como nota de la copia, rotulada con la
+ * sección, así la próxima regeneración entera también lo lee (va en las notas del equipo) y se ve y se borra en «Contexto
+ * adicional». Nunca frena la corrida.
+ */
+export async function guardarContextoDeLaSeccion(o: { projectId: string; canvasId: string; seccion: string; texto: string; porEmail: string | null }) {
+  await prisma.notaDeContexto
+    .create({
+      data: {
+        projectId: o.projectId,
+        pieza: piezaDeLasNotas(o.canvasId),
+        title: `Para «${o.seccion}» (lo que faltaba)`.slice(0, 200),
+        content: o.texto,
+        createdByEmail: o.porEmail,
+      },
+    })
+    .catch((e: unknown) => console.warn("[artefactos] no se pudo guardar el contexto de la sección:", e instanceof Error ? e.message : e));
 }
 
 /**
