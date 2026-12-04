@@ -392,6 +392,15 @@ export const PERMISSION_SECTIONS = [
       { key: "write", label: "Crear, editar y lanzar trivias", enforced: true },
     ],
   },
+  /* El conector de Claude (fase 1, 2026-12-03, docs/plan-conector-claude.md › 2.3): conectar el Claude de la persona a
+     Nexus para que LEA lo que ella ve (solo lectura). Ningún rol la trae en DEFAULT_MATRIX: solo SUPER_ADMIN (all-true),
+     y Elías la enciende por persona en Equipo. Sin ella no se puede «Permitir» y una conexión ya hecha responde 401
+     desde la próxima llamada (lib/conector-claude/persona-server.ts). */
+  {
+    key: "conectorClaude",
+    label: "Conector de Claude",
+    actions: [{ key: "usar", label: "Conectar su Claude a Nexus (solo lectura)", enforced: true }],
+  },
   {
     key: "equipo",
     label: "Equipo",

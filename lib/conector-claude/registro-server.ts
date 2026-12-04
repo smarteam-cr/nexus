@@ -1,0 +1,32 @@
+/**
+ * lib/conector-claude/registro-server.ts — las lecturas del conector de Claude, en el orden en que se ofrecen
+ * (docs/plan-conector-claude.md › 2.4), y cómo se vuelve una respuesta de MCP. SERVER-ONLY.
+ *
+ * ⛔ Solo lecturas: ninguna escribe, publica ni llama a la IA (2.6). Una herramienta que escriba no entra acá: pide su
+ * propia fase (3 o 4) y su marca `readOnlyHint: false`.
+ */
+import "server-only";
+import type { z } from "zod";
+import { BUSCAR_CUENTA, BUSCAR_EN_REUNIONES, LEER_REUNION, MEMORIA_DE_LA_CUENTA, REUNIONES, VERIFICAR_CITA } from "./herramientas-server";
+import { DOCUMENTO } from "./documentos-server";
+import { NEGOCIOS_Y_PERSONAS, PREVENTA, TAREAS } from "./cuenta-server";
+import type { Herramienta, Resultado } from "./base-server";
+
+export const HERRAMIENTAS_DEL_CONECTOR: readonly Herramienta<z.ZodObject>[] = [
+  BUSCAR_CUENTA,
+  MEMORIA_DE_LA_CUENTA,
+  REUNIONES,
+  BUSCAR_EN_REUNIONES,
+  LEER_REUNION,
+  VERIFICAR_CITA,
+  DOCUMENTO,
+  TAREAS,
+  PREVENTA,
+  NEGOCIOS_Y_PERSONAS,
+] as unknown as readonly Herramienta<z.ZodObject>[];
+
+/** El resultado como respuesta de una herramienta de MCP: JSON en texto, o el error. */
+export function comoRespuestaDeMcp(r: Resultado): { content: { type: "text"; text: string }[]; isError?: boolean } {
+  if (!r.ok) return { content: [{ type: "text", text: r.texto }], isError: true };
+  return { content: [{ type: "text", text: JSON.stringify(r.datos) }] };
+}

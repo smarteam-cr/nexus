@@ -55,6 +55,8 @@ describe("⛔ las comunicaciones de HubSpot", () => {
     const permitidos = new Set([
       "lib/memoria/cargar.ts",
       "lib/nexus-chat/lecturas-server.ts",
+      // El conector de Claude (fase 1, 2026-12-03): si una comunicación es de la cuenta pedida, por unaComunicacion (la puerta).
+      "lib/conector-claude/cuenta-server.ts",
       "lib/jobs/defs.ts",
       "lib/jobs/requisitos.ts",
       "lib/para-ti/fuentes/compromisos.ts",

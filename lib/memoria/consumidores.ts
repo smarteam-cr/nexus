@@ -52,6 +52,12 @@ export interface ConsumidorDeLaMemoria {
    * su material por espacio, sí: en resumen, nunca como transcripción. Sin destino, la memoria lee todas las del proyecto.
    */
   destino?: DestinoDeDocumento;
+  /**
+   * Cuántas veces los topes de siempre lee este lector (lib/memoria/armar.ts › `topesDeLasPartes`). Sin decirlo, 1: los
+   * topes están hechos para un prompt. El conector de Claude lee más: la ficha recortada a 2.000 caracteres fue lo que
+   * Claude echó de menos en la fase 0 (docs/plan-conector-claude.md › «Lo que mostró la fase 0»).
+   */
+  escalaDeLosTopes?: number;
   /** Los archivos que llaman al cargador con este lector. */
   archivos: readonly string[];
   motivo: string;
@@ -250,9 +256,12 @@ export const CONSUMIDORES_DE_LA_MEMORIA: Readonly<Record<LectorDeMemoria, Consum
     // interno, como el chat de Nexus. Nunca el cliente.
     alcance: "interno",
     excluirOrigenes: [],
+    // El triple que un prompt (fase 1): unos 38.000 caracteres de la cuenta y 27.000 de un proyecto, que caben de sobra
+    // en lo que recibe Claude (unos 150.000 en claude.ai, 25.000 tokens en Claude Code).
+    escalaDeLosTopes: 3,
     archivos: ["lib/conector-claude/herramientas-server.ts"],
     motivo:
-      "Nexus como conector de Claude (fase 0, 2026-11-23, docs/plan-conector-claude.md): lo que Nexus sabe de la cuenta («memoria_de_la_cuenta») y de un proyecto, para que el Claude de la persona converse con lo que ya se sabe.",
+      "Nexus como conector de Claude (fase 0, 2026-11-23; fase 1, 2026-12-03, docs/plan-conector-claude.md): lo que Nexus sabe de la cuenta («memoria_de_la_cuenta») y de un proyecto, para que el Claude de la persona converse con lo que ya se sabe. Con los topes al triple.",
   },
   escala: {
     pieza: null,

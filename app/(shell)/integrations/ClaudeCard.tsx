@@ -32,11 +32,13 @@ interface Props {
   gasto: GastoDeClaude | null;
   /** `false` si la tabla del medidor todavía no existe en esta base. */
   medidorListo: boolean;
+  /** Quien mira tiene la celda del conector de Claude: ve el enlace a «Conexiones con Claude». */
+  veConexiones?: boolean;
 }
 
 const miles = (n: number) => n.toLocaleString("es-CR");
 
-export default function ClaudeCard({ gasto, medidorListo }: Props) {
+export default function ClaudeCard({ gasto, medidorListo, veConexiones = false }: Props) {
   return (
     <TarjetaDeConexion
       nombre="Claude"
@@ -53,13 +55,20 @@ export default function ClaudeCard({ gasto, medidorListo }: Props) {
           : "El detalle está reservado a los roles de costos"
       }
       accion={
-        gasto ? (
-          <Link
-            href="/integrations/gasto-ia"
-            className="text-[13px] font-semibold text-brand hover:text-brand-light"
-          >
-            Ver el gasto
-          </Link>
+        gasto || veConexiones ? (
+          <span className="flex items-center gap-4">
+            {gasto && (
+              <Link href="/integrations/gasto-ia" className="text-[13px] font-semibold text-brand hover:text-brand-light">
+                Ver el gasto
+              </Link>
+            )}
+            {/* El conector de Claude (fase 1): el Claude de cada persona leyendo Nexus. */}
+            {veConexiones && (
+              <Link href="/integrations/claude-connections" className="text-[13px] font-semibold text-brand hover:text-brand-light">
+                Conexiones con Claude
+              </Link>
+            )}
+          </span>
         ) : undefined
       }
     >

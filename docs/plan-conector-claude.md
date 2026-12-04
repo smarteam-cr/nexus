@@ -454,6 +454,31 @@ En producción ese pool es el de toda la app: la fase 1 necesita un tope de lect
 - **Antes:** la mejora 1 de la evaluación (cerrar las lecturas de reuniones que se saltan el lugar único).
 - **Prueba:** Elías lo conecta desde claude.ai, la app de escritorio y el teléfono, y hace 10 preguntas reales.
 
+#### Lo que quedó de la fase 1 (3 dic, rama `claude/conector-claude-fase-1-b963d9`, sin deploy)
+
+**La puerta** (`lib/conector-claude/oauth.ts` puro, `conexiones-server.ts`, rutas en `app/oauth/` y `app/.well-known/`):
+metadatos del recurso (en `/.well-known/oauth-protected-resource` y con la ruta, `/…/api/mcp`) y del servidor
+(`/.well-known/oauth-authorization-server`, con S256, clientes públicos, la identidad publicada e `iss`); la pantalla de
+permiso en `/oauth/authorize` con el login de siempre (el portero guarda el pedido en una cookie de 10 minutos mientras
+la persona entra, y `/oauth/continue` lo trae de vuelta); el canje y el refresco en `/oauth/token`; la revocación en
+`/oauth/revoke`; el registro en `/oauth/register`, cerrado y sin guardar nada. La identidad publicada se baja solo de
+claude.ai o claude.com. Detalle de las decisiones: DECISIONS «Nexus como conector de Claude».
+
+**Las diez lecturas**, en `herramientas-server.ts` (cuentas, memoria, reuniones, búsqueda, una reunión, verificar una
+cita), `documentos-server.ts` (`documento`) y `cuenta-server.ts` (tareas, preventa, negocios y personas). Todas con
+`readOnlyHint`, una cuenta por llamada, verificada con `exigirCliente`, y las reuniones por la regla única de pertenencia.
+
+**Lo que `documento` no cubre todavía:** el borrador de La escala y de la propuesta (se leen solo publicadas), la
+versión presentada del diagnóstico (`VersionDeDocumento`), los cuestionarios, el perfil de puesto y el plan general. La
+`preventa` da las sesiones de la guía con su objetivo, no las preguntas que arma la IA al abrir la guía (esa lectura
+junta mucho y no se probó que no escriba).
+
+**Topes y registro** (`topes-server.ts`): 3 llamadas a la vez, una sola lectura de la memoria; 30 por minuto y 300 por
+día por persona; una fila por llamada en `LlamadaDelConector`.
+
+**SQL:** `scripts/sql/2026-12-03-conector-de-claude.sql` (dos tablas con RLS). Aplicado en la base local y en
+`nexus_test`; **no en producción**.
+
 ### Fase 2 · Piloto de dos semanas con tres personas (sin código)
 
 - Elías, una CSE y alguien de Ventas.

@@ -130,6 +130,7 @@ export default async function IntegrationsPage({
   /* El medidor puede no existir todavía (su migración es aditiva y puede llegar después del
      deploy). Solo se puede afirmar que falta cuando SÍ se lo fue a buscar. */
   const medidorListo = !puedeVerGasto || resumen !== null;
+  const veConexionesDeClaude = await can(ctx.teamMember, "conectorClaude", "usar");
   /* Ídem Odoo: el detalle es `isCostosRole` (SOLO SUPER_ADMIN) con redirect ANTES de la query, así
      que el estado se consulta solo si el rol lo permite. Ver `OdooCard`. */
   const estadoDeOdoo: EstadoDeOdoo | null = puedeVerGasto
@@ -253,7 +254,7 @@ export default async function IntegrationsPage({
           {/* Claude — el motor de IA. Es la integración MÁS usada del producto (~30 caminos) y
               era la única que no aparecía acá; su gasto vivía en una pantalla que hay que saber
               que existe. */}
-          <ClaudeCard gasto={gastoDeClaude} medidorListo={medidorListo} />
+          <ClaudeCard gasto={gastoDeClaude} medidorListo={medidorListo} veConexiones={veConexionesDeClaude} />
 
           {/* Odoo — el ERP del que salen las facturas de cobranza. Su pantalla se mudó acá desde
               /settings, y sin esta tarjeta se quedaba sin ninguna entrada propia. */}

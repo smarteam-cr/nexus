@@ -173,6 +173,7 @@ export const SKELETON_COVERAGE: Record<string, Cobertura> = {
   // con un solo panel, esa herencia habría prometido un tercio de la pantalla.
   "integrations/odoo": { modo: "inherits", de: "integrations" },
   "integrations/gasto-ia": { modo: "own" },
+  "integrations/claude-connections": { modo: "own" },
   integrations: { modo: "own" },
   knowledge: { modo: "own" },
   agents: { modo: "own" },

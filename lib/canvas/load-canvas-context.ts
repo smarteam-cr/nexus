@@ -246,6 +246,12 @@ export async function loadCiclosAnterioresContext(
   );
 }
 
+/** El texto de un bloque de una FOTO publicada (no trae estado: lo publicado ya es lo confirmado). Lo usa el conector de
+ *  Claude para leer lo publicado sin pasar por las lecturas del portal (lib/conector-claude/documentos-server.ts). */
+export function textoDeUnBloque(b: { blockType: string; content: string | null; data: unknown }): string {
+  return blockToText({ ...b, status: "CONFIRMED" });
+}
+
 function blockToText(b: BlockLite): string {
   const data = (b.data ?? {}) as Record<string, unknown>;
   switch (b.blockType) {

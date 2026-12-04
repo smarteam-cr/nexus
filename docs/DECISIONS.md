@@ -17446,6 +17446,34 @@ revirtió.
   Queda un solo chat «Nexus» y el botón «Hablar con Nexus» se quita. El botón para pedirle un cambio a la IA se llama
   «✨ Mejorar con IA» en toda la app y abre siempre ese chat con la parte puesta. En los documentos del proyecto ya
   cambió el nombre; que abran el chat «Nexus» y no el del documento viene después.
+- **La fase 1 arranca solo lectura, con la puerta propia de Nexus** (Elías, 3 dic). El login de la primera conexión es el
+  de Google de siempre y Nexus emite sus propios tokens (la opción 2 del plan, §2.2). Las fases 3 y 4 (guardar notas y
+  proponer cambios) esperan: no se construyen. Lo que se decidió al construirla (rama `claude/conector-claude-fase-1-b963d9`):
+  - **Clientes de una lista cerrada, sin guardar clientes.** Se acepta la identidad publicada de Claude (un documento en
+    claude.ai o claude.com, que se baja sin seguir redirecciones y se valida) y el registro automático, que no guarda nada:
+    si todas las vueltas son las de Claude devuelve uno de dos ids fijos (`nexus-claude`, `nexus-claude-code`). *Por qué:*
+    la documentación de Claude no publica la dirección de la identidad de claude.ai (solo la de Claude Code); sin registro,
+    claude.ai podría no conectar. Un registro que solo acepta las vueltas de Claude no le sirve a nadie más: el código
+    siempre vuelve a Claude.
+  - **Los tokens, opacos y por huella.** Acceso de 1 hora, refresco de 30 días que se renueva en cada uso. Se guardan las
+    huellas de TODOS los refrescos usados: cualquiera que vuelve corta la conexión entera (es un token robado), salvo el
+    último dentro del minuto (Claude puede refrescar dos veces casi a la vez). *Por qué:* recordando solo el último, un
+    ladrón que refresca dos veces antes que la persona se quedaba con la conexión (la revisión del 3 dic). En cada llamada
+    se vuelve a mirar a la persona por el id de su `AppUser`: del equipo, activa y con la celda. *Por qué:* «Cortar»
+    tiene que valer desde la próxima llamada, y sacar la celda también.
+  - **La celda `conectorClaude.usar`**, ningún rol la trae: solo SUPER_ADMIN. Elías la da por persona en Equipo.
+  - **Topes:** 3 llamadas del conector a la vez y una sola lectura de la memoria (abría las 10 conexiones del pool); 30 por
+    minuto y 300 por día por persona, contadas del registro (`LlamadaDelConector`, una fila por llamada sin el contenido).
+    Las frenadas (por el tope o por «Nexus está ocupado») se anotan pero no cuentan: si no, un Claude que reintenta no
+    salía nunca del bloqueo.
+  - **Los mismos permisos que la pantalla:** la propuesta comercial (trae su inversión) solo con `ventas.read`, como los
+    montos de los negocios; La escala y la preventa solo con `preventa.read`.
+  - **La memoria del conector, al triple** de los topes de un prompt (`escalaDeLosTopes` del lector, lib/memoria). *Por
+    qué:* en la fase 0 Claude dijo tres veces que la ficha le llegaba recortada.
+  - **Lo publicado se lee de la columna de la foto**, con los normalizadores puros: nunca por las lecturas del portal, que
+    piden el token del cliente, anotan el uso y crean la foto si falta. Y solo si el cliente lo ve HOY: «Dejar de
+    compartir» vacía el campo de publicación del proyecto y deja la foto; con el campo vacío no está publicado. Qué pieza
+    ve el cliente sale de la lista única (`lib/pieces/registry.ts`, `clientFacing`).
 
 ## El Resumen con mejor criterio: el problema que cruza equipos, cada equipo con su peso y la cuenta con tus cifras (2026-11-24)
 
