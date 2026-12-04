@@ -23,7 +23,9 @@ import {
 } from "./diagramas";
 import { HISTORIA_DE_EJEMPLO, MODELO_DE_EJEMPLO, SECUENCIA_DE_EJEMPLO } from "./ejemplo";
 import { historiaDe, modeloDe } from "./secciones";
-import caso from "./__fixtures__/cemaco.json";
+import { leerCasoDeCemaco } from "./__fixtures__/cemaco";
+
+const caso = leerCasoDeCemaco();
 
 /** ¿Algún punto del tramo cae ADENTRO de la caja (no en su borde)? Muestrea cada 2 px. */
 function cruza(a: { x: number; y: number }, b: { x: number; y: number }, c: Caja): boolean {
@@ -349,6 +351,20 @@ describe("el caso real de Cemaco", () => {
 
     it("cabe en el ancho del PDF sin achicarse", () => {
       expect(g.ancho).toBeLessThanOrEqual(ANCHO_DEL_PDF);
+    });
+    it("⛔ una palabra que no cabe en una flecha corta no se corta con «…»: el rótulo sube encima de las cajas, entero", () => {
+      /* La edición que la pone en rojo: volver a partir el rótulo solo al ancho del hueco (salía «actualizac…»). */
+      const conLarga = historiaDe({ ...caso.la_historia, caminos: (caso.la_historia.caminos as Record<string, string>[]).map((c, i) => (i === 0 ? { ...c, rotulo: "actualización de inventario" } : c)) });
+      const g2 = geometriaDeLaHistoria(conLarga);
+      const delCamino = g2.rotulos.filter((r) => r.tipo === "camino");
+      expect(delCamino.filter((r) => r.texto.includes("…"))).toEqual([]);
+      const suyo = delCamino.filter((r) => /actualización|inventario/.test(r.texto));
+      expect(suyo.map((r) => r.texto).join(" ")).toBe("actualización de inventario");
+      // Encima de las dos cajas que une (los pasos 1 y 2), centrado en la flecha.
+      const [uno, dos] = ["1", "2"].map((n) => g2.cajas.find((c) => c.numero === n)!);
+      for (const r of suyo) expect(cajaDelRotulo(r).y + cajaDelRotulo(r).h).toBeLessThanOrEqual(Math.min(uno.y, dos.y));
+      expect(rotulosSobreCajas(g2)).toEqual([]);
+      expect(rotulosAfuera(g2)).toEqual([]);
     });
   });
 });

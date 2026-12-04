@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest";
 import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
 import { CLAVE_DE_LO_QUE_FALTA } from "@/lib/landing/lo-que-falta";
-import caso from "@/lib/diseno-integracion/__fixtures__/cemaco.json";
+import { tramasDe } from "@/lib/diseno-integracion/secciones";
+import { leerCasoDeCemaco } from "@/lib/diseno-integracion/__fixtures__/cemaco";
 import {
   CLAVE_DEL_RECORRIDO,
   conExplicaciones,
@@ -17,14 +18,18 @@ import {
   jsonCanonico,
   LARGO_DE_LA_EXPLICACION,
   leerExplicaciones,
+  leerRespuestaDelRecorrido,
   pedidoDelRecorrido,
   porExplicar,
   REGLAS_DEL_RECORRIDO,
+  seccionDeLaFila,
   TOPE_DEL_CONTENIDO,
   textoDeLaExplicacion,
   vigentes,
   type SeccionParaExplicar,
 } from "./explicaciones";
+
+const caso = leerCasoDeCemaco();
 
 const seccion = (key: string, data: unknown, titulo?: string): SeccionParaExplicar => {
   const d = DISENO_INTEGRACION_DEF_BY_KEY[key];
@@ -42,7 +47,44 @@ describe("el pedido a la IA", () => {
     expect(pedido).toContain("Secciones a explicar (2):");
     expect(pedido).toContain("### key: tramas\nTítulo: Las tramas\nPara qué sirve: Cada trama con su operación");
     expect(pedido).toContain("Cómo se escribe (guía; sus ejemplos son de otros clientes): LAS TRAMAS");
-    expect(pedido).toContain('"id":"T1"');
+  });
+
+  it("⛔ las CINCO tramas de Cemaco llegan nombradas, cada una con su estado, operación, dirección y si falla (no un tercio del JSON)", () => {
+    /* La edición que la pone en rojo: volver a mandar el JSON crudo cortado a un tope (llegaban T1 y T2, sin aviso). */
+    for (const t of tramasDe(caso.tramas).tramas) {
+      expect(pedido).toContain(`- ${t.id}: ${t.nombre} · estado: ${t.estado} · operación: ${t.operacion} · dirección: ${t.direccion}`);
+    }
+    expect(pedido).toContain("tramas (5):");
+    expect(pedido).toContain("T5: Una nota de crédito actualiza el monto del negocio o lo mueve a Perdido");
+    expect(pedido).toContain("si falla: ⚠️ Por definir");
+    // Sin los mensajes de ejemplo ni el mapeo campo por campo: no son lo que hay que explicar.
+    expect(pedido).not.toContain("id_cliente");
+    expect(pedido).not.toContain("transformacion");
+    expect(pedido).not.toContain("recortado");
+  });
+
+  it("el modelo y la historia de Cemaco van resumidos y enteros: cada objeto con su llave y el central, cada paso y cada camino", () => {
+    const modelo = contenidoParaExplicar(caso.modelo_de_objetos);
+    expect(modelo).toContain("objetos (5):");
+    expect(modelo).toContain("- Negocio · tipo: estándar · llave: Número de transacción (único)");
+    expect(modelo).toMatch(/- Negocio · .*· central: sí/);
+    expect(modelo).toContain("asociaciones (5):");
+    expect(modelo).toContain("- Factura contiene Producto · cardinalidad: 1 a N");
+    const historia = contenidoParaExplicar(caso.la_historia);
+    expect(historia).toContain("persona: Ana");
+    expect(historia).toContain("pasos (7):");
+    expect(historia).toContain("- paso: 7 · etapa: La siguiente compra · sistema: Ana · Marketing le escribe a Ana con contexto");
+    expect(historia).toContain("caminos (7):");
+    expect(historia).toContain("- 7 → 1 · próxima visita impulsada por campaña");
+  });
+
+  it("una tabla va con sus columnas y una fila por renglón, cada celda recortada", () => {
+    const t = contenidoParaExplicar({ intro: "Las etapas.", columnas: [{ titulo: "Etapa" }, { titulo: "Quién la mueve" }], filas: [{ celdas: ["Ganado", "x".repeat(400)] }, { celdas: ["Perdido", "HubSpot"] }] });
+    expect(t).toContain("intro: Las etapas.\ncolumnas: Etapa | Quién la mueve\nfilas (2):\n- Ganado | xxx");
+    expect(t).toContain("- Perdido | HubSpot");
+    expect(t).not.toContain("x".repeat(200));
+    // Las columnas sembradas sin filas: se dice que no tiene filas.
+    expect(contenidoParaExplicar({ columnas: [{ titulo: "Fecha" }], filas: [] })).toBe("columnas: Fecha\nfilas (0)");
   });
 
   it("lo que le falta va aparte, y la marca interna no viaja en el contenido", () => {
@@ -57,11 +99,27 @@ describe("el pedido a la IA", () => {
     expect(contenidoParaExplicar(null)).toBe("(vacía)");
   });
 
-  it("el contenido y la guía van recortados: un documento enorme no hace un pedido enorme", () => {
-    const larga = { intro: "x".repeat(TOPE_DEL_CONTENIDO * 3) };
-    expect(contenidoParaExplicar(larga).length).toBe(TOPE_DEL_CONTENIDO);
+  it("el contenido y la guía van recortados, y el corte SE AVISA: un documento enorme no hace un pedido enorme", () => {
+    const larga = { otra: "x".repeat(TOPE_DEL_CONTENIDO * 3) };
+    const c = contenidoParaExplicar(larga);
+    expect(c.length).toBe(TOPE_DEL_CONTENIDO);
+    expect(c.endsWith("(recortado: la sección sigue)")).toBe(true);
     const p = pedidoDelRecorrido({ documento: "D", cliente: "C", secciones: [{ ...seccion("tramas", larga), guia: "g".repeat(5000) }] });
     expect(p.length).toBeLessThan(TOPE_DEL_CONTENIDO + 1500);
+  });
+
+  it("⛔ si las tramas no caben, se cortan por tramas ENTERAS y se dice cuántas hay en total", () => {
+    const una = (caso.tramas.tramas as Record<string, unknown>[])[0];
+    const muchas = { intro: "Muchas.", tramas: Array.from({ length: 40 }, (_, i) => ({ ...una, id: `T${i + 1}` })) };
+    const c = contenidoParaExplicar(muchas);
+    expect(c.length).toBeLessThanOrEqual(TOPE_DEL_CONTENIDO);
+    expect(c).toContain("tramas (40):");
+    const van = c.split("\n").filter((l) => l.startsWith("- T")).length;
+    expect(van).toBeGreaterThan(3);
+    expect(van).toBeLessThan(40);
+    expect(c).toContain(`de las 40 tramas van solo las primeras ${van}: la sección tiene 40 en total.`);
+    // Ninguna va a medias: cada renglón termina con lo último de su trama.
+    for (const l of c.split("\n").filter((x) => x.startsWith("- T"))) expect(l).toMatch(/datos que mapea: 6$/);
   });
 
   it("⛔ las reglas: 2 a 4 frases, solo lo que dice la sección y lo que le falta, sin inventar ni contradecir, y JSON", () => {
@@ -74,6 +132,36 @@ describe("el pedido a la IA", () => {
 });
 
 describe("la respuesta de la IA", () => {
+  const completa = JSON.stringify({
+    explicaciones: [
+      { key: "tramas", texto: "Las cinco tramas llevan los datos del ERP a HubSpot; falta definir qué pasa si fallan." },
+      { key: "modelo_de_objetos", texto: "El negocio es el centro del modelo, con su llave única por transacción." },
+      { key: "la_historia", texto: "La historia sigue una compra de Ana desde la tienda hasta HubSpot." },
+    ],
+  });
+
+  it("entera, con texto o cerco alrededor: se lee tal cual", () => {
+    expect(leerRespuestaDelRecorrido(`Aquí va:\n\`\`\`json\n${completa}\n\`\`\``)).toEqual({ respuesta: JSON.parse(completa), cortada: false });
+    expect(leerRespuestaDelRecorrido("sin json")).toEqual({ respuesta: {}, cortada: false });
+  });
+
+  it("⛔ cortada a media entrada: se quedan las que llegaron ENTERAS y la de a medias se descarta (nunca media explicación)", () => {
+    /* La edición que la pone en rojo: volver a `parseObject`, que con el cierre perdido devuelve {} y se pierde todo. */
+    const corte = completa.indexOf("La historia sigue") + 12;
+    const r = leerRespuestaDelRecorrido(completa.slice(0, corte));
+    expect(r.cortada).toBe(true);
+    expect(leerExplicaciones(r.respuesta, ["tramas", "modelo_de_objetos", "la_historia"])).toEqual({
+      tramas: "Las cinco tramas llevan los datos del ERP a HubSpot; falta definir qué pasa si fallan.",
+      modelo_de_objetos: "El negocio es el centro del modelo, con su llave única por transacción.",
+    });
+    // Con un «}» dentro del texto cortado, igual se corta en la última entrada cerrada.
+    const conLlave = JSON.stringify({ explicaciones: [{ key: "tramas", texto: "Una explicación que sí llegó entera, completa." }, { key: "otra", texto: "Con una llave } a medias y" }] });
+    const r2 = leerRespuestaDelRecorrido(conLlave.slice(0, conLlave.length - 8));
+    expect(leerExplicaciones(r2.respuesta, ["tramas", "otra"])).toEqual({ tramas: "Una explicación que sí llegó entera, completa." });
+    // Cortada antes de cerrar la primera: nada.
+    expect(leerRespuestaDelRecorrido(completa.slice(0, 40))).toEqual({ respuesta: {}, cortada: true });
+  });
+
   it("se queda con lo pedido, limpio: sin markdown ni viñetas, sin repetidos, y descarta lo vacío", () => {
     const r = leerExplicaciones(
       {
@@ -139,7 +227,19 @@ describe("la caché por la huella del contenido", () => {
     expect(vigentes([secciones[0], editado], guardadas)).toEqual({ tramas: "Explica las tramas." });
   });
 
-  it("al guardar, suma lo nuevo y quita lo de secciones que ya no están; tolera basura", () => {
+  it("la pantalla y el servidor sacan la MISMA huella de la misma fila: el título que manda y la data del bloque CARD", () => {
+    /* La edición que la pone en rojo: que la pantalla o el servidor armen el título o la data por su cuenta (todas las
+       secciones quedarían «desfasadas» y el recorrido sin la IA). */
+    const fila = { titleOverride: null, label: "tramas", labelDeLaDefinicion: "Las tramas", blocks: [{ blockType: "TEXT", order: 0, data: { otra: 1 } }, { blockType: "CARD", order: 1, data: caso.tramas }] };
+    expect(seccionDeLaFila(fila)).toEqual({ titulo: "Las tramas", data: caso.tramas });
+    // El servidor pide solo el CARD (sin `blockType`): misma huella.
+    expect(huellaDeLaSeccion(seccionDeLaFila({ ...fila, blocks: [{ order: 1, data: caso.tramas }] }))).toBe(huellaDeLaSeccion(seccionDeLaFila(fila)));
+    expect(huellaDeLaSeccion(seccionDeLaFila(fila))).toBe(huellaDeLaSeccion(s1));
+    expect(seccionDeLaFila({ ...fila, titleOverride: "  Las tramas de Cemaco " }).titulo).toBe("Las tramas de Cemaco");
+    expect(seccionDeLaFila({ titleOverride: null, label: "Mi sección", blocks: [] })).toEqual({ titulo: "Mi sección", data: null });
+  });
+
+  it("al guardar, suma lo nuevo y quita SOLO lo de secciones que ya no existen (una oculta sigue existiendo); tolera basura", () => {
     const en = "2026-12-04T10:00:00.000Z";
     const antes = conExplicaciones([], { tramas: { huella: "a", texto: "Vieja de tramas.", en }, borrada: { huella: "b", texto: "De una sección que se borró.", en } }, ["tramas", "borrada"]);
     const despues = conExplicaciones(antes, { modelo_de_objetos: { huella: "c", texto: "Del modelo.", en } }, ["tramas", "modelo_de_objetos"]);

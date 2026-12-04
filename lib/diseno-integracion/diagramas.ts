@@ -489,9 +489,22 @@ export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometr
       /* Una flecha corta entre dos cajas: el rótulo va encima de la flecha, partido en renglones que caben en el hueco (con
          más de tres, la mitad va debajo). Nunca se monta sobre las cajas. */
       const max = Math.max(6, Math.floor((hueco.x2 - hueco.x1 - 8) / ancho1));
+      const cx = (hueco.x1 + hueco.x2) / 2;
+      const masLarga = Math.max(...limpio(texto).split(" ").map((p) => p.length));
+      if (masLarga > max) {
+        /* Una palabra que no cabe en el hueco («actualización» en 84 px) no se corta con «…»: el rótulo sube ENCIMA de las
+           dos cajas (o baja debajo de ellas), con el ancho que necesite, centrado en la flecha y sin pisar ninguna caja. */
+        const lineas = partirConTope(texto, Math.max(masLarga, 16), 3);
+        const arribaDeLasCajas = Math.min(desde.y, hasta.y) - 6;
+        const abajoDeLasCajas = Math.max(desde.y + desde.h, hasta.y + hasta.h) + 16;
+        porUbicar.push([
+          lineas.map((t, k) => ({ ...base, x: cx, y: arribaDeLasCajas - (lineas.length - 1 - k) * 13, texto: t, ancla: "middle" as const })),
+          lineas.map((t, k) => ({ ...base, x: cx, y: abajoDeLasCajas + k * 13, texto: t, ancla: "middle" as const })),
+        ]);
+        continue;
+      }
       const partes = partirConTope(texto, max, 6);
       const arriba = partes.length <= 3 ? partes.length : Math.ceil(partes.length / 2);
-      const cx = (hueco.x1 + hueco.x2) / 2;
       porUbicar.push([
         partes.map((t, k) => ({ ...base, x: cx, y: k < arriba ? hueco!.y - 8 - (arriba - 1 - k) * 13 : hueco!.y + 17 + (k - arriba) * 13, texto: t, ancla: "middle" as const })),
       ]);

@@ -5,6 +5,9 @@
  *     en la entry `__recorrido` de la copia sin tocar `contentUpdatedAt`, medido con el `agentSlug` del tipo;
  *   · la segunda apertura no gasta; si una sección cambia, se pide SOLO esa y las demás salen de la caché;
  *   · si la IA falla, responde lo que hay en la caché y `parcial` (la pantalla se queda con el respaldo);
+ *   · ocultar y volver a mostrar una sección no vuelve a gastar; una respuesta cortada guarda lo que llegó entero, y tras
+ *     una corrida a medias la siguiente apertura no vuelve a pagar (el freno);
+ *   · con la huella de la pantalla, la sección que en la base dice otra cosa no se explica (`desfasadas`);
  *   · la copia de otro cliente no se alcanza (404 por el proyecto propio, 403 por el ajeno) y sin `asistente.read`, 403.
  * Correr con la base local: `npx vitest run --project integration lib/artefactos/recorrido.int.test.ts`.
  */
@@ -14,7 +17,14 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn, revalidateTag: () => {} }));
 
 /* La IA simulada: guarda cada pedido (y con qué contexto del medidor llegó) y responde una explicación por key pedida. */
-const ia = vi.hoisted(() => ({ pedidos: [] as { model: string; user: string; ctx: unknown }[], falla: false }));
+const ia = vi.hoisted(() => ({
+  pedidos: [] as { model: string; user: string; ctx: unknown }[],
+  falla: false,
+  /** Responde solo las primeras N keys pedidas (null: todas). */
+  soloKeys: null as number | null,
+  /** La respuesta llega cortada por los tokens, a media última entrada. */
+  cortada: false,
+}));
 vi.mock("@/lib/anthropic", async (original) => {
   const { contextoDeIA } = await import("@/lib/ai/contexto-de-corrida");
   return {
@@ -26,8 +36,10 @@ vi.mock("@/lib/anthropic", async (original) => {
           ia.pedidos.push({ model: pedido.model, user, ctx: contextoDeIA() });
           if (ia.falla) throw new Error("La IA no respondió");
           const keys = [...user.matchAll(/### key: (\S+)/g)].map((m) => m[1]);
-          const explicaciones = keys.map((key) => ({ key, texto: `Explicación de ${key} para este cliente, en palabras simples (vuelta ${ia.pedidos.length}).` }));
-          return { content: [{ type: "text", text: JSON.stringify({ explicaciones }) }] };
+          const explicaciones = keys.slice(0, ia.soloKeys ?? keys.length).map((key) => ({ key, texto: `Explicación de ${key} para este cliente, en palabras simples (vuelta ${ia.pedidos.length}).` }));
+          const text = JSON.stringify({ explicaciones });
+          if (ia.cortada) return { content: [{ type: "text", text: text.slice(0, text.length - 30) }], stop_reason: "max_tokens" };
+          return { content: [{ type: "text", text }], stop_reason: "end_turn" };
         },
       },
     }),
@@ -57,15 +69,18 @@ vi.mock("@/lib/auth/api-guards", async (importOriginal) => {
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { POST } from "@/app/api/projects/[projectId]/artefactos/[canvasId]/recorrido/route";
-import { CLAVE_DEL_RECORRIDO, explicacionesGuardadas, MODELO_DEL_RECORRIDO, ORIGEN_DEL_RECORRIDO } from "@/lib/recorridos/explicaciones";
-import caso from "@/lib/diseno-integracion/__fixtures__/cemaco.json";
+import { CLAVE_DEL_RECORRIDO, explicacionesGuardadas, huellaDeLaSeccion, MODELO_DEL_RECORRIDO, ORIGEN_DEL_RECORRIDO, seccionDeLaFila } from "@/lib/recorridos/explicaciones";
+import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
+import { leerCasoDeCemaco } from "@/lib/diseno-integracion/__fixtures__/cemaco";
 import { crearCopia } from "./copias-server";
+
+const caso = leerCasoDeCemaco();
 
 const pedir = async (projectId: string, canvasId: string, body: unknown = {}) => {
   const { NextRequest } = await import("next/server");
   const req = new NextRequest(new Request("http://localhost/x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
   const r = await POST(req as never, { params: Promise.resolve({ projectId, canvasId }) });
-  return { status: r.status, d: (await r.json()) as { explicaciones?: Record<string, string>; parcial?: boolean; error?: string } };
+  return { status: r.status, d: (await r.json()) as { explicaciones?: Record<string, string>; parcial?: boolean; desfasadas?: string[]; error?: string } };
 };
 
 /** Lo que dice una sección hoy: su bloque CARD (como lo deja la generación), reemplazado. */
@@ -88,9 +103,29 @@ async function empresa(nombre: string) {
 
 const keysPedidas = (user: string) => [...user.matchAll(/### key: (\S+)/g)].map((m) => m[1]);
 
+/** Oculta (o vuelve a mostrar) una sección con el ojo: el `hidden` de su entry en el Json de la copia. */
+async function ocultar(canvasId: string, key: string, hidden: boolean) {
+  const { sections } = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: canvasId }, select: { sections: true } });
+  const nuevas = (sections as { key: string }[]).map((e) => (e.key === key ? { ...e, hidden } : e));
+  await prisma.projectCanvas.update({ where: { id: canvasId }, data: { sections: nuevas as Prisma.InputJsonValue } });
+}
+
+/** Las huellas como las saca la pantalla: de la fila (título, label de la definición y bloques), con la misma función. */
+async function huellasDeLaPantalla(canvasId: string): Promise<Record<string, string>> {
+  const filas = await prisma.canvasSection.findMany({
+    where: { canvasId },
+    select: { key: true, label: true, titleOverride: true, blocks: { select: { blockType: true, order: true, data: true } } },
+  });
+  return Object.fromEntries(
+    filas.map((f) => [f.key, huellaDeLaSeccion(seccionDeLaFila({ titleOverride: f.titleOverride, label: f.label, labelDeLaDefinicion: DISENO_INTEGRACION_DEF_BY_KEY[f.key]?.label, blocks: f.blocks }))]),
+  );
+}
+
 beforeEach(() => {
   ia.pedidos = [];
   ia.falla = false;
+  ia.soloKeys = null;
+  ia.cortada = false;
   acceso.noAbre = new Set();
   acceso.celdas = new Set(["asistente.read"]);
 });
@@ -154,6 +189,65 @@ describe("las explicaciones del recorrido", () => {
     expect(r.d.explicaciones?.modelo_de_objetos).toContain("(vuelta 1)");
     const fila = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: canvasId }, select: { sections: true } });
     expect(explicacionesGuardadas(fila.sections).tramas.texto).toContain("(vuelta 1)");
+  });
+
+  it("ocultar una sección y volver a mostrarla no vuelve a gastar: su explicación queda guardada mientras la sección exista", async () => {
+    /* La edición que la pone en rojo: al guardar, quitar de la caché las explicaciones de las secciones que no se recorren
+       (las ocultas) en vez de solo las que ya no existen. */
+    const { p, canvasId } = await empresa("Cemaco (test)");
+    await pedir(p.id, canvasId);
+    await ocultar(canvasId, "tramas", true);
+    await escribir(canvasId, "modelo_de_objetos", { ...caso.modelo_de_objetos, intro: "Con la Factura nueva." });
+    const conOculta = await pedir(p.id, canvasId);
+    expect(ia.pedidos).toHaveLength(2);
+    expect(keysPedidas(ia.pedidos[1].user)).toEqual(["modelo_de_objetos"]);
+    expect(conOculta.d.explicaciones?.tramas).toBeUndefined();
+
+    await ocultar(canvasId, "tramas", false);
+    const otraVez = await pedir(p.id, canvasId);
+    expect(ia.pedidos).toHaveLength(2);
+    expect(otraVez.d.explicaciones?.tramas).toContain("(vuelta 1)");
+  });
+
+  it("⛔ una respuesta cortada guarda las explicaciones que llegaron enteras; y con secciones sin explicar, la siguiente apertura no vuelve a pagar (freno)", async () => {
+    const { p, canvasId } = await empresa("Cemaco (test)");
+    ia.cortada = true;
+    const primera = await pedir(p.id, canvasId);
+    expect(ia.pedidos).toHaveLength(1);
+    const pedidas = keysPedidas(ia.pedidos[0].user);
+    const llegaron = Object.keys(primera.d.explicaciones ?? {});
+    expect(primera.d.parcial).toBe(true);
+    // Todas menos la última, la que se cortó a medias (que no se guarda a medias).
+    expect(llegaron.sort()).toEqual(pedidas.slice(0, -1).sort());
+    const fila = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: canvasId }, select: { sections: true } });
+    expect(Object.keys(explicacionesGuardadas(fila.sections)).sort()).toEqual(llegaron.sort());
+
+    // Reabrir enseguida: la que falta no se vuelve a pedir (se queda el respaldo), lo guardado sale igual.
+    ia.cortada = false;
+    const segunda = await pedir(p.id, canvasId);
+    expect(ia.pedidos).toHaveLength(1);
+    expect(segunda.d.parcial).toBe(true);
+    expect(Object.keys(segunda.d.explicaciones ?? {}).sort()).toEqual(llegaron.sort());
+  });
+
+  it("⛔ con la huella de la pantalla: la sección que en la base dice otra cosa no se explica (ni se paga); las que coinciden, sí", async () => {
+    /* La edición que la pone en rojo: ignorar `huellas` (se explicaría el texto viejo mientras la edición no llegó). */
+    const { p, canvasId } = await empresa("Cemaco (test)");
+    const huellas = await huellasDeLaPantalla(canvasId);
+    const r = await pedir(p.id, canvasId, { huellas: { ...huellas, tramas: "otra-huella" } });
+    expect(r.status).toBe(200);
+    expect(r.d.desfasadas).toEqual(["tramas"]);
+    expect(r.d.explicaciones?.tramas).toBeUndefined();
+    expect(keysPedidas(ia.pedidos[0].user)).not.toContain("tramas");
+    expect(r.d.explicaciones?.modelo_de_objetos).toContain("(vuelta 1)");
+
+    // La pantalla y el servidor sacan la misma huella de las mismas filas: ninguna desfasada.
+    const bien = await pedir(p.id, canvasId, { huellas });
+    expect(bien.d.desfasadas).toEqual([]);
+    expect(bien.d.explicaciones?.tramas).toContain("(vuelta 2)");
+    expect(ia.pedidos).toHaveLength(2);
+    // Un cuerpo con huellas mal formadas: 400.
+    expect((await pedir(p.id, canvasId, { huellas: { tramas: 3 } })).status).toBe(400);
   });
 
   it("⛔ la copia de otro cliente no se alcanza (404 por el propio, 403 por el ajeno), sin la celda 403, y no se gasta", async () => {

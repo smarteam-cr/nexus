@@ -20,6 +20,7 @@ import { anthropic } from "@/lib/anthropic";
 import { MARKETING_AGENT_ID } from "../seed-data";
 import { contextoDeSmarteam } from "@/lib/smarteam/contexto";
 import { inspirationWindowStart } from "../queries";
+import { repairTruncatedJson } from "@/lib/ai/json-cortado";
 import {
   generatedContentIdeaSchema,
   generatedPillarSuggestionSchema,
@@ -140,42 +141,7 @@ export async function buildGenerationInput(): Promise<{
 // lib/business-cases/agent.ts, adaptado a objeto) + reparación LIFO si quedó
 // truncado por max_tokens.
 
-/**
- * Repara un JSON truncado (stop_reason=max_tokens): cierra comillas/objetos/
- * arrays abiertos en el orden CORRECTO usando una pila (el último abierto es
- * el primero en cerrarse) — a diferencia de un simple conteo de profundidad,
- * que cierra en el orden equivocado en cuanto hay un array anidado dentro de
- * un objeto (exactamente la forma de esta respuesta: contentIdeas[]/
- * pillarSuggestions[] dentro del objeto raíz). El último ítem incompleto queda
- * con campos truncados — lo descarta después el Zod per-item de
- * `normalizeCollection`, sin tumbar el resto de la tanda.
- */
-export function repairTruncatedJson(s: string): string | null {
-  const stack: Array<"{" | "["> = [];
-  let inStr = false;
-  let esc = false;
-  for (const ch of s) {
-    if (esc) {
-      esc = false;
-      continue;
-    }
-    if (ch === "\\" && inStr) {
-      esc = true;
-      continue;
-    }
-    if (ch === '"') {
-      inStr = !inStr;
-      continue;
-    }
-    if (inStr) continue;
-    if (ch === "{" || ch === "[") stack.push(ch);
-    else if (ch === "}" || ch === "]") stack.pop();
-  }
-  if (stack.length === 0 && !inStr) return null; // nada que reparar
-  let suffix = inStr ? '"' : "";
-  for (let i = stack.length - 1; i >= 0; i--) suffix += stack[i] === "{" ? "}" : "]";
-  return s + suffix;
-}
+export { repairTruncatedJson };
 
 function tryParse(candidate: string): Record<string, unknown> | null {
   try {

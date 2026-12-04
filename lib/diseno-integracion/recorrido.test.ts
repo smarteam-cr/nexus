@@ -10,8 +10,10 @@ import { CLAVE_DE_LO_QUE_FALTA } from "@/lib/landing/lo-que-falta";
 import { explicarSeccion, pasosDelDocumento, type DefDelPaso } from "@/lib/recorridos/del-documento";
 import { EXPLICADORES_DEL_DISENO, explicarHistoria, explicarModelo, explicarTramas } from "./recorrido";
 import { HISTORIA_DE_EJEMPLO, MODELO_DE_EJEMPLO, SECUENCIA_DE_EJEMPLO } from "./ejemplo";
-import caso from "./__fixtures__/cemaco.json";
+import { leerCasoDeCemaco } from "./__fixtures__/cemaco";
 import { historiaVacia, modeloVacio, tramasVacias } from "./secciones";
+
+const caso = leerCasoDeCemaco();
 
 const def = (key: string): DefDelPaso => {
   const d = DISENO_INTEGRACION_DEF_BY_KEY[key];

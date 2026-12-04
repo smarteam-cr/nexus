@@ -1,5 +1,5 @@
 {
- "_origen": "Diseño de la integración generado por la IA en el proyecto «CEMACO» de Cemaco · Costa Rica (producción, 4 dic 2026), leído sin escribir. Contenido de diseño; el apellido de la persona de ejemplo y el nombre de la persona de TI del cliente se cambiaron por genéricos.",
+ "_origen": "Diseño de la integración generado por la IA en el proyecto «CEMACO» de Cemaco · Costa Rica (producción, 4 dic 2026), leído sin escribir. Contenido de diseño; el apellido de la persona de ejemplo y el nombre de la persona de TI del cliente se cambiaron por genéricos, y la cédula, los identificadores, los productos y los montos de los ejemplos, por valores neutros (4 dic).",
  "la_historia": {
   "intro": "Así viaja una compra desde la caja de Bebemundo hasta la vista 360 de un cliente en HubSpot.",
   "pasos": [
@@ -7,7 +7,7 @@
     "n": "1",
     "zona": "La compra en tienda",
     "titulo": "Ana compra en Bebemundo Escazú",
-    "detalle": "Presenta su cédula en caja. El cajero registra la venta: factura #TXN-00482, ₡38.500, dos artículos de la categoría Bebé > Accesorios pequeños > Cuidado del bebé.",
+    "detalle": "Presenta su cédula en caja. El cajero registra la venta: factura #TXN-0001, dos artículos de la categoría Bebé > Accesorios pequeños > Cuidado del bebé.",
     "sistema": "Ana"
    },
    {
@@ -35,7 +35,7 @@
     "n": "5",
     "zona": "El negocio en HubSpot",
     "titulo": "Se crea el negocio ganado",
-    "detalle": "Negocio «TXN-00482» · ₡38.500 · etapa Ganado. Queda asociado al contacto de Ana, a los dos productos y a la factura.",
+    "detalle": "Negocio «TXN-0001» · etapa Ganado. Queda asociado al contacto de Ana, a los dos productos y a la factura.",
     "sistema": "HubSpot"
    },
    {
@@ -108,7 +108,7 @@
     "campos": "Nombre · Apellido · Teléfono · Tienda de creación · Fecha de afiliación",
     "centro": "",
     "nombre": "Contacto",
-    "ejemplo": "Ana · cédula 1-0482-0001 · Bebemundo Escazú"
+    "ejemplo": "Ana · documento 000-000 · Bebemundo Escazú"
    },
    {
     "tipo": "estándar",
@@ -124,7 +124,7 @@
     "campos": "Número de transacción · Monto · Etapa (Ganado/Perdido) · Tienda",
     "centro": "sí",
     "nombre": "Negocio",
-    "ejemplo": "TXN-00482 · ₡38.500 · Ganado · Bebemundo Escazú"
+    "ejemplo": "TXN-0001 · Ganado · Bebemundo Escazú"
    },
    {
     "tipo": "estándar",
@@ -132,7 +132,7 @@
     "campos": "Número de factura · Tienda · Caja · Cajero · Fecha · Monto total · IVA · histórico_semacolones",
     "centro": "",
     "nombre": "Factura",
-    "ejemplo": "TXN-00482 · Caja 3 · 3-dic-2026 · ₡38.500"
+    "ejemplo": "TXN-0001 · Caja 3 · 3-dic-2026"
    },
    {
     "tipo": "estándar",
@@ -140,7 +140,7 @@
     "campos": "SKU · Descripción · Categoría nivel 1-4 · Proveedor · Precio unitario",
     "centro": "",
     "nombre": "Producto",
-    "ejemplo": "SKU-7821 · Humidificador · Bebé > Accesorio pequeño > Cuidado del bebé"
+    "ejemplo": "SKU-0001 · Artículo de ejemplo · Bebé > Accesorio pequeño > Cuidado del bebé"
    }
   ],
   "asociaciones": [
@@ -221,7 +221,7 @@
     "estado": "en construcción",
     "nombre": "El cliente del ERP crea o actualiza el contacto o empresa en HubSpot",
     "reglas": "Si el tipo es jurídico, el objeto destino es Empresa; si es físico, es Contacto.\nLa clasificación físico/jurídico la resuelve el ERP antes de enviar; no se usa un workflow en HubSpot para este paso.\nEl correo de facturación electrónica va en un campo de correo adicional, no en el campo de correo principal de HubSpot.",
-    "ejemplo": "{\"id_cliente\": \"10482001\", \"nombre\": \"Ana\", \"apellido\": \"Pérez\", \"tipo\": \"fisico\", \"tienda_creacion\": \"Bebemundo Escazu\", \"fecha_afiliacion\": \"2024-03-15\", \"provincia\": \"San Jose\", \"canton\": \"Escazu\", \"distrito\": \"San Rafael\"}",
+    "ejemplo": "{\"id_cliente\": \"000000\", \"nombre\": \"Ana\", \"apellido\": \"Ejemplo\", \"tipo\": \"fisico\", \"tienda_creacion\": \"Bebemundo Escazu\", \"fecha_afiliacion\": \"2024-03-15\", \"provincia\": \"San Jose\", \"canton\": \"Escazu\", \"distrito\": \"San Rafael\"}",
     "mensajes": [
      {
       "a": "API CEMACO (conector CRM)",
@@ -295,7 +295,7 @@
     "estado": "en construcción",
     "nombre": "La factura del ERP crea el objeto Factura en HubSpot y lo asocia al contacto",
     "reglas": "La moneda es siempre colones (CRC); el sistema tiene el campo pero no factura en dólares.\nEl número de factura predeterminado de HubSpot se oculta; el campo visible principal es el número de transacción (transacc).\nEl correo de facturación electrónica usa un campo de correo adicional para no sobreescribir el correo de marketing.",
-    "ejemplo": "{\"transacc\": \"TXN-00482\", \"num_tienda\": \"BEB-ESC\", \"num_caja\": \"3\", \"cod_cajero\": \"C045\", \"tipo_documento\": \"factura\", \"total_bruto\": 38500, \"total_impuesto\": 4400, \"monto_grabado\": 34100, \"fecha_transaccion\": \"2026-12-03\", \"historico_semacolones\": true}",
+    "ejemplo": "{\"transacc\": \"TXN-0001\", \"num_tienda\": \"BEB-ESC\", \"num_caja\": \"3\", \"cod_cajero\": \"C000\", \"tipo_documento\": \"factura\", \"total_bruto\": 0, \"total_impuesto\": 0, \"monto_grabado\": 0, \"fecha_transaccion\": \"2026-12-03\", \"historico_semacolones\": true}",
     "mensajes": [
      {
       "a": "API CEMACO (conector CRM)",
@@ -349,7 +349,7 @@
     "estado": "en construcción",
     "nombre": "La factura genera un negocio ganado en HubSpot",
     "reglas": "Cada factura genera exactamente un negocio; no se crean negocios duplicados por el mismo número de transacción.\nEl negocio se asocia al Contacto (o Empresa), a la Factura y a los Productos de esa transacción.",
-    "ejemplo": "{\"nombre\": \"TXN-00482\", \"monto\": 38500, \"etapa\": \"ganado\", \"fecha_cierre\": \"2026-12-03\", \"contacto_id\": \"HS-C-00291\", \"factura_id\": \"HS-F-00482\"}",
+    "ejemplo": "{\"nombre\": \"TXN-0001\", \"monto\": 0, \"etapa\": \"ganado\", \"fecha_cierre\": \"2026-12-03\", \"contacto_id\": \"HS-C-0001\", \"factura_id\": \"HS-F-0001\"}",
     "mensajes": [
      {
       "a": "HubSpot",
@@ -412,7 +412,7 @@
     "estado": "en construcción",
     "nombre": "Las líneas de artículo de la factura crean o asocian productos en HubSpot",
     "reglas": "Las categorías siguen la estructura de cuatro niveles anidados definida por CEMACO (p.ej. 1B > 1B21 > 1B2101 > 1B21011).\nLas listas de regalo se registran en el objeto Producto usando el campo desplegable no_lista.",
-    "ejemplo": "{\"transacc\": \"TXN-00482\", \"lineas\": [{\"sku\": \"SKU-7821\", \"descripcion\": \"Humidificador ultrasonico\", \"nivel1\": \"1B\", \"nivel2\": \"1B21\", \"nivel3\": \"1B2101\", \"nivel4\": \"1B21013\", \"cantidad\": 1, \"precio_unitario\": 25000}, {\"sku\": \"SKU-3340\", \"descripcion\": \"Absorbente de leche\", \"nivel1\": \"1B\", \"nivel2\": \"1B21\", \"nivel3\": \"1B2101\", \"nivel4\": \"1B21011\", \"cantidad\": 1, \"precio_unitario\": 13500}]}",
+    "ejemplo": "{\"transacc\": \"TXN-0001\", \"lineas\": [{\"sku\": \"SKU-0001\", \"descripcion\": \"Articulo de ejemplo\", \"nivel1\": \"1B\", \"nivel2\": \"1B21\", \"nivel3\": \"1B2101\", \"nivel4\": \"1B21013\", \"cantidad\": 1, \"precio_unitario\": 0}, {\"sku\": \"SKU-0002\", \"descripcion\": \"Otro articulo de ejemplo\", \"nivel1\": \"1B\", \"nivel2\": \"1B21\", \"nivel3\": \"1B2101\", \"nivel4\": \"1B21011\", \"cantidad\": 1, \"precio_unitario\": 0}]}",
     "mensajes": [
      {
       "a": "API CEMACO (conector CRM)",
@@ -456,7 +456,7 @@
     "estado": "en construcción",
     "nombre": "Una nota de crédito actualiza el monto del negocio o lo mueve a Perdido",
     "reglas": "La nota de crédito se asocia al negocio existente; no crea un negocio nuevo.\nLa solución provisional es registrar el monto de la nota de crédito como valor en negativo en el objeto Factura mientras no se disponga del objeto personalizado definitivo.",
-    "ejemplo": "{\"transacc_original\": \"TXN-00482\", \"monto_nota\": 13500, \"tipo\": \"parcial\"}",
+    "ejemplo": "{\"transacc_original\": \"TXN-0001\", \"monto_nota\": 0, \"tipo\": \"parcial\"}",
     "mensajes": [
      {
       "a": "API CEMACO (conector CRM)",

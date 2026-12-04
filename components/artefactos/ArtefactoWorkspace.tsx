@@ -24,7 +24,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import LandingView, { type LandingSectionData } from "@/components/landing/LandingView";
 import type { LandingContext } from "@/components/landing/types";
-import { useCanvasSections } from "@/components/canvas/useCanvasSections";
+import { useCanvasSections, type SectionWithBlocks } from "@/components/canvas/useCanvasSections";
 import DocumentAssist from "@/components/ai/DocumentAssist";
 import { Alert, Button, ConfirmDialog } from "@/components/ui";
 import VeloDeGeneracion from "@/components/canvas/VeloDeGeneracion";
@@ -40,14 +40,21 @@ import RecorridoDelDocumento from "@/components/recorridos/RecorridoDelDocumento
 import ComentariosDelDocumento from "@/components/recorridos/ComentariosDelDocumento";
 import { pasosDelDocumento, type PasoDelDocumento } from "@/lib/recorridos/del-documento";
 import { pendientes, type ComentarioDeSeccion } from "@/lib/recorridos/comentarios";
+import { huellaDeLaSeccion, seccionDeLaFila } from "@/lib/recorridos/explicaciones";
 import { EXPLICADORES_DEL_DISENO } from "@/lib/diseno-integracion/recorrido";
 import FirmasDelDocumento from "@/components/firmas/FirmasDelDocumento";
 // Qué tipos se recorren, se comentan y se firman, y qué secciones reescribe la IA: una sola fuente, la de las rutas.
 import { defsDelRecorrido, laIaReescribe, tieneRecorrido } from "@/lib/artefactos/recorrido-del-tipo";
 
-/** La firma de cada sección (su título y su data): con ella se sabe si una explicación de la IA sigue valiendo. */
-function firmasDeLasSecciones(sections: readonly LandingSectionData[]): Record<string, string> {
-  return Object.fromEntries(sections.map((s) => [s.key, JSON.stringify([s.titleOverride ?? null, s.data ?? null])]));
+/**
+ * La huella de cada sección como la ve la pantalla (su título y la data de su bloque CARD), sacada igual que en el servidor
+ * (`seccionDeLaFila` + `huellaDeLaSeccion`): viaja en el pedido, y el servidor no explica una sección cuyo contenido en la
+ * base es otro (`desfasadas`). Con ella se sabe también si una explicación de la IA sigue valiendo.
+ */
+function huellasDeLasSecciones(sections: readonly SectionWithBlocks[], defs: Readonly<Record<string, { label: string }>> | null): Record<string, string> {
+  return Object.fromEntries(
+    sections.map((s) => [s.key, huellaDeLaSeccion(seccionDeLaFila({ titleOverride: s.titleOverride, label: s.label, labelDeLaDefinicion: defs?.[s.key]?.label, blocks: s.blocks }))]),
+  );
 }
 
 /** La sección marcada mientras se recorre: el borde de la marca, por dentro (el documento recorta lo de afuera). */
@@ -114,6 +121,7 @@ export default function ArtefactoWorkspace({
 }) {
   const [nonce, setNonce] = useState(0);
   const cs = useCanvasSections(`/api/projects/${projectId}`, canvasId, undefined, { poll: false });
+  const { flushPending } = cs;
   const t = tipoDeArtefacto(tipo);
   const adaptador = adaptadorDelTipo(tipo);
   const toast = useToast();
@@ -305,22 +313,25 @@ export default function ArtefactoWorkspace({
   const seccionesComentadas = new Set(porAplicar.map((c) => c.seccion)).size;
 
   /* Cómo está cada sección ahora: una explicación de la IA vale solo para la sección tal como estaba cuando se pidió. */
-  const firmas = useMemo(() => firmasDeLasSecciones(sections), [sections]);
+  const firmas = useMemo(() => huellasDeLasSecciones(cs.sections, defsParaRecorrer), [cs.sections, defsParaRecorrer]);
   const firmasVigentes = useRef(firmas);
   useEffect(() => {
     firmasVigentes.current = firmas;
   }, [firmas]);
   const pedirExplicaciones = useCallback(async () => {
     const n = ++pedidoDeExplicaciones.current;
-    const pedidas = firmasVigentes.current;
     setExplicando(true);
-    const r = await fetch(urlRecorrido, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
+    /* Primero los guardados que siguen en vuelo: así el servidor lee lo que la pantalla muestra. Y por las dudas viaja la
+       huella de cada sección: la que no coincide con la base no se explica (se queda el respaldo hasta que coincida). */
+    await flushPending();
+    const pedidas = firmasVigentes.current;
+    const r = await fetch(urlRecorrido, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ huellas: pedidas }) }).catch(() => null);
     const j = r?.ok ? ((await r.json().catch(() => null)) as { explicaciones?: Record<string, string> } | null) : null;
     if (n !== pedidoDeExplicaciones.current) return; // llegó una más nueva
     setExplicando(false);
     // Sin la IA (falló, tardó o el rol no tiene la celda): se queda el respaldo, sin aviso.
     if (j?.explicaciones) setExplicadas({ porKey: j.explicaciones, firmas: pedidas });
-  }, [urlRecorrido]);
+  }, [urlRecorrido, flushPending]);
   // Al abrir el recorrido, se piden (el botón); al cerrarlo, una respuesta que llegue tarde ya no se usa (`cerrarRecorrido`).
   const abrirRecorrido = () => {
     setRecorriendo(true);

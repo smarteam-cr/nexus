@@ -14,6 +14,7 @@
  * se vuelve a explicar; las demás salen de la caché sin gastar. Guardarla no toca `contentUpdatedAt` (no es contenido del
  * documento) ni viaja al cliente.
  */
+import { repairTruncatedJson } from "@/lib/ai/json-cortado";
 import { loQueFalta } from "@/lib/landing/lo-que-falta";
 
 export const CLAVE_DEL_RECORRIDO = "__recorrido";
@@ -22,9 +23,16 @@ export const MODELO_DEL_RECORRIDO = "claude-haiku-4-5-20251001";
 export const ORIGEN_DEL_RECORRIDO = "artefactos/recorrido";
 /** El tope de una explicación ya limpia: 2 a 4 frases caben holgadas. */
 export const LARGO_DE_LA_EXPLICACION = 700;
-/** Cuánto del contenido de una sección viaja en el pedido. */
-export const TOPE_DEL_CONTENIDO = 3500;
+/**
+ * Cuánto del contenido de una sección viaja en el pedido. Las secciones con estructura (tramas, modelo, historia, tablas)
+ * viajan RESUMIDAS, un renglón por elemento (`contenidoParaExplicar`): las cinco tramas de Cemaco caben enteras con aire.
+ * Si igual no entra, se corta por elementos enteros y se avisa cuántos hay en total.
+ */
+export const TOPE_DEL_CONTENIDO = 6000;
 const TOPE_DE_LA_GUIA = 600;
+/** El tope de un campo de un elemento (el nombre de una trama, sus reglas…) y de una celda de una tabla. */
+const TOPE_DEL_CAMPO = 160;
+const TOPE_DE_LA_CELDA = 120;
 
 export interface SeccionParaExplicar {
   key: string;
@@ -79,12 +87,27 @@ function cyrb53(t: string, semilla: number): string {
  * La versión de las reglas: entra en la huella, así un cambio de las reglas (o del modelo) rehace las explicaciones
  * guardadas la próxima vez que alguien abre el recorrido. Súbela al cambiar `REGLAS_DEL_RECORRIDO` o `MODELO_DEL_RECORRIDO`.
  */
-export const VERSION_DEL_RECORRIDO = 4;
+export const VERSION_DEL_RECORRIDO = 6;
 
 /** La huella de una sección: su título y su data. Cambia si cambia cualquiera de los dos (también lo que le falta). */
 export function huellaDeLaSeccion(s: Pick<SeccionParaExplicar, "titulo" | "data">): string {
   const t = jsonCanonico({ v: VERSION_DEL_RECORRIDO, titulo: s.titulo.trim(), data: s.data ?? null });
   return `${cyrb53(t, 1)}-${cyrb53(t, 7)}`;
+}
+
+/**
+ * Con qué título y qué data se explica una sección, sacados de su fila: el título que le puso el equipo, el de su definición
+ * o el de la fila; la data, la del primer bloque CARD (la que escribe la generación y guardan los editores). Lo usan el
+ * servidor (al pedir) y la pantalla (al mandar la huella de lo que ve): los dos sacan la misma huella del mismo contenido.
+ */
+export function seccionDeLaFila(f: {
+  titleOverride?: string | null;
+  label: string;
+  labelDeLaDefinicion?: string;
+  blocks: readonly { blockType?: string; order?: number; data?: unknown }[];
+}): Pick<SeccionParaExplicar, "titulo" | "data"> {
+  const card = [...f.blocks].filter((b) => b.blockType === undefined || b.blockType === "CARD").sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
+  return { titulo: f.titleOverride?.trim() || f.labelDeLaDefinicion || f.label, data: card?.data ?? null };
 }
 
 // ── La caché en el Json de la copia ──────────────────────────────────────────────────────────────────────────────────
@@ -117,7 +140,9 @@ export function vigentes(secciones: readonly { key: string; huella: string }[], 
 }
 
 /**
- * El Json con la entry del recorrido actualizada: suma las `nuevas` y quita las de secciones que ya no están (`existen`).
+ * El Json con la entry del recorrido actualizada: suma las `nuevas` a las que ya estaban guardadas (releídas con la fila
+ * bloqueada: dos pedidos cruzados no se borran lo suyo) y quita SOLO las de secciones que ya no existen en la copia
+ * (`existen`: todas sus secciones, también las ocultas; ocultar y volver a mostrar una sección no vuelve a gastar).
  * Toca SOLO esa entry (con `label`, como toda entry: lo exige `parseSectionEntries`).
  */
 export function conExplicaciones(sections: unknown, nuevas: Readonly<Record<string, ExplicacionGuardada>>, existen: readonly string[]): Entry[] {
@@ -142,11 +167,155 @@ export const REGLAS_DEL_RECORRIDO = [
   "- Si la sección está vacía, di para qué sirve y qué habría que averiguar para llenarla.",
   "- El propósito y la guía de cada sección te dicen para qué existe; sus ejemplos son de otros clientes: nunca los tomes como contenido.",
   "- Palabras de todos los días: nada de markdown, viñetas, títulos ni comillas largas. Sin saludos ni cierre.",
+  "- En español: nada de palabras en inglés cuando hay una en español (disparador y no trigger, de punta a punta y no end-to-end), salvo los nombres de sistemas y de objetos de HubSpot.",
+  "- No afirmes que algo funciona, está probado o está listo si la sección no lo dice: el documento es un diseño, no una prueba.",
   "",
   'Responde SOLO un JSON: {"explicaciones":[{"key":"<la key>","texto":"<la explicación>"}]}, una entrada por sección pedida, en el mismo orden.',
 ].join("\n");
 
-/** El contenido de una sección para el pedido: la data sin las marcas internas (`__*`), en JSON compacto y recortado. */
+const recortar = (t: string, tope: number) => {
+  const l = t.replace(/\s+/g, " ").trim();
+  return l.length <= tope ? l : `${l.slice(0, tope - 1).trimEnd()}…`;
+};
+
+const comoTexto = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "");
+const listaDeObjetos = (v: unknown): Entry[] => (Array.isArray(v) ? v.filter((x): x is Entry => !!x && typeof x === "object" && !Array.isArray(x)) : []);
+/** «rótulo: valor · rótulo: valor», sin los vacíos y con cada valor recortado. */
+const campos = (pares: readonly (readonly [string, unknown])[], tope = TOPE_DEL_CAMPO) =>
+  pares
+    .map(([r, v]) => [r, recortar(comoTexto(v), tope)] as const)
+    .filter(([, v]) => v)
+    .map(([r, v]) => (r ? `${r}: ${v}` : v))
+    .join(" · ");
+
+/** Un grupo de elementos de una sección (las tramas, los objetos, los pasos, las filas…), un renglón por elemento. */
+interface GrupoDelResumen {
+  /** En plural y en minúscula: «tramas», «filas». */
+  nombre: string;
+  renglones: string[];
+}
+
+/** Las keys que el resumen ya cuenta en sus grupos: no se repiten como campo suelto. */
+const KEYS_DE_LOS_GRUPOS = new Set(["tramas", "objetos", "asociaciones", "pasos", "caminos", "columnas", "filas"]);
+
+/**
+ * El resumen de una sección CON ESTRUCTURA (lo que no tiene, null): por trama su id, nombre, estado, operación, dirección,
+ * disparador, participantes, si falla, reglas y cuántos datos mapea (sin el JSON de ejemplo ni el detalle campo por
+ * campo); por objeto su nombre, tipo, llave, campos y si es el central, y sus asociaciones; por paso de la historia su
+ * número, etapa, sistema, título y detalle, y sus caminos; de una tabla las columnas y cada fila con sus celdas recortadas.
+ * Lo que la sección trae suelto (la intro, la nota, la persona) va arriba.
+ */
+function gruposDelResumen(o: Entry): { arriba: string[]; grupos: GrupoDelResumen[] } | null {
+  const grupos: GrupoDelResumen[] = [];
+  if (Array.isArray(o.tramas)) {
+    grupos.push({
+      nombre: "tramas",
+      renglones: listaDeObjetos(o.tramas).map((t) =>
+        campos([
+          ["", [comoTexto(t.id), comoTexto(t.nombre)].filter((x) => x.trim()).join(": ")],
+          ["estado", t.estado],
+          ["operación", t.operacion],
+          ["dirección", t.direccion],
+          ["disparador", t.disparador],
+          ["participantes", t.participantes],
+          ["si falla", t.si_falla],
+          ["reglas", t.reglas],
+          ["datos que mapea", listaDeObjetos(t.datos).length || ""],
+        ]),
+      ),
+    });
+  }
+  if (Array.isArray(o.objetos)) {
+    grupos.push({
+      nombre: "objetos",
+      renglones: listaDeObjetos(o.objetos).map((x) =>
+        campos([
+          ["", x.nombre],
+          ["tipo", x.tipo],
+          ["llave", x.llave],
+          ["campos", x.campos],
+          ["central", /^(s[ií]|true|1|x)$/i.test(comoTexto(x.centro).trim()) ? "sí" : ""],
+        ]),
+      ),
+    });
+    grupos.push({
+      nombre: "asociaciones",
+      renglones: listaDeObjetos(o.asociaciones).map((a) =>
+        campos([
+          ["", [comoTexto(a.de), comoTexto(a.verbo), comoTexto(a.a)].filter((x) => x.trim()).join(" ")],
+          ["cardinalidad", [comoTexto(a.cardinalidad_de), comoTexto(a.cardinalidad_a)].filter((x) => x.trim()).join(" a ")],
+        ]),
+      ),
+    });
+  }
+  if (Array.isArray(o.pasos)) {
+    grupos.push({
+      nombre: "pasos",
+      renglones: listaDeObjetos(o.pasos).map((p) =>
+        campos([
+          ["paso", p.n],
+          ["etapa", p.zona],
+          ["sistema", p.sistema],
+          ["", p.titulo],
+          ["detalle", p.detalle],
+        ]),
+      ),
+    });
+    grupos.push({
+      nombre: "caminos",
+      renglones: listaDeObjetos(o.caminos).map((c) =>
+        campos([
+          ["", `${comoTexto(c.de)} → ${comoTexto(c.a)}`],
+          ["", c.rotulo],
+          ["estado", c.estado],
+        ]),
+      ),
+    });
+  }
+  const columnas = listaDeObjetos(o.columnas).map((c) => recortar(comoTexto(c.titulo), TOPE_DE_LA_CELDA));
+  if (Array.isArray(o.filas)) {
+    grupos.push({
+      nombre: "filas",
+      renglones: listaDeObjetos(o.filas).map((f) => (Array.isArray(f.celdas) ? f.celdas : []).map((c) => recortar(comoTexto(c), TOPE_DE_LA_CELDA) || "—").join(" | ")),
+    });
+  }
+  if (!grupos.length) return null;
+  const arriba = Object.entries(o)
+    .filter(([k, v]) => !KEYS_DE_LOS_GRUPOS.has(k) && comoTexto(v).trim())
+    .map(([k, v]) => `${k}: ${recortar(comoTexto(v), 400)}`);
+  if (columnas.some(Boolean)) arriba.push(`columnas: ${columnas.join(" | ")}`);
+  for (const g of grupos) g.renglones = g.renglones.filter((r) => r.trim() && r !== "—");
+  return { arriba, grupos };
+}
+
+/** Arma el resumen con el tope: se corta por renglones enteros y, si falta alguno, se dice cuántos hay en total. */
+function resumenConTope(arriba: readonly string[], grupos: readonly GrupoDelResumen[]): string {
+  const lineas = [...arriba];
+  const avisos: string[] = [];
+  // El aire para los avisos del final.
+  let resta = TOPE_DEL_CONTENIDO - 300 - arriba.reduce((n, l) => n + l.length + 1, 0);
+  for (const g of grupos) {
+    const total = g.renglones.length;
+    lineas.push(total ? `${g.nombre} (${total}):` : `${g.nombre} (0)`);
+    resta -= g.nombre.length + 8;
+    let van = 0;
+    for (const r of g.renglones) {
+      const l = `- ${r}`;
+      if (l.length + 1 > resta) break;
+      lineas.push(l);
+      resta -= l.length + 1;
+      van++;
+    }
+    if (van < total) avisos.push(`(Por largo, de las ${total} ${g.nombre} van solo las primeras ${van}: la sección tiene ${total} en total.)`);
+  }
+  return [...lineas, ...avisos].join("\n");
+}
+
+/**
+ * El contenido de una sección para el pedido, sin las marcas internas (`__*`): RESUMIDO si tiene estructura (un renglón por
+ * trama, objeto, paso o fila: así Haiku ve la sección entera y no un tercio del JSON), y si no, en JSON compacto. Lo que no
+ * entra en `TOPE_DEL_CONTENIDO` se corta avisando: por elementos enteros, con cuántos hay en total, o con «(recortado)».
+ */
 export function contenidoParaExplicar(data: unknown): string {
   const sinMarcas = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(sinMarcas);
@@ -159,14 +328,12 @@ export function contenidoParaExplicar(data: unknown): string {
     v === null || v === undefined || (typeof v === "string" && !v.trim()) || (Array.isArray(v) ? v.every(vacio) : typeof v === "object" ? Object.values(v as object).every(vacio) : false);
   const limpio = sinMarcas(data);
   if (vacio(limpio)) return "(vacía)";
+  const conForma = limpio && typeof limpio === "object" && !Array.isArray(limpio) ? gruposDelResumen(limpio as Entry) : null;
+  if (conForma) return resumenConTope(conForma.arriba, conForma.grupos);
   const t = typeof limpio === "string" ? limpio : JSON.stringify(limpio);
-  return t.length <= TOPE_DEL_CONTENIDO ? t : `${t.slice(0, TOPE_DEL_CONTENIDO - 1)}…`;
+  const aviso = " … (recortado: la sección sigue)";
+  return t.length <= TOPE_DEL_CONTENIDO ? t : `${t.slice(0, TOPE_DEL_CONTENIDO - aviso.length)}${aviso}`;
 }
-
-const recortar = (t: string, tope: number) => {
-  const l = t.replace(/\s+/g, " ").trim();
-  return l.length <= tope ? l : `${l.slice(0, tope - 1).trimEnd()}…`;
-};
 
 /** El mensaje con las secciones a explicar, cada una con su propósito, su guía, lo que le falta y lo que dice hoy. */
 export function pedidoDelRecorrido(o: { documento: string; cliente: string; secciones: readonly SeccionParaExplicar[] }): string {
@@ -178,7 +345,7 @@ export function pedidoDelRecorrido(o: { documento: string; cliente: string; secc
       s.proposito.trim() ? `Para qué sirve: ${recortar(s.proposito, 400)}` : "",
       s.guia.trim() ? `Cómo se escribe (guía; sus ejemplos son de otros clientes): ${recortar(s.guia, TOPE_DE_LA_GUIA)}` : "",
       falta ? `Lo que le falta: ${falta}` : "",
-      `Contenido de hoy: ${contenidoParaExplicar(s.data)}`,
+      `Contenido de hoy:\n${contenidoParaExplicar(s.data)}`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -200,6 +367,60 @@ export function textoDeLaExplicacion(t: unknown): string | null {
   const corte = l.slice(0, LARGO_DE_LA_EXPLICACION);
   const fin = Math.max(corte.lastIndexOf(". "), corte.lastIndexOf("? "));
   return fin > 80 ? corte.slice(0, fin + 1) : `${corte.slice(0, LARGO_DE_LA_EXPLICACION - 1).trimEnd()}…`;
+}
+
+/**
+ * Lee el texto que devolvió la IA como objeto. Si vino CORTADO (se le acabaron los tokens a media entrada), se queda con
+ * las explicaciones que sí llegaron enteras: corta el texto en la última entrada cerrada de la lista y cierra lo abierto
+ * con `repairTruncatedJson`. La entrada a medias se descarta entera (nunca se guarda media explicación). `cortada` dice si
+ * hubo que reparar. Nada legible: `{}`.
+ */
+export function leerRespuestaDelRecorrido(texto: string): { respuesta: Record<string, unknown>; cortada: boolean } {
+  let s = texto.trim();
+  const cerco = s.match(/```(?:json)?\s*([\s\S]*?)(?:```|$)/);
+  if (cerco) s = cerco[1].trim();
+  const inicio = s.indexOf("{");
+  if (inicio === -1) return { respuesta: {}, cortada: false };
+  s = s.slice(inicio);
+  const comoObjeto = (t: string): Record<string, unknown> | null => {
+    try {
+      const o: unknown = JSON.parse(t);
+      return o && typeof o === "object" && !Array.isArray(o) ? (o as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+  const fin = s.lastIndexOf("}");
+  const entera = fin === -1 ? null : comoObjeto(s.slice(0, fin + 1));
+  if (entera) return { respuesta: entera, cortada: false };
+  // Dónde termina la última entrada ENTERA de la lista: un «}» que, fuera de un texto, deja abiertos solo el objeto de
+  // afuera y la lista.
+  const pila: string[] = [];
+  let enTexto = false;
+  let escape = false;
+  let ultima = -1;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (escape) {
+      escape = false;
+      continue;
+    }
+    if (enTexto) {
+      if (c === "\\") escape = true;
+      else if (c === '"') enTexto = false;
+      continue;
+    }
+    if (c === '"') enTexto = true;
+    else if (c === "{" || c === "[") pila.push(c);
+    else if (c === "}" || c === "]") {
+      pila.pop();
+      if (c === "}" && pila.length === 2 && pila[1] === "[") ultima = i;
+    }
+  }
+  if (ultima === -1) return { respuesta: {}, cortada: true };
+  const recortado = s.slice(0, ultima + 1);
+  const reparada = comoObjeto(repairTruncatedJson(recortado) ?? recortado);
+  return { respuesta: reparada ?? {}, cortada: true };
 }
 
 /** Lo que devolvió la IA (ya leído como objeto), por key: solo las pedidas y con texto que sirva. */
