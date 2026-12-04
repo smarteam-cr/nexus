@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardContextoDelDocumento } from "@/lib/auth/api-guards";
-import { prisma } from "@/lib/db/prisma";
-import { leerCuerpoDeVinculos, prepararVinculosManuales } from "@/lib/sessions/agregar-sesion";
+import { leerCuerpoDeVinculos } from "@/lib/sessions/agregar-sesion";
 import { documentoConContexto } from "@/lib/contexto/documento";
-import { COLUMNA_DEL_DESTINO, esSoloElegidas, valorDelAfinado } from "@/lib/sessions/destinos-de-contexto";
+import { esSoloElegidas } from "@/lib/sessions/destinos-de-contexto";
+import { curarElContexto } from "@/lib/contexto/curar-server";
 
 /**
  * POST /api/projects/[projectId]/contexto/[pieza]/sessions — «Contexto» de un DOCUMENTO (2026-09-28).
@@ -60,54 +60,9 @@ export async function POST(
     return NextResponse.json({ error: "Este documento no tiene reuniones sugeridas que descartar." }, { status: 400 });
   }
 
-  /* La puerta única de agregar, en su versión en lote. Con varias, se validan TODAS antes de escribir: si una no pasa, no se escribe ninguna y el
-     error dice cuál. */
-  const prep = await prepararVinculosManuales({
-    sessionIds: ids,
-    projectId,
-    clientId: guard.clientId,
-    quiereIncluir: feeds,
-    actorEmail: guard.teamMember.email ?? null,
-  });
-  if (!prep.ok) return NextResponse.json({ error: prep.error }, { status: prep.status });
-
-  // La columna de ESTE documento (COLUMNA_DEL_DESTINO): cada uno guarda su afinado por separado.
-  const columna = COLUMNA_DEL_DESTINO[doc.destino];
-  const valor = (sessionId: string) => valorDelAfinado(doc.destino, { feeds, desestimar, sugerida: sugeridas.has(sessionId) });
-
-  if (!feeds) {
-    /* La X (`null` en los seis, `false` en la exploración) o «Descartar» (`false`). `updateMany` por si
-       el clasificador borró el vínculo entre medio: sacar lo que ya no está no es error. */
-    await prisma.$transaction(
-      ids.map((sessionId) =>
-        prisma.sessionProject.updateMany({
-          where: { sessionId, projectId },
-          data: { [columna]: valor(sessionId) },
-        }),
-      ),
-    );
-    return NextResponse.json({ ok: true });
-  }
-
-  await prisma.$transaction(
-    ids.map((sessionId) =>
-      /* Solo en la exploración: deshacer la X de una sugerida (reunión con el cliente que nadie tocó)
-         vuelve el afinado vacío, como estaba, y no «agregada a mano». */
-      valor(sessionId) === null
-        ? prisma.sessionProject.updateMany({
-            where: { sessionId, projectId },
-            data: { [columna]: null, included: true },
-          })
-        : prisma.sessionProject.upsert({
-            where: { sessionId_projectId: { sessionId, projectId } },
-            create: { sessionId, projectId, source: "manual", [columna]: true },
-            /* Solo el afinado de ESTE documento: los demás no se tocan (tampoco `source`: la X después tiene que
-               poder soltar el candado). Elegirla resucita un tombstone (`included=false`) — sin eso quedaría
-               elegida y sin alimentar nada. Una elegida de antes del piso del proyecto se lee igual: el lector
-               la exime del piso en ESTE documento (`getProjectDocumentSessions`). */
-            update: { [columna]: true, included: true },
-          })
-    ),
-  );
+  /* La puerta única de agregar, en su versión en lote, y la escritura del afinado: lib/contexto/curar-server.ts (la
+     misma que usa el conector de Claude). Con varias, se validan TODAS antes de escribir. */
+  const r = await curarElContexto({ doc, projectId, clientId: guard.clientId, ids, feeds, sugeridas, desestimar, actorEmail: guard.teamMember.email ?? null });
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   return NextResponse.json({ ok: true });
 }
