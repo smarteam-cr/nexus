@@ -167,6 +167,15 @@ describe("validarPedido", () => {
     expect(validarPedido(pedido({ client_id: CIMD, redirect_uri: "https://evil.com/cb" }), conOtra, D)).toMatchObject({ ok: false, mostrar: expect.any(String) });
   });
 
+  it("Claude Code sin su documento: dice que no se pudo verificar, no que la vuelta está mal", () => {
+    const sinDoc = { clientId: CIMD, vueltas: ["https://claude.ai/api/mcp/auth_callback"], sinDocumento: true };
+    expect(validarPedido(pedido({ client_id: CIMD, redirect_uri: "http://localhost:5000/callback" }), sinDoc, D)).toEqual({
+      ok: false,
+      mostrar: "Nexus no pudo verificar la identidad de Claude Code. Vuelve a intentarlo en un minuto.",
+    });
+    expect(validarPedido(pedido({ client_id: CIMD }), sinDoc, D)).toMatchObject({ ok: true, pedido: { nombreDelCliente: "Claude" } });
+  });
+
   it("Claude Code por su identidad publicada vuelve a su puerto local", () => {
     const v = validarPedido(pedido({ client_id: CIMD, redirect_uri: "http://localhost:51515/callback" }), { clientId: CIMD, vueltas: ["http://localhost/callback"] }, D);
     expect(v).toMatchObject({ ok: true, pedido: { nombreDelCliente: "Claude Code", tipoDeVuelta: "local", hostDeLaVuelta: "localhost:51515" } });

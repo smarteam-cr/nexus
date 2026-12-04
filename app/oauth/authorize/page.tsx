@@ -53,7 +53,13 @@ export default async function PermisoDeClaude({ searchParams }: { searchParams: 
   }
   const d = await direccionesDeLaPantalla();
   const v = validarPedido(p, await clienteConocido(p.client_id), d);
-  if (!v.ok && "mostrar" in v) return <Aviso titulo="No se pudo conectar" texto={v.mostrar} />;
+  if (!v.ok && "mostrar" in v) {
+    // Para diagnosticar desde el servidor (el client_id y la vuelta son públicos, no hay nada de la persona).
+    // Recortado y en JSON: lo que manda el pedido no puede meter saltos de línea ni llenar el registro.
+    const dato = (x: string | undefined) => JSON.stringify((x ?? "").slice(0, 200));
+    console.warn(`[conector] pedido rechazado: ${v.mostrar} client_id=${dato(p.client_id)} redirect_uri=${dato(p.redirect_uri)}`);
+    return <Aviso titulo="No se pudo conectar" texto={`${v.mostrar} Vuelve a Claude y prueba «Conectar» otra vez; si sigue pasando, avísale a Elías.`} />;
+  }
   if (!v.ok) redirect(urlDeVuelta(v.volverA, { error: v.error, error_description: v.descripcion, state: v.state }, d.emisor));
 
   const usuario = await getSupabaseUser();

@@ -25,6 +25,7 @@ import { direccionesDeLaPuerta } from "@/lib/conector-claude/direcciones-server"
 import { ALCANCE_LEER } from "@/lib/conector-claude/oauth";
 import { HERRAMIENTAS_DEL_CONECTOR, comoRespuestaDeMcp } from "@/lib/conector-claude/registro-server";
 import { NO_EXISTE, type Herramienta } from "@/lib/conector-claude/base-server";
+import { esUnNavegador, paginaDelConector } from "@/lib/conector-claude/pagina-del-conector";
 import { TURNOS_DE_LA_MEMORIA, TURNOS_DEL_CONECTOR, conTurno, motivoDelTope, registrarLlamada, type ResultadoDeLaLlamada } from "@/lib/conector-claude/topes-server";
 
 export const runtime = "nodejs";
@@ -126,4 +127,15 @@ function handler(req: Request) {
   })(req);
 }
 
-export { handler as GET, handler as POST, handler as DELETE };
+/**
+ * Una persona que abre la dirección en el navegador ve qué es y cómo se conecta (./pagina-del-conector.ts), en vez de un
+ * 401 sin cuerpo. Claude (con token, o pidiendo el stream) sigue por el servidor MCP.
+ */
+function GET(req: Request) {
+  if (esUnNavegador(req)) {
+    return new Response(paginaDelConector(direccionesDeLaPuerta(req)), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  return handler(req);
+}
+
+export { GET, handler as POST, handler as DELETE };

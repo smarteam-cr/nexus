@@ -27,8 +27,14 @@ export const VIDA_DEL_REFRESCO_S = 30 * 86_400;
 
 /** Las direcciones de vuelta de Claude en la nube (claude.ai, la app de escritorio, el teléfono). */
 export const VUELTAS_DE_CLAUDE = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"] as const;
-/** Los dueños de la identidad publicada de Claude: el documento solo se baja de acá. */
-export const HOSTS_DE_LA_IDENTIDAD_DE_CLAUDE = ["claude.ai", "claude.com"] as const;
+/**
+ * Los dueños de la identidad publicada de Claude: el documento solo se baja de estos dominios (o de un subdominio suyo).
+ * Anthropic publica la de Claude Code (https://claude.ai/oauth/claude-code-client-metadata) pero no la de claude.ai
+ * (documentación leída el 4 dic): por eso los tres dominios de Anthropic y no una lista de direcciones.
+ */
+export const HOSTS_DE_LA_IDENTIDAD_DE_CLAUDE = ["claude.ai", "claude.com", "anthropic.com"] as const;
+
+const esDeUnHostDeClaude = (host: string) => (HOSTS_DE_LA_IDENTIDAD_DE_CLAUDE as readonly string[]).some((h) => host === h || host.endsWith(`.${h}`));
 
 /** Los ids que da el registro automático (sin guardar nada: lo que distingue a cada uno es su dirección de vuelta). */
 export const CLIENTE_CLAUDE = "nexus-claude";
@@ -78,7 +84,7 @@ export function esIdentidadPublicadaDeClaude(clientId: string): boolean {
   }
   return (
     u.protocol === "https:" &&
-    (HOSTS_DE_LA_IDENTIDAD_DE_CLAUDE as readonly string[]).includes(u.hostname) &&
+    esDeUnHostDeClaude(u.hostname) &&
     !u.port &&
     u.pathname.length > 1 &&
     !u.search &&
@@ -93,6 +99,8 @@ export interface ClienteConocido {
   clientId: string;
   /** Las vueltas que declara. */
   vueltas: readonly string[];
+  /** Su documento no se pudo bajar: vale solo con las vueltas de Claude en la nube (./cliente-oauth-server.ts). */
+  sinDocumento?: boolean;
 }
 
 /** Los dos clientes del registro automático: no se guardan, se reconocen por el id. */
@@ -212,14 +220,16 @@ const CHALLENGE = /^[A-Za-z0-9\-._~]{43,128}$/;
  */
 export function validarPedido(p: ParametrosDelPedido, cliente: ClienteConocido | null, d: DireccionesDeNexus): ResultadoDelPedido {
   const clientId = p.client_id?.trim() ?? "";
-  if (!clientId) return { ok: false, mostrar: "Falta el cliente (client_id)." };
-  if (!cliente || cliente.clientId !== clientId) return { ok: false, mostrar: "Este cliente no es Claude: Nexus solo se conecta con Claude." };
+  if (!clientId) return { ok: false, mostrar: "Al pedido le falta decir quién se conecta (client_id)." };
+  if (!cliente || cliente.clientId !== clientId) return { ok: false, mostrar: "Nexus no reconoce a quien pide conectarse: solo se conecta con Claude." };
   const redirectUri = p.redirect_uri ?? "";
   const tipo = tipoDeVuelta(redirectUri);
-  if (!tipo || !vueltaDeclarada(redirectUri, cliente.vueltas)) return { ok: false, mostrar: "La dirección de vuelta no es una de Claude." };
+  // Claude Code sin su documento: la causa es que no se pudo verificar, no la vuelta (y en un minuto se reintenta).
+  if (cliente.sinDocumento && tipo === "local") return { ok: false, mostrar: "Nexus no pudo verificar la identidad de Claude Code. Vuelve a intentarlo en un minuto." };
+  if (!tipo || !vueltaDeclarada(redirectUri, cliente.vueltas)) return { ok: false, mostrar: "Nexus solo le devuelve la conexión a Claude, y este pedido quiere volver a otro lado." };
   // Las vueltas del registro son de un tipo cada una: «nexus-claude» no puede volver a una local, ni al revés.
-  if (clientId === CLIENTE_CLAUDE && tipo !== "claude") return { ok: false, mostrar: "La dirección de vuelta no es una de Claude." };
-  if (clientId === CLIENTE_CLAUDE_CODE && tipo !== "local") return { ok: false, mostrar: "La dirección de vuelta no es una de Claude." };
+  if (clientId === CLIENTE_CLAUDE && tipo !== "claude") return { ok: false, mostrar: "Nexus solo le devuelve la conexión a Claude, y este pedido quiere volver a otro lado." };
+  if (clientId === CLIENTE_CLAUDE_CODE && tipo !== "local") return { ok: false, mostrar: "Nexus solo le devuelve la conexión a Claude, y este pedido quiere volver a otro lado." };
 
   const state = p.state ?? null;
   const volver = (error: string, descripcion: string): ResultadoDelPedido => ({ ok: false, volverA: redirectUri, error, descripcion, state });
