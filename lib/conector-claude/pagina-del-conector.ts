@@ -49,7 +49,7 @@ export function paginaDelConector(d: { emisor: string; recurso: string }): strin
   <div class="caja">
     <p class="marca">Nexus · Smarteam</p>
     <h1>Esta es la dirección del conector de Nexus para Claude</h1>
-    <p>Con ella, tu Claude lee lo que tú ves en Nexus: las cuentas, sus reuniones, sus documentos y sus tareas. Una cuenta por vez, sin cambiar nada. No se abre aquí: se agrega en Claude.</p>
+    <p>Con ella, tu Claude lee lo que tú ves en Nexus (las cuentas, sus reuniones, sus documentos y sus tareas) y, con tu aprobación, guarda notas, elige reuniones para un documento y lo genera. Una cuenta por vez; nunca publica nada al cliente. No se abre aquí: se agrega en Claude.</p>
     <code>${recurso}</code>
     <p>Para conectarlo:</p>
     <ol>

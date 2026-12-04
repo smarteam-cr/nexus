@@ -231,9 +231,10 @@ No es que esté bloqueado: **no existe la herramienta.**
   `anotarHito`, `publishBusinessCase`, `publicarElPlan`, la ruta `publish-timeline`.
 - Cobranza, facturación, Partner, rentabilidad, comisiones ni salarios.
 - Escribir en HubSpot (notas, siguiente paso, negocios, handoff).
-- Regenerar un documento, borrar nada, tocar permisos.
-- Llamar a la IA de Nexus: ninguna herramienta llama a Claude por la API. Así el conector no gasta de la API y no hay un
-  modelo adentro de otro.
+- Borrar nada ni tocar permisos. (Regenerar un documento sí, desde el 4 dic: `generar_documento` pide confirmar antes de
+  reescribir lo que escribió la IA.)
+- Llamar a la IA de Nexus para conversar o resumir: ninguna lectura llama a Claude por la API. **Cambio del 4 dic:**
+  `generar_documento` sí la llama, igual que el botón «Generar» (gasta la API y cuenta para el tope diario).
 
 ### 2.7 Nunca mezclar clientes
 
@@ -491,6 +492,11 @@ medios de lo publicado y 7 más); todo arreglado con su prueba. Prueba de rojo: 
 - **Decide Elías:** si se abre al equipo y si se sigue a la fase 3.
 
 ### Fase 3 · Guardar en Nexus (1 a 1,5 sesiones)
+
+**Construida el 4 dic** (rama `claude/conector-claude-escribe`): `reuniones_al_contexto`, `nota_en_la_cuenta` (solo en
+Nexus) y `generar_documento`, con el alcance `nexus.guardar`. Detalle en DECISIONS «Nexus como conector de Claude».
+`proponer_cambio_de_seccion` (que Claude escriba el contenido y quede como propuesta) queda para después: hace falta un
+lugar para las propuestas pendientes y su pantalla en el editor. SQL: `scripts/sql/2026-12-04-nota-via-claude.sql`.
 
 - `guardar_en_nexus` y `crear_tarea`, con el alcance `nexus.guardar`.
 - **Depende de:** dónde se guarda lo que sabe el equipo a nivel empresa (pregunta 6).

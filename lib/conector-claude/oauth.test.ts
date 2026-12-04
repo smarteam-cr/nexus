@@ -54,12 +54,11 @@ describe("las direcciones y los metadatos", () => {
     expect(m.token_endpoint_auth_methods_supported).toEqual(["none"]);
     expect(m.client_id_metadata_document_supported).toBe(true);
     expect(m.authorization_response_iss_parameter_supported).toBe(true);
-    expect(m.scopes_supported).toEqual(["nexus.leer"]);
-    expect(m.scopes_supported).not.toContain("nexus.guardar");
+    expect(m.scopes_supported).toEqual(["nexus.leer", "nexus.guardar"]);
   });
 
   it("el recurso nombra a Nexus y a su único emisor", () => {
-    expect(metadatosDelRecurso(D)).toMatchObject({ resource: D.recurso, authorization_servers: [D.emisor], scopes_supported: ["nexus.leer"] });
+    expect(metadatosDelRecurso(D)).toMatchObject({ resource: D.recurso, authorization_servers: [D.emisor], scopes_supported: ["nexus.leer", "nexus.guardar"] });
   });
 
   it("⛔ un resource que no es Nexus no sirve; ausente o con barra final, sí", () => {
@@ -137,7 +136,7 @@ describe("validarPedido", () => {
 
   it("un pedido bien armado pasa, con su alcance, su state y el host que muestra la pantalla", () => {
     const v = validarPedido(pedido(), conocido, D);
-    expect(v).toMatchObject({ ok: true, pedido: { clientId: CLIENTE_CLAUDE, nombreDelCliente: "Claude", alcances: ["nexus.leer"], state: "estado-123", hostDeLaVuelta: "claude.ai", recurso: D.recurso } });
+    expect(v).toMatchObject({ ok: true, pedido: { clientId: CLIENTE_CLAUDE, nombreDelCliente: "Claude", alcances: ["nexus.leer", "nexus.guardar"], state: "estado-123", hostDeLaVuelta: "claude.ai", recurso: D.recurso } });
   });
 
   it("⛔ un cliente que no es de Claude, o una vuelta que no es la suya, se MUESTRA y no se manda a ningún lado", () => {
@@ -152,12 +151,13 @@ describe("validarPedido", () => {
     expect(validarPedido(pedido({ code_challenge_method: "plain" }), conocido, D)).toMatchObject({ ok: false, error: "invalid_request" });
     expect(validarPedido(pedido({ response_type: "token" }), conocido, D)).toMatchObject({ ok: false, error: "unsupported_response_type" });
     expect(validarPedido(pedido({ resource: "https://otro.com/mcp" }), conocido, D)).toMatchObject({ ok: false, error: "invalid_target", state: "estado-123" });
-    expect(validarPedido(pedido({ scope: "nexus.leer nexus.guardar" }), conocido, D)).toMatchObject({ ok: false, error: "invalid_scope" });
+    expect(validarPedido(pedido({ scope: "nexus.leer nexus.borrar" }), conocido, D)).toMatchObject({ ok: false, error: "invalid_scope" });
+    expect(validarPedido(pedido({ scope: "nexus.leer nexus.guardar" }), conocido, D)).toMatchObject({ ok: true, pedido: { alcances: ["nexus.leer", "nexus.guardar"] } });
   });
 
-  it("sin alcance pide leer; offline_access se ignora", () => {
-    expect(validarPedido(pedido({ scope: undefined }), conocido, D)).toMatchObject({ ok: true, pedido: { alcances: ["nexus.leer"] } });
-    expect(validarPedido(pedido({ scope: "nexus.leer offline_access" }), conocido, D)).toMatchObject({ ok: true, pedido: { alcances: ["nexus.leer"] } });
+  it("sin alcance, los dos; offline_access se ignora", () => {
+    expect(validarPedido(pedido({ scope: undefined }), conocido, D)).toMatchObject({ ok: true, pedido: { alcances: ["nexus.leer", "nexus.guardar"] } });
+    expect(validarPedido(pedido({ scope: "nexus.leer offline_access" }), conocido, D)).toMatchObject({ ok: true, pedido: { alcances: ["nexus.leer", "nexus.guardar"] } });
   });
 
   it("⛔ con la identidad publicada, la vuelta tiene que estar en SU documento (y ser de Claude)", () => {

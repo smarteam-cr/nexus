@@ -71,8 +71,8 @@ export default async function ConexionesConClaudePage() {
           title="Conexiones con Claude"
           description={
             veTodas
-              ? "Quién conectó su Claude a Nexus, qué leyó y cuándo. Claude solo lee lo que cada persona ve en Nexus, una cuenta por vez."
-              : "Tus conexiones de Claude con Nexus y lo que leyó. Claude solo lee lo que tú ves en Nexus, una cuenta por vez."
+              ? "Quién conectó su Claude a Nexus y qué hizo. Claude lee solo lo que cada persona ve en Nexus, una cuenta por vez, y guarda solo con su aprobación."
+              : "Tus conexiones de Claude con Nexus y lo que hizo. Claude lee solo lo que tú ves en Nexus, una cuenta por vez, y guarda solo con tu aprobación."
           }
           backHref="/integrations"
           backLabel="Integraciones"

@@ -265,8 +265,11 @@ describe("qué escribe la puerta de un documento (valorDelAfinado)", () => {
     expect(valorDelAfinado("exploracion", { feeds: true, desestimar: false, sugerida: false })).toBe(true);
   });
 
-  it("la ruta escribe con esta función, no por su cuenta", () => {
-    const src = fs.readFileSync(path.join(process.cwd(), "app/api/projects/[projectId]/contexto/[pieza]/sessions/route.ts"), "utf8");
+  it("la escritura del contexto usa esta función, no la suya (la ruta y el conector de Claude pasan por curar-server)", () => {
+    const ruta = fs.readFileSync(path.join(process.cwd(), "app/api/projects/[projectId]/contexto/[pieza]/sessions/route.ts"), "utf8");
+    expect(ruta).toContain("curarElContexto(");
+    expect(ruta).not.toMatch(/sessionProject\.(upsert|update|updateMany|create)/);
+    const src = fs.readFileSync(path.join(process.cwd(), "lib/contexto/curar-server.ts"), "utf8");
     expect(src).toContain("valorDelAfinado(doc.destino,");
     expect(src).not.toMatch(/\[columna\]:\s*false/);
   });

@@ -78,6 +78,10 @@ export const SCOPE_COVERAGE: Record<string, Cobertura> = {
   // El conector de Claude (fase 0): los proyectos de la cuenta que ve el Claude de la persona son los de la ficha.
   "lib/conector-claude/herramientas-server.ts": { modo: "criterio", criterio: "navegable" },
   "lib/conector-claude/documentos-server.ts": { modo: "criterio", criterio: "navegable" },
+  "lib/conector-claude/escrituras-server.ts": {
+    modo: "exento",
+    razon: "solo `findFirst({ id, clientId })`: comprueba que el proyecto que nombra Claude sea de esa cuenta; la lista de proyectos sale de documentos-server",
+  },
   "lib/portfolio/load.ts": { modo: "criterio", criterio: "cartera" },
   "lib/cs/watchdog.ts": { modo: "criterio", criterio: "cartera" },
   // La lectura de una reunión (T2): en la recuperación confirma que el proyecto principal ya vinculado es del dueño.

@@ -94,7 +94,7 @@ describe("⛔ /api/mcp solo abre con el token de prueba y la base local", () => 
     expect(desafio).toContain('resource_metadata="https://nexus.smarteamcr.com/.well-known/oauth-protected-resource/api/mcp"');
   });
 
-  it("con el token y la base local, da las diez lecturas, todas de solo lectura", async () => {
+  it("con el token y la base local, da las diez lecturas de solo lectura y las tres que escriben, que piden aprobación", async () => {
     vi.stubEnv("NEXUS_CONECTOR_TOKEN_DE_PRUEBA", TOKEN);
     vi.stubEnv("NEXUS_CONECTOR_PERSONA_DE_PRUEBA", "cse@smarteamcr.com");
     vi.stubEnv("DATABASE_URL", LOCAL);
@@ -114,7 +114,11 @@ describe("⛔ /api/mcp solo abre con el token de prueba y la base local", () => 
       "tareas",
       "preventa",
       "negocios_y_personas",
+      "reuniones_al_contexto",
+      "nota_en_la_cuenta",
+      "generar_documento",
     ]);
-    expect(herramientas.every((h) => h.annotations?.readOnlyHint === true)).toBe(true);
+    const escriben = new Set(["reuniones_al_contexto", "nota_en_la_cuenta", "generar_documento"]);
+    for (const h of herramientas) expect(h.annotations?.readOnlyHint, h.name).toBe(!escriben.has(h.name));
   });
 });
