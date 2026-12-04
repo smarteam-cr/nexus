@@ -32,6 +32,7 @@ import {
   queHaceActualizar,
   validacionDelArea,
   validadoDespues,
+  avisoDePartesSinValidar,
 } from "./validar-la-escala";
 
 const VALIDEZ: Validez = {
@@ -235,7 +236,7 @@ describe("la cuenta de cada área", () => {
   });
 });
 
-describe("«Actualizar con Nexus» hace cumplir el orden: ubicar → validar → rehacer el Resumen", () => {
+describe("«Actualizar con Nexus»: ubica lo nuevo primero y arma el Resumen aunque falte validar (4 dic)", () => {
   const alDia = { estado: "alDia" as const, boton: { fuerte: false } };
   const resumen = { hay: true, corriendo: false, detenida: false, atrasado: false };
 
@@ -258,8 +259,9 @@ describe("«Actualizar con Nexus» hace cumplir el orden: ubicar → validar →
     expect(queHaceActualizar({ linea: { estado: "resumenAtrasado", boton: { fuerte: true } }, porValidar: 0, validadas: 3, resumen }).accion).toBe("ubicar");
   });
 
-  it("con algo por validar no rehace el Resumen, y no se destaca (lo que sigue es «Validar»)", () => {
-    expect(queHaceActualizar({ linea: alDia, porValidar: 2, validadas: 3, resumen: { ...resumen, atrasado: true } })).toMatchObject({ accion: "ubicar", fuerte: false });
+  it("⛔ nada bloquea (4 dic): con algo por validar arma o rehace el Resumen igual; lo nuevo por leer no se destaca", () => {
+    expect(queHaceActualizar({ linea: alDia, porValidar: 2, validadas: 3, resumen: { ...resumen, atrasado: true } })).toMatchObject({ accion: "resumen", fuerte: true });
+    expect(queHaceActualizar({ linea: alDia, porValidar: 2, validadas: 0, resumen: { ...resumen, hay: false } })).toMatchObject({ accion: "resumen", queHace: "Arma el Resumen" });
     expect(queHaceActualizar({ linea: { estado: "nuevas", boton: { fuerte: true } }, porValidar: 2, validadas: 3, resumen }).fuerte).toBe(false);
   });
 
@@ -288,12 +290,23 @@ describe("arriba del diagnóstico (27 nov: la misma información, mejor ordenada
     expect(franjaDeArriba({ hayResumen: true, accion: "ubicar", fuerte: false, atrasado: false })).toBeNull();
     expect(franjaDeArriba({ hayResumen: true, accion: "esperar", fuerte: false, atrasado: false })).toBeNull();
   });
-  it("⛔ con algo por validar y el Resumen atrás, la franja amarilla se ve igual (revisión del 27 nov)", () => {
-    // El botón vuelve a ubicar sin destacarse (hay que validar primero), pero el porqué no se esconde: «Publicar» sigue.
+  it("⛔ con algo por validar y el Resumen atrás, la franja amarilla ofrece rehacerlo (4 dic: nada bloquea)", () => {
     const que = queHaceActualizar({ linea: { estado: "alDia", boton: { fuerte: false } }, porValidar: 3, validadas: 5, resumen: { hay: true, corriendo: false, detenida: false, atrasado: true } });
-    expect(que).toMatchObject({ accion: "ubicar", fuerte: false });
+    expect(que).toMatchObject({ accion: "resumen", fuerte: true });
     expect(franjaDeArriba({ hayResumen: true, ...que, atrasado: true })).toBe("atras");
-    expect(franjaDeArriba({ hayResumen: true, ...que, atrasado: false })).toBeNull();
+  });
+
+  it("el aviso nombra las partes sin validar, y no aparece si no queda ninguna", () => {
+    const areas = [
+      { nombre: "Ventas", dimensiones: [{ id: "v1", nombre: "Seguimiento", aplica: true }, { id: "v2", nombre: "Pronóstico", aplica: true }, { id: "v3", nombre: "No aplica", aplica: false }] },
+      { nombre: "Servicio", dimensiones: [{ id: "s1", nombre: "Tickets", aplica: true }] },
+    ];
+    const posiciones = { v1: { origen: "propuesto" }, v2: { origen: "confirmado" }, v3: { origen: "propuesto" }, s1: { origen: "confirmado", porRevisar: true } } as unknown as Parameters<typeof avisoDePartesSinValidar>[2];
+    expect(avisoDePartesSinValidar(areas, ["v1", "v2", "v3", "s1"], posiciones)).toBe(
+      "Se generó con 2 partes sin validar: Ventas › Seguimiento, Servicio › Tickets. No entran al diagnóstico hasta que las valides; nada se valida solo.",
+    );
+    expect(avisoDePartesSinValidar(areas, ["v2"], posiciones)).toBeNull();
+    expect(avisoDePartesSinValidar(areas, ["v1"], posiciones)).toMatch(/^Se generó con 1 parte sin validar: Ventas › Seguimiento\. No entra/);
   });
   it("el porqué de la franja amarilla, del más fuerte al más suave", () => {
     const nada = { detenida: false, escalaCambio: false, validadoDespues: false, notas: 0, formatoViejo: false, lineaAtrasada: null };

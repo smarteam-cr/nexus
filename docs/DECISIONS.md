@@ -13232,6 +13232,8 @@ artefactos. Plan: docs/escala-unica-plan.md.
   historia de toda la empresa (la de hoy de la preventa y de cada proyecto, en solo lectura, con cuántos niveles
   propuestos tienen sin revisar y un botón para ir a revisarlos) y «Probar la escala». Ya no se usan desde la ficha los
   niveles propuestos en la preventa o en un proyecto: se revisan en su pantalla.
+- **El Resumen de la cuenta lee las reuniones de la empresa** (2026-12-04, ver «El Diagnóstico de rendimiento de la
+  ficha lee las reuniones de la empresa» al final): «la cuenta no tiene sesiones» sigue, pero el Resumen ya no las pide.
 
 ## El position statement de Smarteam: se escribe en Audiencia y la preventa lo valida contra él (2026-10-28, K3, pregunta 12)
 
@@ -18914,3 +18916,37 @@ salen como acciones («Generar un pipeline…»); y falta la escala de rendimien
   cuenta lo que cuesta («Sin un lugar común, la gerencia no puede ver…»); en la frase y los títulos sí.
 - **Sin SQL.** Lo ya generado no se reescribe: un diagnóstico gana la sección (vacía) al reconciliarse y se llena al
   regenerarlo. «Mejorar con IA» todavía no recibe el bloque de la escala (lee las fuentes de siempre).
+
+## El Diagnóstico de rendimiento de la ficha lee las reuniones de la empresa (2026-12-04, etapa A del diseño de la integración)
+
+**Contexto.** Elías creía que el Diagnóstico de rendimiento no funcionaba en la ficha del cliente, y era cierto: en
+producción nunca se generó un Resumen desde ahí (3 escalas de cuenta, 0 Resúmenes; ninguna corrida, porque el 409 corta
+antes de crearla). El Resumen solo leía las reuniones ligadas a las sesiones de SU escala (`armarReuniones`), y la escala
+de la cuenta no tiene sesiones por decisión («Una sola escala»). Ubicar sí funcionaba: lee las reuniones de la empresa.
+Eran dos lectores de la misma pieza con dos reglas. Afecta a 161 de los 169 clientes de cartera, que no tienen preventa.
+
+- **La escala de la cuenta lee lo mismo que la ubicación, con la transcripción**: `transcripcionesDeLaEmpresa`
+  (lib/exploraciones/fuentes.ts). Primero las reuniones que alguien eligió en una sesión de cualquier exploración de la
+  empresa (`reunionesElegidasDeLaEmpresa`), hasta la MITAD de los lugares (la regla de `reunionesEnResumen`: la otra
+  mitad es lo reciente, que dice dónde está la empresa hoy), después las más recientes, hasta el mismo tope del Resumen
+  (8). Solo con TRANSCRIPCIÓN: el Resumen cita solo transcripciones, y una reunión con solo notas le quitaba el lugar a
+  una que se podía citar. Sin las de puertas adentro, sin las sacadas («Fuera»), sin las cortas y sin las que no ocurrieron. ⛔ Invariante #1:
+  los ids salen de `getClientSessions` de esa empresa; una «elegida» de otra empresa no pasa (prueba:
+  `resumen-de-la-cuenta.int.test.ts`). La verificación de citas y la regla del segundo dominio no cambian.
+- **Son reuniones de trabajo, no sesiones de diagnóstico**: van marcadas `deTrabajo`, pesan menos y «Lo que hicimos»
+  dice «N reuniones de trabajo juntos». Contarlas como sesiones de exploración engañaba al cliente (la misma razón del
+  plan «La escala con lo que ya sabemos», punto 2).
+- **El 409 de la cuenta ya no habla de sesiones** que la ficha no deja agregar: dice que la empresa no tiene reuniones
+  con transcripción (las de puertas adentro no cuentan).
+- **En la cuenta no se filtra por equipo** («Solo los equipos que ve el cliente»): sus reuniones no tienen equipo
+  asignado, porque no son sesiones. Queda la instrucción al agente de no hablar de las áreas que el cliente no ve. Es la
+  misma empresa: no hay mezcla entre clientes.
+- **Guardas:** `resumen-de-la-cuenta.int.test.ts` (qué lee, y que una «elegida» de otra empresa no entra) y
+  `resumen-de-la-cuenta.test.ts` (que la rama esté en su lugar: la cuenta lee la empresa, la preventa sus sesiones).
+- **Nada bloquea** (4 dic, más tarde, Elías al aprobar que salga): «Actualizar con Nexus» ya no exige validar las partes
+  antes de armar o rehacer el Resumen, en la ficha y en la preventa (`queHaceActualizar`). Lo que nadie validó no entra
+  al Resumen (lee los niveles validados) y arriba del diagnóstico se dice «Se generó con N partes sin validar: …» con sus
+  nombres (`avisoDePartesSinValidar`). Nada se valida solo. Reemplaza lo que decía este punto: «el Resumen sigue pidiendo
+  que no quede nada por validar».
+- **Comprobado sin IA** con `scripts/simular-resumen-de-la-escala.ts` (solo lectura) el 4 dic: Cemaco · Costa Rica pasa
+  de 0 a 7 reuniones leídas y RC Inmobiliaria de 0 a 7.
