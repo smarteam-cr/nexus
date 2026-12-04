@@ -79,15 +79,46 @@ async function leer(sesiones: ReadonlyArray<{ id: string; title: string; date: n
   return leidas;
 }
 
+/** Las candidatas de ESTE proyecto, con la política del handoff (la X la saca). */
+async function candidatasDelProyecto(projectId: string) {
+  const { sessions } = await getProjectHandoffSessions(projectId);
+  return soloOcurridas(sessions).filter((s) => linkFeedsHandoff(s, true));
+}
+
+/** Las candidatas de la EMPRESA, sin las que alguien sacó con la X en cualquier proyecto. */
+async function candidatasDeLaEmpresa(clientId: string) {
+  const [todas, sacadas] = await Promise.all([getClientSessions(clientId, { take: REUNIONES_QUE_SE_MIRAN }), sacadasDelHandoffEnLaEmpresa(clientId)]);
+  return soloOcurridas(todas).filter((s) => !sacadas.has(s.id));
+}
+
+/**
+ * LA reunión de handoff que el diseño usa como fuente principal (la más nueva), con la MISMA regla que la generación, sin
+ * leer su texto: la franja de pasos de la portada toma de acá la fecha del handoff y quién de Ventas estuvo. null sin
+ * ninguna. Sale solo de los chokepoints (invariante 1).
+ */
+export async function reunionDeHandoffDelDiseno(o: { clientId: string; projectId: string }): Promise<{
+  id: string;
+  title: string;
+  fecha: string;
+  participants: string[];
+  origen: "proyecto" | "empresa";
+} | null> {
+  let origen: "proyecto" | "empresa" = "proyecto";
+  let r = reunionesDeHandoff(await candidatasDelProyecto(o.projectId))[0];
+  if (!r) {
+    origen = "empresa";
+    r = reunionesDeHandoff(await candidatasDeLaEmpresa(o.clientId))[0];
+  }
+  return r ? { id: r.id, title: r.title, fecha: fechaYmd(r.date), participants: r.participants ?? [], origen } : null;
+}
+
 export async function fuentePrincipalDelDiseno(o: { clientId: string; projectId: string }): Promise<FuentePrincipal> {
   // 1. La de ESTE proyecto, con la política del handoff (la X la saca).
-  const { sessions } = await getProjectHandoffSessions(o.projectId);
-  let leidas = await leer(soloOcurridas(sessions).filter((s) => linkFeedsHandoff(s, true)));
+  let leidas = await leer(await candidatasDelProyecto(o.projectId));
   let origen: FuentePrincipal["origen"] = leidas.length ? "proyecto" : null;
   // 2. Si no tiene, la de la empresa por su título, sin las que alguien sacó con la X en cualquier proyecto.
   if (!leidas.length) {
-    const [todas, sacadas] = await Promise.all([getClientSessions(o.clientId, { take: REUNIONES_QUE_SE_MIRAN }), sacadasDelHandoffEnLaEmpresa(o.clientId)]);
-    leidas = await leer(soloOcurridas(todas).filter((s) => !sacadas.has(s.id)));
+    leidas = await leer(await candidatasDeLaEmpresa(o.clientId));
     origen = leidas.length ? "empresa" : null;
   }
   if (!origen) return { texto: "", aviso: avisoSinLaReunionDeHandoff(), origen: null, sesionesUsadas: [] };

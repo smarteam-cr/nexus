@@ -5,8 +5,10 @@
  * (`ctx.pasosDeLaPortada`); el motor no sabe de firmas ni de ventas.
  *
  * Sin inventar: un paso sin dato dice que falta o queda pendiente.
- *   1 · Lo vendido        ← el vendedor del trato del proyecto (`Project.hubspotDealId` → `VentaGanada.vendedor`) y la
- *                           fecha del handoff (`Project.handoffGeneratedAt`); sin los dos, «Falta».
+ *   1 · Lo vendido        ← la fecha de la reunión de handoff que el diseño YA usa como fuente principal (la misma regla
+ *                           de la generación; sin ella, `Project.handoffGeneratedAt`) y quién vendió (`elegirLaVenta`):
+ *                           el trato del proyecto, el de otro proyecto de la misma ficha o uno de la empresa, y si no
+ *                           hay, la persona de Ventas que estuvo en esa reunión según el equipo. Sin nada de eso, «Falta».
  *   2 · El diseño         ← la última versión guardada del documento (`VersionDeDocumento`) y su fecha.
  *   3 · Lo valida CS      ← la firma CSE (lib/firmas/firmas.ts).
  *   4 · Validación interna← la firma «Validado», con la Técnica como detalle.
@@ -16,6 +18,7 @@
  */
 import type { PasoDeLaPortada } from "@/components/landing/types";
 import { PAPELES, type EstadoDeLaFirma, type PapelDeLaFirma } from "@/lib/firmas/firmas";
+import { isSalesMember, type TeamMemberLite } from "@/lib/sessions/areas";
 
 /** Lo que el servidor junta para los pasos 1, 2 y 5 (la ruta de las firmas lo devuelve junto con ellas). */
 export interface DatosDeLaFranja {
@@ -59,6 +62,44 @@ export function construccionDe(fases: readonly { name: string; status: string }[
   const falta = tecnicas.find((f) => f.status !== "DONE")!;
   const empezo = !!enCurso || tecnicas.some((f) => f.status === "DONE");
   return { fase: (enCurso ?? falta).name, estado: empezo ? "IN_PROGRESS" : "PENDING" };
+}
+
+/** Un trato ganado, como lo lee la franja. `cerradaEn` en «AAAA-MM-DD». */
+export interface TratoDeLaFranja {
+  hubspotDealId: string;
+  vendedor: string | null;
+  cerradaEn: string | null;
+}
+
+/**
+ * QUIÉN VENDIÓ y la fecha del handoff, para el paso 1 (la coordinadora, 4 dic: en Cemaco el proyecto del diseño no tiene
+ * trato ni handoff propios; los tiene otro proyecto de la ficha). Orden:
+ *   1. el trato del proyecto;  2. el de otro proyecto de la misma ficha (el más nuevo);  3. uno de la empresa (el más
+ *   nuevo);  4. la persona de Ventas que estuvo en la reunión de handoff, si el equipo dice que es de Ventas.
+ * El cierre sale del trato del proyecto, o del trato que dio el vendedor. La fecha del handoff es la de la reunión; sin
+ * reunión, la de cuando se generó el handoff del proyecto.
+ */
+export function elegirLaVenta(o: {
+  dealDelProyecto: string | null;
+  dealsDeOtrosProyectos: readonly string[];
+  /** Los tratos de la ficha (de sus proyectos y los de la empresa), del más nuevo al más viejo. */
+  tratos: readonly TratoDeLaFranja[];
+  reunion: { fecha: string; participants: readonly string[] } | null;
+  roster: ReadonlyArray<TeamMemberLite & { name: string }>;
+  handoffGeneradoEn: string | null;
+}): DatosDeLaFranja["venta"] {
+  const conVendedor = (t: TratoDeLaFranja | undefined) => (t?.vendedor?.trim() ? t : undefined);
+  const propio = o.dealDelProyecto ? o.tratos.find((t) => t.hubspotDealId === o.dealDelProyecto) : undefined;
+  const otros = new Set(o.dealsDeOtrosProyectos);
+  const elegido = conVendedor(propio) ?? o.tratos.find((t) => otros.has(t.hubspotDealId) && conVendedor(t)) ?? o.tratos.find((t) => conVendedor(t));
+  let vendedor = elegido?.vendedor?.trim() || null;
+  if (!vendedor && o.reunion) {
+    const presentes = new Set(o.reunion.participants.map((e) => e.trim().toLowerCase()));
+    vendedor = o.roster.find((m) => presentes.has(m.email.trim().toLowerCase()) && isSalesMember(m))?.name.trim() || null;
+  }
+  const cerradaEn = (propio ?? elegido)?.cerradaEn ?? null;
+  const handoffEn = o.reunion?.fecha ?? o.handoffGeneradoEn;
+  return vendedor || handoffEn || cerradaEn ? { vendedor, handoffEn, cerradaEn } : null;
 }
 
 type SinPosicion = Omit<PasoDeLaPortada, "estado"> & { hecho: boolean };
