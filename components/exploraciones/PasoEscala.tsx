@@ -89,6 +89,7 @@ import {
   rotuloDeLaParte,
   validacionDelArea,
   validadoDespues,
+  avisoDePartesSinValidar,
 } from "@/lib/exploraciones/validar-la-escala";
 import { useMe } from "@/hooks/useMe";
 import AccesoALaEscala from "./AccesoALaEscala";
@@ -338,7 +339,9 @@ function useLoQueFaltaValidar() {
   const deLaPieza = revisables.filter((it) => piezaDelDestino(it.destino) === "escala");
   const items = paraValidar({ partes, posiciones: mapa.posiciones, revisablesDeLaEscala: deLaPieza });
   const cuenta = cuentaDeLaValidacion({ partes, posiciones: mapa.posiciones, confirmado: exp.estado.contenido.chequeo, pendientes: deLaPieza });
-  return { items, cuenta, linea: lineaDeLaValidacion(cuenta, me?.email ?? null) };
+  // 4 dic (Elías: «nada bloquea»): el diagnóstico se genera igual; arriba se nombran las partes que quedaron sin validar.
+  const sinValidar = avisoDePartesSinValidar(escala.areas, partes, mapa.posiciones);
+  return { items, cuenta, linea: lineaDeLaValidacion(cuenta, me?.email ?? null), sinValidar };
 }
 
 /**
@@ -452,6 +455,11 @@ function EstadoDelDiagnostico({
   const ubicacion = linea ? (enLaFranja ? null : linea.texto) : franja === "nuevo" ? null : (textoDeLoNuevo ?? null);
   return (
     <section aria-label="Cómo va el diagnóstico" className="flex flex-col gap-2.5">
+      {f.sinValidar && (
+        <p role="status" className="rounded-lg bg-warn-surface px-3 py-2 text-[13px] leading-[1.45] text-warn-ink">
+          {f.sinValidar}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
           {validacion}

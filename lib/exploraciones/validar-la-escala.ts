@@ -183,9 +183,10 @@ export type AccionDeNexus = "ubicar" | "resumen" | "esperar";
  * (ubicar → validar lo propuesto → rehacer el Resumen) lo hace cumplir la pantalla:
  *   1. Nexus ya está ubicando o escribiendo el Resumen: espera.
  *   2. Hay algo que la escala no leyó (reuniones, notas del equipo, una reunión que cambió de clase): ubica.
- *   3. Queda algo por validar: el Resumen no se ofrece (contaría los niveles de antes); el botón vuelve a ubicar, sin
- *      destacarse («Validar (N)» es lo que sigue).
- *   4. No queda nada por validar y el Resumen falta, quedó atrás de la escala o de lo que se contó, o su corrida se
+ *   3. (Retirado el 4 dic, Elías: «nada bloquea».) Antes, con algo por validar el Resumen no se ofrecía. Ahora se arma
+ *      igual: lo que nadie validó no entra (el Resumen lee los niveles validados) y arriba del diagnóstico se dice
+ *      «Se generó con N partes sin validar: …» (`avisoDePartesSinValidar`). Nada se valida solo.
+ *   4. El Resumen falta (y hay algo validado o propuesto), quedó atrás de la escala o de lo que se contó, o su corrida se
  *      detuvo: lo arma o lo rehace.
  *   5. Todo al día: vuelve a ubicar, sin destacarse.
  * Nada se confirma ni se publica solo: ubicar propone, y el Resumen no sale al cliente hasta «Publicar».
@@ -209,11 +210,29 @@ export function queHaceActualizar(o: {
   if (o.resumen.corriendo) return { accion: "esperar", fuerte: false, queHace: o.resumen.hay ? "Nexus está rehaciendo el Resumen" : "Nexus está armando el Resumen" };
   const hayQueLeer = o.linea.estado === "sinUbicar" || o.linea.estado === "nuevas" || (o.linea.estado === "resumenAtrasado" && o.linea.boton.fuerte);
   if (hayQueLeer) return { accion: "ubicar", fuerte: o.porValidar === 0, queHace: "Ubica la escala con lo nuevo" };
-  if (o.porValidar > 0) return { accion: "ubicar", fuerte: false, queHace: "Vuelve a ubicar la escala" };
   if (o.resumen.detenida) return { accion: "resumen", fuerte: true, queHace: o.resumen.hay ? "Rehace el Resumen" : "Arma el Resumen" };
-  if (!o.resumen.hay && o.validadas > 0) return { accion: "resumen", fuerte: true, queHace: "Arma el Resumen" };
+  if (!o.resumen.hay && (o.validadas > 0 || o.porValidar > 0)) return { accion: "resumen", fuerte: true, queHace: "Arma el Resumen" };
   if (o.resumen.hay && (o.resumen.atrasado || o.linea.estado === "resumenAtrasado")) return { accion: "resumen", fuerte: true, queHace: "Rehace el Resumen" };
   return { accion: "ubicar", fuerte: false, queHace: "Vuelve a ubicar la escala" };
+}
+
+/**
+ * Lo que dice arriba del diagnóstico cuando ya hay un Resumen y quedan partes sin validar (4 dic, Elías: «nada bloquea»):
+ * cuáles son, por su nombre («Ventas › Seguimiento de oportunidades»). No entran al diagnóstico hasta que alguien las
+ * valide; nada se valida solo. null si no queda ninguna.
+ */
+export function avisoDePartesSinValidar(
+  areas: readonly { nombre: string; dimensiones: readonly { id: string; nombre: string; aplica: boolean }[] }[],
+  partes: readonly string[],
+  posiciones: Readonly<Record<string, Pick<PosicionEnElMapa, "origen" | "porRevisar">>>,
+): string | null {
+  const cuentan = new Set(partes);
+  const nombres = areas.flatMap((a) =>
+    a.dimensiones.filter((d) => d.aplica && cuentan.has(d.id) && estadoDeLaParte(posiciones[d.id]) === "propuesta").map((d) => `${a.nombre} › ${d.nombre}`),
+  );
+  if (!nombres.length) return null;
+  const n = nombres.length;
+  return `Se generó con ${n === 1 ? "1 parte sin validar" : `${n} partes sin validar`}: ${nombres.join(", ")}. No ${n === 1 ? "entra" : "entran"} al diagnóstico hasta que ${n === 1 ? "la valides" : "las valides"}; nada se valida solo.`;
 }
 
 /**

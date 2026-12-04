@@ -18943,8 +18943,10 @@ Eran dos lectores de la misma pieza con dos reglas. Afecta a 161 de los 169 clie
   misma empresa: no hay mezcla entre clientes.
 - **Guardas:** `resumen-de-la-cuenta.int.test.ts` (qué lee, y que una «elegida» de otra empresa no entra) y
   `resumen-de-la-cuenta.test.ts` (que la rama esté en su lugar: la cuenta lee la empresa, la preventa sus sesiones).
-- **Lo que no cambia**: el Resumen sigue pidiendo que no quede nada por validar («Actualizar con Nexus»,
-  `queHaceActualizar`). Una cuenta con niveles copiados sin validar primero valida; recién después se ofrece el Resumen.
-  *Se descartó* ofrecerlo con niveles sin validar: el Resumen contaría niveles que nadie confirmó.
+- **Nada bloquea** (4 dic, más tarde, Elías al aprobar que salga): «Actualizar con Nexus» ya no exige validar las partes
+  antes de armar o rehacer el Resumen, en la ficha y en la preventa (`queHaceActualizar`). Lo que nadie validó no entra
+  al Resumen (lee los niveles validados) y arriba del diagnóstico se dice «Se generó con N partes sin validar: …» con sus
+  nombres (`avisoDePartesSinValidar`). Nada se valida solo. Reemplaza lo que decía este punto: «el Resumen sigue pidiendo
+  que no quede nada por validar».
 - **Comprobado sin IA** con `scripts/simular-resumen-de-la-escala.ts` (solo lectura) el 4 dic: Cemaco · Costa Rica pasa
   de 0 a 7 reuniones leídas y RC Inmobiliaria de 0 a 7.
