@@ -10,6 +10,7 @@
 import { DI_HISTORIA_TYPE, DI_MODELO_TYPE, DI_TRAMAS_TYPE } from "@/components/landing/configs/diseno-integracion.defs";
 import { corto, enumerarConMas, enumerarSinComillas, limpio, plural, primerasFrases, type Explicador } from "@/lib/recorridos/del-documento";
 import { historiaDe, modeloDe, rotuloDelEstado, tonoDelEstado, tramaConContenido, tramasDe } from "./secciones";
+import { estadoDe, type EstadoDelCamino } from "./diagramas";
 
 const clave = (s: string) =>
   s
@@ -48,13 +49,14 @@ export const explicarHistoria: Explicador = (data) => {
     const sa = limpio(pa.sistema);
     return sd && sa && clave(sd) !== clave(sa) ? `de ${sd} a ${sa}` : `de «${corto(pd.titulo, 40)}» a «${corto(pa.titulo, 40)}»`;
   };
-  const conEstado = (prefijo: string) =>
+  // Con la regla del diagrama (`estadoDe`): lo que se pinta roto o a medias es lo que se nombra.
+  const conEstado = (estado: EstadoDelCamino) =>
     h.caminos
-      .filter((c) => clave(c.estado).startsWith(prefijo))
+      .filter((c) => estadoDe(c.estado) === estado)
       .map((c) => tramo(c.de, c.a))
       .filter((x): x is string => !!x);
   const rotos = conEstado("roto");
-  const aMedias = conEstado("a medias");
+  const aMedias = conEstado("a-medias");
   return [
     intro(h.intro),
     `${plural(pasos.length, "paso", "pasos")}${etapas.length ? ` en ${plural(etapas.length, "etapa", "etapas")}` : ""}${persona ? `, contados con ${persona}` : ""}.`,

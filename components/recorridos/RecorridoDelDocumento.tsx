@@ -13,12 +13,18 @@
  *
  * Mismo aspecto que el globo (rótulo, «2 de 9», la barra de avance). Teclado: → avanza y ← vuelve, salvo dentro del cuadro
  * de texto (ahí las flechas mueven el cursor); Esc sale (dentro del cuadro, solo lo suelta); Ctrl+Enter guarda.
- * Recomendado, nunca obligatorio: se cierra cuando se quiera y nada se bloquea.
+ * Recomendado, nunca obligatorio: se cierra cuando se quiera y nada se bloquea. Moverse de paso o salir guarda lo escrito.
+ *
+ * Usa el rincón de las preguntas flotantes («¿cuánto te tomó?», la pregunta sobre la cuenta): pide su turno con la prioridad
+ * más alta (components/ui/turno-de-tarjetas.ts) y, mientras está abierto, ellas esperan. En una sección que la IA no
+ * reescribe (una propia o el cierre, `seComenta`) no se ofrece comentar: el comentario no tendría cómo aplicarse.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button, Field, Textarea } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { Z } from "@/lib/ui/z";
+import { PRIORIDAD_DE_TARJETA, useTurnoDeTarjeta } from "@/components/ui/turno-de-tarjetas";
+import { esCustomKey } from "@/lib/landing/custom-sections";
 import type { PasoDelDocumento } from "@/lib/recorridos/del-documento";
 import { LARGO_DEL_COMENTARIO, pendientes, type ComentarioDeSeccion } from "@/lib/recorridos/comentarios";
 import { ROTULO } from "./estilos";
@@ -28,6 +34,7 @@ export default function RecorridoDelDocumento({
   pasos,
   comentarios,
   puedeComentar,
+  seComenta,
   onIr,
   onComentar,
   onBorrar,
@@ -41,6 +48,8 @@ export default function RecorridoDelDocumento({
   pasos: readonly PasoDelDocumento[];
   comentarios: readonly ComentarioDeSeccion[];
   puedeComentar: boolean;
+  /** ¿Un comentario en esta sección se aplica al regenerar? (la IA la reescribe y sigue en el documento). */
+  seComenta: (key: string) => boolean;
   /** Llevar la pantalla a esa sección (y su pestaña). */
   onIr: (paso: PasoDelDocumento) => void;
   onComentar: (seccion: string, texto: string) => Promise<boolean>;
@@ -60,7 +69,9 @@ export default function RecorridoDelDocumento({
   const total = pasos.length;
   const alFinal = i >= total;
   const paso = alFinal ? null : pasos[Math.min(i, total - 1)];
-  const porAplicar = pendientes(comentarios);
+  const porAplicar = pendientes(comentarios).filter((c) => seComenta(c.seccion));
+  // El rincón es suyo mientras está abierto: las preguntas flotantes esperan su turno.
+  useTurnoDeTarjeta("recorrido-del-documento", true, PRIORIDAD_DE_TARJETA.recorrido);
   const secciones = new Set(porAplicar.map((c) => c.seccion)).size;
 
   // Al cambiar de paso: la pantalla va a la sección, y el foco al título (el lector de pantalla lo anuncia).
@@ -80,10 +91,15 @@ export default function RecorridoDelDocumento({
     if (ok) setBorradores((b) => ({ ...b, [paso.key]: "" }));
     return ok;
   };
-  /* Avanzar guarda lo escrito: dejar un comentario no exige un clic más. Si no se pudo guardar, no avanza. */
+  /* Moverse de paso guarda lo escrito: dejar un comentario no exige un clic más. Si no se pudo guardar, no se mueve. */
   const ir = async (a: number) => {
-    if (a > i && !(await guardar())) return;
+    if (!(await guardar())) return;
     setI(Math.max(0, Math.min(a, total)));
+  };
+  /* Salir (el botón o Esc) también guarda: lo escrito no se pierde sin aviso. */
+  const salir = async () => {
+    if (!(await guardar())) return;
+    onCerrar();
   };
 
   const alTeclear = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -91,7 +107,7 @@ export default function RecorridoDelDocumento({
     if (e.key === "Escape") {
       e.preventDefault();
       if (enTexto) (e.target as HTMLElement).blur();
-      else onCerrar();
+      else void salir();
       return;
     }
     if (enTexto) {
@@ -161,7 +177,12 @@ export default function RecorridoDelDocumento({
             </ul>
           )}
 
-          {puedeComentar ? (
+          {!seComenta(paso.key) ? (
+            <p className="text-xs text-fg-muted">
+              {esCustomKey(paso.key) ? "Esta sección la escribiste tú: la IA no la regenera." : "Esta sección no la escribe la IA."} Si algo está mal, corrígelo
+              directo en el documento.
+            </p>
+          ) : puedeComentar ? (
             <Field label="¿Algo está mal o falta? Déjalo aquí" hint="Al avanzar se guarda. Ctrl+Enter también.">
               <Textarea
                 rows={3}
@@ -176,10 +197,10 @@ export default function RecorridoDelDocumento({
           )}
 
           <div className="mt-1 flex items-center gap-2">
-            <button type="button" onClick={onCerrar} className="rounded py-1 text-xs text-fg-muted transition-colors hover:text-fg">
+            <Button size="xs" variant="ghost" disabled={guardando} onClick={() => void salir()}>
               Salir
-            </button>
-            {puedeComentar && borrador.trim() && (
+            </Button>
+            {puedeComentar && seComenta(paso.key) && borrador.trim() && (
               <Button size="xs" variant="secondary" loading={guardando} onClick={() => void guardar()}>
                 Guardar
               </Button>

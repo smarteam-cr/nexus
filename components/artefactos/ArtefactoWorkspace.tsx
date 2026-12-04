@@ -32,22 +32,15 @@ import { tipoDeArtefacto } from "@/lib/artefactos/tipos";
 import { PestanasDeLaVista, idDeLaPestana } from "@/components/landing/diseno-integracion/PestanasDeLaVista";
 import { configDeLaVista, ordenDespuesDeReordenarLaVista, tieneVistas, type Vista } from "@/lib/diseno-integracion/vistas";
 import { conLoQueFalta, loQueFalta } from "@/lib/landing/lo-que-falta";
-import { CUSTOM_PREFIX } from "@/lib/landing/custom-sections";
 import FaltaDeLaSeccion from "./FaltaDeLaSeccion";
 import RecorridoDelDocumento from "@/components/recorridos/RecorridoDelDocumento";
 import ComentariosDelDocumento from "@/components/recorridos/ComentariosDelDocumento";
 import { pasosDelDocumento, type PasoDelDocumento } from "@/lib/recorridos/del-documento";
-import { pendientes, pendientesPorSeccion, type ComentarioDeSeccion } from "@/lib/recorridos/comentarios";
+import { pendientes, type ComentarioDeSeccion } from "@/lib/recorridos/comentarios";
 import { EXPLICADORES_DEL_DISENO } from "@/lib/diseno-integracion/recorrido";
-import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
-import { TIPO_DISENO_DE_INTEGRACION } from "@/lib/artefactos/tipos";
 import FirmasDelDocumento from "@/components/firmas/FirmasDelDocumento";
-import { TIPOS_CON_FIRMAS } from "@/lib/firmas/firmas";
-
-/** Los tipos que se pueden recorrer, con sus definiciones (de ahí sale el `sectionType` de cada sección). Por ahora, uno. */
-const RECORRIBLES: Record<string, Record<string, { sectionType?: string }>> = {
-  [TIPO_DISENO_DE_INTEGRACION]: DISENO_INTEGRACION_DEF_BY_KEY,
-};
+// Qué tipos se recorren, se comentan y se firman, y qué secciones reescribe la IA: una sola fuente, la de las rutas.
+import { defsDelRecorrido, laIaReescribe, tieneRecorrido } from "@/lib/artefactos/recorrido-del-tipo";
 
 /** La sección marcada mientras se recorre: el borde de la marca, por dentro (el documento recorta lo de afuera). */
 function marcarSeccion(raiz: HTMLElement | null, key: string | null, intentos = 12) {
@@ -128,7 +121,7 @@ export default function ArtefactoWorkspace({
   const [vista, setVista] = useState<Vista>("negocio");
   const idDelPanel = useId();
   // El recorrido y sus comentarios (solo los tipos recorribles).
-  const defsDelRecorrido = RECORRIBLES[tipo] ?? null;
+  const defsParaRecorrer = defsDelRecorrido(tipo);
   const [recorriendo, setRecorriendo] = useState(false);
   const [comentarios, setComentarios] = useState<ComentarioDeSeccion[]>([]);
   const [puedeComentar, setPuedeComentar] = useState(false);
@@ -152,16 +145,8 @@ export default function ArtefactoWorkspace({
     [urlComentarios],
   );
   useEffect(() => {
-    if (!defsDelRecorrido) return;
-    void fetch(urlComentarios)
-      .then((r) => (r.ok ? r.json() : null) as Promise<{ comentarios?: ComentarioDeSeccion[]; puedeComentar?: boolean } | null>)
-      .then((j) => {
-        if (!j) return;
-        setComentarios(j.comentarios ?? []);
-        setPuedeComentar(j.puedeComentar === true);
-      })
-      .catch(() => {});
-  }, [defsDelRecorrido, urlComentarios]);
+    if (defsParaRecorrer) void leerComentarios();
+  }, [defsParaRecorrer, leerComentarios]);
 
   // El nombre y el logo del cliente: los mismos que abre el enlace (quien escribe ve lo que se comparte).
   useEffect(() => {
@@ -203,7 +188,9 @@ export default function ArtefactoWorkspace({
   useEffect(() => {
     alTerminar.current = () => {
       void cs.refetch();
-      if (defsDelRecorrido) void leerComentarios();
+      if (defsParaRecorrer) void leerComentarios();
+      // El documento cambió: lo recorrido antes ya no es lo que se firmaría.
+      setHizoElRecorrido(false);
       setNonce((n) => n + 1);
       onGenerado?.();
       toast.success(pedido.current ?? `Listo: ${t?.conArticulo ?? "el documento"} quedó escrito. Revísalo antes de compartirlo.`);
@@ -298,14 +285,17 @@ export default function ArtefactoWorkspace({
   const generando = corrida?.estado === "RUNNING";
   const portada = completa?.sections[0]?.key;
   const estructurales: readonly string[] = t?.estructurales ?? [];
-  const porAplicar = pendientes(comentarios);
-  const seccionesComentadas = pendientesPorSeccion(comentarios).size;
+  /* Solo cuentan los comentarios que se pueden aplicar: los de una sección que la IA reescribe y que sigue en el documento.
+     Los de una propia o del cierre no se ofrecen para regenerar (la IA no los aplicaría y el botón fallaría). */
+  const seComenta = useCallback((key: string) => laIaReescribe(tipo, key) && idPorKey.has(key), [tipo, idPorKey]);
+  const porAplicar = pendientes(comentarios).filter((c) => seComenta(c.seccion));
+  const seccionesComentadas = new Set(porAplicar.map((c) => c.seccion)).size;
 
   /* Los pasos se arman AL MOSTRAR, desde lo que dice cada sección ahora: si alguien la corrige durante el recorrido, la
      explicación cambia con ella. Nada del recorrido se guarda. */
   const pasos = useMemo(
     () =>
-      recorriendo && completa && defsDelRecorrido
+      recorriendo && completa && defsParaRecorrer
         ? pasosDelDocumento(
             completa.sections.map((d) => ({
               key: d.key,
@@ -313,13 +303,13 @@ export default function ArtefactoWorkspace({
               vista: d.vista,
               ctxDriven: d.ctxDriven,
               vacia: d.vacia ? (data: unknown) => d.vacia!(data) : undefined,
-              sectionType: defsDelRecorrido[d.key]?.sectionType ?? "",
+              sectionType: defsParaRecorrer[d.key]?.sectionType ?? "",
             })),
             sections,
             EXPLICADORES_DEL_DISENO,
           )
         : [],
-    [recorriendo, completa, defsDelRecorrido, sections],
+    [recorriendo, completa, defsParaRecorrer, sections],
   );
   const irASeccion = useCallback((p: PasoDelDocumento) => {
     if (p.vista) setVista(p.vista);
@@ -395,7 +385,7 @@ export default function ArtefactoWorkspace({
           void generar();
         }}
       />
-      {defsDelRecorrido && conAlgo && (
+      {defsParaRecorrer && conAlgo && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Button size="xs" variant="secondary" disabled={generando || recorriendo} onClick={() => setRecorriendo(true)}>
             Recorrer el diseño
@@ -413,18 +403,21 @@ export default function ArtefactoWorkspace({
           ) : (
             comentarios.length > 0 && (
               <Button size="xs" variant="link" onClick={() => setVerComentarios(true)}>
-                Ver los comentarios aplicados
+                Ver los comentarios
               </Button>
             )
           )}
         </div>
       )}
-      {recorriendo && !generando && (
+      {/* Montado también mientras se genera: una corrida que arranca a mitad del recorrido (el recuadro de lo que falta)
+          no se lleva lo escrito ni lo devuelve al paso 1. */}
+      {recorriendo && (
         <RecorridoDelDocumento
           rotulo={`Recorrido · ${t?.nombre ?? "Documento"}`}
           pasos={pasos}
           comentarios={comentarios}
           puedeComentar={puedeComentar}
+          seComenta={seComenta}
           onIr={irASeccion}
           onComentar={comentar}
           onBorrar={borrarComentario}
@@ -434,7 +427,7 @@ export default function ArtefactoWorkspace({
           onLlegoAlFinal={() => setHizoElRecorrido(true)}
         />
       )}
-      {TIPOS_CON_FIRMAS.has(tipo) && conAlgo && <FirmasDelDocumento projectId={projectId} canvasId={canvasId} hizoElRecorrido={hizoElRecorrido} cambio={cs.sections} />}
+      {tieneRecorrido(tipo) && conAlgo && <FirmasDelDocumento projectId={projectId} canvasId={canvasId} hizoElRecorrido={hizoElRecorrido} cambio={cs.sections} />}
       <ComentariosDelDocumento
         open={verComentarios}
         onClose={() => setVerComentarios(false)}
@@ -444,6 +437,7 @@ export default function ArtefactoWorkspace({
           return s?.titleOverride?.trim() || s?.label || key;
         }}
         puedeBorrar={puedeComentar}
+        seAplica={seComenta}
         onBorrar={(id) => void borrarComentario(id)}
         onRegenerar={() => setAplicando(true)}
         ocupado={generando}
@@ -553,8 +547,8 @@ export default function ArtefactoWorkspace({
               <FaltaDeLaSeccion
                 falta={falta}
                 ocupado={generando}
-                // Una sección propia (duplicada o creada a mano) no la escribe la IA: solo se puede quitar el aviso.
-                onRegenerar={key.startsWith(CUSTOM_PREFIX) ? undefined : (contexto) => generar({ seccion: key, instrucciones: contexto })}
+                // Una sección que la IA no reescribe (una propia, el cierre) no se regenera sola: solo se puede quitar el aviso.
+                onRegenerar={laIaReescribe(tipo, key) ? (contexto) => generar({ seccion: key, instrucciones: contexto }) : undefined}
                 onQuitar={
                   s && card && card.data && typeof card.data === "object" ? () => void cs.upsertCardData(s.id, card.id, conLoQueFalta(card.data as object, null)) : undefined
                 }

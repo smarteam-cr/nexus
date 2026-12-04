@@ -18,6 +18,8 @@
  * documento cambió después, esa firma ya no vale (como la confirmación de los resultados del handoff,
  * lib/handoff/resultados-medibles.ts, que se cae si cambió la frase). No se borra: se ve que se cayó, y se firma de nuevo.
  *
+ * Qué documentos se firman lo dice `tieneRecorrido` (lib/artefactos/recorrido-del-tipo.ts): los mismos que se recorren.
+ *
  * Viven en la entry reservada `__firmas` del Json `ProjectCanvas.sections`: sin SQL, como `__comentarios`. Firmar no es
  * contenido: no cambia la huella ni `contentUpdatedAt`.
  */
@@ -124,9 +126,6 @@ export function aceptoLoQueFalta(falta: readonly string[], aceptado: readonly st
   const a = new Set(aceptado);
   return falta.every((f) => a.has(f));
 }
-
-/** Los tipos de documento que se firman. Por ahora, el diseño de la integración. */
-export const TIPOS_CON_FIRMAS: ReadonlySet<string> = new Set(["integration-design"]);
 
 /** La celda que pide cada firma. La del CSE es la de generar el tipo del documento (`del tipo`). */
 export const CELDA_DE_LA_FIRMA: Record<PapelDeLaFirma, { seccion: "del tipo" | "desarrollo"; accion: "generate" | "estimate" | "validate" }> = {

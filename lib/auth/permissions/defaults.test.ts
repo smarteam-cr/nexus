@@ -102,6 +102,13 @@ test("G — `handoff.congelar`: CSE, VENTAS, CSL y SUPER_ADMIN; nadie más (deci
   expect(DEFAULT_MATRIX.CSE.sections.handoff.regenerate).toBe(false);
 });
 
+test("H — `desarrollo.validate` (firmar «Validado» el diseño de la integración): CSL y SUPER_ADMIN; nadie más (4 dic)", () => {
+  /* Validar es después de la mesa de alineación: Alex Vanegas (la CSL) y Elías. A alguien más (Marco) se le prende desde
+     /team, por persona. La edición que lo pone en rojo: dárselo a un rol entero sin decidirlo (lib/firmas/firmas.ts). */
+  const conValidar = ALL_ROLES.filter((r) => DEFAULT_MATRIX[r].sections.desarrollo.validate === true);
+  expect(conValidar.sort()).toEqual(["CSL", "SUPER_ADMIN"]);
+});
+
 test("F — computeEffective NO muta DEFAULT_MATRIX", () => {
   const antes = structuredClone(DEFAULT_MATRIX.CSE);
   computeEffective("CSE", { v: 1, sections: { cronograma: { write: false } } }, null);

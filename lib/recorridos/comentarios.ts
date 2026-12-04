@@ -21,6 +21,12 @@ export const CLAVE_DE_LOS_COMENTARIOS = "__comentarios";
 export const LARGO_DEL_COMENTARIO = 1000;
 /** Cuántos guarda un documento: los más viejos aplicados salen primero cuando se pasa. */
 export const TOPE_DE_COMENTARIOS = 200;
+/**
+ * Cuántos PENDIENTES acepta un documento (revisión del 4 dic): todos van juntos a la IA al regenerar, y sin tope el Json y
+ * el pedido crecían sin freno. Pasado el tope, la ruta no guarda otro y dice por qué (`MENSAJE_DEL_TOPE`).
+ */
+export const TOPE_DE_PENDIENTES = 60;
+export const MENSAJE_DEL_TOPE = `Este documento ya tiene ${TOPE_DE_PENDIENTES} comentarios por aplicar: aplícalos con «Regenerar con mis comentarios» o borra alguno antes de dejar otro.`;
 
 export interface ComentarioDeSeccion {
   id: string;
@@ -94,6 +100,9 @@ export function conAplicados(sections: unknown, ids: readonly string[], en: stri
 }
 
 export const pendientes = (comentarios: readonly ComentarioDeSeccion[]): ComentarioDeSeccion[] => comentarios.filter((c) => !c.aplicadoEn);
+
+/** ¿Cabe otro pendiente? (`TOPE_DE_PENDIENTES`). */
+export const cabeOtroComentario = (sections: unknown): boolean => pendientes(comentariosDe(sections)).length < TOPE_DE_PENDIENTES;
 
 /** Los pendientes agrupados por sección, en el orden en que se comentó cada una por primera vez. */
 export function pendientesPorSeccion(comentarios: readonly ComentarioDeSeccion[]): Map<string, ComentarioDeSeccion[]> {

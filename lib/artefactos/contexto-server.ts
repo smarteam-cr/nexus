@@ -21,6 +21,7 @@ import {
 } from "./contexto-de-la-copia";
 import { esCopia } from "./copias";
 import { tipoDeArtefacto } from "./tipos";
+import { conLaCopiaBloqueada } from "./copia-bloqueada-server";
 
 export interface ReunionParaElegir {
   id: string;
@@ -69,18 +70,6 @@ export async function reunionesDeLaEmpresaLeibles(projectId: string, ids: readon
   if (!ids.length) return [];
   const p = await prisma.project.findUnique({ where: { id: projectId }, select: { clientId: true } });
   return p ? getClientSessions(p.clientId, { ids }) : [];
-}
-
-/** Las `sections` de la copia, releídas con la fila bloqueada: quien escribe después de leer no pisa lo de otro. */
-async function conLaCopiaBloqueada<T>(canvasId: string, fn: (tx: Prisma.TransactionClient, sections: unknown) => Promise<T>): Promise<T> {
-  return prisma.$transaction(
-    async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "ProjectCanvas" WHERE id = ${canvasId} FOR UPDATE`;
-      const fila = await tx.projectCanvas.findUnique({ where: { id: canvasId }, select: { sections: true } });
-      return fn(tx, fila?.sections ?? []);
-    },
-    { maxWait: 5000, timeout: 10000 },
-  );
 }
 
 /**
@@ -134,8 +123,7 @@ export async function sumarReunionDeLaEmpresa(o: {
  * una sin dueño no entra por acá. Escribe con la fila bloqueada. Devuelve las que quedaron elegidas.
  */
 export async function guardarLasElegidas(o: { projectId: string; canvasId: string; clientId: string; pedidas: readonly string[] }): Promise<string[]> {
-  const { sessions } = await getProjectMemberSessions(o.projectId);
-  const delProyecto = new Set(sessions.map((s) => s.id));
+  const delProyecto = await idsDelProyecto(o.projectId);
   const afuera = o.pedidas.filter((id) => !delProyecto.has(id));
   const delCliente = new Set(afuera.length ? (await getClientSessions(o.clientId, { ids: afuera })).map((s) => s.id) : []);
   return conLaCopiaBloqueada(o.canvasId, async (tx, sections) => {
@@ -145,10 +133,15 @@ export async function guardarLasElegidas(o: { projectId: string; canvasId: strin
   });
 }
 
+/** Las reuniones que son del proyecto, por el chokepoint: la única regla de «es del proyecto» de este módulo. */
+async function idsDelProyecto(projectId: string): Promise<Set<string>> {
+  const { sessions } = await getProjectMemberSessions(projectId);
+  return new Set(sessions.map((s) => s.id));
+}
+
 /** De las ids pedidas, las que de verdad son del proyecto. */
 export async function reunionesDelProyecto(projectId: string, ids: readonly string[]): Promise<string[]> {
-  const { sessions } = await getProjectMemberSessions(projectId);
-  const delProyecto = new Set(sessions.map((s) => s.id));
+  const delProyecto = await idsDelProyecto(projectId);
   return ids.filter((id) => delProyecto.has(id));
 }
 

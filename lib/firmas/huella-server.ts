@@ -12,7 +12,7 @@ export async function huellaDelDocumento(canvasId: string): Promise<string> {
     prisma.canvasSection.findMany({
       where: { canvasId },
       orderBy: [{ order: "asc" }, { key: "asc" }],
-      select: { key: true, titleOverride: true, blocks: { orderBy: { order: "asc" }, select: { blockType: true, content: true, data: true } } },
+      select: { key: true, titleOverride: true, eyebrowOverride: true, blocks: { orderBy: { order: "asc" }, select: { blockType: true, content: true, data: true } } },
     }),
   ]);
   const ocultas = hiddenKeysFrom(canvas.sections);
@@ -20,6 +20,7 @@ export async function huellaDelDocumento(canvasId: string): Promise<string> {
     secciones.map((s) => ({
       key: s.key,
       titleOverride: s.titleOverride,
+      eyebrowOverride: s.eyebrowOverride,
       hidden: ocultas.has(s.key),
       data: s.blocks.map((b) => [b.blockType, b.content ?? null, b.data ?? null]),
     })),

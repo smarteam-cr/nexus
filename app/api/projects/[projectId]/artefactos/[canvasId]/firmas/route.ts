@@ -20,11 +20,11 @@ import {
   firmasDe,
   loQueFaltaAlFirmar,
   PAPELES,
-  TIPOS_CON_FIRMAS,
   type PapelDeLaFirma,
 } from "@/lib/firmas/firmas";
 import { huellaDelDocumento } from "@/lib/firmas/huella-server";
 import { guardarFirma } from "@/lib/firmas/firmas-server";
+import { tieneRecorrido } from "@/lib/artefactos/recorrido-del-tipo";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
 
@@ -51,7 +51,7 @@ export async function GET(_req: NextRequest, { params }: { params: Params }) {
   const acceso = await guardAccessToProject(projectId);
   if (acceso instanceof NextResponse) return acceso;
   const copia = await copiaDelProyecto(projectId, canvasId);
-  if (!copia || !TIPOS_CON_FIRMAS.has(copia.tipo.id)) return noEsCopia();
+  if (!copia || !tieneRecorrido(copia.tipo.id)) return noEsCopia();
   const [huella, ...permisos] = await Promise.all([huellaDelDocumento(canvasId), ...PAPELES.map((p) => permisoDe(copia, p.id))]);
   return NextResponse.json({
     firmas: estadoDeLasFirmas(firmasDe(copia.sections), huella),
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
   const acceso = await guardAccessToProject(projectId);
   if (acceso instanceof NextResponse) return acceso;
   const copia = await copiaDelProyecto(projectId, canvasId);
-  if (!copia || !TIPOS_CON_FIRMAS.has(copia.tipo.id)) return noEsCopia();
+  if (!copia || !tieneRecorrido(copia.tipo.id)) return noEsCopia();
   const parsed = cuerpo.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return cuerpoInvalido(parsed.error);
   const quien = await permisoDe(copia, parsed.data.papel);

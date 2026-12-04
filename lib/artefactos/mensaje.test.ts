@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bloqueDeResultados, fuenteConTope, mensajeDeLaCopia, tieneFoco, TIPOS_QUE_LO_ALIMENTAN, type PartesDelMensaje } from "./mensaje";
+import { AVISO_SIN_OTRAS_REUNIONES, bloqueDeResultados, fuenteConTope, mensajeDeLaCopia, tieneFoco, TIPOS_QUE_LO_ALIMENTAN, type PartesDelMensaje } from "./mensaje";
 import { tipoDeArtefacto, tiposCreablesEnElProyecto } from "./tipos";
 
 const base = (over: Partial<PartesDelMensaje> = {}): PartesDelMensaje => ({
@@ -34,6 +34,15 @@ describe("el mensaje con que se genera una copia", () => {
   it("un documento del cliente no le habla al equipo; uno interno no lleva esa regla", () => {
     expect(mensajeDeLaCopia(base())).toContain("no le hables al equipo de Smarteam");
     expect(mensajeDeLaCopia(base({ tipo: tipoDeArtefacto("implementation")! }))).not.toContain("no le hables al equipo");
+  });
+
+  it("⛔ con la reunión de handoff como fuente principal no dice «nadie eligió reuniones»: dice que no hay otras", () => {
+    const aviso = "=== SIN REUNIONES ELEGIDAS ===\nNadie eligió reuniones para el diseño: no hay transcripciones en este pedido.";
+    const conHandoff = mensajeDeLaCopia(base({ fuentePrincipal: "=== LA REUNIÓN DE HANDOFF ===\nLo vendido.", avisoSinReuniones: aviso }));
+    expect(conHandoff).not.toContain("SIN REUNIONES ELEGIDAS");
+    expect(conHandoff).toContain(AVISO_SIN_OTRAS_REUNIONES);
+    // Sin fuente principal, el aviso de siempre.
+    expect(mensajeDeLaCopia(base({ avisoSinReuniones: aviso }))).toContain("SIN REUNIONES ELEGIDAS");
   });
 
   it("lo que queda vacío pide su porqué en __vacias", () => {

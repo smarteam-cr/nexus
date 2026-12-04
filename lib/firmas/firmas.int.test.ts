@@ -31,6 +31,7 @@ vi.mock("@/lib/auth/api-guards", async (importOriginal) => {
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { GET, POST } from "@/app/api/projects/[projectId]/artefactos/[canvasId]/firmas/route";
+import { POST as COMENTAR } from "@/app/api/projects/[projectId]/artefactos/[canvasId]/comentarios/route";
 import { crearCopia } from "@/lib/artefactos/copias-server";
 import type { EstadoDeLaFirma } from "./firmas";
 
@@ -67,12 +68,24 @@ describe("las firmas del diseño de la integración", () => {
     const corto = await firmar(p.id, canvasId, { papel: "validado", aceptado: falta.slice(0, 1), recorrido: false });
     expect(corto).toMatchObject({ status: 409, d: { falta } });
 
+    const fechaAntes = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: canvasId }, select: { contentUpdatedAt: true } });
     const ok = await firmar(p.id, canvasId, { papel: "validado", aceptado: falta, recorrido: false });
     expect(ok.status).toBe(201);
     const v = (await leer(p.id, canvasId)).d.firmas.find((f) => f.papel === "validado")!;
     expect(v).toMatchObject({ vigente: true, firma: { por: "Alex Vanegas", sinCumplir: falta } });
+    // Firmar no es contenido: no marca «cambios sin publicar».
+    expect((await prisma.projectCanvas.findUniqueOrThrow({ where: { id: canvasId }, select: { contentUpdatedAt: true } })).contentUpdatedAt).toEqual(fechaAntes.contentUpdatedAt);
 
-    // Comentar o firmar no cambia el documento; editar una sección, sí: la firma se cae sola.
+    // Comentar no cambia el documento: la firma sigue valiendo.
+    acceso.celdas.add("desarrollo.generate");
+    const comentario = await COMENTAR(
+      new NextRequest("http://localhost/x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seccion: "tramas", texto: "Falta la T2" }) }) as never,
+      params(p.id, canvasId),
+    );
+    expect(comentario.status).toBe(201);
+    expect((await leer(p.id, canvasId)).d.firmas.find((f) => f.papel === "validado")).toMatchObject({ vigente: true });
+
+    // Editar una sección, sí: la firma se cae sola.
     const seccion = await prisma.canvasSection.findFirstOrThrow({ where: { canvasId, key: "que_cambia" }, select: { id: true } });
     await prisma.canvasBlock.create({ data: { sectionId: seccion.id, blockType: "CARD", data: { filas: [{ celdas: ["Las ventas"] }] }, source: "HUMAN", status: "CONFIRMED" } });
     const despues = (await leer(p.id, canvasId)).d.firmas.find((f) => f.papel === "validado")!;

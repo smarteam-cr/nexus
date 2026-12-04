@@ -29,6 +29,7 @@
  */
 import { anotarPorQueDeLaCurada, modalidadDeAdopcion } from "@/lib/canvas/planificacion-generate";
 import { TIPO_CUESTIONARIOS, TIPO_DISENO_DE_INTEGRACION, TIPO_PLAN_DE_ADOPCION } from "./tipos";
+import { laIaReescribe, tieneRecorrido } from "./recorrido-del-tipo";
 import { conLoQueFalta, loQueFalta } from "@/lib/landing/lo-que-falta";
 import { fuentePrincipalDelDiseno } from "@/lib/diseno-integracion/fuente-principal-server";
 import { bloqueDelDocumentoComoEsta, pedidoDeLasSecciones, pedidoDeUnaSeccion } from "@/lib/diseno-integracion/mensaje";
@@ -168,16 +169,16 @@ export async function generarCopia(o: {
       (s) =>
         keysDeLaCopia.has(s.key) &&
         (!o.seccion || s.key === o.seccion) &&
-        (!comentados || (comentados.has(s.key) && s.agentGenerated !== false)),
+        (!comentados || (comentados.has(s.key) && laIaReescribe(tipo.id, s.key))),
     ),
   };
-  /* Regenerar una parte (una sección, o las comentadas) es del diseño de la integración: su pedido habla de la persona de
-     ejemplo y de la reunión de handoff. La ruta ya lo rechaza; esto es la segunda barrera. */
-  if ((o.seccion || o.conComentarios) && tipo.id !== TIPO_DISENO_DE_INTEGRACION) {
+  /* Regenerar una parte (una sección, o las comentadas) es de los tipos que se recorren (el diseño de la integración: su
+     pedido habla de la persona de ejemplo y de la reunión de handoff). La ruta ya lo rechaza; esto es la segunda barrera. */
+  if ((o.seccion || o.conComentarios) && !tieneRecorrido(tipo.id)) {
     throw new ErrorDelArtefacto(400, "En este documento solo se regenera entero.");
   }
   const laSeccion = o.seccion ? template.sections.find((s) => s.key === o.seccion) : null;
-  if (o.seccion && (!laSeccion || laSeccion.agentGenerated === false)) throw new ErrorDelArtefacto(400, "Esa sección no la escribe la IA en este documento.");
+  if (o.seccion && (!laSeccion || !laIaReescribe(tipo.id, laSeccion.key))) throw new ErrorDelArtefacto(400, "Esa sección no la escribe la IA en este documento.");
   if (comentados && !template.sections.length) {
     throw new ErrorDelArtefacto(400, comentados.size ? "Los comentarios son de secciones que no escribe la IA." : "No hay comentarios por aplicar.");
   }

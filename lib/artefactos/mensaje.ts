@@ -94,6 +94,10 @@ export interface PartesDelMensaje {
   avisoSinFuentePrincipal?: string;
 }
 
+/** Lo que va en lugar de «sin reuniones elegidas» cuando la única reunión es la de handoff, que ya va arriba como fuente principal. */
+export const AVISO_SIN_OTRAS_REUNIONES =
+  "=== SIN OTRAS REUNIONES ===\nFuera de la reunión de handoff de arriba, no hay otras reuniones en este pedido. No inventes lo que se habría dicho en otra reunión.";
+
 export function mensajeDeLaCopia(p: PartesDelMensaje): string {
   const partes: string[] = [];
   if (p.pedido) partes.push(p.pedido.trim());
@@ -140,7 +144,9 @@ export function mensajeDeLaCopia(p: PartesDelMensaje): string {
     partes.push(`=== ${nombre.toUpperCase()} DEL PROYECTO ===\n${a.texto.trim()}`);
   }
   if (!conFoco && p.reuniones.trim()) partes.push(`=== LAS REUNIONES DEL PROYECTO (precisan el alcance; nada de acá agranda lo vendido) ===\n${p.reuniones.trim()}`);
-  else if (!conFoco && p.avisoSinReuniones.trim()) partes.push(p.avisoSinReuniones.trim());
+  /* Con la reunión de handoff arriba, «nadie eligió reuniones: no hay transcripciones» es falso (la CSE pudo elegir justo esa,
+     y su texto está arriba): se dice lo que sí es cierto, que no hay OTRAS (revisión del 4 dic). */
+  else if (!conFoco && p.avisoSinReuniones.trim()) partes.push(principal ? AVISO_SIN_OTRAS_REUNIONES : p.avisoSinReuniones.trim());
   if (!principal && p.avisoSinFuentePrincipal?.trim()) partes.push(p.avisoSinFuentePrincipal.trim());
   if (p.notas.trim()) partes.push(`=== NOTAS DEL EQUIPO ===\n${p.notas.trim()}`);
   if (p.memoria.trim()) partes.push(`${p.memoria.trim()}\n(Lo de la memoria precisa el contexto; nada de acá agranda el alcance vendido.)`);

@@ -17,6 +17,12 @@ import { archivarArtefacto, crearCopia, documentosDelTipo, marcarTerminado, orde
 import { artefactoParaElToken } from "@/lib/external/artefacto-view";
 import { compartirArtefacto } from "./compartir-server";
 import { nombreDelArtefacto } from "./copias";
+import { conReunionesDeLaCopia, reunionesDeLaCopia } from "./contexto-de-la-copia";
+import { conFirma, firmasDe } from "@/lib/firmas/firmas";
+import { conComentario, comentariosDe } from "@/lib/recorridos/comentarios";
+import { DOC_BRIEF_KEY, docBriefFrom } from "@/lib/business-cases/section-briefs";
+import { CLAVE_DE_LO_QUE_FALTA } from "@/lib/landing/lo-que-falta";
+import { CLAVE_POR_QUE_VACIA } from "@/lib/landing/por-que-vacia";
 
 async function proyectoConPlanificacion() {
   const c = await prisma.client.create({ data: { name: "Cliente V3 (test)", kind: "CLIENTE" } });
@@ -67,6 +73,38 @@ describe("duplicar", () => {
     await prisma.notaDeContexto.create({ data: { projectId: proyecto.id, pieza: piezaDeLasNotas(a.canvasId), content: "Lo que dijo la gerencia" } });
     const d = await crearCopia({ projectId: proyecto.id, tipo: "adoption-plan", desdeCanvasId: a.canvasId, porEmail: null });
     expect(await prisma.notaDeContexto.findMany({ where: { pieza: piezaDeLasNotas(d.canvasId) }, select: { content: true } })).toEqual([{ content: "Lo que dijo la gerencia" }]);
+  });
+
+  it("⛔ duplicar un diseño de la integración firmado y comentado: la copia nace sin firmas ni comentarios, con sus instrucciones y su contexto", async () => {
+    const { proyecto } = await proyectoConPlanificacion();
+    const a = await crearCopia({ projectId: proyecto.id, tipo: "integration-design", porEmail: null });
+    const fila = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: a.canvasId }, select: { sections: true } });
+    let sections: unknown = conReunionesDeLaCopia(fila.sections, ["reunion-elegida"]);
+    sections = [...(sections as object[]), { key: DOC_BRIEF_KEY, label: DOC_BRIEF_KEY, brief: "El POS manda en las ventas" }];
+    sections = conFirma(sections, { papel: "validado", por: "Alex Vanegas", porEmail: "alex@smarteamcr.com", en: "2026-12-04T10:00:00.000Z", huella: "h", sinCumplir: [] });
+    sections = conComentario(sections, { id: "c1", seccion: "tramas", texto: "Falta la trama de devoluciones", por: "Alex", en: "2026-12-04T10:00:00.000Z" });
+    await prisma.projectCanvas.update({ where: { id: a.canvasId }, data: { sections: sections as object[] } });
+    // Una sección propia con lo que la IA dijo que le faltaba, y una del tipo con lo mismo.
+    const propia = await prisma.canvasSection.create({ data: { canvasId: a.canvasId, key: "custom:mia", label: "Mía", order: 90 } });
+    await prisma.canvasBlock.create({ data: { sectionId: propia.id, blockType: "CARD", data: { intro: "Lo mío", [CLAVE_DE_LO_QUE_FALTA]: "Falta X", [CLAVE_POR_QUE_VACIA]: "No había" }, source: "HUMAN", status: "CONFIRMED" } });
+    const tramas = await prisma.canvasSection.findFirstOrThrow({ where: { canvasId: a.canvasId, key: "tramas" }, select: { id: true } });
+    await prisma.canvasBlock.create({ data: { sectionId: tramas.id, blockType: "CARD", data: { intro: "T1", [CLAVE_DE_LO_QUE_FALTA]: "Falta la T2" }, source: "AGENT", status: "CONFIRMED" } });
+
+    const b = await crearCopia({ projectId: proyecto.id, tipo: "integration-design", desdeCanvasId: a.canvasId, porEmail: null });
+
+    const nueva = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: b.canvasId }, select: { sections: true } });
+    expect(firmasDe(nueva.sections)).toEqual([]);
+    expect(comentariosDe(nueva.sections)).toEqual([]);
+    expect(reunionesDeLaCopia(nueva.sections)).toEqual(["reunion-elegida"]);
+    expect(docBriefFrom(nueva.sections)).toBe("El POS manda en las ventas");
+    // La original no cambia.
+    const original = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: a.canvasId }, select: { sections: true } });
+    expect(firmasDe(original.sections)).toHaveLength(1);
+    expect(comentariosDe(original.sections)).toHaveLength(1);
+    // La propia pierde los avisos de la IA (no la regenera); la del tipo los conserva (la IA sí la regenera).
+    const deLaCopia = async (key: string) => (await prisma.canvasBlock.findFirstOrThrow({ where: { section: { canvasId: b.canvasId, key } }, select: { data: true } })).data;
+    expect(await deLaCopia("custom:mia")).toEqual({ intro: "Lo mío" });
+    expect(await deLaCopia("tramas")).toEqual({ intro: "T1", [CLAVE_DE_LO_QUE_FALTA]: "Falta la T2" });
   });
 
   it("una «HubSpot completa» nace con su canon, sin las secciones de la campaña ni de WhatsApp", async () => {

@@ -377,6 +377,22 @@ describe("generar el diseño de la integración", () => {
     expect(msg).not.toMatch(/3,800|5 mil d[oó]lares|US\$/); // …sin sus montos
   });
 
+  it("⛔ con solo la reunión de handoff elegida, no dice «nadie eligió reuniones» al lado de su transcripción", async () => {
+    const p = await proyecto();
+    await reunion({ id: "g-solo-handoff", title: "Sales & Service Handoff | CLIENTE", clientId: p.clientId, projectId: p.id, texto: "El POS manda la venta. ".repeat(5) });
+    const c = await crearCopia({ projectId: p.id, tipo: TIPO, porEmail: null });
+    const fila = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: c.canvasId }, select: { sections: true } });
+    await prisma.projectCanvas.update({ where: { id: c.canvasId }, data: { sections: conReunionesDeLaCopia(fila.sections, ["g-solo-handoff"]) as object[] } });
+
+    await generarCopia({ projectId: p.id, canvasId: c.canvasId, agentRunId: null });
+
+    const msg = generacion.fn.mock.calls.at(-1)?.[1] as string;
+    expect(msg).toContain(MARCA_DE_LA_FUENTE_PRINCIPAL);
+    expect(msg).toContain("El POS manda la venta.");
+    expect(msg).not.toContain("SIN REUNIONES ELEGIDAS");
+    expect(msg).not.toContain("no hay transcripciones en este pedido");
+  });
+
   it("⛔ la fuente principal solo en el diseño de la integración", async () => {
     const p = await proyecto();
     await reunion({ id: "g-handoff-2", title: "Sales & Service Handoff | OTRO", clientId: p.clientId, projectId: p.id, texto: "Lo vendido. ".repeat(10) });

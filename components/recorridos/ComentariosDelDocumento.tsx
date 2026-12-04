@@ -3,7 +3,8 @@
 /**
  * components/recorridos/ComentariosDelDocumento.tsx — los comentarios guardados de un documento, fuera del recorrido
  * (lib/recorridos/comentarios.ts): los por aplicar, agrupados por sección, y los ya aplicados con su fecha. Se borran uno a
- * uno; «Regenerar con mis comentarios» aplica los pendientes.
+ * uno; «Regenerar con mis comentarios» aplica los pendientes. Un pendiente de una sección que la IA no reescribe (una propia,
+ * el cierre, una que se borró) lo dice: no se aplica, se corrige a mano y se borra.
  */
 import { Button, Modal } from "@/components/ui";
 import { pendientesPorSeccion, type ComentarioDeSeccion } from "@/lib/recorridos/comentarios";
@@ -37,6 +38,7 @@ export default function ComentariosDelDocumento({
   comentarios,
   nombreDe,
   puedeBorrar,
+  seAplica,
   onBorrar,
   onRegenerar,
   ocupado,
@@ -47,11 +49,14 @@ export default function ComentariosDelDocumento({
   /** El título de una sección por su key. */
   nombreDe: (key: string) => string;
   puedeBorrar: boolean;
+  /** ¿Un comentario en esta sección se aplica al regenerar? */
+  seAplica: (key: string) => boolean;
   onBorrar: (id: string) => void;
   onRegenerar: () => void;
   ocupado: boolean;
 }) {
   const porSeccion = pendientesPorSeccion(comentarios);
+  const hayQueAplicar = [...porSeccion.keys()].some(seAplica);
   const aplicados = comentarios.filter((c) => c.aplicadoEn).slice().reverse();
   return (
     <Modal
@@ -65,7 +70,7 @@ export default function ComentariosDelDocumento({
           <Button variant="secondary" size="sm" onClick={onClose}>
             Cerrar
           </Button>
-          {porSeccion.size > 0 && (
+          {hayQueAplicar && (
             <Button size="sm" disabled={ocupado} onClick={onRegenerar}>
               Regenerar con mis comentarios
             </Button>
@@ -78,6 +83,7 @@ export default function ComentariosDelDocumento({
         {[...porSeccion.entries()].map(([key, lista]) => (
           <section key={key} className="space-y-2">
             <h2 className="text-sm font-semibold text-fg">{nombreDe(key)}</h2>
+            {!seAplica(key) && <p className="text-xs text-fg-muted">La IA no reescribe esta sección: corrígela a mano y borra el comentario.</p>}
             <ul className="space-y-2">
               {lista.map((c) => (
                 <Fila key={c.id} c={c} onBorrar={onBorrar} puedeBorrar={puedeBorrar} />

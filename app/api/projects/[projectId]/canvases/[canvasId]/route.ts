@@ -7,6 +7,8 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { cuerpoInvalido } from "@/lib/api/cuerpo-invalido";
 import { z } from "zod";
+import { CLAVE_DE_LAS_FIRMAS } from "@/lib/firmas/firmas";
+import { CLAVE_DE_LOS_COMENTARIOS } from "@/lib/recorridos/comentarios";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
 
@@ -22,6 +24,10 @@ const putCanvasSchema = z.strictObject({
   sections: z.array(entradaDeSeccion).max(300).optional(),
 });
 
+/* Las entries que este PUT no escribe: las firmas y los comentarios tienen su ruta, con su celda (revisión del 4 dic).
+   Reescribiendo el Json entero, alguien sin permiso de firmar las borraba sin rastro: se conservan las guardadas. */
+const NO_SE_ESCRIBEN_ACA: ReadonlySet<string> = new Set([CLAVE_DE_LAS_FIRMAS, CLAVE_DE_LOS_COMENTARIOS]);
+
 // PUT: update canvas name or sections
 export async function PUT(req: NextRequest, { params }: { params: Params }) {
   const { projectId, canvasId } = await params;
@@ -32,7 +38,7 @@ export async function PUT(req: NextRequest, { params }: { params: Params }) {
   // para escapar al check por nombre, ni reescribir sus secciones).
   const target = await prisma.projectCanvas.findUnique({
     where: { id: canvasId },
-    select: { projectId: true, name: true },
+    select: { projectId: true, name: true, sections: true },
   });
   if (!target || target.projectId !== projectId) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -46,7 +52,12 @@ export async function PUT(req: NextRequest, { params }: { params: Params }) {
 
   const data: Record<string, unknown> = {};
   if (body.name) data.name = body.name;
-  if (body.sections !== undefined) data.sections = body.sections;
+  if (body.sections !== undefined) {
+    const guardadas = (Array.isArray(target.sections) ? target.sections : []).filter(
+      (e) => !!e && typeof e === "object" && NO_SE_ESCRIBEN_ACA.has(String((e as { key?: unknown }).key)),
+    );
+    data.sections = [...body.sections.filter((e) => !NO_SE_ESCRIBEN_ACA.has(e.key)), ...guardadas];
+  }
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "nothing to update" }, { status: 400 });

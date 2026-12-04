@@ -46,6 +46,13 @@ describe("la explicación de cada sección del diseño", () => {
     );
   });
 
+  it("⛔ nombra roto y a medias con la regla del diagrama: «No funciona» es roto y «Parcial» es a medias", () => {
+    const caminos = HISTORIA_DE_EJEMPLO.caminos.map((c) => (c.de === "2" && c.a === "4" ? { ...c, estado: "No funciona" } : c.de === "3" && c.a === "4" ? { ...c, estado: "Parcial" } : c));
+    const t = explicarHistoria({ ...HISTORIA_DE_EJEMPLO, caminos });
+    expect(t).toContain("El camino de POS de las tiendas a HubSpot está roto.");
+    expect(t).toContain("Funciona a medias: de ERP a HubSpot.");
+  });
+
   it("el modelo: cuántos objetos, cuál es el centro, los personalizados y las primeras asociaciones", () => {
     expect(explicarModelo(MODELO_DE_EJEMPLO)).toBe(
       "6 objetos; el centro es Negocio. Uno es personalizado: Punto de venta. 6 asociaciones: Contacto → Negocio (1 a N), Negocio → Factura (1 a 1..N) y 4 más. Sin llave confirmada: Líneas de pedido.",

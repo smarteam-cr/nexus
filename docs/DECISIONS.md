@@ -19041,6 +19041,17 @@ historial de versiones, enlace y PDF). El de la empresa (arriba) se queda como e
     3.800 mensuales», «15k», quetzales, soles, pesos, euros): un número sin moneda solo sale con una palabra de cobro
     cerca y sin un sustantivo detrás, así «10 mil registros», «15 mil al mes» de facturas, fechas y versiones se quedan
     (pruebas en `lib/handoff/lo-comprado.test.ts`). `sinMontos` (los puntos de «lo comprado») no cambió.
+    Segunda vuelta de la revisión: el número dicho se toma ENTERO, con todas sus piezas («cinco mil quinientos dólares al
+    mes», «son 3 mil 800 dólares», «treinta y cinco mil»), y «vale», «sale en» y «cuesta» cuentan como palabras de cobro:
+    con ellas, un número sin moneda es ambiguo y se prefiere quitarlo («el proyecto vale 15 mil»), porque lo lee el
+    cliente. Lo que NO es plata aunque venga detrás de una palabra de cobro: un año (1990-2099, cuatro cifras sin
+    separador: «lo cerramos en 2025», «el presupuesto 2026»; «cuesta 2,000» sí sale), un número chico seguido de «y» («el
+    setup 2 y 3 los hace TI») y uno chico en palabras («el precio de uno y otro»). Lo que el filtro no ve («quince mil al
+    mes» sin palabra de cobro, «tres ochocientos») lo frenan el pedido y la revisión del CSE antes de publicar.
+  - **Con la reunión de handoff como única reunión, el pedido no dice «nadie eligió reuniones»**: si la CSE tilda solo
+    esa, o no tilda nada y el proyecto no tiene otras, el aviso de siempre («no hay transcripciones en este pedido»)
+    contradecía la transcripción de arriba. Va `AVISO_SIN_OTRAS_REUNIONES` («fuera de la reunión de handoff de arriba, no
+    hay otras», `lib/artefactos/mensaje.ts`).
 - **Una reunión interna sin dueño se suma a la copia a mano** (el contexto adicional de una copia solo ofrecía las del
   proyecto): «+ Sumar una reunión interna sin dueño» busca con `session-candidates/sin-duenio` y la suma por la puerta de
   la preventa (`prepararReunionParaElCliente`: se ADOPTA para el cliente del proyecto solo si nadie de afuera estuvo y no
@@ -19092,7 +19103,7 @@ o lo que falta, y la IA reescribe solo eso. Recomendado, nunca obligatorio: nada
 - **Es un panel fijo, no el globo de React Joyride** (`components/recorridos/RecorridoDelDocumento.tsx`): una sección
   del documento suele ser más alta que la pantalla y el globo pegado a ella quedaba cortado o tapándola, y el velo no deja
   leer mientras se escribe. El panel va abajo a la derecha, cambia de pestaña solo, desplaza y marca la sección. Teclado:
-  → y ← cambian de paso salvo dentro del cuadro de texto; Esc sale; avanzar guarda el comentario escrito.
+  → y ← cambian de paso salvo dentro del cuadro de texto; Esc sale; moverse de paso o salir guarda el comentario escrito.
 - **Los comentarios viven en la entry `__comentarios` del Json `ProjectCanvas.sections`** (`lib/recorridos/comentarios.ts`):
   sin SQL, con quién y cuándo, por key de sección. Ruta `/api/projects/[projectId]/artefactos/[canvasId]/comentarios`
   (GET con el acceso al proyecto; POST y DELETE además con la celda de generar del tipo, la de `desarrollo` en el diseño),
@@ -19101,9 +19112,35 @@ o lo que falta, y la IA reescribe solo eso. Recomendado, nunca obligatorio: nada
 - **«Regenerar con mis comentarios» va por la misma puerta de generar** (`comentarios: true`, `generarCopia` con
   `conComentarios`): una sola corrida con SOLO las secciones con comentarios pendientes que escribe la IA, cada una con
   los suyos como instrucción (`pedidoDeLasSecciones`), con la foto de antes y la de después en el historial. Los de las
-  secciones escritas quedan con su fecha de aplicado (no se borran: se ven en «Ver los comentarios aplicados» y no vuelven
+  secciones escritas quedan con su fecha de aplicado (no se borran: se ven en «Ver los comentarios» y no vuelven
   a entrar); los de una sección que la IA no escribe (el cierre) siguen pendientes. Aplica todos los pendientes del
   documento, no solo los de quien aprieta: en una mesa comentan varios.
+- **Qué tipos se recorren y qué secciones reescribe la IA, en un solo lugar** (`lib/artefactos/recorrido-del-tipo.ts`:
+  `tieneRecorrido`, `laIaReescribe`; revisión del 4 dic: eran cinco listas que no se ponían de acuerdo, y una Planificación
+  aceptaba comentarios por el servidor que después no se podían aplicar). Lo leen la pantalla, las rutas de comentarios,
+  de generar y de firmas, y la generación. Comentar, regenerar una sección sola y firmar son de los mismos tipos.
+- **Solo se comenta una sección que la IA reescribe**: en una propia (`custom:`) o en el cierre el recorrido no ofrece el
+  cuadro y lo dice («Esta sección la escribiste tú: la IA no la regenera»), la ruta responde 400, y los pendientes que
+  quedaron de antes en esas secciones no cuentan para «N comentarios por aplicar» ni para el botón (el modal los muestra
+  con «corrígela a mano y borra el comentario»). La ruta de generar mira lo mismo ANTES de tomar la corrida y de guardar
+  la nota del recuadro de lo que falta: un pedido rechazado no deja nada escrito.
+- **Hasta 60 comentarios por aplicar por documento** (`TOPE_DE_PENDIENTES`): todos van juntos a la IA. El siguiente
+  responde 409 con el porqué (aplícalos o borra alguno), mirado con la fila bloqueada.
+- **El panel del recorrido es dueño del rincón mientras está abierto**: pide turno en la fila de tarjetas de abajo a la
+  derecha con la prioridad más alta (`PRIORIDAD_DE_TARJETA.recorrido`), y «¿cuánto te tomó?» y la pregunta sobre la cuenta
+  esperan (lo tapaban). Moverse de paso y salir (el botón o Esc) guardan lo escrito; sigue montado mientras corre una
+  generación (no pierde lo escrito ni vuelve al paso 1), y al terminar una corrida «hizo el recorrido» vuelve a no: lo
+  recorrido ya no es lo que se firmaría.
+- **Duplicar un diseño no copia sus firmas ni sus comentarios** (`NO_PASAN_AL_DUPLICAR`, lib/artefactos/copias-server.ts):
+  la copia tiene la misma huella y salía «Validado» sin que nadie la viera, y los comentarios pendientes se aplicaban en
+  ella. Sí pasan las instrucciones, la plantilla y el contexto elegido. Una sección propia pierde lo que la IA dijo que le
+  faltaba (no la regenera), como al duplicar una sección.
+- **El bloqueo de fila es uno solo** (`lib/artefactos/copia-bloqueada-server.ts`, para comentarios, firmas y reuniones
+  elegidas). Protege entre quienes lo usan; los escritores viejos del Json (el ojo de una sección, las instrucciones, «+
+  Agregar sección») reescriben `sections` sin él y, si caen en la misma fracción de segundo, pueden pisar un comentario o
+  una firma recién guardados. Ventana aceptada: pasarlos al bloqueo es tocar tres rutas que no son de este documento. El
+  PUT viejo de `canvases/[canvasId]` conserva `__firmas` y `__comentarios` guardados: reescribiendo el Json entero los
+  borraba sin celda.
 - **Probado con Cemaco en la base local**: un comentario en «Qué cambia» (falta la lista de regalos) y otro en «Reglas
   generales» (borrar en HubSpot no borra en el ERP); la corrida escribió solo esas dos, con la fila y la regla pedidas, y
   las demás quedaron idénticas.
@@ -19114,8 +19151,8 @@ Elías, 4 dic: tres firmas, CSE (quien es dueño del diseño), Técnica (Alejand
 Marco o Elías, después de la mesa de alineación, que es una reunión fuera de Nexus). Nada bloquea.
 
 - **Una pieza común** (`lib/firmas/firmas.ts`, pantalla `components/firmas/FirmasDelDocumento.tsx`, ruta
-  `/api/projects/[projectId]/artefactos/[canvasId]/firmas`), hoy solo para el diseño de la integración
-  (`TIPOS_CON_FIRMAS`). Viven en la entry `__firmas` del Json `ProjectCanvas.sections`, una por papel, con quién y cuándo.
+  `/api/projects/[projectId]/artefactos/[canvasId]/firmas`), hoy solo para el diseño de la integración: los tipos que se
+  recorren (`tieneRecorrido`, lib/artefactos/recorrido-del-tipo.ts). Viven en la entry `__firmas` del Json `ProjectCanvas.sections`, una por papel, con quién y cuándo.
   Sin SQL.
 - **Sin candados**: cualquiera con la celda de su papel firma aunque falte otra firma. Al firmar acepta en un clic lo que
   falta, en palabras simples («Valido sin la firma técnica de Alejandro», «Valido sin haber hecho el recorrido»), y eso
@@ -19126,7 +19163,7 @@ Marco o Elías, después de la mesa de alineación, que es una reunión fuera de
 - **Las celdas**: CSE, la de generar el tipo (`desarrollo.generate`); Técnica, `desarrollo.estimate` (la del equipo técnico
   que estima el requerimiento: DEV por defecto); Validado, una celda nueva, `desarrollo.validate` (SUPER_ADMIN siempre y la
   CSL por defecto; a Marco se le prende desde /team). Sin SQL: la matriz vive en el código y en la plantilla de cada rol.
-- **Se caen solas**: al firmar se guarda la huella del contenido (`lib/firmas/huella.ts`: cada sección con su título, sus
-  bloques y si está oculta, en su orden; sin `__falta` ni `__porQueVacia`, y sin las entries reservadas, así comentar o
+- **Se caen solas**: al firmar se guarda la huella del contenido (`lib/firmas/huella.ts`: cada sección con su título, su
+  rótulo de arriba (el eyebrow, que también lee el cliente; solo si tiene uno propio), sus bloques y si está oculta, en su orden; sin `__falta` ni `__porQueVacia`, y sin las entries reservadas, así comentar o
   firmar no la cambia). Al mostrar se compara con la de hoy: si el documento cambió, la firma sale «Se cayó» y se vuelve a
   firmar. No se borra. Como «Confirmar resultados» del handoff (`lib/handoff/resultados-medibles.ts`).

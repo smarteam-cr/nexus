@@ -192,7 +192,9 @@ export function tonosDeLosSistemas(sistemas: readonly string[], persona: string)
   return out;
 }
 
-const estadoDe = (s: string): EstadoDelCamino => {
+/** Cómo lee el estado de un camino de la historia («Roto», «No funciona», «Parcial»…). La misma regla para el diagrama y para
+ *  lo que cuenta el recorrido (lib/diseno-integracion/recorrido.ts): si no, uno lo pintaba roto y el otro no lo nombraba. */
+export const estadoDe = (s: string): EstadoDelCamino => {
   const k = clave(s);
   if (k.startsWith("roto") || k === "no funciona") return "roto";
   if (k.startsWith("a medias") || k === "parcial" || k === "a-medias") return "a-medias";

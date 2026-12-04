@@ -99,4 +99,11 @@ describe("las firmas en el Json del canvas", () => {
     expect(huellaDelContenido([{ ...SECCIONES[0], hidden: true }, SECCIONES[1]])).not.toBe(h);
     expect(huellaDelContenido([SECCIONES[1], SECCIONES[0]])).not.toBe(h);
   });
+
+  it("⛔ el rótulo de arriba (eyebrow) lo ve el cliente: cambiarlo tumba las firmas; sin rótulo propio, la huella de siempre", () => {
+    const h = huellaDelContenido(SECCIONES);
+    expect(huellaDelContenido([{ ...SECCIONES[0], eyebrowOverride: "La frase que manda" }, SECCIONES[1]])).not.toBe(h);
+    expect(huellaDelContenido([{ ...SECCIONES[0], eyebrowOverride: "  " }, SECCIONES[1]])).toBe(h);
+    expect(huellaDelContenido([{ ...SECCIONES[0], eyebrowOverride: null }, SECCIONES[1]])).toBe(h);
+  });
 });
