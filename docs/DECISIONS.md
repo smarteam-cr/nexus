@@ -19238,7 +19238,9 @@ el esquema, el agente y el chat no cambian):
 - JetBrains Mono entra por next/font (`--font-jetbrains-mono`, sin precarga) y los diagramas leen las letras por `style`: un
   atributo de presentación del SVG no lee variables de CSS, así que el nombre literal nunca alcanzaba la letra cargada.
 
-Lo que NO entró y por qué (para no re-litigarlo como olvido): el renglón de los cinco pasos de la portada del diseño (lo vendido,
-el diseño, CS, la validación interna, se construye) necesita las firmas, que viven fuera del documento y el enlace del
-cliente no lee; «Cambios frente a lo vendido» y «Quién validó» no son secciones del documento hoy. Los textos del diseño son
+- **Solo en el editor** (la coordinadora, 4 dic, más tarde): las tablas del modelo de objetos (`modeloConTablas`; el enlace y el PDF
+  ven solo el dibujo) y la franja de los cinco pasos de la portada (`ctx.pasosDeLaPortada`, armada por el workspace con
+  `lib/diseno-integracion/pasos-de-la-portada.ts` desde la venta, la última versión, las firmas y la fase técnica; sin dato, «falta» o «pendiente»).
+
+Lo que NO entró y por qué (para no re-litigarlo como olvido): «Cambios frente a lo vendido» y «Quién validó» no son secciones del documento hoy. Los textos del diseño son
 del ejemplo Almacenes Ceiba: se copió la forma, no el contenido.

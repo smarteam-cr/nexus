@@ -28,10 +28,11 @@ export const CLAVE_DE_LAS_FIRMAS = "__firmas";
 
 export type PapelDeLaFirma = "cse" | "tecnica" | "validado";
 
-export const PAPELES: readonly { id: PapelDeLaFirma; nombre: string; quien: string }[] = [
-  { id: "cse", nombre: "CSE", quien: "Quien es dueño del diseño" },
-  { id: "tecnica", nombre: "Técnica", quien: "Alejandro, desarrollo" },
-  { id: "validado", nombre: "Validado", quien: "Alex Vanegas, Marco o Elías, después de la mesa de alineación" },
+/** `corto`: quién firma, en pocas palabras (la franja de pasos de la portada lo lee de acá: un solo lugar para el equipo). */
+export const PAPELES: readonly { id: PapelDeLaFirma; nombre: string; quien: string; corto: string }[] = [
+  { id: "cse", nombre: "CSE", quien: "Quien es dueño del diseño", corto: "El CSE" },
+  { id: "tecnica", nombre: "Técnica", quien: "Alejandro, desarrollo", corto: "Alejandro" },
+  { id: "validado", nombre: "Validado", quien: "Alex Vanegas, Marco o Elías, después de la mesa de alineación", corto: "Alex, Marco o Elías" },
 ];
 
 /** Lo que dice el botón de firmar: lo que significa firmar. */

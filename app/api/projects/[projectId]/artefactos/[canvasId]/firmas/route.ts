@@ -1,7 +1,8 @@
 /**
  * /api/projects/[projectId]/artefactos/[canvasId]/firmas — LAS FIRMAS de una copia, sin candados (Elías, 4 dic, el diseño
  * de la integración; lib/firmas/firmas.ts). GET: cada firma, si sigue valiendo contra la huella de hoy, y cuáles puede
- * firmar quien pide. POST: firma un papel.
+ * firmar quien pide, y lo que junta el servidor para la franja de pasos de la portada del editor (`franja`,
+ * lib/diseno-integracion/franja-server.ts). POST: firma un papel.
  *
  * Firmar pide el acceso al proyecto y la celda de ese papel (CSE: generar el tipo; Técnica: `desarrollo.estimate`;
  * Validado: `desarrollo.validate`). Nunca espera a otra firma: lo que falta lo acepta quien firma y queda escrito en su
@@ -25,6 +26,7 @@ import {
 import { huellaDelDocumento } from "@/lib/firmas/huella-server";
 import { guardarFirma } from "@/lib/firmas/firmas-server";
 import { tieneRecorrido } from "@/lib/artefactos/recorrido-del-tipo";
+import { datosDeLaFranja } from "@/lib/diseno-integracion/franja-server";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
 
@@ -52,10 +54,20 @@ export async function GET(_req: NextRequest, { params }: { params: Params }) {
   if (acceso instanceof NextResponse) return acceso;
   const copia = await copiaDelProyecto(projectId, canvasId);
   if (!copia || !tieneRecorrido(copia.tipo.id)) return noEsCopia();
-  const [huella, ...permisos] = await Promise.all([huellaDelDocumento(canvasId), ...PAPELES.map((p) => permisoDe(copia, p.id))]);
+  const [huella, franja, ...permisos] = await Promise.all([
+    huellaDelDocumento(canvasId),
+    // La franja es un adorno del editor: si falla, las firmas se leen igual y la franja no se pinta (null), nunca con
+    // pasos «Falta» que no son ciertos. El error queda en el log.
+    datosDeLaFranja(projectId, canvasId).catch((e) => {
+      console.error("[firmas] no se pudo leer la franja de pasos", { projectId, canvasId, error: e instanceof Error ? e.message : e });
+      return null;
+    }),
+    ...PAPELES.map((p) => permisoDe(copia, p.id)),
+  ]);
   return NextResponse.json({
     firmas: estadoDeLasFirmas(firmasDe(copia.sections), huella),
     puede: Object.fromEntries(PAPELES.map((p, i) => [p.id, !(permisos[i] instanceof NextResponse)])),
+    franja,
   });
 }
 

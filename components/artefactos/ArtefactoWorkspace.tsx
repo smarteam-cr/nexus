@@ -45,6 +45,8 @@ import { EXPLICADORES_DEL_DISENO } from "@/lib/diseno-integracion/recorrido";
 import FirmasDelDocumento from "@/components/firmas/FirmasDelDocumento";
 // Qué tipos se recorren, se comentan y se firman, y qué secciones reescribe la IA: una sola fuente, la de las rutas.
 import { defsDelRecorrido, laIaReescribe, tieneRecorrido } from "@/lib/artefactos/recorrido-del-tipo";
+import { armarPasosDeLaPortada, type DatosDeLaFranja } from "@/lib/diseno-integracion/pasos-de-la-portada";
+import type { EstadoDeLaFirma } from "@/lib/firmas/firmas";
 
 /**
  * La huella de cada sección como la ve la pantalla (su título y la data de su bloque CARD), sacada igual que en el servidor
@@ -135,6 +137,9 @@ export default function ArtefactoWorkspace({
   const [marca, setMarca] = useState<Partial<LandingContext> | null>(null);
   const [resultados, setResultados] = useState<NonNullable<LandingContext["diagnostico"]>["resultados"]>(undefined);
   const [vista, setVista] = useState<Vista>("negocio");
+  // La franja de pasos de la portada (solo este editor): las firmas y lo que juntó el servidor, de la ruta de las firmas.
+  const [firmasDelDoc, setFirmasDelDoc] = useState<EstadoDeLaFirma[]>([]);
+  const [franja, setFranja] = useState<DatosDeLaFranja | null>(null);
   const idDelPanel = useId();
   // El recorrido y sus comentarios (solo los tipos recorribles).
   const defsParaRecorrer = defsDelRecorrido(tipo);
@@ -301,8 +306,11 @@ export default function ArtefactoWorkspace({
       planificacion: { ...delTipo.planificacion, delEquipo: true },
       // La pestaña abierta: la portada editorial va compacta en la de quien integra.
       vistaAbierta: vista,
+      // La franja de los 5 pasos de la portada: solo en el editor de un documento que se firma, ya armada. Sin lo que junta
+      // el servidor (falló o no llegó), no se pinta: mejor nada que pasos «Falta» que no son ciertos.
+      ...(tieneRecorrido(tipo) && firmasDelDoc.length && franja ? { pasosDeLaPortada: armarPasosDeLaPortada(franja, firmasDelDoc) } : {}),
     };
-  }, [adaptador, clientName, marca, resultados, sections, vista]);
+  }, [adaptador, clientName, marca, resultados, sections, vista, tipo, firmasDelDoc, franja]);
   const conDeLaIa = cs.sections.some((s) => s.blocks.some((b) => b.source === "AGENT"));
   const conAlgo = cs.sections.some((s) => s.key !== "cierre" && s.blocks.length > 0);
   const generando = corrida?.estado === "RUNNING";
@@ -489,7 +497,9 @@ export default function ArtefactoWorkspace({
           explicando={explicando}
         />
       )}
-      {tieneRecorrido(tipo) && conAlgo && <FirmasDelDocumento projectId={projectId} canvasId={canvasId} hizoElRecorrido={hizoElRecorrido} cambio={cs.sections} />}
+      {tieneRecorrido(tipo) && conAlgo && (
+        <FirmasDelDocumento projectId={projectId} canvasId={canvasId} hizoElRecorrido={hizoElRecorrido} cambio={cs.sections} onFirmas={setFirmasDelDoc} onFranja={setFranja} />
+      )}
       <ComentariosDelDocumento
         open={verComentarios}
         onClose={() => setVerComentarios(false)}

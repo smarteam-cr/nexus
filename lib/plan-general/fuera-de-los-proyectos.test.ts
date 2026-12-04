@@ -22,6 +22,7 @@ const POR_PROYECTO = "filtra por el proyecto (projectId / project) o por un cron
 const POR_CRONOGRAMA = "trabaja dentro de UN cronograma (timelineId o phaseId) que la ruta ya leyó desde su proyecto";
 
 const REGISTRO: Record<string, string> = {
+  "lib/diseno-integracion/franja-server.ts": POR_PROYECTO,
   "app/(shell)/clients/ClientsTable.tsx": POR_PROYECTO,
   "app/api/clients/[id]/analyze/route.ts": POR_CRONOGRAMA,
   "app/api/projects/[projectId]/timeline/borrador/aplicar/route.ts": POR_CRONOGRAMA,

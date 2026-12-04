@@ -401,6 +401,12 @@ export interface LandingContext {
   /** La vista abierta de un documento con vistas (el id de la pestaña: `negocio` / `tecnica`). Ausente en el PDF, que
    *  pinta las dos. Lo lee la portada editorial para ir compacta (`PortadaDelDocumento.compactaEn`). */
   vistaAbierta?: string;
+  /**
+   * Solo el EDITOR (2026-12-04, el diseño de la integración): la franja de pasos de la portada editorial (Lo vendido · El
+   * diseño · Lo valida CS · Validación interna · Se construye), YA ARMADA por el workspace. El motor no sabe de firmas ni de
+   * ventas: la pinta tal cual. Ausente en el enlace del cliente y en el PDF, y la portada además la pinta solo `editable`.
+   */
+  pasosDeLaPortada?: PasoDeLaPortada[];
   clientLogoUrl?: string | null;
   /** Segundo archivo de logo del cliente, para FONDO OSCURO. El hero del motor SIEMPRE
    *  es navy (los 7 defs con `backdrop:true` son `theme:"dark"`, congelado por
@@ -785,6 +791,19 @@ export interface PortadaDelDocumento {
   rotuloDeLaFecha?: string;
   /** En estas vistas (`ctx.vistaAbierta`) la portada va compacta: título más chico y sin chips. */
   compactaEn?: readonly string[];
+}
+
+/**
+ * Un paso de la franja de la portada editorial (solo el editor): «1 · Lo vendido», quién, y cómo está. `hecho` lleva ✓, el
+ * paso `actual` (el primero sin hacer) va resaltado con ●, los de después ○. `aviso`: lo que falta o se cayó, en ámbar.
+ */
+export interface PasoDeLaPortada {
+  n: number;
+  rotulo: string;
+  quien: string;
+  estado: "hecho" | "actual" | "pendiente";
+  detalle: string;
+  aviso?: boolean;
 }
 
 /** Las vistas de un documento con dos lecturas (el diseño de la integración). `ambas` = sale en las dos (la portada). */

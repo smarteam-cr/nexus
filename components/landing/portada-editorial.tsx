@@ -9,8 +9,12 @@
  *   · a la derecha, el recuadro amarillo con la fecha, si un chip la trae (`chipDeLaFecha`);
  *   · los chips, cada sistema con su color (lib/landing/chip-de-estado.ts: HubSpot en naranja, lo de Smarteam en blanco).
  * En las vistas de `compactaEn` va compacta: título más chico y sin chips. Sin JS propio: sale igual en el PDF.
+ *
+ * SOLO EN EL EDITOR, abajo, la franja de pasos (`pasos`, 4 dic: Lo vendido · El diseño · Lo valida CS · Validación interna ·
+ * Se construye), como en el diseño aprobado. Llega YA ARMADA (el motor no sabe de firmas): la pinta tal cual, con el paso
+ * actual resaltado. Nunca en el enlace del cliente ni en el PDF (`franjaVisible`), ni en la portada compacta.
  */
-import type { LandingContext, PortadaDelDocumento } from "./types";
+import type { LandingContext, PasoDeLaPortada, PortadaDelDocumento } from "./types";
 import { Editable } from "./inline";
 import { TagRow } from "./hero-parts";
 import { separarLaFecha, tonosDeLosChipsDeSistemas } from "@/lib/landing/chip-de-estado";
@@ -22,6 +26,36 @@ export interface DatosDeLaPortada {
   tags: string[];
 }
 
+const MARCA_DEL_PASO: Record<PasoDeLaPortada["estado"], string> = { hecho: "✓", actual: "●", pendiente: "○" };
+
+/** ¿Se pinta la franja? Solo editando, fuera del PDF, en la portada entera y con pasos. */
+export function franjaVisible({ editable, pdfMode, compacta, pasos }: { editable?: boolean; pdfMode?: boolean; compacta?: boolean; pasos?: readonly PasoDeLaPortada[] }): boolean {
+  return !!editable && !pdfMode && !compacta && !!pasos?.length;
+}
+
+/** La franja de los pasos: una columna por paso (rótulo en mayúsculas, quién, y cómo está). Hex del motor (`.stl-portada-pasos`). */
+export function FranjaDePasos({ pasos }: { pasos: readonly PasoDeLaPortada[] }) {
+  return (
+    <ol className="stl-portada-pasos" aria-label="Los pasos del diseño">
+      {pasos.map((p) => (
+        <li
+          key={p.n}
+          className={`stl-portada-paso stl-portada-paso--${p.estado}${p.aviso ? " stl-portada-paso--aviso" : ""}`}
+          aria-current={p.estado === "actual" ? "step" : undefined}
+        >
+          <span className="stl-portada-paso-rotulo">
+            {p.n} · {p.rotulo}
+          </span>
+          <b className="stl-portada-paso-quien">{p.quien}</b>
+          <span className="stl-portada-paso-estado">
+            {MARCA_DEL_PASO[p.estado]} {p.detalle}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function PortadaEditorial({
   d,
   set,
@@ -30,6 +64,7 @@ export function PortadaEditorial({
   editable,
   sectionTitle,
   sectionEyebrow,
+  pasos,
 }: {
   d: DatosDeLaPortada;
   set: (next: Partial<DatosDeLaPortada>) => void;
@@ -38,6 +73,8 @@ export function PortadaEditorial({
   editable?: boolean;
   sectionTitle?: string;
   sectionEyebrow?: string;
+  /** Solo el editor: la franja de pasos, ya armada. */
+  pasos?: readonly PasoDeLaPortada[];
 }) {
   const compacta = !!ctx.vistaAbierta && !!portada.compactaEn?.includes(ctx.vistaAbierta);
   const titulo = (d.titulo ?? "").trim();
@@ -88,6 +125,7 @@ export function PortadaEditorial({
           </div>
         )
       )}
+      {franjaVisible({ editable, pdfMode: ctx.pdfMode, compacta, pasos }) && <FranjaDePasos pasos={pasos!} />}
     </div>
   );
 }

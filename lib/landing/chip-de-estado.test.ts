@@ -16,6 +16,16 @@ describe("tonoDelEstado", () => {
     expect(tonoDelEstado("Hoy no funciona")).toBe("rojo");
     expect(tonoDelEstado("Funciona; sin sincronización")).toBe("verde");
   });
+  it("lo bueno negado es rojo y lo que va a medias es ámbar (revisión del 4 dic)", () => {
+    expect(tonoDelEstado("No entregado")).toBe("rojo");
+    expect(tonoDelEstado("No confirmado")).toBe("rojo");
+    expect(tonoDelEstado("No aprobado")).toBe("rojo");
+    expect(tonoDelEstado("No hecho")).toBe("rojo");
+    expect(tonoDelEstado("Aún no está listo")).toBe("rojo");
+    expect(tonoDelEstado("Funciona a medias")).toBe("ambar");
+    expect(tonoDelEstado("Entregado en parte")).toBe("ambar");
+    expect(tonoDelEstado("Entregado")).toBe("verde");
+  });
 });
 
 describe("tonosDeLosChipsDeSistemas", () => {

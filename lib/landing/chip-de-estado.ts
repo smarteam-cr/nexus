@@ -15,15 +15,31 @@ export type TonoDeEstado = "rojo" | "ambar" | "verde";
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 const ROJO = /\b(roto|rota|no existe|no manda|no funciona|no llega|pendiente|falta|bloquea|no se aprueba|sin conexion|no hay)\b/;
+/* Un estado bueno NEGADO no es verde (revisión del 4 dic: «No entregado», «Aún no está listo» salían verdes): falta. */
+const NEGADO = /\b(no|aun no|todavia no|sin)\s+(?:esta\s+|estan\s+|ha sido\s+|se ha\s+)?(listo|lista|entregad[oa]s?|hech[oa]s?|funciona|aprobad[oa]s?|confirmad[oa]s?|existe)\b/;
+/* A medias no es «funciona»: «Funciona a medias», «Entregado en parte» van en ámbar. */
+const A_MEDIAS = /\b(a medias|parcial|en parte|por validar|por confirmar|en curso|en construccion|por construir)\b/;
 const VERDE = /\b(listo|lista|entregad[oa]|hech[oa]|funciona|se aprueba|aprobad[oa]|confirmad[oa]|en vivo|ya existe|ok)\b/;
 
 /** El tono de un chip de estado, por su texto. Vacío o «—» = ámbar (nadie lo dijo). */
 export function tonoDelEstado(texto: string): TonoDeEstado {
   const t = sinAcentos(texto);
-  // «No funciona» y «no existe» ganan a «funciona» y «existe»: el rojo se mira primero.
-  if (ROJO.test(t)) return "rojo";
+  // «No funciona», «no existe» y lo bueno negado ganan a lo bueno: el rojo se mira primero.
+  if (ROJO.test(t) || NEGADO.test(t)) return "rojo";
+  if (A_MEDIAS.test(t)) return "ambar";
   if (VERDE.test(t)) return "verde";
   return "ambar";
+}
+
+/**
+ * Las dos reglas que comparten los chips de las tablas y los de las tramas (lib/diseno-integracion/secciones.ts): un
+ * estado bueno negado y uno a medias nunca son «listo».
+ */
+export function esLoBuenoNegado(texto: string): boolean {
+  return NEGADO.test(sinAcentos(texto));
+}
+export function esAMedias(texto: string): boolean {
+  return A_MEDIAS.test(sinAcentos(texto));
 }
 
 export type TonoDeSistema = "hubspot" | "propio" | "s1" | "s2" | "s3" | "s4" | "s5";

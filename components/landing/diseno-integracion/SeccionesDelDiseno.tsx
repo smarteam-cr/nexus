@@ -10,8 +10,9 @@
  *
  * El dibujo es el SVG sin estado de `DiagramaSvg`, calculado de la especificación en cada render: en el editor la persona
  * edita la especificación como filas (agregar, quitar, cambiar una celda) y el dibujo se rehace solo. Nada se arrastra ni se
- * guardan posiciones (lo que dejó el PDF de hoy en círculo). En el enlace y en el PDF se pinta igual, sin controles. Los
- * colores son los literales del motor (`.stl-di-*` en app/landing-engine.css), como todo documento.
+ * guardan posiciones (lo que dejó el PDF de hoy en círculo). En el enlace y en el PDF se pinta igual, sin controles; las
+ * tablas del modelo de objetos, solo en el editor (`modeloConTablas`). Los colores son los literales del motor (`.stl-di-*`
+ * en app/landing-engine.css), como todo documento.
  */
 import { useId, useState, type FC, type ReactNode } from "react";
 import type { SectionProps } from "../types";
@@ -225,51 +226,65 @@ const TIPOS_DE_OBJETO: readonly InlineOption[] = [
   { value: "personalizado", label: "Personalizado" },
 ];
 
-export const ModeloSection: FC<SectionProps<unknown>> = ({ data, editable, onChange }) => {
+/**
+ * ¿Se ven las tablas de los objetos y de las asociaciones? Solo en el EDITOR (la coordinadora, 4 dic): sirven para editar
+ * el dibujo. En el enlace del cliente y en el PDF se ve solo el dibujo. El PDF no edita nunca, aunque llegara `editable`.
+ */
+export function modeloConTablas({ editable, pdfMode }: { editable?: boolean; pdfMode?: boolean }): boolean {
+  return !!editable && !pdfMode;
+}
+
+export const ModeloSection: FC<SectionProps<unknown>> = ({ data, editable, onChange, ctx }) => {
   const id = useIdDelDibujo();
   const d = modeloDe(data);
   const set = (next: Partial<DatosDelModelo>) => onChange?.({ ...crudo(data), ...d, ...next });
   const g = geometriaDelModelo(d);
+  const conTablas = modeloConTablas({ editable, pdfMode: ctx.pdfMode });
   if (!editable && modeloVacio(d)) return null;
   return (
     <>
       <Intro value={d.intro} editable={editable} onCommit={(v) => set({ intro: v })} placeholder="Una frase sobre el modelo (opcional)…" />
       <Lienzo g={g} titulo="El modelo de objetos" id={id} leyenda={false} />
-      {g.sinLugar.length > 0 && <p className="stl-di-nota">No entraron en el dibujo: {g.sinLugar.join(", ")}. Están en la tabla.</p>}
+      {/* Sin las tablas, lo que no entró en el dibujo se nombra igual: nada se pierde de vista. */}
+      {g.sinLugar.length > 0 && <p className="stl-di-nota">No entraron en el dibujo: {g.sinLugar.join(", ")}.{conTablas ? " Están en la tabla." : ""}</p>}
       {editable && !g.cajas.length && <p className="stl-di-vacio">Agrega los objetos abajo: el dibujo se arma solo.</p>}
-      <Subtitulo>Los objetos</Subtitulo>
-      <TablaDeFilas
-        columnas={[
-          { key: "nombre", titulo: "Objeto", placeholder: "Negocio" },
-          { key: "tipo", titulo: "Tipo", tipo: "opciones", opciones: TIPOS_DE_OBJETO },
-          { key: "llave", titulo: "Llave única", mono: true, placeholder: "id_venta" },
-          { key: "campos", titulo: "Campos que importan", placeholder: "amount · canal" },
-          { key: "ejemplo", titulo: "Ejemplo", placeholder: "«Compra #48213»" },
-          { key: "centro", titulo: "Central", tipo: "casilla" },
-        ]}
-        filas={d.objetos}
-        editable={editable}
-        onChange={(objetos) => set({ objetos })}
-        nueva={() => ({ nombre: "", tipo: "estándar", llave: "", campos: "", ejemplo: "", centro: "" })}
-        agregar="Agregar objeto"
-        quitar="Quitar este objeto"
-      />
-      {(d.asociaciones.length > 0 || editable) && <Subtitulo>Las asociaciones</Subtitulo>}
-      <TablaDeFilas
-        columnas={[
-          { key: "de", titulo: "De", placeholder: "Contacto" },
-          { key: "cardinalidad_de", titulo: "Cuántos", placeholder: "1" },
-          { key: "verbo", titulo: "Cómo se lee", placeholder: "compra" },
-          { key: "cardinalidad_a", titulo: "Cuántos", placeholder: "N" },
-          { key: "a", titulo: "A", placeholder: "Negocio" },
-        ]}
-        filas={d.asociaciones}
-        editable={editable}
-        onChange={(asociaciones) => set({ asociaciones })}
-        nueva={() => ({ de: "", a: "", cardinalidad_de: "1", cardinalidad_a: "N", verbo: "" })}
-        agregar="Agregar asociación"
-        quitar="Quitar esta asociación"
-      />
+      {conTablas && (
+        <>
+          <Subtitulo>Los objetos</Subtitulo>
+          <TablaDeFilas
+            columnas={[
+              { key: "nombre", titulo: "Objeto", placeholder: "Negocio" },
+              { key: "tipo", titulo: "Tipo", tipo: "opciones", opciones: TIPOS_DE_OBJETO },
+              { key: "llave", titulo: "Llave única", mono: true, placeholder: "id_venta" },
+              { key: "campos", titulo: "Campos que importan", placeholder: "amount · canal" },
+              { key: "ejemplo", titulo: "Ejemplo", placeholder: "«Compra #48213»" },
+              { key: "centro", titulo: "Central", tipo: "casilla" },
+            ]}
+            filas={d.objetos}
+            editable
+            onChange={(objetos) => set({ objetos })}
+            nueva={() => ({ nombre: "", tipo: "estándar", llave: "", campos: "", ejemplo: "", centro: "" })}
+            agregar="Agregar objeto"
+            quitar="Quitar este objeto"
+          />
+          <Subtitulo>Las asociaciones</Subtitulo>
+          <TablaDeFilas
+            columnas={[
+              { key: "de", titulo: "De", placeholder: "Contacto" },
+              { key: "cardinalidad_de", titulo: "Cuántos", placeholder: "1" },
+              { key: "verbo", titulo: "Cómo se lee", placeholder: "compra" },
+              { key: "cardinalidad_a", titulo: "Cuántos", placeholder: "N" },
+              { key: "a", titulo: "A", placeholder: "Negocio" },
+            ]}
+            filas={d.asociaciones}
+            editable
+            onChange={(asociaciones) => set({ asociaciones })}
+            nueva={() => ({ de: "", a: "", cardinalidad_de: "1", cardinalidad_a: "N", verbo: "" })}
+            agregar="Agregar asociación"
+            quitar="Quitar esta asociación"
+          />
+        </>
+      )}
     </>
   );
 };

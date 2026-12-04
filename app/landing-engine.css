@@ -3490,6 +3490,20 @@
 .stl .stl-portada .stl-tag--s4 { border-color: #6FCF97; color: #D7F5E3; }
 .stl .stl-portada .stl-tag--s5 { border-color: #A9B6D3; color: #E4E9F3; }
 
+/* La franja de los pasos, SOLO en el editor (components/landing/portada-editorial.tsx › FranjaDePasos, 4 dic): una columna
+   por paso, el actual resaltado. Hex del motor, como el resto de la portada. */
+.stl .stl-portada-pasos {
+  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; overflow: hidden;
+}
+.stl .stl-portada-paso { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid rgba(255, 255, 255, 0.2); min-width: 0; }
+.stl .stl-portada-paso:last-child { border-right: 0; }
+.stl .stl-portada-paso--actual { background: rgba(30, 143, 246, 0.18); }
+.stl .stl-portada-paso-rotulo { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #9FB2DE; }
+.stl .stl-portada-paso-quien { font-size: 14px; color: #FFFFFF; }
+.stl .stl-portada-paso-estado { font-size: 12px; color: #C9D5F2; }
+.stl .stl-portada-paso--aviso .stl-portada-paso-estado { color: #FFD27A; }
+
 /* ── Las pestañas de un documento con vistas, debajo de la portada ── */
 .stl .stl-pestanas { border-bottom: 1px solid #D9E0EC; background: #FFFFFF; padding: 0 32px; }
 .stl .stl-pestanas-fila { max-width: 1120px; margin: 0 auto; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }

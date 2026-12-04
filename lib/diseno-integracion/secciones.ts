@@ -7,6 +7,7 @@
  * filas nunca leen un `undefined` ni pintan «[object Object]». El agente escribe solo texto (`coerceToSchema` coacciona
  * lo demás), por eso las casillas son «sí»/«no» y la lista de participantes y las reglas son un texto.
  */
+import { esAMedias, esLoBuenoNegado } from "@/lib/landing/chip-de-estado";
 import type {
   AsociacionDelModelo,
   CaminoDeLaHistoria,
@@ -163,13 +164,19 @@ export const ESTADOS_DE_LA_TRAMA = [
 
 export type TonoDelEstado = "listo" | "construccion" | "roto" | "por-validar";
 
-/** El tono del chip de un estado. Lo que no se reconoce (un «⚠️ Por validar» del agente, o nada) es «por validar». */
+/**
+ * El tono del chip de un estado. Lo que no se reconoce (un «⚠️ Por validar» del agente, o nada) es «por validar». Lo bueno
+ * negado («Aún no está listo») es «roto» y lo que va a medias («Funciona a medias») es «en construcción»: la misma regla
+ * que los chips de las tablas (lib/landing/chip-de-estado.ts, revisión del 4 dic).
+ */
 export function tonoDelEstado(estado: string): TonoDelEstado {
   const k = estado
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .trim();
+  if (esLoBuenoNegado(k)) return "roto";
+  if (esAMedias(k)) return /por validar|por confirmar/.test(k) ? "por-validar" : "construccion";
   if (/^(listo|lista|funciona|ok|hecho)\b/.test(k)) return "listo";
   if (/construccion|en curso|en progreso/.test(k)) return "construccion";
   if (/^roto|^no funciona|^falla/.test(k)) return "roto";

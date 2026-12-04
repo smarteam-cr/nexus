@@ -54,6 +54,8 @@ export const DesarrolloHeroSection: FC<SectionProps<KickoffHeroData>> = ({
         editable={editable}
         sectionTitle={sectionTitle}
         sectionEyebrow={sectionEyebrow}
+        // La franja de pasos: solo el editor la recibe (la portada además la pinta solo editando y fuera del PDF).
+        pasos={editable ? ctx.pasosDeLaPortada : undefined}
       />
     );
   }
