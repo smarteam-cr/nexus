@@ -1,21 +1,29 @@
 /**
  * lib/diseno-integracion/diagramas.test.ts — los tres diagramas del diseño de la integración: misma especificación, mismo
- * dibujo, y ninguna línea que atraviese una caja (el defecto que hacía ilegibles los mapas de hoy en el PDF).
+ * dibujo, y ninguna línea que atraviese una caja (el defecto que hacía ilegibles los mapas de hoy en el PDF). Con el
+ * ejemplo de Almacenes Ceiba y con el caso REAL de Cemaco (`__fixtures__/cemaco.json`, 4 dic: la línea Producto–Factura
+ * cruzaba el Negocio y su «contiene» tapaba el texto; los títulos de la historia salían con «…» y los rótulos de las
+ * flechas cortas pisaban las cajas o se salían del dibujo).
  */
 import { describe, expect, it } from "vitest";
 import {
+  adentroDelDibujo,
   bordeHacia,
+  cajaDelRotulo,
   geometriaDeLaHistoria,
   geometriaDeLaSecuencia,
   geometriaDelModelo,
   numeroDelPasoNuevo,
   numerosRepetidos,
   partirConTope,
+  seTocan,
   tonosDeLosSistemas,
   type Caja,
   type Geometria,
 } from "./diagramas";
 import { HISTORIA_DE_EJEMPLO, MODELO_DE_EJEMPLO, SECUENCIA_DE_EJEMPLO } from "./ejemplo";
+import { historiaDe, modeloDe } from "./secciones";
+import caso from "./__fixtures__/cemaco.json";
 
 /** ¿Algún punto del tramo cae ADENTRO de la caja (no en su borde)? Muestrea cada 2 px. */
 function cruza(a: { x: number; y: number }, b: { x: number; y: number }, c: Caja): boolean {
@@ -29,13 +37,16 @@ function cruza(a: { x: number; y: number }, b: { x: number; y: number }, c: Caja
   return false;
 }
 
-/** Los rótulos (no los de zona) cuyo punto de anclaje cae adentro de una caja: se leerían montados sobre ella. */
+/** Los rótulos (no los de zona) que pisan una caja con CUALQUIER parte de su texto (no solo el punto de anclaje). */
 function rotulosSobreCajas(g: Geometria): string[] {
   return g.rotulos
     .filter((r) => r.tipo !== "zona")
-    .filter((r) => g.cajas.some((c) => r.x > c.x && r.x < c.x + c.w && r.y - 5 > c.y && r.y - 5 < c.y + c.h))
+    .filter((r) => g.cajas.some((c) => seTocan(cajaDelRotulo(r), c)))
     .map((r) => r.texto);
 }
+
+/** Los rótulos que se salen del dibujo (se leerían cortados). */
+const rotulosAfuera = (g: Geometria): string[] => g.rotulos.filter((r) => !adentroDelDibujo(cajaDelRotulo(r), g.ancho, g.alto)).map((r) => r.texto);
 
 function lineasQueCruzanCajas(g: Geometria): number {
   let n = 0;
@@ -178,7 +189,9 @@ describe("el modelo de objetos", () => {
   it("el objeto personalizado va punteado y las llaves en letra de código", () => {
     const pv = g.cajas.find((c) => c.lineas[0].startsWith("Punto de venta"))!;
     expect(pv.punteada).toBe(true);
-    expect(pv.codigo).toContain(1);
+    // Un título largo va en dos líneas, y la llave sigue en letra de código.
+    expect(pv.lineas.slice(0, pv.titulo)).toEqual(["Punto de venta", "personalizado"]);
+    expect(pv.codigo).toContain(pv.lineas.findIndex((l) => l.startsWith("llave:")));
   });
 
   it("ninguna línea atraviesa una caja, y ningún rótulo se monta sobre una", () => {
@@ -189,6 +202,25 @@ describe("el modelo de objetos", () => {
   it("sin «centro» marcado, el que más asociaciones tiene", () => {
     const sinMarca = { ...MODELO_DE_EJEMPLO, objetos: MODELO_DE_EJEMPLO.objetos.map((o) => ({ ...o, centro: "" })) };
     expect(geometriaDelModelo(sinMarca).cajas[0].lineas[0]).toBe("Negocio · estándar");
+  });
+
+  it("con 8 objetos alrededor (sin búsqueda entera) tampoco hay líneas que atraviesen cajas, y tarda poco", () => {
+    const nombres = ["Negocio", "Contacto", "Empresa", "Factura", "Producto", "Ticket", "Tienda", "Campaña", "Cita"];
+    const objetos = nombres.map((nombre, i) => ({ nombre, tipo: "estándar", llave: "", campos: "", ejemplo: "", centro: i === 0 ? "sí" : "" }));
+    const asociaciones = [
+      ...nombres.slice(1, 5).map((a) => ({ de: "Negocio", a, cardinalidad_de: "N", cardinalidad_a: "1", verbo: "tiene" })),
+      { de: "Factura", a: "Producto", cardinalidad_de: "1", cardinalidad_a: "N", verbo: "contiene" },
+      { de: "Contacto", a: "Empresa", cardinalidad_de: "N", cardinalidad_a: "1", verbo: "pertenece a" },
+      { de: "Ticket", a: "Contacto", cardinalidad_de: "N", cardinalidad_a: "1", verbo: "abre" },
+      { de: "Tienda", a: "Negocio", cardinalidad_de: "1", cardinalidad_a: "N", verbo: "vende" },
+      { de: "Campaña", a: "Contacto", cardinalidad_de: "N", cardinalidad_a: "N", verbo: "llega a" },
+      { de: "Cita", a: "Contacto", cardinalidad_de: "N", cardinalidad_a: "1", verbo: "agenda" },
+    ];
+    const t0 = performance.now();
+    const g = geometriaDelModelo({ objetos, asociaciones });
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(g.cajas).toHaveLength(9);
+    expect(lineasQueCruzanCajas(g)).toBe(0);
   });
 
   it("bordeHacia da un punto del borde", () => {
@@ -230,5 +262,93 @@ describe("las piezas chicas", () => {
   it("tonosDeLosSistemas: HubSpot y la persona con el suyo, los demás en orden", () => {
     const t = tonosDeLosSistemas(["Ana", "POS", "HubSpot", "ERP", "POS"], "Ana");
     expect([...t.values()]).toEqual(["persona", "sistema-1", "hubspot", "sistema-2"]);
+  });
+});
+
+describe("el caso real de Cemaco", () => {
+  describe("el modelo de objetos (5 objetos, Negocio al centro)", () => {
+    const g = geometriaDelModelo(modeloDe(caso.modelo_de_objetos));
+    const centroDe = (nombre: string) => {
+      const c = g.cajas.find((x) => x.lineas[0].startsWith(nombre))!;
+      return { x: c.x + c.w / 2, y: c.y + c.h / 2 };
+    };
+
+    it("el Negocio va al medio y los cinco objetos se dibujan", () => {
+      expect(g.cajas).toHaveLength(5);
+      expect(g.cajas[0].lineas[0]).toBe("Negocio · estándar");
+      expect(g.sinLugar).toEqual([]);
+    });
+
+    it("⛔ ninguna línea atraviesa un objeto (la de Producto–Factura cruzaba el Negocio)", () => {
+      expect(lineasQueCruzanCajas(g)).toBe(0);
+    });
+
+    it("⛔ ningún rótulo pisa un objeto ni se sale del dibujo («contiene» tapaba el texto del Negocio)", () => {
+      expect(rotulosSobreCajas(g)).toEqual([]);
+      expect(rotulosAfuera(g)).toEqual([]);
+      expect(g.rotulos.filter((r) => r.tipo === "cardinalidad")).toHaveLength(10);
+      expect(g.rotulos.filter((r) => r.tipo === "verbo").map((r) => r.texto)).toEqual(expect.arrayContaining(["contiene", "genera", "pertenece a"]));
+    });
+
+    it("un objeto queda junto al que se asocia: el Producto, pegado a la Factura", () => {
+      const p = centroDe("Producto");
+      const f = centroDe("Factura");
+      expect(Math.hypot(p.x - f.x, p.y - f.y)).toBeLessThanOrEqual(200);
+    });
+
+    it("ningún par de líneas se cruza", () => {
+      const tramos = g.lineas.map((l) => [l.puntos[0], l.puntos[1]] as const);
+      const o = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+      let cruces = 0;
+      for (let i = 0; i < tramos.length; i++)
+        for (let j = i + 1; j < tramos.length; j++) {
+          const [a, b] = tramos[i];
+          const [c, d] = tramos[j];
+          if (o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0) cruces++;
+        }
+      expect(cruces).toBe(0);
+    });
+  });
+
+  describe("la historia (7 pasos en 4 etapas, con la vuelta)", () => {
+    const h = historiaDe(caso.la_historia);
+    const g = geometriaDeLaHistoria(h);
+
+    it("⛔ los títulos usan dos líneas antes de cortarse: ninguno sale con «…»", () => {
+      for (const c of g.cajas) {
+        const titulo = c.lineas.slice(0, c.titulo ?? 1).join(" ");
+        expect(titulo).not.toContain("…");
+      }
+      const ana = g.cajas.find((c) => c.numero === "1")!;
+      expect(ana.lineas.slice(0, ana.titulo)).toEqual(["Ana compra en Bebemundo", "Escazú"]);
+      expect(g.cajas.find((c) => c.numero === "4")!.lineas.slice(0, 2).join(" ")).toBe("HubSpot busca o crea el contacto de Ana");
+    });
+
+    it("las cajas de un renglón miden lo mismo, y crecen si el texto lo pide", () => {
+      const porY = new Map<number, Set<number>>();
+      for (const c of g.cajas) porY.set(c.y, new Set([...(porY.get(c.y) ?? []), c.h]));
+      for (const altos of porY.values()) expect(altos.size).toBe(1);
+      expect(Math.max(...g.cajas.map((c) => c.h))).toBeGreaterThan(76);
+      // Todo adentro de su franja y del dibujo.
+      for (const c of g.cajas) {
+        expect(c.y + c.h).toBeLessThanOrEqual(g.alto);
+        expect(g.bandas.some((b) => c.y >= b.y && c.y + c.h <= b.y + b.h)).toBe(true);
+      }
+    });
+
+    it("⛔ ningún rótulo de flecha pisa un paso ni se sale del dibujo («cédula + artículos», la vuelta cortada a la izquierda)", () => {
+      expect(rotulosSobreCajas(g)).toEqual([]);
+      expect(rotulosAfuera(g)).toEqual([]);
+      expect(lineasQueCruzanCajas(g)).toBe(0);
+      // La vuelta sale entera, en un renglón.
+      expect(g.rotulos.some((r) => r.texto === "próxima visita impulsada por campaña")).toBe(true);
+      // Las flechas cortas parten su rótulo en renglones que caben en el hueco.
+      const corto = g.rotulos.filter((r) => ["factura +", "productos", "asociados"].includes(r.texto));
+      expect(corto).toHaveLength(3);
+    });
+
+    it("cabe en el ancho del PDF sin achicarse", () => {
+      expect(g.ancho).toBeLessThanOrEqual(ANCHO_DEL_PDF);
+    });
   });
 });

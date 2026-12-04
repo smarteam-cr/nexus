@@ -15,8 +15,11 @@
  * (lib/landing/lo-que-falta.ts) lleva arriba su recuadro ámbar, con el botón que la regenera sola (`seccion`).
  *
  * El diseño de la integración se puede RECORRER (4 dic, components/recorridos/RecorridoDelDocumento.tsx): sección por
- * sección, en el orden de las pestañas, con una explicación armada desde lo que dice hoy y un comentario por sección; al
- * final, «Regenerar con mis comentarios» reescribe solo las comentadas (`comentarios: true` en la misma puerta de generar).
+ * sección, en el orden de las pestañas, con una explicación y un comentario por sección; al final, «Regenerar con mis
+ * comentarios» reescribe solo las comentadas (`comentarios: true` en la misma puerta de generar). La explicación la escribe
+ * la IA al abrir el recorrido (`/artefactos/[canvasId]/recorrido`, con caché por la huella de cada sección); mientras llega,
+ * o si no llega, se ve la de respaldo armada desde lo que dice la sección. Una explicación de la IA vale mientras la sección
+ * siga como estaba cuando se pidió: si alguien la edita, vuelve el respaldo y se pide de nuevo.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import LandingView, { type LandingSectionData } from "@/components/landing/LandingView";
@@ -41,6 +44,11 @@ import { EXPLICADORES_DEL_DISENO } from "@/lib/diseno-integracion/recorrido";
 import FirmasDelDocumento from "@/components/firmas/FirmasDelDocumento";
 // Qué tipos se recorren, se comentan y se firman, y qué secciones reescribe la IA: una sola fuente, la de las rutas.
 import { defsDelRecorrido, laIaReescribe, tieneRecorrido } from "@/lib/artefactos/recorrido-del-tipo";
+
+/** La firma de cada sección (su título y su data): con ella se sabe si una explicación de la IA sigue valiendo. */
+function firmasDeLasSecciones(sections: readonly LandingSectionData[]): Record<string, string> {
+  return Object.fromEntries(sections.map((s) => [s.key, JSON.stringify([s.titleOverride ?? null, s.data ?? null])]));
+}
 
 /** La sección marcada mientras se recorre: el borde de la marca, por dentro (el documento recorta lo de afuera). */
 function marcarSeccion(raiz: HTMLElement | null, key: string | null, intentos = 12) {
@@ -131,6 +139,11 @@ export default function ArtefactoWorkspace({
   const [hizoElRecorrido, setHizoElRecorrido] = useState(false);
   const documento = useRef<HTMLDivElement>(null);
   const urlComentarios = `/api/projects/${projectId}/artefactos/${canvasId}/comentarios`;
+  const urlRecorrido = `/api/projects/${projectId}/artefactos/${canvasId}/recorrido`;
+  /* Las explicaciones de la IA y cómo estaba cada sección cuando se pidieron (`firmas`). */
+  const [explicadas, setExplicadas] = useState<{ porKey: Record<string, string>; firmas: Record<string, string> } | null>(null);
+  const [explicando, setExplicando] = useState(false);
+  const pedidoDeExplicaciones = useRef(0);
 
   const leerComentarios = useCallback(
     () =>
@@ -291,32 +304,67 @@ export default function ArtefactoWorkspace({
   const porAplicar = pendientes(comentarios).filter((c) => seComenta(c.seccion));
   const seccionesComentadas = new Set(porAplicar.map((c) => c.seccion)).size;
 
+  /* Cómo está cada sección ahora: una explicación de la IA vale solo para la sección tal como estaba cuando se pidió. */
+  const firmas = useMemo(() => firmasDeLasSecciones(sections), [sections]);
+  const firmasVigentes = useRef(firmas);
+  useEffect(() => {
+    firmasVigentes.current = firmas;
+  }, [firmas]);
+  const pedirExplicaciones = useCallback(async () => {
+    const n = ++pedidoDeExplicaciones.current;
+    const pedidas = firmasVigentes.current;
+    setExplicando(true);
+    const r = await fetch(urlRecorrido, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
+    const j = r?.ok ? ((await r.json().catch(() => null)) as { explicaciones?: Record<string, string> } | null) : null;
+    if (n !== pedidoDeExplicaciones.current) return; // llegó una más nueva
+    setExplicando(false);
+    // Sin la IA (falló, tardó o el rol no tiene la celda): se queda el respaldo, sin aviso.
+    if (j?.explicaciones) setExplicadas({ porKey: j.explicaciones, firmas: pedidas });
+  }, [urlRecorrido]);
+  // Al abrir el recorrido, se piden (el botón); al cerrarlo, una respuesta que llegue tarde ya no se usa (`cerrarRecorrido`).
+  const abrirRecorrido = () => {
+    setRecorriendo(true);
+    void pedirExplicaciones();
+  };
+  /* Si una sección cambia mientras se recorre (alguien la editó o la IA la regeneró), su explicación vuelve al respaldo y se
+     piden de nuevo cuando el documento se queda quieto: el servidor rehace solo las que cambiaron. */
+  const cambioAlgo = !!explicadas && Object.keys(firmas).some((k) => explicadas.firmas[k] !== undefined && explicadas.firmas[k] !== firmas[k]);
+  useEffect(() => {
+    if (!recorriendo || !cambioAlgo || generando) return;
+    const t = setTimeout(() => void pedirExplicaciones(), 2500);
+    return () => clearTimeout(t);
+  }, [recorriendo, cambioAlgo, generando, firmas, pedirExplicaciones]);
+
   /* Los pasos se arman AL MOSTRAR, desde lo que dice cada sección ahora: si alguien la corrige durante el recorrido, la
-     explicación cambia con ella. Nada del recorrido se guarda. */
-  const pasos = useMemo(
-    () =>
-      recorriendo && completa && defsParaRecorrer
-        ? pasosDelDocumento(
-            completa.sections.map((d) => ({
-              key: d.key,
-              label: d.label,
-              vista: d.vista,
-              ctxDriven: d.ctxDriven,
-              vacia: d.vacia ? (data: unknown) => d.vacia!(data) : undefined,
-              sectionType: defsParaRecorrer[d.key]?.sectionType ?? "",
-            })),
-            sections,
-            EXPLICADORES_DEL_DISENO,
-          )
-        : [],
-    [recorriendo, completa, defsParaRecorrer, sections],
-  );
+     explicación de respaldo cambia con ella, y la de la IA se deja de usar hasta que llegue la nueva. */
+  const pasos = useMemo(() => {
+    if (!recorriendo || !completa || !defsParaRecorrer) return [];
+    const base = pasosDelDocumento(
+      completa.sections.map((d) => ({
+        key: d.key,
+        label: d.label,
+        vista: d.vista,
+        ctxDriven: d.ctxDriven,
+        vacia: d.vacia ? (data: unknown) => d.vacia!(data) : undefined,
+        sectionType: defsParaRecorrer[d.key]?.sectionType ?? "",
+        tip: defsParaRecorrer[d.key]?.tip,
+      })),
+      sections,
+      EXPLICADORES_DEL_DISENO,
+    );
+    return base.map((p) => {
+      const texto = explicadas?.porKey[p.key];
+      return texto && explicadas.firmas[p.key] === firmas[p.key] ? { ...p, explicacion: texto, deLaIa: true } : p;
+    });
+  }, [recorriendo, completa, defsParaRecorrer, sections, explicadas, firmas]);
   const irASeccion = useCallback((p: PasoDelDocumento) => {
     if (p.vista) setVista(p.vista);
     requestAnimationFrame(() => marcarSeccion(documento.current, p.key));
   }, []);
   const cerrarRecorrido = useCallback(() => {
     setRecorriendo(false);
+    pedidoDeExplicaciones.current++;
+    setExplicando(false);
     marcarSeccion(documento.current, null);
   }, []);
 
@@ -387,7 +435,7 @@ export default function ArtefactoWorkspace({
       />
       {defsParaRecorrer && conAlgo && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Button size="xs" variant="secondary" disabled={generando || recorriendo} onClick={() => setRecorriendo(true)}>
+          <Button size="xs" variant="secondary" disabled={generando || recorriendo} onClick={abrirRecorrido}>
             Recorrer el diseño
           </Button>
           {porAplicar.length > 0 ? (
@@ -425,6 +473,7 @@ export default function ArtefactoWorkspace({
           onRegenerar={() => setAplicando(true)}
           ocupado={generando}
           onLlegoAlFinal={() => setHizoElRecorrido(true)}
+          explicando={explicando}
         />
       )}
       {tieneRecorrido(tipo) && conAlgo && <FirmasDelDocumento projectId={projectId} canvasId={canvasId} hizoElRecorrido={hizoElRecorrido} cambio={cs.sections} />}

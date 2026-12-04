@@ -2,8 +2,8 @@
 
 /**
  * components/recorridos/RecorridoDelDocumento.tsx — «Recorrer el diseño» (Elías, 4 dic): un panel fijo abajo a la derecha
- * que lleva sección por sección por un documento del motor, con una explicación armada AL MOSTRARLA desde lo que dice hoy
- * (lib/recorridos/del-documento.ts) y un cuadro para dejar un comentario en cada una (lib/recorridos/comentarios.ts). Al
+ * que lleva sección por sección por un documento del motor, con una explicación de cada una (la de la IA cuando llega,
+ * lib/recorridos/explicaciones.ts; mientras tanto, la de respaldo de lib/recorridos/del-documento.ts) y un cuadro para dejar un comentario en cada una (lib/recorridos/comentarios.ts). Al
  * final, «Regenerar con mis comentarios».
  *
  * No usa el globo de React Joyride de los recorridos de pantalla (RecorridosProvider) a propósito: una sección del
@@ -42,6 +42,7 @@ export default function RecorridoDelDocumento({
   onRegenerar,
   ocupado,
   onLlegoAlFinal,
+  explicando = false,
 }: {
   /** «Recorrido · Diseño de la integración». */
   rotulo: string;
@@ -60,6 +61,8 @@ export default function RecorridoDelDocumento({
   ocupado: boolean;
   /** Llegó al final: hizo el recorrido (las firmas lo usan). */
   onLlegoAlFinal?: () => void;
+  /** La IA está escribiendo las explicaciones: el paso que todavía muestra el respaldo lo dice. */
+  explicando?: boolean;
 }) {
   const [i, setI] = useState(0);
   /* El borrador de cada sección vive acá, fuera del paso: ir y volver no lo pierde. */
@@ -160,6 +163,7 @@ export default function RecorridoDelDocumento({
           <p className={cn("text-[13px] leading-normal", paso.vacia ? "text-fg-muted" : "text-fg-secondary")} aria-live="polite">
             {paso.explicacion}
           </p>
+          {explicando && !paso.deLaIa && <p className="-mt-1.5 text-[11px] text-fg-muted">Nexus está preparando una explicación más clara…</p>}
 
           {deLaSeccion.length > 0 && (
             <ul className="space-y-1.5" aria-label="Comentarios de esta sección">

@@ -1,0 +1,489 @@
+{
+ "_origen": "Diseño de la integración generado por la IA en el proyecto «CEMACO» de Cemaco · Costa Rica (producción, 4 dic 2026), leído sin escribir. Contenido de diseño; el apellido de la persona de ejemplo y el nombre de la persona de TI del cliente se cambiaron por genéricos.",
+ "la_historia": {
+  "intro": "Así viaja una compra desde la caja de Bebemundo hasta la vista 360 de un cliente en HubSpot.",
+  "pasos": [
+   {
+    "n": "1",
+    "zona": "La compra en tienda",
+    "titulo": "Ana compra en Bebemundo Escazú",
+    "detalle": "Presenta su cédula en caja. El cajero registra la venta: factura #TXN-00482, ₡38.500, dos artículos de la categoría Bebé > Accesorios pequeños > Cuidado del bebé.",
+    "sistema": "Ana"
+   },
+   {
+    "n": "2",
+    "zona": "La compra en tienda",
+    "titulo": "El ERP genera la factura completa",
+    "detalle": "Registra encabezado (tienda, caja, cajero, fecha, montos, IVA) y líneas de artículo (SKU, categoría nivel 1-4, proveedor, cantidad, precio).",
+    "sistema": "ERP CEMACO (Delphostec)"
+   },
+   {
+    "n": "3",
+    "zona": "El viaje a HubSpot",
+    "titulo": "La API envía los datos al conector CRM",
+    "detalle": "El conector exclusivo de CRM (separado del de facturación) empaqueta el JSON y lo envía a HubSpot.",
+    "sistema": "API CEMACO"
+   },
+   {
+    "n": "4",
+    "zona": "El viaje a HubSpot",
+    "titulo": "HubSpot busca o crea el contacto de Ana",
+    "detalle": "Busca por número de identificación. Si ya existe, actualiza; si no, crea el contacto con tienda de creación = Bebemundo Escazú.",
+    "sistema": "HubSpot"
+   },
+   {
+    "n": "5",
+    "zona": "El negocio en HubSpot",
+    "titulo": "Se crea el negocio ganado",
+    "detalle": "Negocio «TXN-00482» · ₡38.500 · etapa Ganado. Queda asociado al contacto de Ana, a los dos productos y a la factura.",
+    "sistema": "HubSpot"
+   },
+   {
+    "n": "6",
+    "zona": "El negocio en HubSpot",
+    "titulo": "Se registran los semacolones acumulados",
+    "detalle": "La propiedad booleana histórico_semacolones en la factura marca que hubo movimiento de monedero en esta transacción.",
+    "sistema": "HubSpot"
+   },
+   {
+    "n": "7",
+    "zona": "La siguiente compra",
+    "titulo": "Marketing le escribe a Ana con contexto",
+    "detalle": "El equipo puede filtrar: clientes de Bebemundo que compraron Cuidado del bebé en los últimos 30 días. Ana aparece en ese segmento.",
+    "sistema": "Ana"
+   }
+  ],
+  "caminos": [
+   {
+    "a": "2",
+    "de": "1",
+    "estado": "",
+    "rotulo": "cédula + artículos"
+   },
+   {
+    "a": "3",
+    "de": "2",
+    "estado": "",
+    "rotulo": "JSON de factura y líneas"
+   },
+   {
+    "a": "4",
+    "de": "3",
+    "estado": "",
+    "rotulo": "datos del cliente"
+   },
+   {
+    "a": "5",
+    "de": "4",
+    "estado": "",
+    "rotulo": "contacto encontrado o creado"
+   },
+   {
+    "a": "6",
+    "de": "5",
+    "estado": "",
+    "rotulo": "factura + productos asociados"
+   },
+   {
+    "a": "7",
+    "de": "6",
+    "estado": "",
+    "rotulo": "segmento actualizado"
+   },
+   {
+    "a": "1",
+    "de": "7",
+    "estado": "",
+    "rotulo": "próxima visita impulsada por campaña"
+   }
+  ],
+  "persona": "Ana"
+ },
+ "modelo_de_objetos": {
+  "intro": "Cinco objetos estándar de HubSpot organizan toda la información que llega desde el ERP.",
+  "objetos": [
+   {
+    "tipo": "estándar",
+    "llave": "Número de identificación (único)",
+    "campos": "Nombre · Apellido · Teléfono · Tienda de creación · Fecha de afiliación",
+    "centro": "",
+    "nombre": "Contacto",
+    "ejemplo": "Ana · cédula 1-0482-0001 · Bebemundo Escazú"
+   },
+   {
+    "tipo": "estándar",
+    "llave": "Número de identificación jurídica (único)",
+    "campos": "Nombre de la empresa · Número de identificación · Tienda de creación",
+    "centro": "",
+    "nombre": "Empresa",
+    "ejemplo": ""
+   },
+   {
+    "tipo": "estándar",
+    "llave": "Número de transacción (único)",
+    "campos": "Número de transacción · Monto · Etapa (Ganado/Perdido) · Tienda",
+    "centro": "sí",
+    "nombre": "Negocio",
+    "ejemplo": "TXN-00482 · ₡38.500 · Ganado · Bebemundo Escazú"
+   },
+   {
+    "tipo": "estándar",
+    "llave": "Número de transacción (transacc) (único)",
+    "campos": "Número de factura · Tienda · Caja · Cajero · Fecha · Monto total · IVA · histórico_semacolones",
+    "centro": "",
+    "nombre": "Factura",
+    "ejemplo": "TXN-00482 · Caja 3 · 3-dic-2026 · ₡38.500"
+   },
+   {
+    "tipo": "estándar",
+    "llave": "SKU (único) ⚠️ Por validar",
+    "campos": "SKU · Descripción · Categoría nivel 1-4 · Proveedor · Precio unitario",
+    "centro": "",
+    "nombre": "Producto",
+    "ejemplo": "SKU-7821 · Humidificador · Bebé > Accesorio pequeño > Cuidado del bebé"
+   }
+  ],
+  "asociaciones": [
+   {
+    "a": "Empresa",
+    "de": "Contacto",
+    "verbo": "pertenece a",
+    "cardinalidad_a": "1",
+    "cardinalidad_de": "N"
+   },
+   {
+    "a": "Contacto",
+    "de": "Negocio",
+    "verbo": "compra",
+    "cardinalidad_a": "1",
+    "cardinalidad_de": "N"
+   },
+   {
+    "a": "Empresa",
+    "de": "Negocio",
+    "verbo": "compra",
+    "cardinalidad_a": "1",
+    "cardinalidad_de": "N"
+   },
+   {
+    "a": "Factura",
+    "de": "Negocio",
+    "verbo": "genera",
+    "cardinalidad_a": "1",
+    "cardinalidad_de": "1"
+   },
+   {
+    "a": "Producto",
+    "de": "Factura",
+    "verbo": "contiene",
+    "cardinalidad_a": "N",
+    "cardinalidad_de": "1"
+   }
+  ]
+ },
+ "tramas": {
+  "intro": "Cada trama es un intercambio de datos entre el ERP de CEMACO y HubSpot.",
+  "tramas": [
+   {
+    "id": "T1",
+    "datos": [
+     {
+      "origen": "ERP · ID_cliente",
+      "propiedad": "Contacto · Número de identificación",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · nombre",
+      "propiedad": "Contacto · Nombre",
+      "transformacion": "Normalización de mayúsculas/minúsculas"
+     },
+     {
+      "origen": "ERP · apellido",
+      "propiedad": "Contacto · Apellido",
+      "transformacion": "Normalización de mayúsculas/minúsculas"
+     },
+     {
+      "origen": "ERP · telefono",
+      "propiedad": "Contacto · Teléfono",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · tienda_origen",
+      "propiedad": "Nueva: Tienda de creación (selección única)",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · fecha_afiliacion",
+      "propiedad": "Nueva: Fecha de afiliación ⚠️ Por validar",
+      "transformacion": "Ninguna"
+     }
+    ],
+    "estado": "en construcción",
+    "nombre": "El cliente del ERP crea o actualiza el contacto o empresa en HubSpot",
+    "reglas": "Si el tipo es jurídico, el objeto destino es Empresa; si es físico, es Contacto.\nLa clasificación físico/jurídico la resuelve el ERP antes de enviar; no se usa un workflow en HubSpot para este paso.\nEl correo de facturación electrónica va en un campo de correo adicional, no en el campo de correo principal de HubSpot.",
+    "ejemplo": "{\"id_cliente\": \"10482001\", \"nombre\": \"Ana\", \"apellido\": \"Pérez\", \"tipo\": \"fisico\", \"tienda_creacion\": \"Bebemundo Escazu\", \"fecha_afiliacion\": \"2024-03-15\", \"provincia\": \"San Jose\", \"canton\": \"Escazu\", \"distrito\": \"San Rafael\"}",
+    "mensajes": [
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "ERP CEMACO (Delphostec)",
+      "texto": "envía JSON con datos del cliente: ID, nombre, apellido, teléfono, tipo (físico/jurídico), tienda de creación, fecha de afiliación, provincia, cantón, distrito",
+      "respuesta": ""
+     },
+     {
+      "a": "HubSpot",
+      "de": "API CEMACO (conector CRM)",
+      "texto": "busca contacto o empresa por número de identificación; si existe, actualiza; si no, crea",
+      "respuesta": ""
+     },
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "HubSpot",
+      "texto": "confirma ID del objeto creado o actualizado",
+      "respuesta": "sí"
+     }
+    ],
+    "si_falla": "⚠️ Por definir",
+    "direccion": "ERP CEMACO → HubSpot",
+    "operacion": "upsert por número de identificación",
+    "disparador": "Cuando el ERP registra o modifica un cliente (persona física o jurídica).",
+    "participantes": "ERP CEMACO (Delphostec), API CEMACO (conector CRM), HubSpot"
+   },
+   {
+    "id": "T2",
+    "datos": [
+     {
+      "origen": "ERP · num_transaccion",
+      "propiedad": "Factura · transacc (llave principal)",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · num_tienda",
+      "propiedad": "Factura · Número de tienda",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · num_caja",
+      "propiedad": "Factura · Número de caja",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · cod_cajero",
+      "propiedad": "Factura · Código de cajero",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · total_bruto",
+      "propiedad": "Factura · Total bruto",
+      "transformacion": "Moneda siempre en colones (CRC)"
+     },
+     {
+      "origen": "ERP · total_impuesto",
+      "propiedad": "Factura · Total impuesto (IVA)",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · fecha_transaccion",
+      "propiedad": "Factura · Fecha de transacción",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · flag_semacolones",
+      "propiedad": "Nueva: histórico_semacolones (booleano)",
+      "transformacion": "Ninguna"
+     }
+    ],
+    "estado": "en construcción",
+    "nombre": "La factura del ERP crea el objeto Factura en HubSpot y lo asocia al contacto",
+    "reglas": "La moneda es siempre colones (CRC); el sistema tiene el campo pero no factura en dólares.\nEl número de factura predeterminado de HubSpot se oculta; el campo visible principal es el número de transacción (transacc).\nEl correo de facturación electrónica usa un campo de correo adicional para no sobreescribir el correo de marketing.",
+    "ejemplo": "{\"transacc\": \"TXN-00482\", \"num_tienda\": \"BEB-ESC\", \"num_caja\": \"3\", \"cod_cajero\": \"C045\", \"tipo_documento\": \"factura\", \"total_bruto\": 38500, \"total_impuesto\": 4400, \"monto_grabado\": 34100, \"fecha_transaccion\": \"2026-12-03\", \"historico_semacolones\": true}",
+    "mensajes": [
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "ERP CEMACO (Delphostec)",
+      "texto": "envía JSON de encabezado de factura: número de transacción, número de factura POS, ID cliente, tienda, caja, cajero, tipo de documento, moneda, montos, IVA, fecha",
+      "respuesta": ""
+     },
+     {
+      "a": "HubSpot",
+      "de": "API CEMACO (conector CRM)",
+      "texto": "crea o actualiza objeto Factura por transacc; asocia al contacto o empresa correspondiente",
+      "respuesta": ""
+     },
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "HubSpot",
+      "texto": "confirma ID de la factura creada",
+      "respuesta": "sí"
+     }
+    ],
+    "si_falla": "⚠️ Por definir",
+    "direccion": "ERP CEMACO → HubSpot",
+    "operacion": "upsert por número de transacción (transacc)",
+    "disparador": "Cuando el ERP genera una factura en el punto de venta.",
+    "participantes": "ERP CEMACO (Delphostec), API CEMACO (conector CRM), HubSpot"
+   },
+   {
+    "id": "T3",
+    "datos": [
+     {
+      "origen": "ERP · num_transaccion",
+      "propiedad": "Negocio · Nombre del negocio",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · total_bruto",
+      "propiedad": "Negocio · Monto",
+      "transformacion": "Moneda en colones (CRC)"
+     },
+     {
+      "origen": "Fija",
+      "propiedad": "Negocio · Etapa",
+      "transformacion": "Siempre = Ganado al llegar del punto de venta"
+     },
+     {
+      "origen": "ERP · fecha_transaccion",
+      "propiedad": "Negocio · Fecha de cierre",
+      "transformacion": "Ninguna"
+     }
+    ],
+    "estado": "en construcción",
+    "nombre": "La factura genera un negocio ganado en HubSpot",
+    "reglas": "Cada factura genera exactamente un negocio; no se crean negocios duplicados por el mismo número de transacción.\nEl negocio se asocia al Contacto (o Empresa), a la Factura y a los Productos de esa transacción.",
+    "ejemplo": "{\"nombre\": \"TXN-00482\", \"monto\": 38500, \"etapa\": \"ganado\", \"fecha_cierre\": \"2026-12-03\", \"contacto_id\": \"HS-C-00291\", \"factura_id\": \"HS-F-00482\"}",
+    "mensajes": [
+     {
+      "a": "HubSpot",
+      "de": "API CEMACO (conector CRM)",
+      "texto": "crea negocio con nombre = número de transacción, monto = total bruto, etapa = Ganado; asocia al contacto, a la factura y a los productos",
+      "respuesta": ""
+     },
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "HubSpot",
+      "texto": "confirma ID del negocio creado",
+      "respuesta": "sí"
+     }
+    ],
+    "si_falla": "⚠️ Por definir",
+    "direccion": "ERP CEMACO → HubSpot",
+    "operacion": "crear por número de transacción",
+    "disparador": "Al completarse la creación de la factura en T2; cada transacción del punto de venta origina un negocio.",
+    "participantes": "API CEMACO (conector CRM), HubSpot"
+   },
+   {
+    "id": "T4",
+    "datos": [
+     {
+      "origen": "ERP · cod_articulo",
+      "propiedad": "Producto · SKU",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · descripcion_articulo",
+      "propiedad": "Producto · Nombre",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · nivel_categoria_1",
+      "propiedad": "Nueva: Categoría nivel 1 ⚠️ Por validar nombre interno",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · nivel_categoria_2",
+      "propiedad": "Nueva: Categoría nivel 2 ⚠️ Por validar nombre interno",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · nivel_categoria_3",
+      "propiedad": "Nueva: Categoría nivel 3 ⚠️ Por validar nombre interno",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · nivel_categoria_4",
+      "propiedad": "Nueva: Categoría nivel 4 ⚠️ Por validar nombre interno",
+      "transformacion": "Ninguna"
+     },
+     {
+      "origen": "ERP · precio_unitario",
+      "propiedad": "Producto · Precio unitario",
+      "transformacion": "Moneda en colones (CRC)"
+     }
+    ],
+    "estado": "en construcción",
+    "nombre": "Las líneas de artículo de la factura crean o asocian productos en HubSpot",
+    "reglas": "Las categorías siguen la estructura de cuatro niveles anidados definida por CEMACO (p.ej. 1B > 1B21 > 1B2101 > 1B21011).\nLas listas de regalo se registran en el objeto Producto usando el campo desplegable no_lista.",
+    "ejemplo": "{\"transacc\": \"TXN-00482\", \"lineas\": [{\"sku\": \"SKU-7821\", \"descripcion\": \"Humidificador ultrasonico\", \"nivel1\": \"1B\", \"nivel2\": \"1B21\", \"nivel3\": \"1B2101\", \"nivel4\": \"1B21013\", \"cantidad\": 1, \"precio_unitario\": 25000}, {\"sku\": \"SKU-3340\", \"descripcion\": \"Absorbente de leche\", \"nivel1\": \"1B\", \"nivel2\": \"1B21\", \"nivel3\": \"1B2101\", \"nivel4\": \"1B21011\", \"cantidad\": 1, \"precio_unitario\": 13500}]}",
+    "mensajes": [
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "ERP CEMACO (Delphostec)",
+      "texto": "envía JSON de líneas: por cada artículo, SKU, descripción, categoría nivel 1-4, proveedor, cantidad, precio unitario, ligado al número de transacción",
+      "respuesta": ""
+     },
+     {
+      "a": "HubSpot",
+      "de": "API CEMACO (conector CRM)",
+      "texto": "crea o actualiza producto por SKU; lo asocia a la factura y al negocio correspondiente",
+      "respuesta": ""
+     },
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "HubSpot",
+      "texto": "confirma IDs de productos creados o actualizados",
+      "respuesta": "sí"
+     }
+    ],
+    "si_falla": "⚠️ Por definir",
+    "direccion": "ERP CEMACO → HubSpot",
+    "operacion": "upsert por SKU ⚠️ Por validar llave definitiva",
+    "disparador": "Al procesarse la factura en T2; se envían todas las líneas de artículo de esa transacción.",
+    "participantes": "ERP CEMACO (Delphostec), API CEMACO (conector CRM), HubSpot"
+   },
+   {
+    "id": "T5",
+    "datos": [
+     {
+      "origen": "ERP · monto_nota_credito",
+      "propiedad": "Negocio · Monto",
+      "transformacion": "Monto original menos monto de nota de crédito (si parcial)"
+     },
+     {
+      "origen": "ERP · tipo_nota",
+      "propiedad": "Negocio · Etapa",
+      "transformacion": "Si tipo = total → Perdido; si tipo = parcial → se mantiene Ganado con monto reducido"
+     }
+    ],
+    "estado": "en construcción",
+    "nombre": "Una nota de crédito actualiza el monto del negocio o lo mueve a Perdido",
+    "reglas": "La nota de crédito se asocia al negocio existente; no crea un negocio nuevo.\nLa solución provisional es registrar el monto de la nota de crédito como valor en negativo en el objeto Factura mientras no se disponga del objeto personalizado definitivo.",
+    "ejemplo": "{\"transacc_original\": \"TXN-00482\", \"monto_nota\": 13500, \"tipo\": \"parcial\"}",
+    "mensajes": [
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "ERP CEMACO (Delphostec)",
+      "texto": "envía JSON de nota de crédito: número de transacción original, monto de la nota de crédito, tipo (parcial o total)",
+      "respuesta": ""
+     },
+     {
+      "a": "HubSpot",
+      "de": "API CEMACO (conector CRM)",
+      "texto": "busca el negocio por número de transacción; si la nota es total, cambia etapa a Perdido; si es parcial, recalcula el monto restando el valor de la nota",
+      "respuesta": ""
+     },
+     {
+      "a": "API CEMACO (conector CRM)",
+      "de": "HubSpot",
+      "texto": "confirma actualización del negocio",
+      "respuesta": "sí"
+     }
+    ],
+    "si_falla": "⚠️ Por definir",
+    "direccion": "ERP CEMACO → HubSpot",
+    "operacion": "actualizar negocio por número de transacción original",
+    "disparador": "Cuando el ERP registra una nota de crédito vinculada a una factura ya enviada a HubSpot.",
+    "participantes": "ERP CEMACO (Delphostec), API CEMACO (conector CRM), HubSpot"
+   }
+  ],
+  "__falta": "Nadie definió qué pasa cuando falla cualquiera de las tramas (reintento, aviso, a quién). Pregúntaselo a TI de CEMACO (su responsable de TI) y al equipo técnico de Smarteam antes de salir en vivo."
+ }
+}

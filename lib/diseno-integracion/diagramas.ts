@@ -98,8 +98,10 @@ export interface Caja {
   w: number;
   h: number;
   tono: Tono;
-  /** La primera línea va en negrita. */
+  /** Las primeras `titulo` líneas (una si no se dice) van en negrita: es el título de la caja. */
   lineas: string[];
+  /** Cuántas líneas ocupa el título (el de un paso de la historia puede ir en dos). */
+  titulo?: number;
   numero?: string;
   punteada?: boolean;
   /** Las líneas que van en letra de código (las llaves y los campos del modelo). */
@@ -142,6 +144,63 @@ export interface Geometria {
   rotulos: Rotulo[];
   /** Los sistemas y su tono, en el orden en que aparecen: la leyenda. */
   leyenda: { sistema: string; tono: Tono }[];
+}
+
+/** Un rectángulo: lo que ocupa una caja o un rótulo. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** El ancho de un carácter de un rótulo (letra de 12 px; en negrita, un poco más). Medido holgado: mejor que sobre aire. */
+export const anchoDeLetraDelRotulo = (r: Pick<Rotulo, "tipo" | "estado">) =>
+  r.tipo === "zona" ? 7.2 : r.tipo === "cardinalidad" || (r.estado && r.estado !== "ok") ? 7.3 : 6.7;
+
+/** Lo que ocupa un rótulo en el dibujo (aproximado por el largo del texto): con esto se mira que no pise una caja. */
+export function cajaDelRotulo(r: Rotulo): Rect {
+  const w = r.texto.length * anchoDeLetraDelRotulo(r);
+  const x = r.ancla === "start" ? r.x : r.ancla === "end" ? r.x - w : r.x - w / 2;
+  return { x, y: r.y - 11, w, h: 14 };
+}
+
+/** ¿Se tocan dos rectángulos? (con `margen` de aire alrededor del primero). */
+export const seTocan = (a: Rect, b: Rect, margen = 0) =>
+  a.x - margen < b.x + b.w && a.x + a.w + margen > b.x && a.y - margen < b.y + b.h && a.y + a.h + margen > b.y;
+
+/** ¿Cae el rectángulo entero adentro del dibujo? */
+export const adentroDelDibujo = (r: Rect, ancho: number, alto: number) => r.x >= 0 && r.y >= 0 && r.x + r.w <= ancho && r.y + r.h <= alto;
+
+/**
+ * El primer lugar de los candidatos donde el rótulo (uno o varios renglones) no pisa ninguna caja ni otro rótulo y queda
+ * adentro del dibujo; corrido de lado si se sale por un borde. Si ninguno sirve, el primero (corrido adentro).
+ */
+function ubicarRotulos(
+  candidatos: readonly Rotulo[][],
+  cajas: readonly Rect[],
+  yaPuestos: readonly Rotulo[],
+  ancho: number,
+  alto: number,
+): Rotulo[] {
+  const corrido = (rs: readonly Rotulo[]): Rotulo[] => {
+    const bb = rs.map(cajaDelRotulo);
+    const izq = Math.min(...bb.map((b) => b.x));
+    const der = Math.max(...bb.map((b) => b.x + b.w));
+    const dx = izq < 4 ? 4 - izq : der > ancho - 4 ? ancho - 4 - der : 0;
+    return dx ? rs.map((r) => ({ ...r, x: Math.round(r.x + dx) })) : [...rs];
+  };
+  const puestos = yaPuestos.map(cajaDelRotulo);
+  const sirve = (rs: readonly Rotulo[]) =>
+    rs.every((r) => {
+      const b = cajaDelRotulo(r);
+      return adentroDelDibujo(b, ancho, alto) && !cajas.some((c) => seTocan(b, c, 2)) && !puestos.some((p) => seTocan(b, p, 1));
+    });
+  for (const c of candidatos) {
+    const rs = corrido(c);
+    if (sirve(rs)) return rs;
+  }
+  return corrido(candidatos[0] ?? []);
 }
 
 const limpio = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
@@ -204,23 +263,32 @@ export const estadoDe = (s: string): EstadoDelCamino => {
 // ── La historia ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const MEDIDAS_DE_LA_HISTORIA = {
+  /** El alto es el MÍNIMO: con un título de dos líneas, las cajas de ese renglón crecen juntas. */
   caja: { w: 220, h: 76 },
-  /** Separación entre columnas. */
-  huecoX: 72,
+  /** Separación entre columnas (por ahí corren las flechas cortas, con su rótulo encima). */
+  huecoX: 84,
   /** Alto de una zona y separación entre zonas. */
   zona: { alto: 172, hueco: 28 },
   /** Margen a la izquierda (deja la calle de la vuelta) y arriba (el rótulo de la zona). */
   margen: { izq: 64, der: 32, arriba: 24 },
   /** Dónde arranca la caja dentro de su zona. */
   cajaEnLaZona: 56,
+  /** Lo que queda debajo de las cajas, dentro de la zona (por ahí salen las flechas que bajan y la vuelta). */
+  bajoLasCajas: 40,
   /**
-   * Cuántos pasos caben en un renglón de una zona: con más, la zona sigue en otro renglón. Tres columnas miden 900, y el
+   * Cuántos pasos caben en un renglón de una zona: con más, la zona sigue en otro renglón. Tres columnas miden 924, y el
    * PDF tiene unos 934 de ancho útil: así el dibujo nunca se achica en el papel (con cinco columnas la letra bajaba a 8).
    */
   columnasPorRenglon: 3,
   /** Lo que baja cada renglón extra de una zona (la caja y el hueco por donde corren las flechas). */
   renglon: 136,
+  /** El alto de una línea de texto en una caja (lo usa DiagramaSvg). */
+  linea: 17,
 } as const;
+
+/** El alto que necesita una caja con `n` líneas (las centra DiagramaSvg, de a 17): nunca menos que el de la medida. */
+export const altoDeLaCaja = (n: number, minimo: number = MEDIDAS_DE_LA_HISTORIA.caja.h) =>
+  Math.max(minimo, (Math.max(1, n) - 1) * MEDIDAS_DE_LA_HISTORIA.linea + 13 + 30);
 
 /** El número con que se nombra un paso (el escrito o, sin él, su posición): es como lo nombran las flechas. */
 const numeroDelPaso = (p: PasoDeLaHistoria, i: number) => limpio(p.n) || String(i + 1);
@@ -247,10 +315,13 @@ export function numeroDelPasoNuevo(pasos: readonly Pick<PasoDeLaHistoria, "n">[]
 
 /**
  * La historia como geometría. Fila = zona (en el orden en que aparece), columna = el orden del paso dentro de su zona; una
- * zona con más de `columnasPorRenglon` pasos sigue en otro renglón, dentro de la misma franja. Las flechas (`caminos`): en
- * el mismo renglón, recta; hacia un renglón de abajo, baja por el hueco y entra por arriba; hacia uno de arriba (la vuelta),
- * sale por abajo y corre por la calle de afuera, a la izquierda. Los pasos sin etapa van todos a UNA zona, «Sin etapa». Si
- * dos pasos tienen el mismo número, las flechas van al primero (el editor lo avisa, `numerosRepetidos`).
+ * zona con más de `columnasPorRenglon` pasos sigue en otro renglón, dentro de la misma franja. El título de un paso usa
+ * hasta dos líneas antes de cortarse, y las cajas de un renglón crecen juntas si alguna lo necesita. Las flechas
+ * (`caminos`): en el mismo renglón, recta; hacia un renglón de abajo, baja por el hueco y entra por arriba; hacia uno de
+ * arriba (la vuelta), sale por abajo y corre por la calle de afuera, a la izquierda. El rótulo de una flecha nunca pisa una
+ * caja ni se sale del dibujo: en una flecha corta va encima, partido en renglones que caben en el hueco. Los pasos sin
+ * etapa van todos a UNA zona, «Sin etapa». Si dos pasos tienen el mismo número, las flechas van al primero (el editor lo
+ * avisa, `numerosRepetidos`).
  */
 export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometria {
   const M = MEDIDAS_DE_LA_HISTORIA;
@@ -269,7 +340,22 @@ export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometr
   const C = M.columnasPorRenglon;
   const columnas = Math.min(C, Math.max(...usadas));
   const renglones = usadas.map((u) => Math.max(1, Math.ceil(u / C)));
-  const altoDeLaZona = (f: number) => M.zona.alto + (renglones[f] - 1) * M.renglon;
+  const huecoEntreRenglones = M.renglon - M.caja.h;
+
+  // El texto de cada caja: el título en hasta dos líneas, el detalle en hasta dos.
+  const textoDe = new Map<PasoDeLaHistoria, { titulo: string[]; lineas: string[] }>();
+  for (const p of pasos) {
+    const titulo = partirConTope(p.titulo, caracteresPorLinea(M.caja.w - 40, 7.4), 2);
+    textoDe.set(p, { titulo, lineas: [...titulo, ...partirConTope(p.detalle, caracteresPorLinea(M.caja.w - 24, 6.6), 2)] });
+  }
+  // El alto de cada renglón de cada zona: el de su caja más alta.
+  const altos: number[][] = zonas.map((_, f) => Array.from({ length: renglones[f] }, () => M.caja.h));
+  for (const p of pasos) {
+    const f = filaDe(p);
+    const k = Math.floor((enLaZona.get(p) ?? 0) / C);
+    altos[f][k] = Math.max(altos[f][k], altoDeLaCaja(textoDe.get(p)!.lineas.length));
+  }
+  const altoDeLaZona = (f: number) => M.cajaEnLaZona + altos[f].reduce((a, h) => a + h, 0) + (renglones[f] - 1) * huecoEntreRenglones + M.bajoLasCajas;
   // Dónde arranca cada zona y cuál es su primer renglón (contando los de todas las zonas de arriba).
   const yZonas: number[] = [];
   const primerRenglon: number[] = [];
@@ -281,6 +367,7 @@ export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometr
     y += altoDeLaZona(f) + M.zona.hueco;
     r += renglones[f];
   });
+  const yDelRenglon = (f: number, k: number) => yZonas[f] + M.cajaEnLaZona + altos[f].slice(0, k).reduce((a, h) => a + h + huecoEntreRenglones, 0);
   const tonos = tonosDeLosSistemas(pasos.map((p) => p.sistema), spec.persona);
   const xDe = (c: number) => M.margen.izq + c * (M.caja.w + M.huecoX);
   const ancho = xDe(columnas) - M.huecoX + M.margen.der;
@@ -296,16 +383,18 @@ export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometr
     const n = numeroDelPaso(p, i);
     const repetido = porNumero.has(n);
     const tono = tonos.get(clave(p.sistema)) ?? "neutro";
+    const texto = textoDe.get(p)!;
     const caja: Caja = {
       // Un número repetido no repite el id (es la key del SVG) ni se lleva las flechas del primero.
       id: repetido ? `paso-${n}-${i + 1}` : `paso-${n}`,
       x: xDe(j % C),
-      y: yZonas[f] + M.cajaEnLaZona + linea * M.renglon,
+      y: yDelRenglon(f, linea),
       w: M.caja.w,
-      h: M.caja.h,
+      h: altos[f][linea],
       tono,
       numero: n,
-      lineas: [...partirConTope(p.titulo, caracteresPorLinea(M.caja.w - 40, 7.4), 1), ...partirConTope(p.detalle, caracteresPorLinea(M.caja.w - 24, 6.6), 2)],
+      lineas: texto.lineas,
+      titulo: texto.titulo.length,
     };
     if (!repetido) porNumero.set(n, caja);
     renglonDe.set(caja.id, { r: primerRenglon[f] + linea, primero: linea === 0 });
@@ -331,6 +420,8 @@ export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometr
     if (filaDeLaCaja(porNumero.get(limpio(c.a))!) > filaDeLaCaja(d)) bajan.set(d.id, (bajan.get(d.id) ?? 0) + 1);
   }
   const yaBajaron = new Map<string, number>();
+  /** Los rótulos de los caminos, con sus candidatos: se ubican al final, cuando ya están todas las cajas. */
+  const porUbicar: Rotulo[][][] = [];
   for (const c of caminos) {
     const desde = porNumero.get(limpio(c.de))!;
     const hasta = porNumero.get(limpio(c.a))!;
@@ -339,13 +430,17 @@ export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometr
     const fHasta = filaDeLaCaja(hasta);
     let puntos: { x: number; y: number }[];
     let estadoFinal: EstadoDelCamino = estado;
+    /** El hueco entre dos cajas contiguas del mismo renglón (null si el camino no es eso). */
+    let hueco: { x1: number; x2: number; y: number } | null = null;
     if (fHasta === fDesde) {
-      const y = desde.y + desde.h / 2;
+      const y = Math.min(desde.y + desde.h / 2, hasta.y + hasta.h / 2);
       const contiguas = Math.abs(hasta.x - desde.x) <= M.caja.w + M.huecoX;
-      if (contiguas) puntos = hasta.x > desde.x ? [{ x: desde.x + desde.w, y }, { x: hasta.x, y }] : [{ x: desde.x, y }, { x: hasta.x + hasta.w, y }];
-      else {
+      if (contiguas) {
+        puntos = hasta.x > desde.x ? [{ x: desde.x + desde.w, y }, { x: hasta.x, y }] : [{ x: desde.x, y }, { x: hasta.x + hasta.w, y }];
+        hueco = { x1: Math.min(puntos[0].x, puntos[1].x), x2: Math.max(puntos[0].x, puntos[1].x), y };
+      } else {
         // Saltea una caja: pasa por debajo de la fila.
-        const yBajo = desde.y + desde.h + 18;
+        const yBajo = Math.max(desde.y + desde.h, hasta.y + hasta.h) + 18;
         puntos = [
           { x: desde.x + desde.w / 2, y: desde.y + desde.h },
           { x: desde.x + desde.w / 2, y: yBajo },
@@ -362,7 +457,7 @@ export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometr
       const entrada = hasta.x + hasta.w / 2;
       /* Corre por el hueco ENTRE las zonas (no por la franja del nombre de la zona destino); hacia el segundo renglón de una
          zona, por el hueco entre sus dos renglones. */
-      const yHueco = renglonDe.get(hasta.id)?.primero === false ? hasta.y - (M.renglon - M.caja.h) / 2 - 4 + j * 8 : hasta.y - M.cajaEnLaZona - M.zona.hueco / 2 - 4 + j * 8;
+      const yHueco = renglonDe.get(hasta.id)?.primero === false ? hasta.y - huecoEntreRenglones / 2 - 4 + j * 8 : hasta.y - M.cajaEnLaZona - M.zona.hueco / 2 - 4 + j * 8;
       puntos =
         Math.abs(salida - entrada) < 1
           ? [{ x: salida, y: desde.y + desde.h }, { x: entrada, y: hasta.y }]
@@ -386,20 +481,53 @@ export function geometriaDeLaHistoria(spec: EspecificacionDeLaHistoria): Geometr
       if (estado === "ok") estadoFinal = "vuelta";
     }
     lineas.push({ puntos, estado: estadoFinal, flecha: true, punteada: estadoFinal !== "ok" });
-    const rotulo = limpio(c.rotulo) || (estado === "roto" ? "Roto: hoy no funciona" : estado === "a-medias" ? "Hoy, a medias" : "");
-    if (rotulo) {
-      const [a, b] = tramoParaElRotulo(puntos);
-      const horizontal = a.y === b.y;
-      rotulos.push({
-        x: horizontal ? (a.x + b.x) / 2 : a.x + 10,
-        y: horizontal ? a.y - 8 : (a.y + b.y) / 2 + 4,
-        texto: rotulo,
-        ancla: horizontal ? "middle" : "start",
-        tipo: "camino",
-        estado: estadoFinal,
-      });
+    const texto = limpio(c.rotulo) || (estado === "roto" ? "Roto: hoy no funciona" : estado === "a-medias" ? "Hoy, a medias" : "");
+    if (!texto) continue;
+    const base = { tipo: "camino" as const, estado: estadoFinal };
+    const ancho1 = anchoDeLetraDelRotulo(base);
+    if (hueco) {
+      /* Una flecha corta entre dos cajas: el rótulo va encima de la flecha, partido en renglones que caben en el hueco (con
+         más de tres, la mitad va debajo). Nunca se monta sobre las cajas. */
+      const max = Math.max(6, Math.floor((hueco.x2 - hueco.x1 - 8) / ancho1));
+      const partes = partirConTope(texto, max, 6);
+      const arriba = partes.length <= 3 ? partes.length : Math.ceil(partes.length / 2);
+      const cx = (hueco.x1 + hueco.x2) / 2;
+      porUbicar.push([
+        partes.map((t, k) => ({ ...base, x: cx, y: k < arriba ? hueco!.y - 8 - (arriba - 1 - k) * 13 : hueco!.y + 17 + (k - arriba) * 13, texto: t, ancla: "middle" as const })),
+      ]);
+      continue;
+    }
+    const [a, b] = tramoParaElRotulo(puntos);
+    const horizontal = a.y === b.y;
+    // En un renglón si cabe; si no, en dos.
+    const enUno = [texto];
+    const enDos = partirConTope(texto, Math.max(12, Math.ceil(texto.length / 2) + 4), 2);
+    const encima = (p: { x: number; y: number }, q: { x: number; y: number }, ps: string[]) =>
+      ps.map((t, k) => ({ ...base, x: (p.x + q.x) / 2, y: p.y - 8 - (ps.length - 1 - k) * 13, texto: t, ancla: "middle" as const }));
+    const debajo = (p: { x: number; y: number }, q: { x: number; y: number }, ps: string[]) =>
+      ps.map((t, k) => ({ ...base, x: (p.x + q.x) / 2, y: p.y + 16 + k * 13, texto: t, ancla: "middle" as const }));
+    if (fHasta < fDesde && puntos.length === 6) {
+      /* La vuelta: el rótulo va arriba, sobre el tramo que entra al primer paso (abajo corre pegada a la caja y al borde de
+         la franja); si ahí no cabe, debajo del tramo de abajo. */
+      const [p3, p4] = [puntos[3], puntos[4]];
+      const [p1, p2] = [puntos[1], puntos[2]];
+      // Primero pegado a la calle (empieza donde dobla la flecha), así no la cruza.
+      const desdeLaCalle = (ps: string[]) => encima(p3, p4, ps).map((r) => ({ ...r, x: p3.x + 8, ancla: "start" as const }));
+      porUbicar.push([desdeLaCalle(enUno), desdeLaCalle(enDos), encima(p3, p4, enUno), encima(p3, p4, enDos), debajo(p1, p2, enUno), debajo(p1, p2, enDos)]);
+    } else if (horizontal) {
+      porUbicar.push([encima(a, b, enUno), debajo(a, b, enUno), encima(a, b, enDos), debajo(a, b, enDos)]);
+    } else {
+      const m = (a.y + b.y) / 2 + 4;
+      porUbicar.push([
+        [{ ...base, x: a.x + 10, y: m, texto, ancla: "start" as const }],
+        [{ ...base, x: a.x - 10, y: m, texto, ancla: "end" as const }],
+        partirConTope(texto, Math.max(12, Math.ceil(texto.length / 2) + 4), 2).map((t, k) => ({ ...base, x: a.x + 10, y: m + k * 13, texto: t, ancla: "start" as const })),
+      ]);
     }
   }
+  const puestos: Rotulo[] = [];
+  for (const candidatos of porUbicar) puestos.push(...ubicarRotulos(candidatos, cajas, [...rotulos, ...puestos], ancho, alto));
+  rotulos.push(...puestos);
 
   const leyenda = [...tonos.entries()].map(([k, tono]) => ({ sistema: pasos.find((p) => clave(p.sistema) === k)?.sistema.trim() ?? k, tono }));
   return { ancho, alto, bandas, lineas, cajas, rotulos, leyenda };
@@ -431,23 +559,226 @@ function tramoMasLargo(puntos: readonly { x: number; y: number }[]): [{ x: numbe
 /** 1000 de ancho: en el PDF (unos 934 útiles) la letra de 12 queda en 11,2 y no en 10 como con los 1100 de antes. */
 export const MEDIDAS_DEL_MODELO = { caja: { w: 232, h: 108 }, centro: { w: 252, h: 132 }, ancho: 1000, alto: 560 } as const;
 
-/** Los lugares alrededor del centro, en el orden en que se llenan (izquierda, derecha, abajo, arriba y las esquinas). */
+/** Los lugares alrededor del centro, en el orden en que se prefieren (izquierda, derecha, abajo, arriba y las esquinas). */
 const LUGARES = [
   { cx: 130, cy: 280 },
   { cx: 870, cy: 280 },
   { cx: 500, cy: 470 },
+  { cx: 500, cy: 90 },
   { cx: 130, cy: 90 },
   { cx: 870, cy: 90 },
   { cx: 130, cy: 470 },
   { cx: 870, cy: 470 },
-  { cx: 500, cy: 90 },
 ] as const;
+const CENTRO_DEL_MODELO = { cx: 500, cy: 280 } as const;
+
+/** ¿El tramo a→b pasa por ADENTRO del rectángulo (agrandado `margen`)? Recorte de Liang-Barsky. */
+export function tramoCruzaRect(a: { x: number; y: number }, b: { x: number; y: number }, r: Rect, margen = 0): boolean {
+  const x0 = r.x - margen;
+  const x1 = r.x + r.w + margen;
+  const y0 = r.y - margen;
+  const y1 = r.y + r.h + margen;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [
+    [-dx, a.x - x0],
+    [dx, x1 - a.x],
+    [-dy, a.y - y0],
+    [dy, y1 - a.y],
+  ] as const) {
+    if (p === 0) {
+      if (q <= 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) {
+      if (t > t1) return false;
+      if (t > t0) t0 = t;
+    } else {
+      if (t < t0) return false;
+      if (t < t1) t1 = t;
+    }
+  }
+  return t1 - t0 > 1e-6;
+}
+
+/** ¿Se cruzan los tramos a-b y c-d en un punto que no es la punta de ninguno? */
+function tramosSeCruzan(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }, d: { x: number; y: number }): boolean {
+  const o = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+
+/**
+ * Dónde va cada objeto (el índice de su lugar en `LUGARES`): el acomodo más barato, buscado entero con poda. Cuesta mucho
+ * que una línea atraviese una caja, bastante que dos líneas se crucen, y un poco lo largo de cada línea (así un objeto
+ * queda junto al objeto con el que se asocia: el Producto cerca de la Factura) y el lugar menos preferido. Todo lo
+ * geométrico (las líneas entre dos lugares, qué caja atraviesa cada una y qué líneas se cruzan) se calcula una vez por
+ * lugar, no por acomodo: así nueve objetos se acomodan en milisegundos.
+ */
+const acomodosRecientes = new Map<string, number[]>();
+function acomodoDelModelo(objetos: readonly string[], asoc: readonly [string, string][], centro: string, medidas: { caja: { w: number; h: number }; centro: { w: number; h: number } }): number[] {
+  /* En el editor el dibujo se recalcula con cada tecla, y escribir un campo o un ejemplo no cambia el acomodo: se guardan
+     los últimos por sus nombres y sus asociaciones. */
+  const clave = JSON.stringify([objetos, asoc, centro]);
+  const visto = acomodosRecientes.get(clave);
+  if (visto) return visto;
+  const r = buscarAcomodo(objetos, asoc, centro, medidas);
+  if (acomodosRecientes.size >= 40) acomodosRecientes.delete(acomodosRecientes.keys().next().value!);
+  acomodosRecientes.set(clave, r);
+  return r;
+}
+
+function buscarAcomodo(objetos: readonly string[], asoc: readonly [string, string][], centro: string, medidas: { caja: { w: number; h: number }; centro: { w: number; h: number } }): number[] {
+  const n = objetos.length;
+  if (!n) return [];
+  // Los lugares: 0..7 alrededor y el 8, el del centro.
+  const L = LUGARES.length;
+  const C = L;
+  const rects: Rect[] = [...LUGARES.map((l) => ({ x: l.cx - medidas.caja.w / 2, y: l.cy - medidas.caja.h / 2, ...medidas.caja })), {
+    x: CENTRO_DEL_MODELO.cx - medidas.centro.w / 2,
+    y: CENTRO_DEL_MODELO.cy - medidas.centro.h / 2,
+    ...medidas.centro,
+  }];
+  const comoCaja = (r: Rect): Caja => ({ id: "", ...r, tono: "neutro", lineas: [] });
+  const T = L + 1;
+  // La línea entre dos lugares, su largo, qué lugares atraviesa y con qué otras líneas se cruza.
+  const tramo: { a: { x: number; y: number }; b: { x: number; y: number }; largo: number }[] = [];
+  for (let i = 0; i < T; i++)
+    for (let j = 0; j < T; j++) {
+      const a = bordeHacia(comoCaja(rects[i]), comoCaja(rects[j]));
+      const b = bordeHacia(comoCaja(rects[j]), comoCaja(rects[i]));
+      tramo.push({ a, b, largo: Math.hypot(b.x - a.x, b.y - a.y) });
+    }
+  const id = (i: number, j: number) => i * T + j;
+  const atraviesa: boolean[] = [];
+  for (let t = 0; t < T * T; t++) for (let k = 0; k < T; k++) atraviesa.push(tramoCruzaRect(tramo[t].a, tramo[t].b, rects[k], 6));
+  const cruzaCache = new Map<number, boolean>();
+  const seCruzan = (t1: number, t2: number) => {
+    const k = t1 < t2 ? t1 * T * T + t2 : t2 * T * T + t1;
+    let v = cruzaCache.get(k);
+    if (v === undefined) {
+      v = tramosSeCruzan(tramo[t1].a, tramo[t1].b, tramo[t2].a, tramo[t2].b);
+      cruzaCache.set(k, v);
+    }
+    return v;
+  };
+
+  // Las asociaciones por índice de objeto (-1 = el centro); sin las que nombran un objeto sin lugar ni las de uno consigo.
+  const indice = (o: string) => (o === centro ? -1 : objetos.indexOf(o));
+  const validas = asoc.map(([x, y]) => [indice(x), indice(y)] as const).filter(([x, y]) => x >= -1 && y >= -1 && x !== y && !(x === -1 && y === -1));
+  // El orden en que se ubican: primero los que se unen con lo ya ubicado (el centro, después sus vecinos).
+  const orden: number[] = [];
+  const puesto = new Set<number>([-1]);
+  while (orden.length < n) {
+    const k = [...Array(n).keys()].find((i) => !puesto.has(i) && validas.some(([x, y]) => (x === i && puesto.has(y)) || (y === i && puesto.has(x)))) ?? [...Array(n).keys()].find((i) => !puesto.has(i))!;
+    orden.push(k);
+    puesto.add(k);
+  }
+  const lugar = new Array<number>(n).fill(-1);
+  const lugarDe = (i: number) => (i === -1 ? C : lugar[i]);
+  const usados: number[] = [C];
+  const trazados: number[] = [];
+  let mejor = Infinity;
+  let mejorLugar = orden.map((_, i) => i);
+  const buscar = (paso: number, acumulado: number) => {
+    if (acumulado >= mejor) return;
+    if (paso === n) {
+      mejor = acumulado;
+      mejorLugar = [...lugar];
+      return;
+    }
+    const k = orden[paso];
+    const nuevas = validas.filter(([x, y]) => (x === k && (y === -1 || lugar[y] >= 0)) || (y === k && (x === -1 || lugar[x] >= 0)));
+    for (let l = 0; l < L; l++) {
+      if (usados.includes(l)) continue;
+      lugar[k] = l;
+      let costo = l * 0.4;
+      // La caja nueva, atravesada por una línea de antes.
+      for (const t of trazados) if (atraviesa[t * T + l]) costo += 1000;
+      const propias: number[] = [];
+      for (const [x, y] of nuevas) {
+        const t = id(lugarDe(x), lugarDe(y));
+        // La línea nueva, atravesando otra caja ya puesta.
+        for (const u of usados) if (u !== lugarDe(x) && u !== lugarDe(y) && atraviesa[t * T + u]) costo += 1000;
+        for (const v of trazados) if (seCruzan(t, v)) costo += 80;
+        costo += tramo[t].largo / 40;
+        propias.push(t);
+      }
+      usados.push(l);
+      trazados.push(...propias);
+      buscar(paso + 1, acumulado + costo);
+      trazados.length -= propias.length;
+      usados.pop();
+      lugar[k] = -1;
+    }
+  };
+  if (n <= BUSQUEDA_ENTERA_HASTA) {
+    buscar(0, 0);
+    return mejorLugar;
+  }
+  /* Con más objetos, buscar entero tarda (8! acomodos): se arma uno de a un objeto, cada uno en su mejor lugar, y se mejora
+     moviendo un objeto a un lugar libre o cambiando dos de lugar mientras alguno baje el costo. */
+  /** El costo de un acomodo (los objetos sin lugar, -1, todavía no cuentan). */
+  const costoTotal = (ls: readonly number[]): number => {
+    let c = ls.reduce((a, l) => a + Math.max(0, l) * 0.4, 0);
+    const de = (i: number) => (i === -1 ? C : ls[i]);
+    const ts = validas.filter(([x, y]) => de(x) >= 0 && de(y) >= 0).map(([x, y]) => [id(de(x), de(y)), de(x), de(y)] as const);
+    const ocupados = [C, ...ls.filter((l) => l >= 0)];
+    ts.forEach(([t, lx, ly], i) => {
+      for (const u of ocupados) if (u !== lx && u !== ly && atraviesa[t * T + u]) c += 1000;
+      for (let j = i + 1; j < ts.length; j++) if (seCruzan(t, ts[j][0])) c += 80;
+      c += tramo[t].largo / 40;
+    });
+    return c;
+  };
+  const actual = new Array<number>(n).fill(-1);
+  for (const k of orden) {
+    let mejorL = -1;
+    let mejorC = Infinity;
+    for (let l = 0; l < L; l++) {
+      if (actual.includes(l)) continue;
+      actual[k] = l;
+      const c = costoTotal(actual);
+      if (c < mejorC) {
+        mejorC = c;
+        mejorL = l;
+      }
+    }
+    actual[k] = mejorL;
+  }
+  let costo = costoTotal(actual);
+  for (let mejoro = true, vueltas = 0; mejoro && vueltas < 50; vueltas++) {
+    mejoro = false;
+    for (let i = 0; i < n; i++) {
+      for (let l = 0; l < L; l++) {
+        const j = actual.indexOf(l);
+        if (j === i) continue;
+        const prueba = [...actual];
+        prueba[i] = l;
+        if (j >= 0) prueba[j] = actual[i];
+        const c = costoTotal(prueba);
+        if (c < costo - 1e-9) {
+          costo = c;
+          actual.splice(0, n, ...prueba);
+          mejoro = true;
+        }
+      }
+    }
+  }
+  return actual;
+}
+
+/** Hasta cuántos objetos alrededor del centro se busca el acomodo entero (8·7·6·5·4 acomodos, unos milisegundos). */
+const BUSQUEDA_ENTERA_HASTA = 5;
 
 /**
  * El modelo como geometría: el objeto central (el marcado «sí», o el que más asociaciones tiene) al medio; los demás en
- * los lugares de alrededor, primero los que se asocian con el centro. Las líneas van del borde de una caja al de la otra,
- * apuntando al centro de cada una; la cardinalidad va cerca de cada punta y el verbo en el medio. Más de 9 objetos: los
- * que no caben se listan abajo, sin línea (un modelo así hay que partirlo).
+ * los lugares de alrededor, acomodados para que ninguna línea atraviese una caja, se crucen lo menos posible y cada objeto
+ * quede junto al que se asocia (`acomodoDelModelo`). Las líneas van del borde de una caja al de la otra, apuntando al
+ * centro de cada una; la cardinalidad va cerca de cada punta y el verbo cerca del medio, siempre donde no pise una caja ni
+ * otro rótulo. Más de 9 objetos: los que no caben se listan abajo, sin línea (un modelo así hay que partirlo).
  */
 export function geometriaDelModelo(spec: EspecificacionDelModelo): Geometria & { sinLugar: string[] } {
   const M = MEDIDAS_DEL_MODELO;
@@ -462,26 +793,34 @@ export function geometriaDelModelo(spec: EspecificacionDelModelo): Geometria & {
   const resto = objetos.filter((o) => o !== centro).sort((a, b) => Number(conElCentro(b)) - Number(conElCentro(a)));
   const ubicados = resto.slice(0, LUGARES.length);
   const sinLugar = resto.slice(LUGARES.length).map((o) => limpio(o.nombre));
+  const lugares = acomodoDelModelo(
+    ubicados.map((o) => clave(o.nombre)),
+    asoc.map((a) => [clave(a.de), clave(a.a)] as [string, string]),
+    clave(centro.nombre),
+    M,
+  );
 
-  const lineasDe = (o: ObjetoDelModelo, ancho: number) => {
-    const max = caracteresPorLinea(ancho - 28, 6.8);
-    return [
-      `${limpio(o.nombre)}${limpio(o.tipo) ? ` · ${limpio(o.tipo)}` : ""}`,
-      ...(limpio(o.llave) ? partirConTope(`llave: ${o.llave}`, max, 1) : []),
-      ...(limpio(o.campos) ? partirConTope(o.campos, max, 2) : []),
-      ...(limpio(o.ejemplo) ? partirConTope(o.ejemplo, max, 1) : []),
-    ];
+  /* El título (en negrita, más ancho) usa hasta dos líneas antes de cortarse: un nombre o un tipo largo («Producto / Línea
+     de factura · estándar», «⚠️ Por definir (…)») se salía de la caja. Con dos líneas de título el detalle sigue cabiendo
+     (seis líneas de 17 en 108). */
+  const tituloDe = (o: ObjetoDelModelo, ancho: number) => {
+    const max = caracteresPorLinea(ancho - 24, 7.6);
+    const nombre = limpio(o.nombre);
+    const tipo = limpio(o.tipo);
+    const junto = tipo ? `${nombre} · ${tipo}` : nombre;
+    if (junto.length <= max) return [junto];
+    // Si no cabe en una, el nombre arriba y el tipo abajo (nunca un «·» colgando al final de la línea).
+    return tipo ? [...partirConTope(nombre, max, 1), ...partirConTope(tipo, max, 1)] : partirConTope(nombre, max, 2);
   };
   const caja = (o: ObjetoDelModelo, cx: number, cy: number, esCentro: boolean): Caja => {
     const { w, h } = esCentro ? M.centro : M.caja;
-    const lineas = lineasDe(o, w);
-    const codigo: number[] = [];
-    let i = 1;
-    if (limpio(o.llave)) codigo.push(i++);
-    if (limpio(o.campos)) {
-      const n = partirConTope(o.campos, caracteresPorLinea(w - 28, 6.8), 2).length;
-      for (let k = 0; k < n; k++) codigo.push(i++);
-    }
+    const max = caracteresPorLinea(w - 28, 6.8);
+    const titulo = tituloDe(o, w);
+    const llave = limpio(o.llave) ? partirConTope(`llave: ${o.llave}`, max, 1) : [];
+    const campos = limpio(o.campos) ? partirConTope(o.campos, max, 2) : [];
+    const ejemplo = limpio(o.ejemplo) ? partirConTope(o.ejemplo, max, 1) : [];
+    // Las llaves y los campos van en letra de código.
+    const codigo = [...llave, ...campos].map((_, k) => titulo.length + k);
     return {
       id: `objeto-${clave(o.nombre).replace(/[^a-z0-9]+/g, "-")}`,
       x: cx - w / 2,
@@ -489,17 +828,19 @@ export function geometriaDelModelo(spec: EspecificacionDelModelo): Geometria & {
       w,
       h,
       tono: esCentro ? "centro" : "neutro",
-      lineas,
+      lineas: [...titulo, ...llave, ...campos, ...ejemplo],
+      titulo: titulo.length,
       punteada: /personaliz/i.test(o.tipo),
       codigo,
     };
   };
-  const cajaDelCentro = caja(centro, M.ancho / 2, 280, true);
-  const cajas = [cajaDelCentro, ...ubicados.map((o, i) => caja(o, LUGARES[i].cx, LUGARES[i].cy, false))];
+  const cajaDelCentro = caja(centro, CENTRO_DEL_MODELO.cx, CENTRO_DEL_MODELO.cy, true);
+  const cajas = [cajaDelCentro, ...ubicados.map((o, i) => caja(o, LUGARES[lugares[i]].cx, LUGARES[lugares[i]].cy, false))];
   const cajaDe = new Map<string, Caja>([[clave(centro.nombre), cajaDelCentro], ...ubicados.map((o, i) => [clave(o.nombre), cajas[i + 1]] as [string, Caja])]);
 
   const lineas: Linea[] = [];
   const rotulos: Rotulo[] = [];
+  const poner = (candidatos: Rotulo[][]) => rotulos.push(...ubicarRotulos(candidatos, cajas, rotulos, M.ancho, M.alto));
   for (const a of asoc) {
     const c1 = cajaDe.get(clave(a.de));
     const c2 = cajaDe.get(clave(a.a));
@@ -510,36 +851,42 @@ export function geometriaDelModelo(spec: EspecificacionDelModelo): Geometria & {
     const largo = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
     const ux = (p2.x - p1.x) / largo;
     const uy = (p2.y - p1.y) / largo;
-    /* La cardinalidad, a 16 px de la punta, corrida 10 px a un costado de la línea (afuera de las dos cajas: la punta está
-       en el borde). Arriba de una línea horizontal; a la derecha de una vertical. */
     const vertical = Math.abs(uy) > 0.7;
     // La normal hacia arriba (o hacia la derecha en una vertical).
     const nx = vertical ? 1 : uy > 0 ? uy : -uy;
     const ny = vertical ? 0 : uy > 0 ? -ux : ux;
-    const adentro = (x: number, y: number) => cajas.some((c) => x > c.x - 2 && x < c.x + c.w + 2 && y - 5 > c.y - 2 && y - 5 < c.y + c.h + 2);
-    const junto = (p: { x: number; y: number }, sentido: 1 | -1) => {
-      let r = { x: p.x, y: p.y };
-      for (let d = 16; d <= 64; d += 12) {
-        r = { x: p.x + sentido * ux * d + nx * 10, y: p.y + sentido * uy * d + ny * 10 + (vertical ? 4 : 0) };
-        if (!adentro(r.x, r.y)) break;
-      }
-      return { x: Math.round(r.x), y: Math.round(r.y) };
+    /* La cardinalidad, cerca de su punta y a un costado de la línea: a 16 px, y si ahí pisa algo, más adentro de la línea
+       o del otro lado. */
+    const cardinalidad = (p: { x: number; y: number }, sentido: 1 | -1, texto: string) => {
+      const candidatos: Rotulo[][] = [];
+      for (const d of [16, 28, 40, 52, 64])
+        for (const lado of [1, -1]) {
+          const x = p.x + sentido * ux * d + lado * nx * 10;
+          const y = p.y + sentido * uy * d + lado * ny * 10 + (vertical ? 4 : lado > 0 ? 0 : 10);
+          candidatos.push([{ x: Math.round(x), y: Math.round(y), texto, ancla: vertical ? (lado > 0 ? "start" : "end") : "middle", tipo: "cardinalidad" }]);
+        }
+      poner(candidatos);
     };
-    if (limpio(a.cardinalidad_de)) {
-      const r = junto(p1, 1);
-      rotulos.push({ x: r.x, y: r.y, texto: limpio(a.cardinalidad_de), ancla: vertical ? "start" : "middle", tipo: "cardinalidad" });
-    }
-    if (limpio(a.cardinalidad_a)) {
-      const r = junto(p2, -1);
-      rotulos.push({ x: r.x, y: r.y, texto: limpio(a.cardinalidad_a), ancla: vertical ? "start" : "middle", tipo: "cardinalidad" });
-    }
+    if (limpio(a.cardinalidad_de)) cardinalidad(p1, 1, limpio(a.cardinalidad_de));
+    if (limpio(a.cardinalidad_a)) cardinalidad(p2, -1, limpio(a.cardinalidad_a));
     if (limpio(a.verbo)) {
-      // El verbo, debajo del medio; en una línea corta se parte en dos renglones para no montarse en las cajas.
-      const renglones = partirConTope(a.verbo, vertical ? 26 : Math.max(10, Math.floor((largo - 24) / 6.4)), 2);
-      const m = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-      renglones.forEach((t, k) =>
-        rotulos.push({ x: vertical ? m.x + 10 : m.x, y: (vertical ? m.y + 4 : m.y + 18) + k * 14, texto: t, ancla: vertical ? "start" : "middle", tipo: "verbo" }),
-      );
+      // El verbo, cerca del medio (debajo o a la derecha; si pisa algo, del otro lado o corrido por la línea), en hasta dos
+      // renglones en una línea corta.
+      const renglones = partirConTope(a.verbo, vertical ? 26 : Math.max(10, Math.floor((largo - 24) / 6.7)), 2);
+      const candidatos: Rotulo[][] = [];
+      for (const t of [0.5, 0.4, 0.6, 0.3, 0.7]) {
+        const m = { x: p1.x + (p2.x - p1.x) * t, y: p1.y + (p2.y - p1.y) * t };
+        for (const lado of [1, -1]) {
+          candidatos.push(
+            renglones.map((texto, k) =>
+              vertical
+                ? { x: Math.round(m.x + lado * 10), y: Math.round(m.y + 4 + k * 14), texto, ancla: lado > 0 ? ("start" as const) : ("end" as const), tipo: "verbo" as const }
+                : { x: Math.round(m.x), y: Math.round(lado > 0 ? m.y + 18 + k * 14 : m.y - 8 - (renglones.length - 1 - k) * 14), texto, ancla: "middle" as const, tipo: "verbo" as const },
+            ),
+          );
+        }
+      }
+      poner(candidatos);
     }
   }
   return { ancho: M.ancho, alto: M.alto, bandas: [], lineas, cajas, rotulos, leyenda: [], sinLugar };
