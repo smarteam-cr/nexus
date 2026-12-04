@@ -62,6 +62,11 @@ export interface GeneratedCanvas {
    * template se lo pide (la Planificación, 2026-10-29: lib/landing/por-que-vacia.ts). Vacío si no hay.
    */
   porQueVacias: Record<string, string>;
+  /**
+   * Lo que le falta a cada sección (`__faltas`, solo keys del template), cuando su template se lo pide (el diseño de la
+   * integración, 4 dic: lib/landing/lo-que-falta.ts). Vacío si no hay.
+   */
+  faltas: Record<string, string>;
 }
 
 /** Filtra un posible mapa { key: string } del modelo a keys válidas del template. */
@@ -167,6 +172,7 @@ export async function generateSectionsForTemplate(
     eyebrowOverrides: stringMapFor(obj["__eyebrows"], validKeys),
     lang: typeof rawLang === "string" && rawLang.trim() ? rawLang.trim().toLowerCase() : null,
     porQueVacias: stringMapFor(obj["__vacias"], validKeys),
+    faltas: stringMapFor(obj["__faltas"], validKeys),
   };
 }
 

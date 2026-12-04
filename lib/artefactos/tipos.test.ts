@@ -16,6 +16,7 @@ import { COLUMNAS_DEL_MAPA_DE_INTEGRACION, INTEGRACION_DEF_BY_KEY } from "@/comp
 import { ADOPCION_DEF_BY_KEY } from "@/components/landing/configs/adopcion.defs";
 import { PLANIFICACION_DEF_BY_KEY } from "@/components/landing/configs/planificacion.defs";
 import { DESARROLLO_DEF_BY_KEY } from "@/components/landing/configs/desarrollo.defs";
+import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
 
 // Los cuestionarios tienen canvas para su nombre y su estado, pero nada del motor adentro.
 const DEL_MOTOR = TIPOS.filter((t) => t.vive === "canvas" && t.id !== "handoff" && t.id !== TIPO_CUESTIONARIOS);
@@ -29,6 +30,7 @@ describe("tipos: el set y lo que admite cada uno", () => {
       "kickoff · varias · proyecto · cliente",
       "planning · varias · proyecto · cliente",
       "tech-requirements · varias · proyecto · cliente",
+      "integration-design · varias · proyecto+empresa · cliente",
       "adoption-plan · varias · proyecto · cliente",
       "roadmap · varias · proyecto+empresa · cliente",
       "delivery · varias · proyecto · cliente",
@@ -74,6 +76,7 @@ describe("tipos: el set y lo que admite cada uno", () => {
       "kickoff",
       "planning",
       "tech-requirements",
+      "integration-design",
       "adoption-plan",
       "roadmap",
       "delivery",
@@ -115,7 +118,10 @@ describe("tipos: el set y lo que admite cada uno", () => {
     expect(plantillaDelTipo("diagnosis")?.id).toBe("diagnostico-esencial");
     expect(plantillaDelTipo("planning")?.id).toBe("planificacion");
     expect(plantillaDelTipo("adoption-plan")?.id).toBe("adopcion-equipo-comercial");
-    expect(plantillaDelTipo("tech-requirements")?.id).toBe("integracion-mapa");
+    /* Sin recomendada desde el 4 dic: el Diseño de la integración es el que se recomienda para contar una integración, y el
+       requerimiento técnico vuelve a abrir en su plantilla de siempre. */
+    expect(plantillaDelTipo("tech-requirements")?.id).toBe("integraciones");
+    expect(plantillaDelTipo("integration-design")).toMatchObject({ id: "diseno-integracion", recomendada: true });
     expect(plantillaDelTipo("planning", "adopcion-tecnica")).toBeNull();
     expect(tipoDeArtefacto("no-existe")).toBeNull();
   });
@@ -194,6 +200,26 @@ describe("catálogo de secciones por tipo (congelado)", () => {
           "implementacion",
           "prompts_breeze",
           "a_mano",
+          "cierre",
+        ],
+        "integration-design": [
+          "portada",
+          "lo_que_se_compro",
+          "que_cambia",
+          "la_historia",
+          "papel_de_cada_sistema",
+          "palabras_que_se_confunden",
+          "que_hace_cada_quien",
+          "lo_que_falta_decidir",
+          "fechas",
+          "fase_2",
+          "como_lo_compruebas",
+          "reglas_generales",
+          "modelo_de_objetos",
+          "etapas_del_pipeline",
+          "tramas",
+          "lo_que_tienen_que_entregarnos",
+          "pendientes_tecnicos",
           "cierre",
         ],
         "kickoff": [
@@ -297,13 +323,39 @@ describe("catálogo de secciones por tipo (congelado)", () => {
   });
 
   it("toda tabla de los tipos nuevos nace con columnas, y su brief se las nombra al agente", () => {
-    for (const def of [...Object.values(ADOPCION_DEF_BY_KEY), ...Object.values(INTEGRACION_DEF_BY_KEY)]) {
+    for (const def of [...Object.values(ADOPCION_DEF_BY_KEY), ...Object.values(INTEGRACION_DEF_BY_KEY), ...Object.values(DISENO_INTEGRACION_DEF_BY_KEY)]) {
       if (def.sectionType !== "tabla") continue;
       const cols = (def.empty as { columnas: { titulo: string }[] }).columnas;
       expect(cols.length, def.key).toBeGreaterThanOrEqual(2);
       expect(cols.length, `${def.key}: más de 5 columnas no entra en pantalla ni en el PDF`).toBeLessThanOrEqual(5);
       for (const c of cols) expect(def.brief, `${def.key} no le nombra «${c.titulo}» al agente`).toContain(`«${c.titulo}»`);
     }
+  });
+});
+
+describe("el diseño de la integración (Elías, 4 dic): un artefacto del proyecto, y también de la empresa", () => {
+  it("se crea en «+ Nuevo artefacto» como entregable, con las copias que se quieran, y sigue siendo de la empresa", () => {
+    const t = tipoDeArtefacto("integration-design")!;
+    expect(t.duenos).toEqual(["proyecto", "empresa"]);
+    expect(t.copias).toBe("varias");
+    expect(t).toMatchObject({ clase: "entregable", clientFacing: true, permiso: "desarrollo", contextoDe: "tech-requirements", pieza: null });
+    expect(admiteCopias("integration-design")).toBe(true);
+    expect(tiposCreablesEnElProyecto("entregable").map((x) => x.id)).toContain("integration-design");
+    // Una sola plantilla, la recomendada.
+    expect(plantillasDelTipo("integration-design").map((p) => `${p.id} · ${p.recomendada ? "recomendada" : ""}`)).toEqual(["diseno-integracion · recomendada"]);
+  });
+
+  it("nace con su catálogo entero, sembrando solo el cierre (lo demás lo escribe la persona o, después, el agente)", () => {
+    const def = canvasDefDeUnaCopia("integration-design");
+    expect(def.sections.map((s) => s.key)).toEqual(catalogoDelTipo("integration-design").map((s) => s.key));
+    expect(def.sections.filter((s) => s.defaultData).map((s) => s.key)).toEqual(["cierre"]);
+    expect(handoffKeysDelTipo("integration-design").length).toBeGreaterThan(0);
+  });
+
+  it("la portada y el cierre son los del requerimiento técnico, prestados (un renderer, un contrato)", () => {
+    expect(DISENO_INTEGRACION_DEF_BY_KEY.portada.sectionType).toBe(DESARROLLO_DEF_BY_KEY.requerimiento.sectionType);
+    expect(DISENO_INTEGRACION_DEF_BY_KEY.portada.schema).toBe(DESARROLLO_DEF_BY_KEY.requerimiento.schema);
+    expect(DISENO_INTEGRACION_DEF_BY_KEY.cierre.sectionType).toBe(DESARROLLO_DEF_BY_KEY.cierre.sectionType);
   });
 });
 

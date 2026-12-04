@@ -4902,6 +4902,9 @@ encontró largos y difíciles los textos propuestos.
   ofrecido y no comprado, nunca al alcance, a las fases, a las promesas ni a las etiquetas. Qué reunión es: la del
   proyecto cuyo título la tipifica como handoff (`TITLE_RULES`, «handoff», «hand off», «traspaso»; el kickoff no), que
   alimenta el handoff (respeta la X del panel). Sin esa reunión, el handoff se arma como antes. Va ENTERA: sus notas y lo que se dijo (`textoDeLaReunionDeHandoff`); el lector de siempre entrega solo las notas de Gemini cuando son largas, y en Cúprica la frase «no lo contrataron» estaba solo en la transcripción.
+  El Diseño de la integración (4 dic) usa la MISMA regla primero, y solo si el proyecto no tiene ninguna busca la de la
+  empresa por su título (el caso Cemaco), sin las que alguien sacó con la X en cualquier proyecto de la cuenta; ver «El
+  diseño de la integración es un artefacto del proyecto».
 - **«Lo comprado» es una lectura de esa reunión, una sola para todos** (`lib/handoff/lo-comprado.ts` y `-server.ts`):
   una llamada corta (Haiku) lee la reunión de handoff y el handoff escrito, y devuelve qué se compró, qué se ofreció y
   no se compró, y en qué no coinciden, cada cosa con su cita de la reunión. La cita se verifica contra la reunión; lo
@@ -19005,3 +19008,217 @@ Eran dos lectores de la misma pieza con dos reglas. Afecta a 161 de los 169 clie
   que no quede nada por validar».
 - **Comprobado sin IA** con `scripts/simular-resumen-de-la-escala.ts` (solo lectura) el 4 dic: Cemaco · Costa Rica pasa
   de 0 a 7 reuniones leídas y RC Inmobiliaria de 0 a 7.
+
+## El diseño de la integración: el documento de la empresa (2026-12-04)
+
+Etapa B de `docs/diseno-de-integracion-plan.md`, primera mitad (la generación con IA y su contexto son la segunda). Elías
+lo aprobó el 4 dic.
+
+- **Un tipo nuevo, `integration-design`, de la EMPRESA** (`lib/artefactos/tipos.ts`: `duenos: ["empresa"]`, `copias:
+  "una"`, `pieza: null`, permiso `desarrollo`, contexto de `tech-requirements`). Vive como `ProjectCanvas` con `clientId`
+  y `slug = "integration-design"`, como el diagnóstico de la empresa: existe antes del proyecto. **Uno por empresa**: el
+  índice único parcial (clientId, slug) lo sostiene; el plan habla de varios por empresa (uno con el ERP y otro con el
+  e-commerce) y eso queda para cuando haga falta, sin DDL hoy.
+- **Se arma desde «Documentos de la empresa»** de la ficha, junto al diagnóstico (`PIEZAS_DE_LA_EMPRESA` suma la pieza;
+  cada una sabe con qué estructura nace). Nace con el catálogo entero y solo el cierre sembrado. La entrada desde la
+  preventa y el handoff es de la segunda mitad.
+- **Las dos vistas entran por la DEFINICIÓN** (`SectionDef.vista`: `negocio`, `tecnica` o `ambas`), como `diseno` y
+  `chips`, nunca por `data`; `toSectionDef` la copia. El editor y el enlace muestran dos pestañas arriba y pintan una vista;
+  el PDF, las dos una detrás de la otra (el orden del documento ya va negocio → quien integra). Una sección creada en
+  runtime toma la vista de la que la precede. Reordenar en una pestaña no mueve las de la otra
+  (`lib/diseno-integracion/vistas.ts`).
+- **Tres secciones nuevas** (`di_historia`, `di_modelo`, `di_tramas`, módulos de este documento): el dibujo es SVG sin
+  estado calculado de una especificación de texto (`lib/diseno-integracion/diagramas.ts`), y debajo la especificación
+  como filas legibles; en el editor esas filas se editan y el dibujo se rehace solo. Nada se arrastra ni guarda
+  posiciones. La portada y el cierre son los del requerimiento técnico, prestados; la prosa es `kickoff_prose` y las
+  tablas, la tabla genérica con columnas sembradas.
+- **Un solo adaptador** (`components/canvas/diseno-integracion-landing-adapter.ts`) para el editor, el enlace y el PDF.
+  El editor y el enlace de la empresa ahora eligen el adaptador por el `slug` del documento (`adaptadorDelTipo`), en vez
+  de fijar el del diagnóstico; el chokepoint del enlace solo sirve piezas de `PIEZAS_DE_LA_EMPRESA`. El editor del
+  diagnóstico de la empresa conserva su paleta interna; el diseño se edita en la de marca, como lo ven la empresa y el PDF.
+- **PDF de un documento de la empresa**: scope nuevo `company-document` en `lib/print/doc-types.ts` (el id de la URL es
+  el canvas; `slugDeLaEmpresa` dice qué pieza imprime). El gate busca el canvas solo entre los de una empresa y de esa
+  pieza, y pide `guardAccessToClient` de esa empresa; ajeno o de otra pieza es 404. Salió gratis el del diagnóstico de la
+  empresa (`company-diagnosis`). Mismas reglas que los demás: contenido vivo, sin lo oculto ni lo DRAFT.
+- **El de la empresa se comparte con el enlace de la empresa** (la foto publicada), como el diagnóstico. Desde el giro
+  de abajo, una copia en un proyecto se comparte además con el enlace de su artefacto (`secciones-del-enlace.ts`).
+- **«Mejorar con IA» queda registrado** (`DOC_DE_LOS_TIPOS_NUEVOS`): sus tres especificaciones son puro esquema, sin
+  estado curado anidado, así que el merge superficial no borra nada. Su editor de la empresa no lo ofrece todavía.
+- **Los dibujos no se achican en el PDF** (revisión del 4 dic): la hoja deja unos 934 px útiles y el PDF no puede
+  desplazar de lado, así que la geometría no pasa de ese ancho: la historia sigue en otro renglón de la misma franja desde
+  el cuarto paso de una etapa, la secuencia junta las columnas (y angosta las cajas) con más de tres sistemas, y el modelo
+  mide 1000. La letra de 12 no baja de 11. En pantalla el dibujo va a su tamaño natural y se desplaza dentro de su lienzo.
+- **El PDF del diagnóstico de la empresa no lleva la línea «Fecha · Versión · Estado»** del de un proyecto: ni su editor ni
+  su enlace la muestran, y un documento de la empresa no se aprueba (diría «Borrador» para siempre).
+- **Una sección de diagrama sin nada que dibujar no se publica**, ni su título: su `vacia` es la misma función que usa su
+  componente (`historiaVacia`, `modeloVacio`, `tramasVacias` en `lib/diseno-integracion/secciones.ts`).
+
+## El diseño de la integración es un artefacto del proyecto, y lo escribe la IA (2026-12-04, el giro)
+
+Elías, 4 dic (lo quiere mostrar al equipo en el proyecto real de Cemaco): el diseño se crea en «+ Nuevo artefacto» del
+proyecto, como el kickoff o la Planificación, y funciona como cualquier copia (generar, regenerar, contexto adicional,
+historial de versiones, enlace y PDF). El de la empresa (arriba) se queda como está, escrito a mano.
+
+- **El tipo admite copias de proyecto** (`duenos: ["proyecto", "empresa"]`, `copias: "varias"`, una sola plantilla,
+  recomendada). Una copia nace con `slug = NULL` y `tipoArtefacto`; el índice único (clientId, slug) solo toca al de la
+  empresa. La plantilla «Mapa de integración» del requerimiento técnico deja de ser la recomendada (el requerimiento abre
+  en «Integraciones»): contar cómo queda una integración es este documento; lo que se firma para construir, el
+  requerimiento.
+- **Las tres superficies de la copia, con sus dos vistas**: el editor (`ArtefactoWorkspace`) y el enlace
+  (`ArtefactoClientView`) con las pestañas; el PDF, las dos una detrás de la otra, con un tipo de impresión propio
+  (`project-integration-design`: `integration-design` es el de la empresa y autoriza por la empresa;
+  `impresionDeLaCopia` en `lib/print/doc-types.ts`, como `integration` del requerimiento).
+- **La fuente que manda es la reunión INTERNA de handoff** (`lib/diseno-integracion/fuente-principal-server.ts`;
+  corregido en la revisión del mismo día, que encontró que la X del panel no se respetaba y que una reunión de handoff más
+  nueva de OTRO proyecto de la cuenta, p. ej. Marketing, desplazaba a la de la integración):
+  1. la de ESTE proyecto, con la regla de «Lo vendido manda» (`getProjectHandoffSessions` + `linkFeedsHandoff`: la X la
+     saca);
+  2. solo si el proyecto no tiene ninguna, la de la EMPRESA por su título (`getClientSessions(clientId)` del cliente del
+     proyecto, solo las ocurridas), sin las que alguien sacó con la X en cualquier proyecto de la cuenta
+     (`sacadasDelHandoffEnLaEmpresa`, en el chokepoint). Es el caso Cemaco: «Sales & Service Handoff | CEMACO» está ligada
+     a OTRO proyecto. El bloque se lo dice a la IA («NO está ligada a este proyecto»: lo que no calce con el handoff
+     escrito de este proyecto va como «⚠️ Por validar» y a `__faltas`).
+  Qué reunión es de handoff lo decide `reunionesDeHandoff` (las dos más nuevas). Va entera hasta el tope de
+  `textoDeLaReunionDeHandoff`, sin montos, marcada «⭐ FUENTE PRINCIPAL», detrás de la frontera; si un proyecto del cliente
+  ya tiene una lectura de «lo comprado» de esa misma reunión, se suma sin pagar otra. Lo demás que arma una copia (el
+  handoff escrito, las elegidas, las notas, la memoria, el requerimiento y la planificación) PRECISA: con fuente principal,
+  las elegidas dejan de ser «la fuente principal» (`mensajeDeLaCopia`, `fuentePrincipal`). La única excepción, dicha en el
+  mismo bloque para que no haya dos órdenes: lo que el equipo agrega o corrige para una sección (el recuadro ámbar, los
+  comentarios del recorrido) es más reciente y gana.
+  - **Sin reunión de handoff no manda nadie nuevo**: va un aviso como nota (`avisoSinFuentePrincipal`) y el orden de
+    siempre (las elegidas son la fuente principal y el handoff escrito el límite; nada «cede ante la reunión»).
+  - **La reunión principal no entra dos veces**: se calcula ANTES del material y sus ids salen de las elegidas, de las
+    sumadas de la empresa y de las que entran solas (elegirla igual decide el foco). Sin esto, marcarla en «Reuniones» la
+    mandaba otra vez, entera y con sus precios.
+  - **Los montos salen de TODO el material de reuniones y notas** del diseño (`quitarMontos` sobre lo que arma
+    `cargarMaterialDelDocumento`), no solo de la principal: una interna sumada a mano también nombra precios.
+    `quitarMontos` atrapa además los montos DICHOS («cinco mil dólares al mes», «2 millones de colones», «el fee es de
+    3.800 mensuales», «15k», quetzales, soles, pesos, euros): un número sin moneda solo sale con una palabra de cobro
+    cerca y sin un sustantivo detrás, así «10 mil registros», «15 mil al mes» de facturas, fechas y versiones se quedan
+    (pruebas en `lib/handoff/lo-comprado.test.ts`). `sinMontos` (los puntos de «lo comprado») no cambió.
+    Segunda vuelta de la revisión: el número dicho se toma ENTERO, con todas sus piezas («cinco mil quinientos dólares al
+    mes», «son 3 mil 800 dólares», «treinta y cinco mil»), y «vale», «sale en» y «cuesta» cuentan como palabras de cobro:
+    con ellas, un número sin moneda es ambiguo y se prefiere quitarlo («el proyecto vale 15 mil»), porque lo lee el
+    cliente. Lo que NO es plata aunque venga detrás de una palabra de cobro: un año (1990-2099, cuatro cifras sin
+    separador: «lo cerramos en 2025», «el presupuesto 2026»; «cuesta 2,000» sí sale), un número chico seguido de «y» («el
+    setup 2 y 3 los hace TI») y uno chico en palabras («el precio de uno y otro»). Lo que el filtro no ve («quince mil al
+    mes» sin palabra de cobro, «tres ochocientos») lo frenan el pedido y la revisión del CSE antes de publicar.
+  - **Con la reunión de handoff como única reunión, el pedido no dice «nadie eligió reuniones»**: si la CSE tilda solo
+    esa, o no tilda nada y el proyecto no tiene otras, el aviso de siempre («no hay transcripciones en este pedido»)
+    contradecía la transcripción de arriba. Va `AVISO_SIN_OTRAS_REUNIONES` («fuera de la reunión de handoff de arriba, no
+    hay otras», `lib/artefactos/mensaje.ts`).
+- **Una reunión interna sin dueño se suma a la copia a mano** (el contexto adicional de una copia solo ofrecía las del
+  proyecto): «+ Sumar una reunión interna sin dueño» busca con `session-candidates/sin-duenio` y la suma por la puerta de
+  la preventa (`prepararReunionParaElCliente`: se ADOPTA para el cliente del proyecto solo si nadie de afuera estuvo y no
+  cuelga de otro cliente; una de otro cliente se rechaza). Se guarda en la entry `__deLaEmpresa` de la copia, sin vínculo
+  al proyecto (no le cambia el handoff ni la memoria del proyecto), y se lee por el chokepoint de la empresa: una que hoy
+  es de otro cliente se cae sola. Es de todas las copias, no solo de este tipo.
+  - **Tildar y destildar** (`conLasElegidas`, puro, en `lib/artefactos/contexto-de-la-copia.ts`): las del proyecto van a
+    `__contexto`; las que no son del proyecto pero HOY son del cliente, a `__deLaEmpresa` (así una sumada que se destildó
+    y se vuelve a tildar no se pierde); una que es de los dos lados, una vez, como del proyecto. Por esa vía nunca se adopta
+    una sin dueño: eso es «Sumar», con su revisión. El PUT y el POST escriben con la fila bloqueada, releyendo el Json, y la
+    pantalla no deja tildar mientras suma ni sumar mientras guarda.
+  - **Una sumada que después se reasignó a otro cliente no cuenta**: ni para el tope, ni para apagar las reuniones que
+    entran solas al generar; se poda al guardar.
+- **Cada sección dice qué le falta** (`__falta`, `lib/landing/lo-que-falta.ts`): la IA lo escribe en `__faltas` (una o
+  dos frases: qué dato falta y a quién preguntárselo) en vez de inventar. El editor lo pinta arriba de la sección en un
+  recuadro ámbar con «Agregar contexto y regenerar», que regenera SOLO esa sección por la misma puerta de generar la copia
+  (`seccion`), con las mismas fuentes y lo que escribió la persona como fuente. No se usó «✨ Mejorar con IA» por sección:
+  el assist lee solo el handoff, no la reunión de handoff ni las elegidas, y propone en el chat en vez de reescribir. El
+  cliente nunca lo ve: no cuenta como contenido y el enlace, el enlace de la empresa y el PDF lo sacan (`sinLoQueFalta`).
+  - **Regenerar una parte manda EL DOCUMENTO COMO ESTÁ** (revisión del 4 dic; `bloqueDelDocumentoComoEsta`): al
+    regenerar una sección o las comentadas, la IA recibe lo que dicen hoy las demás, sin lo interno (`__falta`,
+    `__porQueVacia`, comentarios) ni el dibujo de los diagramas, con tope por sección y en total. La persona de ejemplo y
+    sus números son lo único que el documento inventa: sin esto, una trama regenerada salía con «Luis» donde la historia
+    decía «Ana».
+  - **Lo que la persona escribe en el recuadro queda como nota de la copia** («Para «…» (lo que faltaba)», pieza
+    `copia-<canvasId>`): la próxima regeneración entera lo lee, y se ve y se borra en «Contexto adicional». Antes se usaba
+    una vez y la siguiente regeneración volvía a «⚠️ Por definir».
+  - **«Ya lo completé»** quita el aviso sin regenerar, como el «Quitar» del aviso de la sección vacía. El recuadro avisa
+    que regenerar la sección reescribe también lo corregido a mano en ella.
+  - **Una sección duplicada no hereda los avisos de la IA** (`duplicarSeccion` saca `__falta` y `__porQueVacia`): es de
+    la persona y la IA no la regenera; y en una sección propia (`custom:`) el recuadro solo ofrece quitarlo.
+  - **Regenerar una parte es solo del diseño de la integración** (su pedido habla de la persona de ejemplo y de la reunión
+    de handoff): la ruta y `generarCopia` rechazan `seccion` y `comentarios` en otro tipo, y una sección `custom:`.
+- **Los ejemplos de las guías son de forma, no de contenido** (prueba con Cemaco): la primera corrida copió «se reintenta
+  hasta 3 veces» de un ejemplo de la guía de las reglas; nadie lo había dicho. Las guías lo dicen ahora, y `si_falla` va
+  solo si alguien lo definió.
+
+## Recorrer el diseño y regenerar con los comentarios (2026-12-04)
+
+Elías, 4 dic: antes de compartir el diseño de la integración, alguien lo recorre sección por sección, deja lo que ve mal
+o lo que falta, y la IA reescribe solo eso. Recomendado, nunca obligatorio: nada se bloquea.
+
+- **El recorrido se arma AL MOSTRARLO y no se guarda** (`lib/recorridos/del-documento.ts`, explicadores del diseño en
+  `lib/diseno-integracion/recorrido.ts`): un paso por sección, en el orden de las pestañas (negocio, después quien
+  integra; la portada en la primera), con una explicación sin IA desde lo que dice hoy (cuántas filas y las primeras, las
+  primeras frases, «7 pasos en 3 etapas; el camino de POS a HubSpot está roto», «6 objetos; el centro es Negocio»…) y lo
+  que le falta al final. Así nunca contradice lo que corrigió CS. Las vacías se dicen vacías (ahí más sirve un
+  comentario); las ocultas y las que pinta el contexto (el cierre) se saltan.
+- **Es un panel fijo, no el globo de React Joyride** (`components/recorridos/RecorridoDelDocumento.tsx`): una sección
+  del documento suele ser más alta que la pantalla y el globo pegado a ella quedaba cortado o tapándola, y el velo no deja
+  leer mientras se escribe. El panel va abajo a la derecha, cambia de pestaña solo, desplaza y marca la sección. Teclado:
+  → y ← cambian de paso salvo dentro del cuadro de texto; Esc sale; moverse de paso o salir guarda el comentario escrito.
+- **Los comentarios viven en la entry `__comentarios` del Json `ProjectCanvas.sections`** (`lib/recorridos/comentarios.ts`):
+  sin SQL, con quién y cuándo, por key de sección. Ruta `/api/projects/[projectId]/artefactos/[canvasId]/comentarios`
+  (GET con el acceso al proyecto; POST y DELETE además con la celda de generar del tipo, la de `desarrollo` en el diseño),
+  la copia buscada por proyecto e id (la de otro proyecto, 404). Se escribe con la fila bloqueada
+  (`lib/artefactos/comentarios-server.ts`) y sin tocar `contentUpdatedAt`: un comentario no es contenido.
+- **«Regenerar con mis comentarios» va por la misma puerta de generar** (`comentarios: true`, `generarCopia` con
+  `conComentarios`): una sola corrida con SOLO las secciones con comentarios pendientes que escribe la IA, cada una con
+  los suyos como instrucción (`pedidoDeLasSecciones`), con la foto de antes y la de después en el historial. Los de las
+  secciones escritas quedan con su fecha de aplicado (no se borran: se ven en «Ver los comentarios» y no vuelven
+  a entrar); los de una sección que la IA no escribe (el cierre) siguen pendientes. Aplica todos los pendientes del
+  documento, no solo los de quien aprieta: en una mesa comentan varios.
+- **Qué tipos se recorren y qué secciones reescribe la IA, en un solo lugar** (`lib/artefactos/recorrido-del-tipo.ts`:
+  `tieneRecorrido`, `laIaReescribe`; revisión del 4 dic: eran cinco listas que no se ponían de acuerdo, y una Planificación
+  aceptaba comentarios por el servidor que después no se podían aplicar). Lo leen la pantalla, las rutas de comentarios,
+  de generar y de firmas, y la generación. Comentar, regenerar una sección sola y firmar son de los mismos tipos.
+- **Solo se comenta una sección que la IA reescribe**: en una propia (`custom:`) o en el cierre el recorrido no ofrece el
+  cuadro y lo dice («Esta sección la escribiste tú: la IA no la regenera»), la ruta responde 400, y los pendientes que
+  quedaron de antes en esas secciones no cuentan para «N comentarios por aplicar» ni para el botón (el modal los muestra
+  con «corrígela a mano y borra el comentario»). La ruta de generar mira lo mismo ANTES de tomar la corrida y de guardar
+  la nota del recuadro de lo que falta: un pedido rechazado no deja nada escrito.
+- **Hasta 60 comentarios por aplicar por documento** (`TOPE_DE_PENDIENTES`): todos van juntos a la IA. El siguiente
+  responde 409 con el porqué (aplícalos o borra alguno), mirado con la fila bloqueada.
+- **El panel del recorrido es dueño del rincón mientras está abierto**: pide turno en la fila de tarjetas de abajo a la
+  derecha con la prioridad más alta (`PRIORIDAD_DE_TARJETA.recorrido`), y «¿cuánto te tomó?» y la pregunta sobre la cuenta
+  esperan (lo tapaban). Moverse de paso y salir (el botón o Esc) guardan lo escrito; sigue montado mientras corre una
+  generación (no pierde lo escrito ni vuelve al paso 1), y al terminar una corrida «hizo el recorrido» vuelve a no: lo
+  recorrido ya no es lo que se firmaría.
+- **Duplicar un diseño no copia sus firmas ni sus comentarios** (`NO_PASAN_AL_DUPLICAR`, lib/artefactos/copias-server.ts):
+  la copia tiene la misma huella y salía «Validado» sin que nadie la viera, y los comentarios pendientes se aplicaban en
+  ella. Sí pasan las instrucciones, la plantilla y el contexto elegido. Una sección propia pierde lo que la IA dijo que le
+  faltaba (no la regenera), como al duplicar una sección.
+- **El bloqueo de fila es uno solo** (`lib/artefactos/copia-bloqueada-server.ts`, para comentarios, firmas y reuniones
+  elegidas). Protege entre quienes lo usan; los escritores viejos del Json (el ojo de una sección, las instrucciones, «+
+  Agregar sección») reescriben `sections` sin él y, si caen en la misma fracción de segundo, pueden pisar un comentario o
+  una firma recién guardados. Ventana aceptada: pasarlos al bloqueo es tocar tres rutas que no son de este documento. El
+  PUT viejo de `canvases/[canvasId]` conserva `__firmas` y `__comentarios` guardados: reescribiendo el Json entero los
+  borraba sin celda.
+- **Probado con Cemaco en la base local**: un comentario en «Qué cambia» (falta la lista de regalos) y otro en «Reglas
+  generales» (borrar en HubSpot no borra en el ERP); la corrida escribió solo esas dos, con la fila y la regla pedidas, y
+  las demás quedaron idénticas.
+
+## Las firmas del diseño de la integración, sin candados (2026-12-04)
+
+Elías, 4 dic: tres firmas, CSE (quien es dueño del diseño), Técnica (Alejandro, desarrollo) y Validado (Alex Vanegas,
+Marco o Elías, después de la mesa de alineación, que es una reunión fuera de Nexus). Nada bloquea.
+
+- **Una pieza común** (`lib/firmas/firmas.ts`, pantalla `components/firmas/FirmasDelDocumento.tsx`, ruta
+  `/api/projects/[projectId]/artefactos/[canvasId]/firmas`), hoy solo para el diseño de la integración: los tipos que se
+  recorren (`tieneRecorrido`, lib/artefactos/recorrido-del-tipo.ts). Viven en la entry `__firmas` del Json `ProjectCanvas.sections`, una por papel, con quién y cuándo.
+  Sin SQL.
+- **Sin candados**: cualquiera con la celda de su papel firma aunque falte otra firma. Al firmar acepta en un clic lo que
+  falta, en palabras simples («Valido sin la firma técnica de Alejandro», «Valido sin haber hecho el recorrido»), y eso
+  queda escrito en su firma, a la vista. Solo cuenta lo de ANTES en el orden natural (la técnica no espera a Validado). El
+  recorrido lo dice quien firma: llegó al final de «Recorrer el diseño» en esa visita. Si entre ver y firmar cambió lo que
+  falta, la ruta responde 409 con la lista nueva. El botón dice lo que significa: «Lo leí, lo entiendo y lo puedo defender
+  con el cliente».
+- **Las celdas**: CSE, la de generar el tipo (`desarrollo.generate`); Técnica, `desarrollo.estimate` (la del equipo técnico
+  que estima el requerimiento: DEV por defecto); Validado, una celda nueva, `desarrollo.validate` (SUPER_ADMIN siempre y la
+  CSL por defecto; a Marco se le prende desde /team). Sin SQL: la matriz vive en el código y en la plantilla de cada rol.
+- **Se caen solas**: al firmar se guarda la huella del contenido (`lib/firmas/huella.ts`: cada sección con su título, su
+  rótulo de arriba (el eyebrow, que también lee el cliente; solo si tiene uno propio), sus bloques y si está oculta, en su orden; sin `__falta` ni `__porQueVacia`, y sin las entries reservadas, así comentar o
+  firmar no la cambia). Al mostrar se compara con la de hoy: si el documento cambió, la firma sale «Se cayó» y se vuelve a
+  firmar. No se borra. Como «Confirmar resultados» del handoff (`lib/handoff/resultados-medibles.ts`).

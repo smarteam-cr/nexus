@@ -171,7 +171,9 @@ export const DEFAULT_MATRIX: Record<TeamRole, PermissionMap> = {
     // `congelar` (2026-10-10): la CSL congela y busca lo nuevo, como el CSE de su equipo.
     handoff: ["write", "generate", "regenerate", "confirmarResultados", "congelar"],
     kickoff: ["generate", "regenerate"],
-    desarrollo: ["generate", "regenerate"],
+    // `validate` (2026-12-04): la firma «Validado» del diseño de la integración, después de la mesa de alineación
+    // (lib/firmas/firmas.ts). La CSL y SUPER_ADMIN (all-true); a alguien más (Marco) se le prende desde /team.
+    desarrollo: ["generate", "regenerate", "validate"],
     exploracion: ["generate", "regenerate"],
     diagnostico: ["generate", "regenerate"],
     planificacion: ["generate", "regenerate"],

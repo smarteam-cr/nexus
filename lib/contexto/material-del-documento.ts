@@ -47,7 +47,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { getProjectDocumentSessions, getProjectMemberSessions } from "@/lib/sessions/project-sources";
+import { getClientSessions, getProjectDocumentSessions, getProjectMemberSessions } from "@/lib/sessions/project-sources";
 import { esSoloElegidas } from "@/lib/sessions/destinos-de-contexto";
 import { soloOcurridas } from "@/lib/sessions/ocurridas";
 import { fetchTranscriptContent } from "@/lib/sessions/transcript";
@@ -156,7 +156,15 @@ export interface OpcionesDelMaterial {
    * El contexto de UNA COPIA (etapa V3b): sus reuniones elegidas y sus notas, en vez de las de su tipo. Las ids se cruzan
    * con la membresía del proyecto (el chokepoint): una que no sea del proyecto no entra.
    */
-  deLaCopia?: { reuniones: readonly string[]; notasDe: string };
+  deLaCopia?: {
+    reuniones: readonly string[];
+    notasDe: string;
+    /**
+     * Las reuniones de la EMPRESA que una persona sumó a la copia (4 dic, lib/artefactos/contexto-de-la-copia.ts): no son del
+     * proyecto, así que se leen por el chokepoint de la empresa del proyecto. Una que hoy es de otro cliente no sale.
+     */
+    deLaEmpresa?: { clientId: string; reuniones: readonly string[] };
+  };
 }
 
 export async function cargarMaterialDelDocumento(
@@ -166,9 +174,16 @@ export async function cargarMaterialDelDocumento(
 ): Promise<MaterialDelDocumento> {
   const sumar = new Set(opts.sumarReuniones ?? []);
   const propias = opts.deLaCopia ? new Set(opts.deLaCopia.reuniones) : null;
+  const deLaEmpresa = opts.deLaCopia?.deLaEmpresa;
   const [{ sessions: elegidas }, sumadas, categorias, notas, instrucciones] = await Promise.all([
     propias
-      ? getProjectMemberSessions(projectId).then((r) => ({ sessions: r.sessions.filter((s) => propias.has(s.id)) }))
+      ? Promise.all([
+          getProjectMemberSessions(projectId).then((r) => r.sessions.filter((s) => propias.has(s.id))),
+          deLaEmpresa?.reuniones.length ? getClientSessions(deLaEmpresa.clientId, { ids: deLaEmpresa.reuniones }) : Promise.resolve([]),
+        ]).then(([delProyecto, empresa]) => {
+          const ya = new Set(delProyecto.map((s) => s.id));
+          return { sessions: [...delProyecto, ...empresa.filter((s) => !ya.has(s.id))] };
+        })
       : getProjectDocumentSessions(projectId, doc.destino),
     sumar.size ? getProjectMemberSessions(projectId).then((r) => r.sessions.filter((s) => sumar.has(s.id))) : Promise.resolve([]),
     getSessionCategories(),

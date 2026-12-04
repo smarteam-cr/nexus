@@ -11,8 +11,10 @@
  */
 import { useEffect, useSyncExternalStore } from "react";
 
-/** Más alto = primero. La de tiempo la dispara la persona con lo que acaba de hacer: va antes que todo. */
-export const PRIORIDAD_DE_TARJETA = { tiempo: 30, presentacion: 20, cuenta: 10 } as const;
+/** Más alto = primero. La de tiempo la dispara la persona con lo que acaba de hacer: va antes que las demás preguntas. El
+ *  recorrido de un documento (components/recorridos/RecorridoDelDocumento.tsx) lo abrió la persona y usa el mismo rincón:
+ *  mientras está abierto, las preguntas esperan (revisión del 4 dic: lo tapaban). */
+export const PRIORIDAD_DE_TARJETA = { recorrido: 40, tiempo: 30, presentacion: 20, cuenta: 10 } as const;
 
 const pedidos = new Map<string, { prioridad: number; orden: number }>();
 const oyentes = new Set<() => void>();

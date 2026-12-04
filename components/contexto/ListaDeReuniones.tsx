@@ -75,12 +75,15 @@ export function Casilla({
   onCambiar,
   etiqueta,
   className,
+  deshabilitada = false,
 }: {
   marcada: boolean;
   parcial?: boolean;
   onCambiar: () => void;
   etiqueta: string;
   className?: string;
+  /** Mientras se guarda otra cosa que toca la misma lista (p. ej. «Sumar» en el contexto de una copia). */
+  deshabilitada?: boolean;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -88,14 +91,15 @@ export function Casilla({
   }, [parcial, marcada]);
   const encendida = marcada || parcial;
   return (
-    <span className={cn("relative h-4 w-4 flex-shrink-0", className)}>
+    <span className={cn("relative h-4 w-4 flex-shrink-0", deshabilitada && "opacity-50", className)}>
       <input
         ref={ref}
         type="checkbox"
         checked={marcada}
         onChange={onCambiar}
+        disabled={deshabilitada}
         aria-label={etiqueta}
-        className="peer absolute inset-0 z-[1] m-0 h-4 w-4 cursor-pointer appearance-none opacity-0"
+        className={cn("peer absolute inset-0 z-[1] m-0 h-4 w-4 appearance-none opacity-0", deshabilitada ? "cursor-not-allowed" : "cursor-pointer")}
       />
       <span
         aria-hidden

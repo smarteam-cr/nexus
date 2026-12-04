@@ -17,6 +17,8 @@ import { tipoDelDocumento } from "@/lib/artefactos/copias";
 import { tipoDeArtefacto } from "@/lib/artefactos/tipos";
 import { CUSTOM_PREFIX, keyParaDuplicar, MAX_CUSTOM_SECTIONS, nombreDeLaCopia } from "@/lib/landing/custom-sections";
 import { documentoAprobado, MENSAJE_APROBADO } from "@/lib/canvas/estado-del-documento-servidor";
+import { sinLoQueFalta } from "@/lib/landing/lo-que-falta";
+import { sinPorQueVacia } from "@/lib/landing/por-que-vacia";
 import { lugarDeLaNueva, motivoParaNoDuplicar, seccionesAgregables, type SeccionAgregable } from "./secciones-agregadas";
 
 export class ErrorDeSeccion extends Error {
@@ -106,6 +108,11 @@ export async function agregarDelCatalogo(projectId: string, canvasId: string, ke
  * original con «(copia)» (`nombreDeLaCopia`). Hereda el ojo de la original: la copia de una sección oculta nace oculta
  * (si no, salía al enlace, al PDF y a lo publicado). En el kickoff, cuyo ojo vive en otro lado, lo hace su editor.
  */
+function sinAvisosDeLaIa(data: unknown): unknown {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+  return sinPorQueVacia(sinLoQueFalta(data as object));
+}
+
 export async function duplicarSeccion(projectId: string, sectionId: string): Promise<{ id: string; key: string; oculta: boolean }> {
   const s = await prisma.canvasSection.findUnique({
     where: { id: sectionId },
@@ -153,7 +160,9 @@ export async function duplicarSeccion(projectId: string, sectionId: string): Pro
           sectionId: copia.id,
           blockType: b.blockType,
           content: b.content,
-          data: b.data === null ? Prisma.JsonNull : (b.data as Prisma.InputJsonValue),
+          /* Sin los avisos de la IA (lo que falta, por qué quedó vacía): la copia es de la persona, la IA no la regenera, y
+             el recuadro ámbar quedaría para siempre con un botón que no puede funcionar (revisión del 4 dic). */
+          data: b.data === null ? Prisma.JsonNull : (sinAvisosDeLaIa(b.data) as Prisma.InputJsonValue),
           order: b.order,
           colSpan: b.colSpan,
           colStart: b.colStart,

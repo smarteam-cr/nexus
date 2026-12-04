@@ -19,7 +19,7 @@ import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireInternalUser } from "@/lib/auth/supabase";
-import { guardAccessToProject } from "@/lib/auth/api-guards";
+import { guardAccessToClient, guardAccessToProject } from "@/lib/auth/api-guards";
 import { can } from "@/lib/auth/permissions/engine";
 import { canvasOf } from "@/lib/pieces/canvas-query";
 import { esCopia, nombreDelArtefacto, tipoDelDocumento } from "@/lib/artefactos/copias";
@@ -49,7 +49,8 @@ import { SYSTEM_SUBJECT, esAdminDeRoles } from "@/lib/roles/access";
 import { ROLE_CONTENT_KEYS } from "@/components/landing/configs/roles.defs";
 import { filasCtxFaltantes, type CanalesConContenido } from "./ctx-rows";
 import { isBlank } from "@/lib/landing/is-blank";
-import { printDocType } from "./doc-types";
+import { printDocType, tipoQueImprimeLaCopia } from "./doc-types";
+import { sinLoQueFalta } from "@/lib/landing/lo-que-falta";
 import { CRONOGRAMA_PORTADA } from "@/components/landing/configs/cronograma.defs";
 import type { PrintDocType } from "./doc-types";
 
@@ -141,6 +142,17 @@ export async function authorizePrintDoc(tipo: PrintDocType, docId: string): Prom
     return { ok: true, email: guard.user.teamMember?.email ?? null };
   }
 
+  if (tipo.scope === "company-document") {
+    /* Un documento de la EMPRESA (2026-12-04): el id es el del canvas. Se busca SOLO entre los de una empresa (sin
+       proyecto ni propuesta) y de la pieza de este tipo, y se pide el acceso a ESA empresa: el mismo guard de la ficha y
+       de sus rutas (lib/clients/documento-de-la-empresa-guard.ts). Ajeno, de otra pieza o inexistente: 404 igual. */
+    const doc = await documentoDeLaEmpresaParaImprimir(tipo, docId);
+    if (!doc) return { ok: false, status: 404 };
+    const guard = await guardAccessToClient(doc.clientId);
+    if (guard instanceof NextResponse) return { ok: false, status: guard.status === 401 ? 401 : 404 };
+    return { ok: true, email: guard.user.email ?? null };
+  }
+
   const ctx = await requireInternalUser().catch(() => null);
   if (!ctx) return { ok: false, status: 401 };
   const ok =
@@ -176,6 +188,7 @@ export async function loadPrintDoc(
   if (!opts?.yaAutorizado) await autorizar(tipo, docId);
 
   if (tipo.scope === "role") return await cargarPerfilDePuesto(tipo, docId);
+  if (tipo.scope === "company-document") return await cargarDocumentoDeLaEmpresa(tipo, docId, opts?.ocultasEnPantalla);
   if (tipo.scope === "business-case")
     return await cargarCasoDeNegocio(tipo, docId, opts?.canvasId, opts?.ocultasEnPantalla);
 
@@ -206,8 +219,8 @@ export async function loadPrintDoc(
         select: { id: true, sections: true, slug: true, tipoArtefacto: true, name: true, titulo: true, disabledAt: true },
       })
     : null;
-  // El requerimiento técnico: una copia imprime con el adaptador que tiene todas sus secciones (`integration`).
-  const tipoDelPedido = tipo.id === "integration" ? "tech-requirements" : tipo.id;
+  // El requerimiento técnico (`integration`) y el diseño de la integración imprimen sus copias con un tipo de impresión propio.
+  const tipoDelPedido = tipoQueImprimeLaCopia(tipo.id);
   if (pedido && (!elegido || elegido.disabledAt || tipoDelDocumento(elegido) !== tipoDelPedido)) return null;
   const canvas = elegido
     ? { id: elegido.id, sections: elegido.sections }
@@ -279,12 +292,14 @@ export async function loadPrintDoc(
       blocks: s.blocks.map((b) => ({
         blockType: b.blockType,
         content: b.content,
-        data:
+        // Lo que le falta a la sección es del equipo (lib/landing/lo-que-falta.ts): el papel no lo lleva.
+        data: sinLoQueFalta(
           assignments && s.key === HORARIOS_KEY
             ? applyAssignments(b.data, assignments)
             : dropProseCompara && s.key !== COMPARA_KEY
               ? stripProseCompara(b.data)
               : b.data,
+        ),
       })),
     }));
 
@@ -373,11 +388,7 @@ export async function loadPrintDoc(
      escribe `__lang`, así que la primera que aparezca es la buena. */
   /* Se busca en TODAS las secciones, también las ocultas: una portada oculta no cambia el idioma
      del documento (2026-10-02, la Planificación permite ocultar la portada). */
-  const lang =
-    secciones
-      .flatMap((r) => r.blocks)
-      .map((b) => (b.data as { __lang?: unknown } | null)?.__lang)
-      .find((v) => typeof v === "string" && v) ?? null;
+  const lang = idiomaDeLasSecciones(secciones);
 
   return {
     docType: tipo.id,
@@ -394,16 +405,39 @@ export async function loadPrintDoc(
     ocultas: secciones.map((s) => s.key).filter((k) => ocultasPorKey.has(k)),
     ctx: {
       clientName: proyecto.client.name,
-      lang: typeof lang === "string" ? lang : null,
-      clientLogoUrl: proyecto.client.logoUrl,
-      clientLogoDarkUrl: proyecto.client.logoDarkUrl,
-      clientLogoScale: proyecto.client.logoScale,
-      smarteamLogoUrl: logos.smarteam ?? null,
-      brandLogos: brandLogoMap(logos),
+      lang,
+      ...logosDelDocumento(proyecto.client, logos),
       kickoff,
       cronograma,
       diagnostico,
     },
+  };
+}
+
+/**
+ * El idioma del documento: el motor lo guarda en una clave fuera del esquema (`__lang`) de la portada. Se busca en TODAS las
+ * secciones, también las ocultas (una portada oculta no cambia el idioma), y la primera que lo trae manda: ninguna otra
+ * sección lo escribe. Lo comparten el PDF de un proyecto y el de la empresa.
+ */
+function idiomaDeLasSecciones(secciones: readonly { blocks: readonly { data: unknown }[] }[]): string | null {
+  const v = secciones
+    .flatMap((r) => r.blocks)
+    .map((b) => (b.data as { __lang?: unknown } | null)?.__lang)
+    .find((x) => typeof x === "string" && x);
+  return typeof v === "string" ? v : null;
+}
+
+/** Los logos de la portada: los del cliente y los de Smarteam. Lo comparten el PDF de un proyecto y el de la empresa. */
+function logosDelDocumento(
+  cliente: { logoUrl: string | null; logoDarkUrl: string | null; logoScale: number | null },
+  logos: Awaited<ReturnType<typeof getBrandLogos>>,
+) {
+  return {
+    clientLogoUrl: cliente.logoUrl,
+    clientLogoDarkUrl: cliente.logoDarkUrl,
+    clientLogoScale: cliente.logoScale,
+    smarteamLogoUrl: logos.smarteam ?? null,
+    brandLogos: brandLogoMap(logos),
   };
 }
 
@@ -562,15 +596,75 @@ async function cargarCasoDeNegocio(
     ctx: {
       clientName: bc.client.name,
       lang: bc.language ?? (typeof langHero === "string" ? langHero : null),
-      clientLogoUrl: bc.client.logoUrl,
-      clientLogoDarkUrl: bc.client.logoDarkUrl,
-      clientLogoScale: bc.client.logoScale,
-      smarteamLogoUrl: logos.smarteam ?? null,
-      brandLogos: brandLogoMap(logos),
+      ...logosDelDocumento(bc.client, logos),
       propuesta: {
         emitidaEl: bc.publishedAt?.toISOString() ?? null,
         responsable: await responsableDeLaPropuesta(bc.id).catch(() => null),
       },
+    },
+  };
+}
+
+const ID_DE_CANVAS = /^[\w-]{1,64}$/;
+
+/** El documento de la empresa de ese tipo, o null. Mismo filtro en el gate y en el cargador. */
+async function documentoDeLaEmpresaParaImprimir(tipo: PrintDocType, canvasId: string) {
+  if (!tipo.slugDeLaEmpresa || !ID_DE_CANVAS.test(canvasId)) return null;
+  const c = await prisma.projectCanvas.findFirst({
+    where: { id: canvasId, slug: tipo.slugDeLaEmpresa, projectId: null, businessCaseId: null, clientId: { not: null } },
+    select: { id: true, name: true, clientId: true, sections: true },
+  });
+  return c?.clientId ? { ...c, clientId: c.clientId } : null;
+}
+
+/**
+ * Un documento de la EMPRESA (2026-12-04): el diseño de la integración y el diagnóstico de una empresa sin proyecto. Las
+ * mismas tres reglas que los documentos de un proyecto: contenido VIVO (no la foto que ve la empresa), lo oculto no sale
+ * (el Json del canvas, más lo que la pantalla manda) y un bloque en DRAFT tampoco. Sin proyecto no hay resultados del
+ * handoff ni secciones que lean el proyecto. El diseño sale con sus dos vistas, en el orden del documento: la del negocio
+ * primero y la de quien integra después.
+ */
+async function cargarDocumentoDeLaEmpresa(tipo: PrintDocType, canvasId: string, ocultasEnPantalla?: string[]): Promise<PrintDocPayload | null> {
+  const doc = await documentoDeLaEmpresaParaImprimir(tipo, canvasId);
+  if (!doc) return null;
+  const cliente = await prisma.client.findUnique({ where: { id: doc.clientId }, select: { name: true, logoUrl: true, logoDarkUrl: true, logoScale: true } });
+  if (!cliente) return null;
+  const ocultas = new Set([...hiddenKeysFrom(doc.sections), ...(ocultasEnPantalla ?? [])]);
+  const secciones = await prisma.canvasSection.findMany({
+    where: { canvasId: doc.id },
+    orderBy: { order: "asc" },
+    select: {
+      key: true,
+      titleOverride: true,
+      eyebrowOverride: true,
+      blocks: { where: { status: "CONFIRMED" }, orderBy: { order: "asc" }, select: { blockType: true, content: true, data: true } },
+    },
+  });
+  const rows: PrintRow[] = secciones
+    .filter((s) => !ocultas.has(s.key))
+    .map((s) => ({
+      key: s.key,
+      titleOverride: s.titleOverride,
+      eyebrowOverride: s.eyebrowOverride,
+      blocks: s.blocks.map((b) => ({ ...b, data: sinLoQueFalta(b.data) })),
+    }));
+  /* Sin `ctx.diagnostico`: la línea de la portada del diagnóstico de un proyecto («Cliente · Fecha · Versión · Estado») no
+     va en el de la empresa, porque ni su editor ni su enlace la muestran (y un documento de la empresa no se aprueba: el
+     PDF diría «Borrador» para siempre). El PDF es lo que el CSE ve, que es lo que ve la empresa (ARCHITECTURE §1-WEB 6). */
+  const logos = await getBrandLogos();
+  return {
+    docType: tipo.id,
+    clientName: cliente.name,
+    projectName: "",
+    docTitle: doc.name,
+    palette: tipo.palette,
+    templateId: null,
+    rows,
+    ocultas: secciones.map((s) => s.key).filter((k) => ocultas.has(k)),
+    ctx: {
+      clientName: cliente.name,
+      lang: idiomaDeLasSecciones(secciones),
+      ...logosDelDocumento(cliente, logos),
     },
   };
 }

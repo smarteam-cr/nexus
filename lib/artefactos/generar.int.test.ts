@@ -19,7 +19,9 @@ import { prisma } from "@/lib/db/prisma";
 import type { BcTemplateDef } from "@/components/landing/configs/templates.defs";
 import { SIN_ESCALA_TAG } from "@/lib/tags/catalog";
 import { crearCopia } from "./copias-server";
-import { conReunionesDeLaCopia, conSeccionQuitada } from "./contexto-de-la-copia";
+import { conReunionesDeLaCopia, conReunionesDeLaEmpresaDeLaCopia, conSeccionQuitada } from "./contexto-de-la-copia";
+import { MARCA_DE_LA_FUENTE_PRINCIPAL } from "@/lib/diseno-integracion/mensaje";
+import { CLAVE_DE_LO_QUE_FALTA } from "@/lib/landing/lo-que-falta";
 import { copiaParaGenerar, generarCopia } from "./generar-server";
 
 async function proyecto() {
@@ -287,5 +289,131 @@ describe("generar una copia", () => {
 
     expect((generacion.fn.mock.calls[0][3] as Set<string>).has("punto_de_partida")).toBe(true);
     expect(await prisma.canvasBlock.count({ where: { sectionId: s.id } })).toBe(0);
+  });
+});
+
+/* ── EL DISEÑO DE LA INTEGRACIÓN: lo nuevo de la generación (revisión del 4 dic) ─────────────────────────────────────── */
+describe("generar el diseño de la integración", () => {
+  const TIPO = "integration-design";
+  const escribir = async (canvasId: string, key: string, data: object, source: "AGENT" | "HUMAN" = "AGENT") => {
+    const s = await prisma.canvasSection.findFirstOrThrow({ where: { canvasId, key }, select: { id: true } });
+    await prisma.canvasBlock.deleteMany({ where: { sectionId: s.id } });
+    await prisma.canvasBlock.create({ data: { sectionId: s.id, blockType: "CARD", data, source, status: "CONFIRMED" } });
+  };
+  const leerBloque = async (canvasId: string, key: string) =>
+    (await prisma.canvasBlock.findFirst({ where: { section: { canvasId, key } }, select: { data: true } }))?.data as Record<string, unknown> | undefined;
+  const reunion = async (o: { id: string; title: string; clientId: string | null; texto: string; projectId?: string; handoffOverride?: boolean; date?: string; participantes?: string[] }) => {
+    await prisma.firefliesSession.create({
+      data: {
+        id: o.id,
+        title: o.title,
+        date: new Date(o.date ?? "2026-10-01T15:00:00Z"),
+        participants: o.participantes ?? ["ana@smarteamcr.com", "luis@smarteamcr.com"],
+        resolvedClientId: o.clientId,
+        transcript: o.texto,
+      },
+    });
+    if (o.projectId) {
+      await prisma.sessionProject.create({ data: { sessionId: o.id, projectId: o.projectId, isPrimary: true, ...(o.handoffOverride !== undefined ? { handoffOverride: o.handoffOverride } : {}) } });
+    }
+  };
+
+  it("⭐ una sola sección: la IA recibe solo esa, el documento como está (sin lo interno) y lo que faltaba; las demás quedan intactas", async () => {
+    const p = await proyecto();
+    const c = await crearCopia({ projectId: p.id, tipo: TIPO, porEmail: null });
+    const historia = { persona: "Ana Pérez", compra: "#48213", [CLAVE_DE_LO_QUE_FALTA]: "Falta el ERP de la historia." };
+    await escribir(c.canvasId, "la_historia", historia);
+    await escribir(c.canvasId, "tramas", { intro: "Trama vieja", [CLAVE_DE_LO_QUE_FALTA]: "Falta el formato de la factura." });
+    generacion.fn.mockImplementation(async (tpl: BcTemplateDef) => ({
+      sections: tpl.sections.map((x) => ({ key: x.key, data: { intro: `IA: ${x.key}` } })),
+      porQueVacias: {},
+      faltas: { tramas: "Falta quién emite la nota de crédito: pregúntaselo a TI." },
+    }));
+
+    await generarCopia({ projectId: p.id, canvasId: c.canvasId, agentRunId: null, seccion: "tramas", instrucciones: "Las facturas las emite SAP B1." });
+
+    const [tpl, msg] = generacion.fn.mock.calls.at(-1) as [BcTemplateDef, string];
+    expect(tpl.sections.map((x) => x.key)).toEqual(["tramas"]);
+    expect(msg).toContain("REGENERAS SOLO LA SECCIÓN");
+    expect(msg).toContain("Falta el formato de la factura.");
+    expect(msg).toContain("Las facturas las emite SAP B1.");
+    expect(msg).toContain("EL DOCUMENTO COMO ESTÁ");
+    expect(msg).toContain("Ana Pérez");
+    expect(msg).toContain("#48213");
+    expect(msg).not.toContain("Falta el ERP de la historia.");
+    // La otra sección, byte a byte igual; la regenerada guarda lo que le falta (y no el porqué de vacía).
+    expect(await leerBloque(c.canvasId, "la_historia")).toEqual(historia);
+    expect(await leerBloque(c.canvasId, "tramas")).toEqual({ intro: "IA: tramas", [CLAVE_DE_LO_QUE_FALTA]: "Falta quién emite la nota de crédito: pregúntaselo a TI." });
+    const v = await prisma.versionDeDocumento.findFirst({ where: { canvasId: c.canvasId }, orderBy: { createdAt: "asc" }, select: { origen: true } });
+    expect(v?.origen).toContain("Antes de regenerar «");
+  });
+
+  it("⛔ una sección que la IA no escribe, o una parte de otro tipo de documento, da 400 sin llamar al modelo", async () => {
+    const p = await proyecto();
+    const c = await crearCopia({ projectId: p.id, tipo: TIPO, porEmail: null });
+    await expect(generarCopia({ projectId: p.id, canvasId: c.canvasId, agentRunId: null, seccion: "cierre" })).rejects.toMatchObject({ status: 400 });
+    const k = await crearCopia({ projectId: p.id, tipo: "kickoff", porEmail: null });
+    await expect(generarCopia({ projectId: p.id, canvasId: k.canvasId, agentRunId: null, seccion: "agenda" })).rejects.toMatchObject({ status: 400 });
+    expect(generacion.fn).not.toHaveBeenCalled();
+  });
+
+  it("⭐ la reunión de handoff manda y no entra dos veces: elegida en la copia o sumada, sale de las reuniones; los montos no llegan por ningún lado", async () => {
+    const p = await proyecto();
+    await reunion({ id: "g-handoff", title: "Sales & Service Handoff | CLIENTE", clientId: p.clientId, projectId: p.id, texto: "Vendimos la integración del POS por US$3,800 al mes. El POS manda la venta. ".repeat(3) });
+    await reunion({ id: "g-interna", title: "Arquitectura interna", clientId: p.clientId, texto: "El ERP emite la factura y lo cerramos en 5 mil dólares al mes. ".repeat(5) });
+    const c = await crearCopia({ projectId: p.id, tipo: TIPO, porEmail: null });
+    const fila = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: c.canvasId }, select: { sections: true } });
+    await prisma.projectCanvas.update({
+      where: { id: c.canvasId },
+      data: { sections: conReunionesDeLaEmpresaDeLaCopia(conReunionesDeLaCopia(fila.sections, ["g-handoff"]), ["g-interna", "g-handoff"]) as object[] },
+    });
+
+    await generarCopia({ projectId: p.id, canvasId: c.canvasId, agentRunId: null });
+
+    const msg = generacion.fn.mock.calls.at(-1)?.[1] as string;
+    expect(msg).toContain(MARCA_DE_LA_FUENTE_PRINCIPAL);
+    expect(msg.split("El POS manda la venta.").length - 1).toBe(3); // una sola vez la reunión (que repite la frase 3 veces)
+    expect(msg).toContain("El ERP emite la factura"); // la interna sumada se lee…
+    expect(msg).not.toMatch(/3,800|5 mil d[oó]lares|US\$/); // …sin sus montos
+  });
+
+  it("⛔ con solo la reunión de handoff elegida, no dice «nadie eligió reuniones» al lado de su transcripción", async () => {
+    const p = await proyecto();
+    await reunion({ id: "g-solo-handoff", title: "Sales & Service Handoff | CLIENTE", clientId: p.clientId, projectId: p.id, texto: "El POS manda la venta. ".repeat(5) });
+    const c = await crearCopia({ projectId: p.id, tipo: TIPO, porEmail: null });
+    const fila = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: c.canvasId }, select: { sections: true } });
+    await prisma.projectCanvas.update({ where: { id: c.canvasId }, data: { sections: conReunionesDeLaCopia(fila.sections, ["g-solo-handoff"]) as object[] } });
+
+    await generarCopia({ projectId: p.id, canvasId: c.canvasId, agentRunId: null });
+
+    const msg = generacion.fn.mock.calls.at(-1)?.[1] as string;
+    expect(msg).toContain(MARCA_DE_LA_FUENTE_PRINCIPAL);
+    expect(msg).toContain("El POS manda la venta.");
+    expect(msg).not.toContain("SIN REUNIONES ELEGIDAS");
+    expect(msg).not.toContain("no hay transcripciones en este pedido");
+  });
+
+  it("⛔ la fuente principal solo en el diseño de la integración", async () => {
+    const p = await proyecto();
+    await reunion({ id: "g-handoff-2", title: "Sales & Service Handoff | OTRO", clientId: p.clientId, projectId: p.id, texto: "Lo vendido. ".repeat(10) });
+    const t = await crearCopia({ projectId: p.id, tipo: "tech-requirements", porEmail: null });
+    await generarCopia({ projectId: p.id, canvasId: t.canvasId, agentRunId: null });
+    expect(generacion.fn.mock.calls.at(-1)?.[1] as string).not.toContain(MARCA_DE_LA_FUENTE_PRINCIPAL);
+  });
+
+  it("⛔ una reunión sumada que después se reasignó a otro cliente no se lee ni apaga las que entran solas", async () => {
+    const p = await proyecto();
+    const otra = await prisma.client.create({ data: { name: "Otra (test)", kind: "CLIENTE" } });
+    await reunion({ id: "g-propia", title: "Levantamiento del ERP", clientId: p.clientId, projectId: p.id, texto: "Hablamos del ERP del proyecto. ".repeat(10) });
+    await reunion({ id: "g-reasignada", title: "Arquitectura", clientId: otra.id, texto: "SECRETO DE LA OTRA. ".repeat(10) });
+    const c = await crearCopia({ projectId: p.id, tipo: TIPO, porEmail: null });
+    const fila = await prisma.projectCanvas.findUniqueOrThrow({ where: { id: c.canvasId }, select: { sections: true } });
+    await prisma.projectCanvas.update({ where: { id: c.canvasId }, data: { sections: conReunionesDeLaEmpresaDeLaCopia(fila.sections, ["g-reasignada"]) as object[] } });
+
+    await generarCopia({ projectId: p.id, canvasId: c.canvasId, agentRunId: null });
+
+    const msg = generacion.fn.mock.calls.at(-1)?.[1] as string;
+    expect(msg).not.toContain("SECRETO DE LA OTRA");
+    expect(msg).toContain("Hablamos del ERP del proyecto.");
   });
 });

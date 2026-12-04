@@ -19,9 +19,24 @@
  *
  * Respeta las reglas de su tipo que viven en los runners de siempre: en el diagnóstico, lo que el ejecutivo marcó revisado
  * no se reescribe y las acciones quedan en el enfoque corto; en el kickoff, el trato «Sin Escala» no lleva escala.
+ *
+ * El DISEÑO DE LA INTEGRACIÓN (4 dic) lee además, primero y por encima de todo, la reunión interna de handoff del cliente
+ * (lib/diseno-integracion/fuente-principal-server.ts), y cada sección dice lo que le falta (`__falta`,
+ * lib/landing/lo-que-falta.ts). Con `seccion`, cualquier copia regenera SOLO esa sección, con las mismas fuentes: es el
+ * botón del recuadro ámbar de lo que falta. Con `conComentarios` (el recorrido, 4 dic), regenera SOLO las secciones con
+ * comentarios pendientes (lib/recorridos/comentarios.ts), en una sola corrida, cada una con sus comentarios como
+ * instrucción; al terminar, los de las secciones escritas quedan con su fecha de aplicado.
  */
 import { anotarPorQueDeLaCurada, modalidadDeAdopcion } from "@/lib/canvas/planificacion-generate";
-import { TIPO_CUESTIONARIOS, TIPO_PLAN_DE_ADOPCION } from "./tipos";
+import { TIPO_CUESTIONARIOS, TIPO_DISENO_DE_INTEGRACION, TIPO_PLAN_DE_ADOPCION } from "./tipos";
+import { laIaReescribe, tieneRecorrido } from "./recorrido-del-tipo";
+import { conLoQueFalta, loQueFalta } from "@/lib/landing/lo-que-falta";
+import { fuentePrincipalDelDiseno } from "@/lib/diseno-integracion/fuente-principal-server";
+import { bloqueDelDocumentoComoEsta, pedidoDeLasSecciones, pedidoDeUnaSeccion } from "@/lib/diseno-integracion/mensaje";
+import { quitarMontos } from "@/lib/handoff/lo-comprado";
+import { reunionesDeLaEmpresaLeibles } from "./contexto-server";
+import { comentariosDe, conAplicados, instruccionDeLosComentarios, pendientesPorSeccion } from "@/lib/recorridos/comentarios";
+import { cambiarComentarios } from "./comentarios-server";
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -56,7 +71,7 @@ import { resultadosDelProyecto } from "@/lib/handoff/resultados";
 import { resultadosParaPrompt } from "@/lib/handoff/resultados-medibles";
 import { resolvePipeline } from "@/lib/projects/kind";
 import { servicioDelProyecto, servicioParaElKickoff } from "@/lib/servicios/catalogo";
-import { piezaDeLasNotas, reunionesDeLaCopia, seccionesQuitadas } from "./contexto-de-la-copia";
+import { piezaDeLasNotas, reunionesDeLaCopia, reunionesDeLaEmpresaDeLaCopia, seccionesQuitadas } from "./contexto-de-la-copia";
 import { plantillaGuardadaDelTipo, tipoDeArtefacto, type TipoDeArtefacto } from "./tipos";
 import { nombreDelArtefacto, tipoDelDocumento } from "./copias";
 import { defsDelTipo, handoffKeysDelTipo, seccionesDeUnaCopia, templateDelTipo } from "./catalogo";
@@ -98,7 +113,10 @@ export async function copiaParaGenerar(projectId: string, canvasId: string) {
       name: true,
       titulo: true,
       sections: true,
-      canvasSections: { select: { id: true, key: true, blocks: { where: { blockType: "CARD" }, select: { data: true, source: true }, take: 1 } } },
+      canvasSections: {
+        orderBy: { order: "asc" },
+        select: { id: true, key: true, label: true, titleOverride: true, blocks: { where: { blockType: "CARD" }, select: { data: true, source: true }, take: 1 } },
+      },
     },
   });
   if (!c) throw new ErrorDelArtefacto(404, "Ese documento no es de este proyecto.");
@@ -119,7 +137,11 @@ export async function generarCopia(o: {
   alFase?: (fase: string) => void;
   /** Quién la pidió: va en el historial de versiones. */
   porEmail?: string | null;
-}): Promise<{ sectionCount: number }> {
+  /** Regenerar SOLO esta sección (el botón de lo que le falta). `instrucciones` es entonces lo que agregó la persona. */
+  seccion?: string | null;
+  /** Regenerar SOLO las secciones con comentarios pendientes, cada una con los suyos («Regenerar con mis comentarios»). */
+  conComentarios?: boolean;
+}): Promise<{ sectionCount: number; comentariosAplicados: number }> {
   const { canvas, tipo } = await copiaParaGenerar(o.projectId, o.canvasId);
   const { plantilla } = plantillaGuardadaDelTipo(tipo.id, canvas.sections);
   /* Las secciones del catálogo que una persona agregó a la copia («+ Agregar sección», 2026-11-12) entran al template:
@@ -139,7 +161,27 @@ export async function generarCopia(o: {
   const filas = await prisma.canvasSection.findMany({ where: { canvasId: o.canvasId }, select: { id: true, key: true } });
   const keysDeLaCopia = new Set(filas.map((s) => s.key));
   // El template, recortado a lo que la copia tiene: no se paga por escribir secciones que no se van a guardar.
-  const template = { ...base, sections: base.sections.filter((s) => keysDeLaCopia.has(s.key)) };
+  /* Los comentarios pendientes, por sección, leídos al empezar: los que lleguen durante la corrida quedan pendientes. */
+  const comentados = o.conComentarios ? pendientesPorSeccion(comentariosDe(canvas.sections)) : null;
+  const template = {
+    ...base,
+    sections: base.sections.filter(
+      (s) =>
+        keysDeLaCopia.has(s.key) &&
+        (!o.seccion || s.key === o.seccion) &&
+        (!comentados || (comentados.has(s.key) && laIaReescribe(tipo.id, s.key))),
+    ),
+  };
+  /* Regenerar una parte (una sección, o las comentadas) es de los tipos que se recorren (el diseño de la integración: su
+     pedido habla de la persona de ejemplo y de la reunión de handoff). La ruta ya lo rechaza; esto es la segunda barrera. */
+  if ((o.seccion || o.conComentarios) && !tieneRecorrido(tipo.id)) {
+    throw new ErrorDelArtefacto(400, "En este documento solo se regenera entero.");
+  }
+  const laSeccion = o.seccion ? template.sections.find((s) => s.key === o.seccion) : null;
+  if (o.seccion && (!laSeccion || !laIaReescribe(tipo.id, laSeccion.key))) throw new ErrorDelArtefacto(400, "Esa sección no la escribe la IA en este documento.");
+  if (comentados && !template.sections.length) {
+    throw new ErrorDelArtefacto(400, comentados.size ? "Los comentarios son de secciones que no escribe la IA." : "No hay comentarios por aplicar.");
+  }
 
   o.alFase?.(`Leyendo el contexto de ${tipo.conArticulo}…`);
   const doc = tipo.contextoDe ? documentoConContexto(tipo.contextoDe) : null;
@@ -166,11 +208,31 @@ export async function generarCopia(o: {
           posicion: await posicionDeLaPropuesta(o.projectId),
         })
       : null;
+  /* El diseño de la integración: la reunión interna de handoff (la de este proyecto o, si no tiene, la de la empresa) manda.
+     Va PRIMERO porque las demás fuentes no la vuelven a leer: entraría dos veces, la segunda con sus montos. Si no se puede
+     leer, el documento sale igual con lo demás (y la IA dice lo que falta). */
+  const esElDiseno = tipo.id === TIPO_DISENO_DE_INTEGRACION;
+  const principal =
+    esElDiseno && proyecto
+      ? await fuentePrincipalDelDiseno({ clientId: proyecto.clientId, projectId: o.projectId }).catch((e: unknown) => {
+          console.warn("[artefactos] la reunión de handoff no se pudo leer:", e instanceof Error ? e.message : e);
+          return null;
+        })
+      : null;
+  const yaPrincipal = new Set(principal?.sesionesUsadas ?? []);
+  const elegidasGuardadas = reunionesDeLaCopia(canvas.sections);
+  /* Las de la empresa sumadas a mano que HOY son del cliente (por el chokepoint): una que se reasignó a otro cliente deja un
+     id guardado que no se lee, y no puede apagar las que entran solas. */
+  const deLaEmpresaLeibles = proyecto
+    ? (await reunionesDeLaEmpresaLeibles(o.projectId, reunionesDeLaEmpresaDeLaCopia(canvas.sections)).catch(() => [])).map((s) => s.id)
+    : [];
+  // Lo que se lee como material: sin la que ya es la fuente principal (elegirla igual decide el foco, abajo).
+  const elegidas = elegidasGuardadas.filter((id) => !yaPrincipal.has(id));
+  const deLaEmpresa = deLaEmpresaLeibles.filter((id) => !yaPrincipal.has(id));
   /* Si las que entran solas no se pueden leer, la copia sale igual: nunca la frena (como los documentos de siempre). */
-  const elegidas = reunionesDeLaCopia(canvas.sections);
   const ninguna = { todas: [] as string[], primero: [] as string[] };
   const solas =
-    !doc || elegidas.length
+    !doc || elegidasGuardadas.length || deLaEmpresaLeibles.length
       ? ninguna
       : await reunionesDeUnaCopiaSinElegidas(o.projectId, doc.destino).catch((e: unknown) => {
           console.warn("[artefactos] las reuniones del proyecto no se pudieron leer:", e instanceof Error ? e.message : e);
@@ -180,7 +242,15 @@ export async function generarCopia(o: {
     // Sin allowlist solo un tipo interno (la Ejecución): `[]` dejaría al modelo con «Sin handoff».
     loadHandoffContext(o.projectId, { onlyConfirmed: false, ...(handoffKeysDelTipo(tipo.id).length || tipo.clientFacing ? { includeKeys: handoffKeysDelTipo(tipo.id) } : {}) }),
     doc
-      ? cargarMaterialDelDocumento(o.projectId, doc, { deLaCopia: { reuniones: elegidas, notasDe: piezaDeLasNotas(o.canvasId) }, sumarReuniones: solas.todas, primero: solas.primero })
+      ? cargarMaterialDelDocumento(o.projectId, doc, {
+          deLaCopia: {
+            reuniones: elegidas,
+            notasDe: piezaDeLasNotas(o.canvasId),
+            ...(proyecto && deLaEmpresa.length ? { deLaEmpresa: { clientId: proyecto.clientId, reuniones: deLaEmpresa } } : {}),
+          },
+          sumarReuniones: solas.todas.filter((id) => !yaPrincipal.has(id)),
+          primero: solas.primero.filter((id) => !yaPrincipal.has(id)),
+        })
       : Promise.resolve(null),
     Promise.all(
       (TIPOS_QUE_LO_ALIMENTAN[tipo.id] ?? []).map(async (t) => ({
@@ -195,7 +265,7 @@ export async function generarCopia(o: {
     ? await memoriaDelDocumento(o.projectId, {
         ...LECTOR[tipo.contextoDe],
         clientId: proyecto?.clientId ?? null,
-        yaLeidas: material?.sesionesUsadas ?? [],
+        yaLeidas: [...(material?.sesionesUsadas ?? []), ...(principal?.sesionesUsadas ?? [])],
       })
     : null;
 
@@ -209,8 +279,38 @@ export async function generarCopia(o: {
       : "";
 
   const reunionesSolas = solas.todas.length > 0;
+  // Carry-forward, como los runners de siempre: sin la data previa, `coerceToSchema` borraría lo que está fuera del schema.
+  const prevDataByKey: Record<string, unknown> = {};
+  for (const s of canvas.canvasSections) {
+    const d = s.blocks[0]?.data;
+    if (d && typeof d === "object") prevDataByKey[s.key] = d;
+  }
+  /* Regenerar una parte: lo que dicen HOY las demás secciones va con el pedido, para que lo nuevo cuadre (la persona de
+     ejemplo, sus números, los sistemas). Sin lo interno: `bloqueDelDocumentoComoEsta` saca `__falta` y compañía. */
+  const queSeReescribe = new Set(template.sections.map((s) => s.key));
+  const documentoComoEsta =
+    comentados || laSeccion
+      ? bloqueDelDocumentoComoEsta(
+          canvas.canvasSections
+            .filter((s) => !queSeReescribe.has(s.key) && prevDataByKey[s.key] !== undefined)
+            .map((s) => ({ label: s.titleOverride?.trim() || s.label, data: prevDataByKey[s.key] })),
+        )
+      : "";
+  // Una sola sección: qué es, lo que decía que le faltaba y lo que agregó la persona (cuenta como fuente).
+  const pedidoDelBoton = comentados
+    ? pedidoDeLasSecciones(
+        template.sections.map((d) => ({
+          label: d.label,
+          falta: loQueFalta(prevDataByKey[d.key]),
+          comentarios: instruccionDeLosComentarios(comentados.get(d.key) ?? []),
+        })),
+        documentoComoEsta,
+      )
+    : laSeccion
+    ? pedidoDeUnaSeccion({ label: laSeccion.label, falta: loQueFalta(prevDataByKey[laSeccion.key]), contexto: o.instrucciones ?? null, documento: documentoComoEsta })
+    : bloqueDeInstruccionesDelPedido(o.instrucciones);
   const mensaje = mensajeDeLaCopia({
-    pedido: `${modalidad}${bloqueDeInstruccionesDelPedido(o.instrucciones)}`,
+    pedido: `${modalidad}${pedidoDelBoton}`,
     // Las instrucciones de ESTA copia: las del documento de siempre son de otro documento.
     instruccionesDeLaCopia: bloqueDeInstruccionesDeDoc(docBriefFrom(canvas.sections)),
     tipo,
@@ -233,21 +333,18 @@ export async function generarCopia(o: {
           : "",
     frontera: fronteraDeLaPieza(tipo.id),
     handoff,
-    reuniones: material?.reuniones ?? "",
+    /* Un documento que lee el cliente con una reunión interna que nombra precios: los montos salen de TODO el material de
+       reuniones y notas (las internas sumadas a mano, la de handoff si además la eligieron), no solo de la principal. */
+    reuniones: esElDiseno ? quitarMontos(material?.reuniones ?? "") : (material?.reuniones ?? ""),
     avisoSinReuniones: material?.avisoSinReuniones ?? "",
-    notas: material?.notas ?? "",
+    notas: esElDiseno ? quitarMontos(material?.notas ?? "") : (material?.notas ?? ""),
     memoria: memoria?.texto ?? "",
     alimentan: [...alimentan, { tipo: "timeline", texto: fuenteConTope(cronograma) }, { tipo: TIPO_CUESTIONARIOS, texto: fuenteConTope(cuestionarios) }],
     reunionesSolas,
     cierreDeFrontera: material?.cierreDeFrontera ?? "",
+    fuentePrincipal: principal?.texto ?? "",
+    avisoSinFuentePrincipal: principal?.aviso ?? "",
   });
-
-  // Carry-forward, como los runners de siempre: sin la data previa, `coerceToSchema` borraría lo que está fuera del schema.
-  const prevDataByKey: Record<string, unknown> = {};
-  for (const s of canvas.canvasSections) {
-    const d = s.blocks[0]?.data;
-    if (d && typeof d === "object") prevDataByKey[s.key] = d;
-  }
 
   /* Lo que su tipo no reescribe. Diagnóstico: lo revisado por el ejecutivo (regenerar no lo devuelve a la sugerencia).
      Kickoff «Sin Escala»: la sección de la escala, que además se vacía abajo. */
@@ -274,11 +371,14 @@ export async function generarCopia(o: {
     if (s.key === "pipelines" && tipo.id === "planning") s.data = separarLeadsDeNegocios(s.data);
   }
 
-  await guardarVersionDelDocumento(o.canvasId, { origen: "Antes de regenerar" });
+  await guardarVersionDelDocumento(o.canvasId, {
+    origen: comentados ? "Antes de regenerar con los comentarios" : laSeccion ? `Antes de regenerar «${laSeccion.label}»` : "Antes de regenerar",
+  });
   if (sinEscala) await prisma.canvasBlock.deleteMany({ where: { section: { canvasId: o.canvasId, key: SECCION_DE_ESCALA.kickoff } } });
 
   const idPorKey = new Map(filas.map((s) => [s.key, s.id]));
   let sectionCount = 0;
+  const escritas: string[] = [];
   for (const s of gen.sections) {
     const sectionId = idPorKey.get(s.key);
     if (!sectionId) continue;
@@ -287,8 +387,10 @@ export async function generarCopia(o: {
       const { diagram } = s.key === "arquitectura" ? specToDiagram(s.data) : relacionToDiagram(s.data);
       (s.data as Record<string, unknown>).diagram = diagram;
     }
-    // Lo que el agente dejó vacío dice por qué: lo lee solo el equipo (lib/landing/por-que-vacia.ts).
-    const razon = gen.porQueVacias[s.key] ?? null;
+    /* Lo que el agente dejó vacío dice por qué, y lo que le falta, qué y a quién preguntárselo: los lee solo el equipo
+       (lib/landing/por-que-vacia.ts, lib/landing/lo-que-falta.ts). Con lo que falta, el porqué sobra (dirían lo mismo). */
+    const falta = gen.faltas?.[s.key] ?? null;
+    const razon = falta ? null : (gen.porQueVacias[s.key] ?? null);
     await prisma.$transaction([
       prisma.canvasBlock.deleteMany({ where: { sectionId } }),
       prisma.canvasBlock.create({
@@ -296,7 +398,7 @@ export async function generarCopia(o: {
           sectionId,
           blockType: "CARD",
           content: null,
-          data: conPorQueVacia((s.data ?? {}) as object, razon) as Prisma.InputJsonValue,
+          data: conLoQueFalta(conPorQueVacia((s.data ?? {}) as object, razon), falta) as Prisma.InputJsonValue,
           order: 0,
           source: "AGENT",
           status: "CONFIRMED",
@@ -305,7 +407,12 @@ export async function generarCopia(o: {
       }),
     ]);
     sectionCount++;
+    escritas.push(s.key);
   }
+  /* Los comentarios de las secciones que se escribieron quedan aplicados, con su fecha (no se borran). Los de una sección
+     que la IA no devolvió siguen pendientes. */
+  const aplicados = comentados ? escritas.flatMap((k) => (comentados.get(k) ?? []).map((c) => c.id)) : [];
+  if (aplicados.length) await cambiarComentarios(o.canvasId, (sections) => conAplicados(sections, aplicados, new Date().toISOString()));
   if (sectionCount > 0) {
     // Lo retirado de una copia duplicada de un documento viejo se oculta al regenerar, como en el de siempre: se contradice.
     const retiradas = tipo.id === "diagnosis" ? SECCIONES_RETIRADAS_DEL_DIAGNOSTICO : tipo.id === "planning" ? SECCIONES_RETIRADAS_DE_PLANIFICACION : [];
@@ -320,9 +427,12 @@ export async function generarCopia(o: {
       }
     }
     // Qué reuniones leyó esta corrida: entran solas y nadie las eligió. Best-effort: el documento ya está escrito.
-    if (o.agentRunId) await prisma.agentRun.update({ where: { id: o.agentRunId }, data: { sourceSessionIds: material?.sesionesUsadas ?? [] } }).catch(() => {});
+    if (o.agentRunId) {
+      const leidas = [...new Set([...(principal?.sesionesUsadas ?? []), ...(material?.sesionesUsadas ?? [])])];
+      await prisma.agentRun.update({ where: { id: o.agentRunId }, data: { sourceSessionIds: leidas } }).catch(() => {});
+    }
   }
   // El historial de versiones (21 nov): lo que acaba de escribir la IA. Nunca lanza.
   await guardarVersionDeLaIA(o.canvasId, o.porEmail ?? null);
-  return { sectionCount };
+  return { sectionCount, comentariosAplicados: aplicados.length };
 }

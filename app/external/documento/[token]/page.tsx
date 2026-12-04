@@ -1,7 +1,8 @@
 /**
  * /external/documento/[token] — el ENLACE PROPIO de un documento. Mismo modelo que la propuesta: la URL es el secreto
  * (256 bits), sin contraseña. Dos clases de documento, con su chokepoint cada una, en este orden:
- *   1. uno de la EMPRESA, sin proyecto (R3 etapa 3, 2026-10-27; hoy, el diagnóstico de un prospecto): su FOTO publicada,
+ *   1. uno de la EMPRESA, sin proyecto (R3 etapa 3, 2026-10-27: el diagnóstico de un prospecto y, desde el 4 dic, el diseño
+ *      de la integración, con sus dos pestañas): su FOTO publicada,
  *      como siempre (`documentoDeLaEmpresaParaElToken`);
  *   2. uno de un PROYECTO (etapa V4 de docs/artefactos-plan.md, 2026-10-29): cada copia de un artefacto y el documento de
  *      siempre de su tipo, VIVO, para compartir pantalla (`artefactoParaElToken`).

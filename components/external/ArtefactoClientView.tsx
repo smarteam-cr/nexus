@@ -4,17 +4,25 @@
  * components/external/ArtefactoClientView.tsx — un documento de un PROYECTO tal como lo abre su enlace propio (etapa V4
  * de docs/artefactos-plan.md, 2026-10-29): para compartir pantalla con el cliente. Motor `LandingView` en lectura con el
  * adaptador DEL TIPO (components/artefactos/adaptadores.ts), el mismo de su editor: quien lo escribe ve lo que el cliente
- * abre. Las filas ya vienen sin lo interno (lib/external/artefacto-view.ts).
+ * abre. Las filas ya vienen sin lo interno (lib/external/artefacto-view.ts). Un documento con vistas (el diseño de la
+ * integración, 4 dic) lleva arriba sus dos pestañas, como en su editor.
  */
+import { useId, useState } from "react";
 import LandingView from "@/components/landing/LandingView";
 import { adaptadorDelTipo } from "@/components/artefactos/adaptadores";
+import { PestanasDeLaVista, idDeLaPestana } from "@/components/landing/diseno-integracion/PestanasDeLaVista";
+import { configDeLaVista, tieneVistas, type Vista } from "@/lib/diseno-integracion/vistas";
 import type { ArtefactoViewData } from "@/lib/external/artefacto-view";
 
 export default function ArtefactoClientView({ data }: { data: ArtefactoViewData }) {
+  const [vista, setVista] = useState<Vista>("negocio");
+  const idDelPanel = useId();
   const adaptador = adaptadorDelTipo(data.tipo);
   // El chokepoint ya filtró los tipos que no se saben pintar: esto no debería pasar, y si pasa no se pinta nada ajeno.
   if (!adaptador) return null;
-  const config = adaptador.config(data.rows.map((s) => s.key));
+  const completa = adaptador.config(data.rows.map((s) => s.key));
+  const conVistas = tieneVistas(completa.sections);
+  const config = conVistas ? configDeLaVista(completa, vista) : completa;
   const built = adaptador.sections(data.rows);
   const conFila = data.rows.map((s, i) => ({
     key: s.key,
@@ -30,7 +38,7 @@ export default function ArtefactoClientView({ data }: { data: ArtefactoViewData 
     .map((key) => ({ key, data: null, titleOverride: null, eyebrowOverride: null, hidden: true }));
   const sections = [...conFila, ...ocultasFijas];
   const ctxDelTipo = adaptador.ctx?.(conFila) ?? {};
-  return (
+  const documento = (
     <LandingView
       config={config}
       /* Sin `palette`: la de marca, como toda vista del cliente (también la de la planificación, que en el editor es la
@@ -49,5 +57,14 @@ export default function ArtefactoClientView({ data }: { data: ArtefactoViewData 
       sections={sections}
       mode="read"
     />
+  );
+  if (!conVistas) return documento;
+  return (
+    <>
+      <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} />
+      <div id={idDelPanel} role="tabpanel" aria-labelledby={idDeLaPestana(idDelPanel, vista)}>
+        {documento}
+      </div>
+    </>
   );
 }

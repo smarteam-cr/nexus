@@ -8,6 +8,17 @@
  * (`/api/projects/[projectId]/agent-runs`). Una sola corrida por copia a la vez. La corrida va con `agentId: null` y el
  * `agentSlug` del medidor («artefacto:<tipo>»): los tipos nuevos no tienen fila en `Agent`, y con fila /analyze podría
  * despacharlos sin esta puerta (el mismo criterio que el revisor del cronograma).
+ *
+ * Con `seccion` (4 dic, el recuadro de lo que le falta a una sección): regenera SOLO esa sección, con las mismas fuentes, y
+ * `instrucciones` es lo que agregó la persona. Pide `regenerate`: la sección ya la escribió la IA. Lo que agregó queda como
+ * nota de la copia («Para «…»»), así la próxima regeneración entera también lo lee. Solo en los tipos que se recorren (el
+ * diseño de la integración: su pedido habla de la persona de ejemplo y de la reunión de handoff) y solo en una sección que la
+ * IA reescribe (`laIaReescribe`, lib/artefactos/recorrido-del-tipo.ts: ni una propia ni el cierre). Todo eso se mira ANTES
+ * de tomar la corrida y de guardar la nota: un pedido rechazado no deja nada escrito.
+ *
+ * Con `comentarios: true` («Regenerar con mis comentarios», el recorrido): regenera SOLO las secciones con comentarios
+ * pendientes, cada una con los suyos, y los marca aplicados (lib/recorridos/comentarios.ts). También pide `regenerate`. Los
+ * comentarios de una sección que la IA no reescribe no cuentan: si solo quedan esos, 400.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -21,10 +32,18 @@ import { ErrorDelArtefacto } from "@/lib/artefactos/copias-server";
 import { copiaParaGenerar, generarCopia } from "@/lib/artefactos/generar-server";
 import { TOPE_INSTRUCCIONES_DEL_PEDIDO } from "@/lib/entregables/registro";
 import { nombreDelArtefacto } from "@/lib/artefactos/copias";
+import { comentariosDe, pendientes } from "@/lib/recorridos/comentarios";
+import { laIaReescribe, tieneRecorrido } from "@/lib/artefactos/recorrido-del-tipo";
+import { esCustomKey } from "@/lib/landing/custom-sections";
+import { guardarContextoDeLaSeccion } from "@/lib/artefactos/contexto-server";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
 
-const cuerpo = z.strictObject({ instrucciones: z.string().max(TOPE_INSTRUCCIONES_DEL_PEDIDO).nullish() });
+const cuerpo = z.strictObject({
+  instrucciones: z.string().max(TOPE_INSTRUCCIONES_DEL_PEDIDO).nullish(),
+  seccion: z.string().min(1).max(120).nullish(),
+  comentarios: z.literal(true).nullish(),
+});
 
 /** Una corrida de esta copia empezada hace menos de esto se da por en curso. */
 const EN_CURSO_MS = 15 * 60_000;
@@ -47,9 +66,29 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
   // La celda sale del REGISTRO de tipos (como canvas-assist la saca del de piezas): todas las secciones tienen las dos.
   const perm = await guardPermission(
     copia.tipo.permiso as Parameters<typeof guardPermission>[0],
-    (copia.yaTieneDeLaIa ? "regenerate" : "generate") as never,
+    (copia.yaTieneDeLaIa || parsed.data.seccion || parsed.data.comentarios ? "regenerate" : "generate") as never,
   );
   if (perm instanceof NextResponse) return perm;
+  const seccion = parsed.data.seccion ?? null;
+  const conComentarios = parsed.data.comentarios === true;
+  if (conComentarios && seccion) return NextResponse.json({ error: "Una sección o los comentarios, no las dos cosas." }, { status: 400 });
+  if ((seccion || conComentarios) && !tieneRecorrido(copia.tipo.id)) {
+    return NextResponse.json({ error: "En este documento solo se regenera entero." }, { status: 400 });
+  }
+  if (conComentarios) {
+    const delDocumento = new Set(copia.canvas.canvasSections.map((s) => s.key));
+    const pendientesDelDocumento = pendientes(comentariosDe(copia.canvas.sections));
+    if (!pendientesDelDocumento.length) return NextResponse.json({ error: "No hay comentarios por aplicar." }, { status: 400 });
+    if (!pendientesDelDocumento.some((c) => delDocumento.has(c.seccion) && laIaReescribe(copia.tipo.id, c.seccion))) {
+      return NextResponse.json({ error: "Los comentarios que quedan son de secciones que no escribe la IA: corrígelas a mano y borra el comentario." }, { status: 400 });
+    }
+  }
+  const laSeccion = seccion ? copia.canvas.canvasSections.find((s) => s.key === seccion) : null;
+  if (seccion && !laSeccion) return NextResponse.json({ error: "Ese documento no tiene esa sección." }, { status: 400 });
+  if (seccion && !laIaReescribe(copia.tipo.id, seccion)) {
+    const error = esCustomKey(seccion) ? "Esa sección la escribiste tú: la IA no la regenera." : "Esa sección no la escribe la IA en este documento.";
+    return NextResponse.json({ error }, { status: 400 });
+  }
 
   const agentSlug = `artefacto:${copia.tipo.id}`;
   const quien = await triggeredByEmail();
@@ -84,6 +123,12 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
   );
   if (!toma) return NextResponse.json({ error: "Este documento ya se está generando: espera a que termine." }, { status: 409 });
 
+  // Lo que la persona contó en el recuadro ámbar queda en las notas de la copia: la próxima regeneración entera lo lee.
+  const instrucciones = parsed.data.instrucciones?.trim() ?? "";
+  if (laSeccion && instrucciones) {
+    await guardarContextoDeLaSeccion({ projectId, canvasId, seccion: laSeccion.titleOverride?.trim() || laSeccion.label, texto: instrucciones, porEmail: quien });
+  }
+
   const setPhase = (fase: string) => {
     prisma.agentRun.update({ where: { id: toma.id }, data: { currentPhase: fase } }).catch(() => {});
   };
@@ -92,9 +137,9 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
     try {
       const r = await conContextoDeIA(
         { agentSlug, agentRunId: toma.id, clientId: guard.clientId, projectId, triggeredByEmail: quien, origen: "artefactos/generar" },
-        () => generarCopia({ projectId, canvasId, agentRunId: toma.id, instrucciones: parsed.data.instrucciones ?? null, alFase: setPhase, porEmail: quien }),
+        () => generarCopia({ projectId, canvasId, agentRunId: toma.id, instrucciones: parsed.data.instrucciones ?? null, seccion, conComentarios, alFase: setPhase, porEmail: quien }),
       );
-      await prisma.agentRun.update({ where: { id: toma.id }, data: { status: "DONE", output: JSON.stringify({ sectionCount: r.sectionCount }) } }).catch(() => {});
+      await prisma.agentRun.update({ where: { id: toma.id }, data: { status: "DONE", output: JSON.stringify({ sectionCount: r.sectionCount, comentariosAplicados: r.comentariosAplicados }) } }).catch(() => {});
     } catch (err) {
       console.error("[artefactos] generar:", err);
       await prisma.agentRun

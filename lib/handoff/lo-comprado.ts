@@ -276,6 +276,79 @@ export function sinMontos(texto: string): string {
   return limpio;
 }
 
+/* ── Los montos DICHOS (quitarMontos, 4 dic) ──────────────────────────────────────────────────────────────────────
+   Una transcripción no escribe «US$3,800»: dice «cinco mil quinientos dólares al mes», «son 3 mil 800 dólares», «el fee es
+   de 3.800 mensuales», «el proyecto vale 15 mil» o «15k». Cada forma tiene su patrón, y ninguno toca un número sin una señal
+   de plata cerca (moneda, «k» suelta o una palabra de cobro): «10 mil registros», «el 15 de marzo», «la versión 2.3» y «Q4»
+   se quedan. Un año (1990-2099, cuatro cifras sin separador) tampoco es plata aunque venga detrás de una palabra de cobro:
+   «lo cerramos en 2025», «el presupuesto 2026». «Cuesta 2,000» sí sale (con separador ya no es un año). */
+const NUM = String.raw`\d+(?:[.,]\d+)*`;
+const ESCALA = String.raw`(?:millones|mill[oó]n|mil)\b`;
+const MONEDA_EN_PALABRAS = String.raw`(?:us\s?d[oó]lares|d[oó]lares|d[oó]lar|usd|dls|colones|col[oó]n|quetzales|quetzal|soles|pesos|euros|lempiras|c[oó]rdobas|balboas|gtq|crc|mxn|cop|eur)\b`;
+const MONEDA_DELANTE = String.raw`(?:US\$|\$|₡|€|S\/\.?|Q(?=\s?\d{1,3}(?:[.,]\d{3})+\b|\s?\d{4,})|\b(?:USD|CRC|GTQ|PEN|MXN|COP|EUR)\b)`;
+const PERIODO = String.raw`(?:(?:al|por|cada)\s+(?:mes|año|ano|trimestre|usuario|licencia)|mensuales|mensual|anuales|anual|de\s+setup|de\s+implementaci[oó]n|(?:\+|m[aá]s)\s?iva)\b`;
+/** Una letra del español: `\b` no sirve con «dieciséis» o «veintiún» (la tilde no es una letra para `\b`). */
+const LETRA = "a-záéíóúüñ";
+const EN_PALABRAS = String.raw`(?<![${LETRA}])(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[${LETRA}]+|veinte|veinti[${LETRA}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|medio)(?![${LETRA}])`;
+/** Una pieza de un número dicho: «3.800», «cinco», «mil». */
+const PIEZA = String.raw`(?:(?<![${LETRA}\d])${NUM}|${EN_PALABRAS}|(?<![${LETRA}])${ESCALA})`;
+/** Un número dicho entero, con todas sus piezas: «cinco mil quinientos», «3 mil 800», «treinta y cinco mil», «15k». */
+const NUMERO_DICHO = String.raw`${PIEZA}(?:[^\S\n]+(?:y[^\S\n]+)?${PIEZA})*(?:[^\S\n]?[kK]\b)?`;
+/** Lo que deja un monto al salir: fin de frase, «por usuario», «más IVA»… nunca un sustantivo («15k contactos» se queda). */
+const DESPUES_DE_UN_MONTO = String.raw`(?=\s*(?:$|[.,;:!?)\]\n]|por\b|m[aá]s\b|\+|y\b))`;
+/** Las palabras de cobro: un número que viene poco después (y no antes de un sustantivo) es plata. Con «vale», «sale en» y
+    «cuesta», un número sin moneda es ambiguo, y se prefiere quitarlo: lo lee el cliente. */
+const PALABRA_DE_COBRO = String.raw`(?:fee|precios?|costos?|cuestan?|costar[ií]an?|valen?|valdr[ií]an?|sal(?:e|en|i[oó]|dr[ií]a)\s+en|cobr(?:a|an|amos|ar|aron|o|ó|ando)|pag(?:a|an|amos|ar|aron|o|ó|ando)|inversi[oó]n|tarifas?|mensualidad(?:es)?|presupuesto|cotizaci[oó]n|cotiz(?:amos|aron|ó)|cerr(?:amos|aron|ó)\s+en|monto|descuento|suscripci[oó]n|retainer|setup)`;
+/**
+ * ¿El número que viene detrás de una palabra de cobro es plata? Sí con un período («al mes»), con «mil», «k» o tres cifras.
+ * No un año (1990-2099 sin separador), ni uno chico en palabras («el precio de uno y otro»), ni uno chico seguido de «y»
+ * («el setup 2 y 3 los hace TI»).
+ */
+function esPlataTrasElCobro(numero: string, periodo: string, sigue: string): boolean {
+  const n = numero.trim();
+  if (periodo.trim()) return true;
+  if (/^(?:199\d|20\d\d)$/.test(n)) return false;
+  const grande = /mil|mill|cien|cientos|[kK]$/i.test(n) || /\d{3}/.test(n.replace(/[.,]/g, ""));
+  if (!grande && (!/\d/.test(n) || /^y$/i.test(sigue))) return false;
+  return true;
+}
+/** Lo que queda de una frase de cobro sin su número: «el fee es de» → «el fee es», «sale en» → «sale». */
+function sinElNumero(m: string, palabra: string, entre: string, numero: string, periodo: string, sigue: string): string {
+  if (!esPlataTrasElCobro(numero, periodo ?? "", sigue ?? "")) return m;
+  return `${palabra}${entre}`.replace(/(?:[^\S\n]+(?:de|en|por|a))+$/i, "");
+}
+type Reemplazo = string | ((m: string, ...grupos: string[]) => string);
+const MONTOS_DICHOS: ReadonlyArray<[RegExp, Reemplazo]> = [
+  // «US$ 3,800 al mes», «Q15,000», «S/ 1.500», «€500», «USD 5k».
+  [new RegExp(String.raw`\s*(?:\b(?:por|de|en)\s+)?${MONEDA_DELANTE}\s?${NUM}(?:\s?(?:${ESCALA}|[kK]\b))?(?:\s*(?:de\s+)?${MONEDA_EN_PALABRAS})?(?:\s*${PERIODO})?`, "gi"), ""],
+  /* Un número dicho con su moneda, entero: «5 mil dólares al mes», «2 millones de colones», «cinco mil quinientos dólares al
+     mes», «son 3 mil 800 dólares», «quinientos dólares mensuales». */
+  [new RegExp(String.raw`\s*(?:\b(?:por|de|en)\s+)?${NUMERO_DICHO}\s*(?:de\s+)?${MONEDA_EN_PALABRAS}(?:\s*${PERIODO})?`, "gi"), ""],
+  // «15k», «15k al mes»: la «k» suelta, sin un sustantivo detrás.
+  [new RegExp(String.raw`\s*(?:\b(?:por|de|en)\s+)?\b${NUM}\s?[kK]\b(?:\s*${PERIODO})?${DESPUES_DE_UN_MONTO}`, "g"), ""],
+  // «el fee es de 3.800 mensuales», «lo cerramos en 15 mil al mes», «cuesta 50 por usuario», «el proyecto vale 15 mil».
+  [
+    new RegExp(
+      String.raw`\b(${PALABRA_DE_COBRO})(?![${LETRA}])((?:[^\S\n]+[^\s\d.,;:!?]+){0,3}?)[^\S\n]+(${NUMERO_DICHO})((?:\s*${PERIODO})?)(?=\s*($|[.,;:!?)\]\n]|por\b|m[aá]s\b|\+|y\b))`,
+      "gi",
+    ),
+    sinElNumero as Reemplazo,
+  ],
+];
+
+/**
+ * Solo los MONTOS fuera, sin cortar nada más: para el texto ENTERO de una reunión que va a un documento que lee el cliente
+ * (el diseño de la integración, 4 dic). Además de los escritos (US$, $, ₡, USD, CRC, «por 3800 dólares»), los dichos de viva
+ * voz (`MONTOS_DICHOS`). `sinMontos` corta desde la primera palabra de negociación, y eso se comería media transcripción.
+ */
+export function quitarMontos(texto: string): string {
+  // Los dichos primero: son más largos («US$3,800 al mes» sale entero, con su «al mes»).
+  let t = texto;
+  for (const [re, por] of MONTOS_DICHOS) t = typeof por === "string" ? t.replace(re, por) : t.replace(re, por);
+  t = t.replace(MONTO_EN_EL_TEXTO, "");
+  return t.replace(/\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,;:!?])/g, "$1");
+}
+
 function items(x: unknown, reunion: string[]): ItemConCita[] {
   if (!Array.isArray(x)) return [];
   const out: ItemConCita[] = [];
@@ -387,7 +460,7 @@ export function limitaALosGeneradores(lc: LoComprado | null): boolean {
 }
 
 /** Para quién se arma el bloque: cambia solo la última línea de la regla. */
-export type LectorDeLoComprado = "diagnosis" | "planning" | "timeline";
+export type LectorDeLoComprado = "diagnosis" | "planning" | "timeline" | "integration-design";
 
 const QUE_NO_HACER: Record<LectorDeLoComprado, string> = {
   diagnosis:
@@ -396,6 +469,9 @@ const QUE_NO_HACER: Record<LectorDeLoComprado, string> = {
     "Lo que se configura, se construye y se capacita en este plan sale SOLO de lo comprado. Lo que las reuniones, el diagnóstico, la exploración o el handoff mencionan fuera de esto no entra al plan; a lo sumo, una línea como oportunidad para después.",
   timeline:
     "Las fases y las tareas salen SOLO de lo comprado. No armes fases ni tareas para lo ofrecido sin comprar, aunque una reunión lo mencione.",
+  // El diseño de la integración (4 dic): lo que se integra sale de lo comprado.
+  "integration-design":
+    "Las tramas, los objetos y lo que cambia salen SOLO de lo comprado. Lo ofrecido sin comprar va, a lo sumo, en la fase 2; nunca como una trama de la primera entrega.",
 };
 
 /**

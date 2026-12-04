@@ -26,9 +26,10 @@ import { HOJA_DE_RUTA_HANDOFF_KEYS, HOJA_DE_RUTA_TEMPLATE } from "@/components/l
 import { IMPLEMENTACION_DEF_BY_KEY, IMPLEMENTACION_TEMPLATE } from "@/components/landing/configs/implementacion.defs";
 import { ADOPCION_HANDOFF_KEYS, ADOPCION_TEMPLATE } from "@/components/landing/configs/adopcion.defs";
 import { INTEGRACION_TEMPLATE } from "@/components/landing/configs/integracion.defs";
+import { DISENO_INTEGRACION_HANDOFF_KEYS, DISENO_INTEGRACION_TEMPLATE } from "@/components/landing/configs/diseno-integracion.defs";
 import { entregableDe } from "@/lib/entregables/registro";
 import { templateDeLaPlantilla } from "@/lib/entregables/plantillas";
-import { plantillaDelTipo, plantillasDelTipo, tipoDeArtefacto, TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION } from "./tipos";
+import { plantillaDelTipo, plantillasDelTipo, tipoDeArtefacto, TIPO_DISENO_DE_INTEGRACION, TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION } from "./tipos";
 
 /** Los tipos que ya existían: sus defs por key (el canon y el orden salen de su canvas). */
 const DEFS_POR_KEY_DE_LOS_DE_SIEMPRE: Readonly<Record<string, Record<string, BCSectionDef>>> = {
@@ -45,6 +46,8 @@ const TEMPLATE_DE_LOS_NUEVOS: Readonly<Record<string, BcTemplateDef>> = {
   [TIPO_PLAN_DE_ADOPCION]: ADOPCION_TEMPLATE,
   [TIPO_HOJA_DE_RUTA]: HOJA_DE_RUTA_TEMPLATE,
   [TIPO_REQUERIMIENTO_TECNICO]: INTEGRACION_TEMPLATE,
+  // Un documento de la EMPRESA (2026-12-04): su template es su canon, como los demás nuevos.
+  [TIPO_DISENO_DE_INTEGRACION]: DISENO_INTEGRACION_TEMPLATE,
 };
 
 /** Los tipos que no son entregables y tienen un solo template (no pasan por lib/entregables/plantillas.ts). */
@@ -62,6 +65,7 @@ const HANDOFF_KEYS: Readonly<Record<string, readonly string[]>> = {
   delivery: ENTREGA_HANDOFF_KEYS,
   [TIPO_PLAN_DE_ADOPCION]: ADOPCION_HANDOFF_KEYS,
   [TIPO_HOJA_DE_RUTA]: HOJA_DE_RUTA_HANDOFF_KEYS,
+  [TIPO_DISENO_DE_INTEGRACION]: DISENO_INTEGRACION_HANDOFF_KEYS,
 };
 
 /**

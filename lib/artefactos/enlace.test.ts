@@ -19,6 +19,7 @@ describe("qué tipos se comparten por su enlace propio", () => {
     expect(tipoCompartible("kickoff")).toBe(true);
     expect(tipoCompartible(TIPO_PLAN_DE_ADOPCION)).toBe(true);
     expect(tipoCompartible(TIPO_REQUERIMIENTO_TECNICO)).toBe(true);
+    expect(tipoCompartible("integration-design")).toBe(true);
     // La exploración y la ejecución son internas: no tienen botón de compartir.
     expect(tipoCompartible("exploration")).toBe(false);
     expect(tipoCompartible("implementation")).toBe(false);
@@ -76,8 +77,18 @@ describe("el PDF y el enlace de un artefacto", () => {
     const src = fs.readFileSync(path.resolve(__dirname, "../../components/artefactos/adaptadores.ts"), "utf8");
     const bloque = /const ADAPTADORES[\s\S]*?\n};/.exec(src)?.[0] ?? "";
     const claves = new Set([...bloque.matchAll(/^  (?:"([a-z-]+)"|([a-z]+)|\[(TIPO_[A-Z_]+)\]):/gm)].map((m) => m[1] ?? m[2] ?? m[3]));
+    /* El diseño de la integración (4 dic) se comparte por los dos enlaces: el de su copia en un proyecto y el de la empresa
+       (lib/clients/documentos-de-la-empresa-compartir.ts); los dos usan este mismo registro. */
     const esperadas = TIPOS.filter((t) => tipoCompartible(t.id) || t.id === "exploration" || t.id === "implementation").map((t) =>
-      t.id === TIPO_PLAN_DE_ADOPCION ? "TIPO_PLAN_DE_ADOPCION" : t.id === TIPO_REQUERIMIENTO_TECNICO ? "TIPO_REQUERIMIENTO_TECNICO" : t.id === TIPO_HOJA_DE_RUTA ? "TIPO_HOJA_DE_RUTA" : t.id,
+      t.id === TIPO_PLAN_DE_ADOPCION
+        ? "TIPO_PLAN_DE_ADOPCION"
+        : t.id === TIPO_REQUERIMIENTO_TECNICO
+          ? "TIPO_REQUERIMIENTO_TECNICO"
+          : t.id === TIPO_HOJA_DE_RUTA
+            ? "TIPO_HOJA_DE_RUTA"
+            : t.id === "integration-design"
+              ? "TIPO_DISENO_DE_INTEGRACION"
+              : t.id,
     );
     expect([...claves].sort()).toEqual(esperadas.sort());
   });

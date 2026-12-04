@@ -32,6 +32,25 @@ import {
 } from "./copias";
 import { canvasDefDeUnaCopia, seccionesQuePasanAlDuplicar } from "./catalogo";
 import { piezaDeLasNotas } from "./contexto-de-la-copia";
+import { CLAVE_DE_LAS_FIRMAS } from "@/lib/firmas/firmas";
+import { CLAVE_DE_LOS_COMENTARIOS } from "@/lib/recorridos/comentarios";
+import { sinLoQueFalta } from "@/lib/landing/lo-que-falta";
+import { sinPorQueVacia } from "@/lib/landing/por-que-vacia";
+
+/**
+ * Las entries reservadas del Json que NO pasan al duplicar: son de ESE documento, no de lo que dice. Las firmas dicen «lo leí
+ * y lo puedo defender» sobre él (la copia tendría la misma huella y saldría «Validado» sin que nadie la viera), y los
+ * comentarios pendientes se aplicarían en la copia (revisión del 4 dic). Lo oculto del kickoff de siempre se traduce aparte.
+ * Las demás (las instrucciones, la plantilla, el contexto elegido) sí pasan.
+ */
+const NO_PASAN_AL_DUPLICAR: ReadonlySet<string> = new Set([CLAVE_OCULTAS_DEL_EDITOR, CLAVE_DE_LAS_FIRMAS, CLAVE_DE_LOS_COMENTARIOS]);
+
+/** Lo que la IA dijo de una sección propia (lo que falta, por qué quedó vacía): la IA no la regenera, y el aviso quedaría
+ *  para siempre con un botón que no puede funcionar (como al duplicar una sección, lib/canvas/secciones-del-documento-server.ts). */
+function sinAvisosDeLaIa(data: unknown): unknown {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+  return sinPorQueVacia(sinLoQueFalta(data as object));
+}
 
 export class ErrorDelArtefacto extends Error {
   constructor(
@@ -209,7 +228,7 @@ async function duplicar(o: {
     if (!e || typeof e !== "object") return false;
     const k = (e as { key?: unknown }).key;
     // Las entries reservadas (`__doc`, `__plantilla`…) pasan: son las instrucciones y la plantilla del documento.
-    return typeof k === "string" && k !== CLAVE_OCULTAS_DEL_EDITOR && (k.startsWith("__") || keys.has(k));
+    return typeof k === "string" && !NO_PASAN_AL_DUPLICAR.has(k) && (k.startsWith("__") || keys.has(k));
   });
   /* Lo oculto del kickoff de siempre vive por ID de sección (en el proyecto y en su borrador), y la copia tiene ids nuevos:
      se traduce a `hidden` en el Json, como lo oculta cualquier otro documento. Sin esto reaparecería por el enlace de la copia. */
@@ -251,7 +270,7 @@ async function duplicar(o: {
             sectionId: nueva.id,
             blockType: b.blockType,
             content: b.content,
-            data: (b.data ?? undefined) as Prisma.InputJsonValue | undefined,
+            data: ((esCustomKey(s.key) ? sinAvisosDeLaIa(b.data) : b.data) ?? undefined) as Prisma.InputJsonValue | undefined,
             order: b.order,
             source: b.source,
             status: b.status,

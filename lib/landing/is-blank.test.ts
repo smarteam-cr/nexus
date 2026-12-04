@@ -69,7 +69,7 @@ describe("los campos de PRESENTACIÓN no cuentan como contenido", () => {
 describe("el vocabulario de lo que no es contenido", () => {
   it("está declarado y es corto — agregar una clave es una decisión, no un atajo", () => {
     expect([...NO_CONTENIDO].sort()).toEqual([
-      "__forma", "__lang", "__moduloId", "__partes", "__porQueVacia", "__radar", "activa", "altoEmbed", "anchoRecurrente", "avisoFase1", "buttonTarget",
+      "__falta", "__forma", "__lang", "__moduloId", "__partes", "__porQueVacia", "__radar", "activa", "altoEmbed", "anchoRecurrente", "avisoFase1", "buttonTarget",
       // 2026-12-02: lo que deja «Enviar a la propuesta» (lib/business-cases/casos-a-la-propuesta.ts).
       "caso", "casoId", "contrato", "hub", "huella", "iva", "kpisPropuestos", "logoScale", "minimo", "moneda", "objetivosPropuestos", "recurrencia",
       "tipoDeCambio",

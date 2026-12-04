@@ -23,7 +23,8 @@ import { ADOPCION_DEF_BY_KEY, ADOPCION_HANDOFF_KEYS, ADOPCION_TEMPLATE } from "@
 import { INTEGRACION_DEF_BY_KEY, INTEGRACION_HANDOFF_KEYS, INTEGRACION_TEMPLATE } from "@/components/landing/configs/integracion.defs";
 import { ENTREGA_DEF_BY_KEY_CON_ADICIONALES, PLANIFICACION_DEF_BY_KEY_CON_ADICIONALES } from "@/components/landing/configs/plantillas-adicionales.defs";
 import { HOJA_DE_RUTA_DEF_BY_KEY, HOJA_DE_RUTA_HANDOFF_KEYS, HOJA_DE_RUTA_TEMPLATE } from "@/components/landing/configs/hoja-de-ruta.defs";
-import { TIPO_HOJA_DE_RUTA, TIPO_PLAN_DE_ADOPCION } from "@/lib/artefactos/tipos";
+import { DISENO_INTEGRACION_DEF_BY_KEY, DISENO_INTEGRACION_HANDOFF_KEYS, DISENO_INTEGRACION_TEMPLATE } from "@/components/landing/configs/diseno-integracion.defs";
+import { TIPO_DISENO_DE_INTEGRACION, TIPO_HOJA_DE_RUTA, TIPO_PLAN_DE_ADOPCION } from "@/lib/artefactos/tipos";
 
 export interface DocConAssist {
   /** La fila de `Agent` (sus instrucciones adicionales). null en los tipos nuevos, que no tienen fila: la corrida va con
@@ -141,6 +142,16 @@ export const DOC_DE_LOS_TIPOS_NUEVOS: Record<string, DocConAssist> = {
     defs: HOJA_DE_RUTA_DEF_BY_KEY,
     tpl: HOJA_DE_RUTA_TEMPLATE,
     handoffKeys: HOJA_DE_RUTA_HANDOFF_KEYS,
+  },
+  /* El diseño de la integración (2026-12-04): sin estado curado anidado fuera de su esquema (las tres especificaciones
+     son puro esquema), así que el merge superficial no borra nada. Hoy es de la EMPRESA y su editor se llena a mano; queda
+     registrado para la segunda mitad, que lo genera. */
+  [TIPO_DISENO_DE_INTEGRACION]: {
+    agentId: null,
+    docLabel: "diseño de la integración (se comparte con el cliente y con quien integra)",
+    defs: DISENO_INTEGRACION_DEF_BY_KEY,
+    tpl: DISENO_INTEGRACION_TEMPLATE,
+    handoffKeys: DISENO_INTEGRACION_HANDOFF_KEYS,
   },
 };
 

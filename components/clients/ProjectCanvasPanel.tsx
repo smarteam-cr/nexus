@@ -28,7 +28,7 @@ import { UnreviewedSessionsChip } from "./ProjectSessionsReview";
 import CronogramaCanvas from "@/components/canvas/CronogramaCanvas";
 import CanvasBoundary from "./CanvasBoundary";
 import PrintDocButton, { PrintDownloadButton } from "@/components/print/PrintDocButton";
-import { printDocType } from "@/lib/print/doc-types";
+import { impresionDeLaCopia, printDocType } from "@/lib/print/doc-types";
 import { PrintStagingProvider } from "@/components/print/PrintStaging";
 import CanvasAgentButton from "@/components/clients/CanvasAgentButton";
 import { PiezasDelRiel, type FilaDelRielDePiezas } from "./RielDelCliente";
@@ -74,12 +74,9 @@ import BarraDelArtefacto from "@/components/artefactos/BarraDelArtefacto";
 import { MenuDeArchivar, useArchivarArtefacto } from "@/components/artefactos/ArchivarArtefacto";
 import NuevoArtefactoModal from "@/components/artefactos/NuevoArtefactoModal";
 import { esCopia, nombreDelArtefacto, tipoDelDocumento } from "@/lib/artefactos/copias";
-import { admiteCopias, seRenombra, TIPO_CUESTIONARIOS, TIPO_REQUERIMIENTO_TECNICO, tipoDeArtefacto } from "@/lib/artefactos/tipos";
+import { admiteCopias, seRenombra, TIPO_CUESTIONARIOS, tipoDeArtefacto } from "@/lib/artefactos/tipos";
 import NombreEditable from "@/components/artefactos/NombreEditable";
 import AlertaDeAccesoAlPortal, { useAccesoAlPortal } from "./AlertaDeAccesoAlPortal";
-
-/** El PDF de una copia: la del requerimiento técnico imprime con el adaptador que tiene todas sus secciones. */
-const impresionDeLaCopia = (tipo: string | null) => (tipo === TIPO_REQUERIMIENTO_TECNICO ? "integration" : tipo);
 
 /**
  * Canvases que tienen su PROPIO renderer más abajo (motor de landing, Gantt o vista lineal).
