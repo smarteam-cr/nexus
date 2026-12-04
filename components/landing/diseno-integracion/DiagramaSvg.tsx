@@ -32,10 +32,11 @@ export const colorDelTono = (t: Tono) => TONOS[t];
 const LETRA = "'Plus Jakarta Sans', system-ui, 'Segoe UI', sans-serif";
 const CODIGO = "'JetBrains Mono', ui-monospace, Menlo, monospace";
 
-/** Las líneas de una caja, centradas en alto: la primera en negrita. */
+/** Las líneas de una caja, centradas en alto: las del título (la primera, o las dos de un título largo) en negrita. */
 function TextoDeLaCaja({ c }: { c: Caja }) {
   const t = TONOS[c.tono];
   const alto = 17;
+  const titulo = c.titulo ?? 1;
   const y0 = c.y + c.h / 2 - ((c.lineas.length - 1) * alto) / 2 + 5;
   const centrado = c.tono !== "centro" && !c.codigo?.length;
   const x = centrado ? c.x + c.w / 2 : c.x + 14;
@@ -48,9 +49,9 @@ function TextoDeLaCaja({ c }: { c: Caja }) {
           y={y0 + i * alto}
           textAnchor={centrado ? "middle" : "start"}
           fontFamily={c.codigo?.includes(i) ? CODIGO : LETRA}
-          fontSize={i === 0 ? 13.5 : c.codigo?.includes(i) ? 11.5 : 12}
-          fontWeight={i === 0 ? 700 : 400}
-          fill={i === 0 || c.tono === "centro" ? t.texto : "#3B4668"}
+          fontSize={i < titulo ? 13.5 : c.codigo?.includes(i) ? 11.5 : 12}
+          fontWeight={i < titulo ? 700 : 400}
+          fill={i < titulo || c.tono === "centro" ? t.texto : "#3B4668"}
         >
           {l}
         </text>

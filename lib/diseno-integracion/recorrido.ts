@@ -5,11 +5,12 @@
  *
  * Cuentan lo que el diagrama muestra, desde lo escrito hoy: en la historia, cuántos pasos, en cuántas etapas, con quién y
  * qué camino está roto; en el modelo, cuántos objetos, cuál es el centro y sus asociaciones; en las tramas, cuáles hay, en
- * qué estado y en cuáles nadie definió qué pasa si fallan.
+ * qué estado y en cuáles nadie definió qué pasa si fallan. Son el RESPALDO de la explicación de la IA
+ * (lib/recorridos/explicaciones.ts): en palabras normales y sin pegar el texto de la sección (ni su `intro`).
  */
 import { DI_HISTORIA_TYPE, DI_MODELO_TYPE, DI_TRAMAS_TYPE } from "@/components/landing/configs/diseno-integracion.defs";
-import { corto, enumerarConMas, enumerarSinComillas, limpio, plural, primerasFrases, type Explicador } from "@/lib/recorridos/del-documento";
-import { historiaDe, modeloDe, rotuloDelEstado, tonoDelEstado, tramaConContenido, tramasDe } from "./secciones";
+import { corto, enumerarConMas, enumerarSinComillas, limpio, plural, type Explicador } from "@/lib/recorridos/del-documento";
+import { historiaDe, modeloDe, tonoDelEstado, tramaConContenido, tramasDe } from "./secciones";
 import { estadoDe, type EstadoDelCamino } from "./diagramas";
 
 const clave = (s: string) =>
@@ -26,10 +27,6 @@ const distintos = (xs: readonly string[]): string[] => {
     vistos.add(k);
     return true;
   });
-};
-const intro = (t: string) => {
-  const f = primerasFrases(t, 1);
-  return f ? (/[.!?…]$/.test(f) ? f : `${f}.`) : "";
 };
 
 export const explicarHistoria: Explicador = (data) => {
@@ -58,8 +55,7 @@ export const explicarHistoria: Explicador = (data) => {
   const rotos = conEstado("roto");
   const aMedias = conEstado("a-medias");
   return [
-    intro(h.intro),
-    `${plural(pasos.length, "paso", "pasos")}${etapas.length ? ` en ${plural(etapas.length, "etapa", "etapas")}` : ""}${persona ? `, contados con ${persona}` : ""}.`,
+    `Cuenta ${plural(pasos.length, "paso", "pasos")}${etapas.length ? ` en ${plural(etapas.length, "etapa", "etapas")}` : ""}${persona ? `, con ${persona} como persona de ejemplo` : ""}.`,
     sistemas.length ? `Pasa por ${enumerarSinComillas(sistemas)}.` : "",
     rotos.length === 1 ? `El camino ${rotos[0]} está roto.` : rotos.length ? `Los caminos ${enumerarSinComillas(rotos)} están rotos.` : "",
     aMedias.length ? `Funciona a medias: ${enumerarSinComillas(aMedias)}.` : "",
@@ -78,16 +74,15 @@ export const explicarModelo: Explicador = (data) => {
   const asociaciones = m.asociaciones.filter((a) => a.de.trim() && a.a.trim());
   const muestra = asociaciones.slice(0, 2).map((a) => {
     const card = a.cardinalidad_de.trim() && a.cardinalidad_a.trim() ? ` (${a.cardinalidad_de.trim()} a ${a.cardinalidad_a.trim()})` : "";
-    return `${limpio(a.de)} → ${limpio(a.a)}${card}`;
+    return `${limpio(a.de)} con ${limpio(a.a)}${card}`;
   });
   return [
-    intro(m.intro),
-    `${plural(objetos.length, "objeto", "objetos")}${centro ? `; el centro es ${limpio(centro.nombre)}` : "; ninguno marcado como el centro"}.`,
+    `Tiene ${plural(objetos.length, "objeto", "objetos")}${centro ? ` y el centro es ${limpio(centro.nombre)}` : ", ninguno marcado como el centro"}.`,
     personalizados.length ? `${personalizados.length === 1 ? "Uno es personalizado" : `${personalizados.length} son personalizados`}: ${enumerarSinComillas(personalizados)}.` : "",
     asociaciones.length
-      ? `${plural(asociaciones.length, "asociación", "asociaciones")}: ${enumerarConMas(muestra, asociaciones.length, false)}.`
-      : "Sin asociaciones.",
-    sinLlave.length ? `Sin llave confirmada: ${enumerarSinComillas(sinLlave)}.` : "",
+      ? `Los une con ${plural(asociaciones.length, "asociación", "asociaciones")}, como ${enumerarConMas(muestra, asociaciones.length, false)}.`
+      : "Todavía no dice cómo se unen.",
+    sinLlave.length ? `Falta confirmar la llave de ${enumerarSinComillas(sinLlave)}.` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -97,16 +92,18 @@ export const explicarTramas: Explicador = (data) => {
   const t = tramasDe(data);
   const tramas = t.tramas.filter(tramaConContenido);
   if (!tramas.length) return null;
-  const muestra = tramas.slice(0, 3).map((x) => `${[x.id.trim(), corto(x.nombre, 50)].filter(Boolean).join(" ")} (${rotuloDelEstado(x.estado).toLowerCase()})`);
+  const muestra = tramas.map((x) => x.id.trim() || corto(x.nombre, 30));
   const cuantas = (tono: ReturnType<typeof tonoDelEstado>) => tramas.filter((x) => tonoDelEstado(x.estado) === tono).length;
   const rotas = cuantas("roto");
   const porValidar = cuantas("por-validar");
   const sinFalla = tramas.filter((x) => !x.si_falla.trim() || /por definir/i.test(x.si_falla)).map((x) => x.id.trim() || corto(x.nombre, 30));
+  const enConstruccion = tramas.filter((x) => /construcci/i.test(x.estado)).length;
   return [
-    intro(t.intro),
-    `${plural(tramas.length, "trama", "tramas")}: ${enumerarConMas(muestra, tramas.length)}.`,
-    rotas || porValidar ? `${[rotas ? plural(rotas, "rota", "rotas") : "", porValidar ? `${porValidar} por validar` : ""].filter(Boolean).join(" y ")}.` : "",
-    sinFalla.length ? `Sin definir qué pasa si falla: ${enumerarSinComillas(sinFalla)}.` : "",
+    `Tiene ${plural(tramas.length, "trama", "tramas")} (${enumerarSinComillas(muestra.slice(0, 6))}${muestra.length > 6 ? ` y ${muestra.length - 6} más` : ""}), cada una un intercambio entre sistemas.`,
+    rotas || porValidar || enConstruccion
+      ? `De ellas, ${enumerarSinComillas([rotas ? plural(rotas, "está rota", "están rotas") : "", porValidar ? `${porValidar} ${porValidar === 1 ? "está" : "están"} por validar` : "", enConstruccion ? `${enConstruccion} en construcción` : ""].filter(Boolean))}.`
+      : "",
+    sinFalla.length ? `En ${enumerarSinComillas(sinFalla)} nadie definió qué pasa si falla.` : "",
   ]
     .filter(Boolean)
     .join(" ");

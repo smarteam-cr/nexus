@@ -9,6 +9,7 @@ import { cuerpoInvalido } from "@/lib/api/cuerpo-invalido";
 import { z } from "zod";
 import { CLAVE_DE_LAS_FIRMAS } from "@/lib/firmas/firmas";
 import { CLAVE_DE_LOS_COMENTARIOS } from "@/lib/recorridos/comentarios";
+import { CLAVE_DEL_RECORRIDO } from "@/lib/recorridos/explicaciones";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
 
@@ -25,8 +26,10 @@ const putCanvasSchema = z.strictObject({
 });
 
 /* Las entries que este PUT no escribe: las firmas y los comentarios tienen su ruta, con su celda (revisión del 4 dic).
-   Reescribiendo el Json entero, alguien sin permiso de firmar las borraba sin rastro: se conservan las guardadas. */
-const NO_SE_ESCRIBEN_ACA: ReadonlySet<string> = new Set([CLAVE_DE_LAS_FIRMAS, CLAVE_DE_LOS_COMENTARIOS]);
+   Reescribiendo el Json entero, alguien sin permiso de firmar las borraba sin rastro: se conservan las guardadas. Las
+   explicaciones del recorrido (`__recorrido`, 4 dic) tampoco: las escribe solo la IA por su ruta; desde acá se podría
+   dejar un texto cualquiera con la huella de una sección y el recorrido lo mostraría como explicación. */
+const NO_SE_ESCRIBEN_ACA: ReadonlySet<string> = new Set([CLAVE_DE_LAS_FIRMAS, CLAVE_DE_LOS_COMENTARIOS, CLAVE_DEL_RECORRIDO]);
 
 // PUT: update canvas name or sections
 export async function PUT(req: NextRequest, { params }: { params: Params }) {

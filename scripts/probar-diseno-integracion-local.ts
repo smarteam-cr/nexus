@@ -10,7 +10,8 @@
  *   npx tsx scripts/probar-diseno-integracion-local.ts --proyecto <id>                 crea una copia y la genera
  *   npx tsx scripts/probar-diseno-integracion-local.ts --proyecto <id> --copia <id>    regenera esa copia
  *   … --copia <id> --seccion <key> [--instrucciones "lo que sabes"]                    regenera una sola sección
- *   … --copia <id> --recorrido                                       imprime los pasos de «Recorrer el diseño» (sin IA)
+ *   … --copia <id> --recorrido        imprime los pasos de «Recorrer el diseño»: el respaldo sin IA y la explicación de la
+ *                                     IA (Haiku, con la caché por huella de la copia: la segunda vez no gasta)
  *   … --copia <id> --comentar <key> "texto" [--comentar <key> "texto"]                 deja comentarios (sin IA)
  *   … --copia <id> --con-comentarios                      «Regenerar con mis comentarios», y dice qué secciones cambiaron
  *
@@ -84,7 +85,15 @@ async function main() {
       return d ? [{ key: d.key, label: d.label, sectionType: d.sectionType ?? "", vista: d.vista, ctxDriven: d.ctxDriven, vacia: d.vacia as ((x: unknown) => boolean) | undefined }] : [];
     });
     const datos = filas.map((f) => ({ key: f.key, data: f.blocks[0]?.data ?? null, titleOverride: f.titleOverride, hidden: ocultas.has(f.key) }));
-    pasosDelDocumento(defs, datos, EXPLICADORES_DEL_DISENO).forEach((p, i) => console.log(`${i + 1}. [${p.vista ?? "-"}] ${p.titulo}\n   ${p.explicacion}`));
+    const conTip = defs.map((d) => ({ ...d, tip: DISENO_INTEGRACION_DEF_BY_KEY[d.key]?.tip }));
+    const pasos = pasosDelDocumento(conTip, datos, EXPLICADORES_DEL_DISENO);
+    // La de la IA, como la pide la pantalla al abrir el recorrido.
+    const { explicacionesDelRecorrido } = await import("@/lib/artefactos/recorrido-server");
+    const proyecto = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { clientId: true } });
+    const t0 = Date.now();
+    const ia = await explicacionesDelRecorrido({ projectId, canvasId: laCopia, clientId: proyecto.clientId, email: null });
+    console.log(`IA: ${ia ? `${Object.keys(ia.explicaciones).length} explicaciones en ${Math.round((Date.now() - t0) / 100) / 10} s${ia.parcial ? " (parcial)" : ""}` : "la copia no se recorre"}\n`);
+    pasos.forEach((p, i) => console.log(`${i + 1}. [${p.vista ?? "-"}] ${p.titulo}\n   Respaldo: ${p.explicacion}\n   IA: ${ia?.explicaciones[p.key] ?? "(sin explicación: queda el respaldo)"}\n`));
     await prisma.$disconnect();
     return;
   }

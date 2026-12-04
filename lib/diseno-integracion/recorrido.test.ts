@@ -1,6 +1,8 @@
 /**
- * «Recorrer el diseño» (4 dic): la explicación de cada tipo de sección, armada desde lo que dice hoy (con el ejemplo de
- * Almacenes Ceiba, lib/diseno-integracion/ejemplo.ts), y el orden de los pasos por pestaña. Puro: sin base ni pantalla.
+ * «Recorrer el diseño» (4 dic): la explicación DE RESPALDO de cada tipo de sección (la que se ve mientras llega la de la IA,
+ * o si no llega), armada desde lo que dice hoy (con el ejemplo de Almacenes Ceiba, lib/diseno-integracion/ejemplo.ts, y el
+ * caso real de Cemaco), y el orden de los pasos por pestaña. Explica en palabras normales: nunca pega el texto de la
+ * sección. Puro: sin base ni pantalla.
  */
 import { describe, expect, it } from "vitest";
 import { DISENO_INTEGRACION_DEF_BY_KEY, DISENO_INTEGRACION_SECTION_DEFS } from "@/components/landing/configs/diseno-integracion.defs";
@@ -8,13 +10,18 @@ import { CLAVE_DE_LO_QUE_FALTA } from "@/lib/landing/lo-que-falta";
 import { explicarSeccion, pasosDelDocumento, type DefDelPaso } from "@/lib/recorridos/del-documento";
 import { EXPLICADORES_DEL_DISENO, explicarHistoria, explicarModelo, explicarTramas } from "./recorrido";
 import { HISTORIA_DE_EJEMPLO, MODELO_DE_EJEMPLO, SECUENCIA_DE_EJEMPLO } from "./ejemplo";
+import { leerCasoDeCemaco } from "./__fixtures__/cemaco";
 import { historiaVacia, modeloVacio, tramasVacias } from "./secciones";
+
+const caso = leerCasoDeCemaco();
 
 const def = (key: string): DefDelPaso => {
   const d = DISENO_INTEGRACION_DEF_BY_KEY[key];
-  return { key, label: d.label, sectionType: d.sectionType ?? "", vista: d.vista, ctxDriven: d.ctxDriven, vacia: d.vacia as DefDelPaso["vacia"] };
+  return { key, label: d.label, sectionType: d.sectionType ?? "", vista: d.vista, ctxDriven: d.ctxDriven, vacia: d.vacia as DefDelPaso["vacia"], tip: d.tip };
 };
-const explicar = (key: string, data: unknown) => explicarSeccion(def(key), data, EXPLICADORES_DEL_DISENO);
+/** Sin el propósito (el `tip`): solo lo que la sección trae hoy. */
+const sinTip = (key: string): DefDelPaso => ({ ...def(key), tip: undefined });
+const explicar = (key: string, data: unknown) => explicarSeccion(sinTip(key), data, EXPLICADORES_DEL_DISENO);
 
 const TRAMAS = {
   intro: "",
@@ -42,7 +49,7 @@ describe("la explicación de cada sección del diseño", () => {
   it("la historia: cuántos pasos, en cuántas etapas, con quién, por qué sistemas y qué camino está roto", () => {
     const t = explicarHistoria(HISTORIA_DE_EJEMPLO);
     expect(t).toBe(
-      "7 pasos en 3 etapas, contados con Ana. Pasa por POS de las tiendas, ERP y HubSpot. El camino de POS de las tiendas a HubSpot está roto.",
+      "Cuenta 7 pasos en 3 etapas, con Ana como persona de ejemplo. Pasa por POS de las tiendas, ERP y HubSpot. El camino de POS de las tiendas a HubSpot está roto.",
     );
   });
 
@@ -55,17 +62,17 @@ describe("la explicación de cada sección del diseño", () => {
 
   it("el modelo: cuántos objetos, cuál es el centro, los personalizados y las primeras asociaciones", () => {
     expect(explicarModelo(MODELO_DE_EJEMPLO)).toBe(
-      "6 objetos; el centro es Negocio. Uno es personalizado: Punto de venta. 6 asociaciones: Contacto → Negocio (1 a N), Negocio → Factura (1 a 1..N) y 4 más. Sin llave confirmada: Líneas de pedido.",
+      "Tiene 6 objetos y el centro es Negocio. Uno es personalizado: Punto de venta. Los une con 6 asociaciones, como Contacto con Negocio (1 a N), Negocio con Factura (1 a 1..N) y 4 más. Falta confirmar la llave de Líneas de pedido.",
     );
   });
 
   it("las tramas: cuáles hay con su estado, cuántas rotas o por validar, y en cuáles nadie definió qué pasa si fallan", () => {
     expect(explicarTramas(TRAMAS)).toBe(
-      "3 tramas: «T1 La venta cerrada crea el negocio (roto)», «T2 La factura se asocia al negocio (por validar)» y «T3 La devolución resta del monto (listo)». 1 rota y 1 por validar. Sin definir qué pasa si falla: T1.",
+      "Tiene 3 tramas (T1, T2 y T3), cada una un intercambio entre sistemas. De ellas, 1 está rota y 1 está por validar. En T1 nadie definió qué pasa si falla.",
     );
   });
 
-  it("una tabla: cuántas filas, sus columnas y las primeras", () => {
+  it("una tabla: cuántas filas, de qué es cada una y qué dice de cada una", () => {
     const data = {
       intro: "",
       columnas: [{ titulo: "Tema" }, { titulo: "Hoy" }, { titulo: "Con la integración" }],
@@ -79,12 +86,17 @@ describe("la explicación de cada sección del diseño", () => {
       nota: "",
     };
     expect(explicar("que_cambia", data)).toEqual({
-      explicacion: "4 filas (Tema · Hoy · Con la integración). Empieza por «Las ventas», «La factura», «La vista del cliente» y 1 más.",
+      explicacion: "Tiene 4 filas, una por tema: «Las ventas», «La factura», «La vista del cliente» y 1 más. Para cada una dice «Hoy» y «Con la integración».",
       vacia: false,
     });
   });
 
-  it("la prosa: las primeras frases y los primeros puntos", () => {
+  it("una tabla cuya primera columna es una pregunta («Qué») no dice «una por qué»", () => {
+    const data = { columnas: [{ titulo: "Qué" }, { titulo: "Para qué" }], filas: [{ celdas: ["Inventario en tiempo real", "Saber qué hay"] }] };
+    expect(explicar("fase_2", data).explicacion).toBe("Tiene 1 fila: «Inventario en tiempo real». Para cada una dice «Para qué».");
+  });
+
+  it("la prosa: si abre con una cita y cuántos puntos, sin pegar el texto", () => {
     const data = {
       intro: "«Quiero ver cada compra como un negocio, con sus productos» — Marco Salas, Ventas, noviembre 2026. Lo demás es para después. Y otra frase que ya no entra.",
       items: [
@@ -92,31 +104,58 @@ describe("la explicación de cada sección del diseño", () => {
         { title: "No entra", detail: "El inventario en tiempo real" },
       ],
     };
-    expect(explicar("lo_que_se_compro", data).explicacion).toBe(
-      "«Quiero ver cada compra como un negocio, con sus productos» — Marco Salas, Ventas, noviembre 2026. Lo demás es para después. 2 puntos: «Entra: Las ventas de las 14 tiendas y la tienda en línea» y «No entra: El inventario en tiempo real».",
-    );
+    expect(explicar("lo_que_se_compro", data).explicacion).toBe("Abre con una cita, con quién la dijo. Reúne 2 puntos, empezando por «Entra» y «No entra».");
+    const repetidos = { ...data, items: [...data.items, { title: "Entra", detail: "La tienda en línea" }] };
+    expect(explicar("lo_que_se_compro", repetidos).explicacion).toBe("Abre con una cita, con quién la dijo. Reúne 3 puntos: 2 de «Entra» y 1 de «No entra».");
   });
 
-  it("la portada: el titular, la bajada y los chips", () => {
+  it("la portada: si tiene la frase que resume el diseño y qué sistemas nombra (sin «Dice:» ni «Chips:»)", () => {
     const data = { titulo: "", headline: "Un negocio por compra, con sus productos y su factura", subhead: "Conecta el POS y el ERP con HubSpot.", tags: ["HubSpot", "POS", "ERP"] };
     expect(explicar("portada", data).explicacion).toBe(
-      "Dice: «Un negocio por compra, con sus productos y su factura». Conecta el POS y el ERP con HubSpot. Chips: HubSpot, POS y ERP.",
+      "Abre con la frase que resume el diseño y una línea de qué se conecta y para qué, y nombra HubSpot, POS y ERP. Revisa que esa frase sea la que el cliente reconocería como lo que compró.",
     );
   });
 
   it("vacía se dice vacía, y lo que le falta va al final (también con contenido a medias)", () => {
-    expect(explicar("la_historia", { intro: "", persona: "Ana", pasos: [], caminos: [] })).toEqual({ explicacion: "Está vacía.", vacia: true });
+    expect(explicar("la_historia", { intro: "", persona: "Ana", pasos: [], caminos: [] })).toEqual({
+      explicacion: "Todavía está vacía. Averigua qué va aquí antes de mostrar el documento.",
+      vacia: true,
+    });
     expect(explicar("fechas", { columnas: [], filas: [], [CLAVE_DE_LO_QUE_FALTA]: "Nadie dio la fecha comprometida: pregúntasela a Ventas" })).toEqual({
-      explicacion: "Está vacía. Le falta: Nadie dio la fecha comprometida: pregúntasela a Ventas.",
+      explicacion: "Todavía está vacía. Antes de mostrarla, conviene resolver esto: Nadie dio la fecha comprometida: pregúntasela a Ventas.",
       vacia: true,
     });
     const aMedias = explicar("modelo_de_objetos", { ...MODELO_DE_EJEMPLO, intro: "", [CLAVE_DE_LO_QUE_FALTA]: "Falta la llave del contacto." });
     expect(aMedias.vacia).toBe(false);
-    expect(aMedias.explicacion).toMatch(/^6 objetos; el centro es Negocio\..* Le falta: Falta la llave del contacto\.$/);
+    expect(aMedias.explicacion).toMatch(/^Tiene 6 objetos y el centro es Negocio\..* Antes de mostrarla, conviene resolver esto: Falta la llave del contacto\.$/);
   });
 
-  it("un markdown viejo o una sección sin explicador propio: sus primeras frases", () => {
-    expect(explicarSeccion({ sectionType: "otro" }, { __legacyMd: "## Título\n- **Uno.** Dos. Tres." }).explicacion).toBe("Título Uno. Dos.");
+  it("abre con para qué sirve la sección (la primera frase de su tip)", () => {
+    const t = explicarSeccion(def("que_cambia"), { columnas: [{ titulo: "Tema" }], filas: [{ celdas: ["Las ventas"] }] }).explicacion;
+    expect(t).toBe("Tema por tema, cómo es hoy y cómo queda con la integración. Tiene 1 fila, una por tema: «Las ventas».");
+  });
+
+  it("un markdown viejo o una sección sin explicador propio: cuánto texto tiene, sin pegarlo", () => {
+    expect(explicarSeccion({ sectionType: "otro" }, { __legacyMd: "## Título\n- **Uno.** Dos. Tres." }).explicacion).toBe(
+      "Tiene texto escrito (unas 4 palabras): léelo en el documento y revisa que diga lo que se acordó.",
+    );
+  });
+
+  it("⛔ con el caso real de Cemaco: ningún paso pega el texto de su sección ni dice «Dice:» o «Chips:»", () => {
+    const secciones = [
+      ["la_historia", caso.la_historia],
+      ["modelo_de_objetos", caso.modelo_de_objetos],
+      ["tramas", caso.tramas],
+    ] as const;
+    for (const [key, data] of secciones) {
+      const t = explicarSeccion(def(key), data, EXPLICADORES_DEL_DISENO).explicacion;
+      expect(t).not.toMatch(/Dice:|Chips:/);
+      expect(t).not.toContain(data.intro);
+      expect(t.length).toBeLessThan(600);
+    }
+    expect(explicarSeccion(def("tramas"), caso.tramas, EXPLICADORES_DEL_DISENO).explicacion).toContain(
+      "Tiene 5 tramas (T1, T2, T3, T4 y T5), cada una un intercambio entre sistemas. De ellas, 5 en construcción. En T1, T2, T3, T4 y T5 nadie definió qué pasa si falla. Antes de mostrarla, conviene resolver esto: Nadie definió",
+    );
   });
 
   it("la condición de vacía es la de la definición (la misma con que el motor no pinta la sección)", () => {

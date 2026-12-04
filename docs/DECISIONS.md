@@ -19048,6 +19048,17 @@ lo aprobó el 4 dic.
   desplazar de lado, así que la geometría no pasa de ese ancho: la historia sigue en otro renglón de la misma franja desde
   el cuarto paso de una etapa, la secuencia junta las columnas (y angosta las cajas) con más de tres sistemas, y el modelo
   mide 1000. La letra de 12 no baja de 11. En pantalla el dibujo va a su tamaño natural y se desplaza dentro de su lienzo.
+- **Ninguna línea atraviesa un objeto y ningún rótulo pisa una caja ni se sale del dibujo** (4 dic, con el caso real de
+  Cemaco en `lib/diseno-integracion/__fixtures__/cemaco.json`: la línea Producto–Factura cruzaba el Negocio y su
+  «contiene» tapaba el texto; los títulos de la historia salían con «…»). El modelo elige el acomodo más barato de los
+  objetos en los ocho lugares alrededor del centro (mucho costo si una línea atraviesa una caja, bastante si dos se
+  cruzan, un poco por lo largo: así un objeto queda junto al que se asocia), entero hasta 5 objetos alrededor y por mejoras
+  locales con más, con los últimos acomodos guardados por nombres y asociaciones (el editor redibuja en cada tecla). Cada
+  rótulo se ubica en el primer candidato que no pisa una caja ni otro rótulo, medido por su largo (`cajaDelRotulo`). En
+  la historia el título de un paso usa dos líneas antes de cortar y las cajas de un renglón crecen juntas; el rótulo de
+  una flecha corta va encima, partido en renglones que caben en el hueco (84 px), y el de la vuelta, arriba, pegado a la
+  calle. Si una palabra no cabe en el hueco («actualización»), el rótulo no se corta con «…»: sube encima de las dos cajas
+  (o baja debajo de ellas) con el ancho que necesite.
 - **El PDF del diagnóstico de la empresa no lleva la línea «Fecha · Versión · Estado»** del de un proyecto: ni su editor ni
   su enlace la muestran, y un documento de la empresa no se aprueba (diría «Borrador» para siempre).
 - **Una sección de diagrama sin nada que dibujar no se publica**, ni su título: su `vacia` es la misma función que usa su
@@ -19149,12 +19160,49 @@ historial de versiones, enlace y PDF). El de la empresa (arriba) se queda como e
 Elías, 4 dic: antes de compartir el diseño de la integración, alguien lo recorre sección por sección, deja lo que ve mal
 o lo que falta, y la IA reescribe solo eso. Recomendado, nunca obligatorio: nada se bloquea.
 
-- **El recorrido se arma AL MOSTRARLO y no se guarda** (`lib/recorridos/del-documento.ts`, explicadores del diseño en
-  `lib/diseno-integracion/recorrido.ts`): un paso por sección, en el orden de las pestañas (negocio, después quien
-  integra; la portada en la primera), con una explicación sin IA desde lo que dice hoy (cuántas filas y las primeras, las
-  primeras frases, «7 pasos en 3 etapas; el camino de POS a HubSpot está roto», «6 objetos; el centro es Negocio»…) y lo
-  que le falta al final. Así nunca contradice lo que corrigió CS. Las vacías se dicen vacías (ahí más sirve un
-  comentario); las ocultas y las que pinta el contexto (el cierre) se saltan.
+- **Cada paso EXPLICA, con IA liviana y caché por huella** (corregido el 4 dic, antes de mostrarlo al equipo: la primera
+  versión repetía la sección, «Dice: «…». Chips: HubSpot, ERP… Le falta: …»). Un paso por sección, en el orden de las
+  pestañas (negocio, después quien integra; la portada en la primera); las ocultas y las que pinta el contexto (el cierre)
+  se saltan. La explicación, en 2 a 4 frases simples y a la persona de Smarteam que recorre: qué significa la sección para
+  ESTE cliente, por qué importa y qué conviene revisar o preguntar (`lib/recorridos/explicaciones.ts`).
+  - **Una sola llamada a Haiku** (el vigente, `claude-haiku-4-5-20251001`) al abrir el recorrido, para todas las secciones
+    que hagan falta, con el contenido VIGENTE de cada una y su propósito (label, tip y la guía de la definición, cuyos
+    ejemplos son de otros clientes). Las reglas: solo lo que la sección dice y lo que le falta, sin inventar ni
+    contradecir, sin enumerarla, tuteo. Ruta `POST /api/projects/[projectId]/artefactos/[canvasId]/recorrido`
+    (`lib/artefactos/recorrido-server.ts`): acceso al proyecto y la celda `asistente.read` (la de leer un documento con la
+    IA; el registro no tiene una de lectura por tipo, y la de generar dejaría sin explicación a quien solo revisa), la
+    copia por proyecto e id (404 la de otro), cuerpo con Zod.
+  - **Lo que viaja de cada sección es un RESUMEN si tiene estructura** (corregido el 4 dic, revisión: el JSON crudo se
+    cortaba a 3.500 caracteres sin aviso y Haiku veía 2 de las 5 tramas de Cemaco): un renglón por trama (id, nombre,
+    estado, operación, dirección, disparador, participantes, si falla, reglas recortadas y cuántos datos mapea, sin el
+    mensaje de ejemplo), por objeto (nombre, tipo, llave, campos, si es el central) y sus asociaciones, por paso y camino de
+    la historia, y por fila de una tabla (celdas recortadas). Si igual no entra (6.000 caracteres), se corta por elementos
+    enteros y se le dice cuántos hay en total; lo que no tiene forma va en JSON con «(recortado)» si se corta.
+  - **Una respuesta cortada no se pierde entera**: se queda con las explicaciones que llegaron completas (la entrada a
+    medias se descarta; `leerRespuestaDelRecorrido` con `repairTruncatedJson`, que se mudó a `lib/ai/json-cortado.ts`).
+    **El freno**: si la última corrida de una copia falló o dejó secciones sin explicar hace menos de 3 minutos, no se
+    vuelve a llamar (sale lo guardado y el respaldo); vive en la memoria del proceso.
+  - **Caché en la entry `__recorrido` del Json de la copia** (sin DDL), una explicación por sección con la huella de su
+    título y su data (`huellaDeLaSeccion`, JSON canónico, más `VERSION_DEL_RECORRIDO`: cambiar las reglas rehace todo). Se
+    pide solo lo que cambió: una sección que CS editó o que la IA regeneró se vuelve a explicar sola; abrir otra vez no
+    gasta. Al guardar se FUSIONA con lo guardado, releído con la fila bloqueada (dos pedidos cruzados no se borran lo
+    suyo), y solo se quitan las explicaciones de secciones que ya no existen: ocultar y volver a mostrar una no gasta. Se escribe con la fila bloqueada, sin tocar `contentUpdatedAt`; el PUT viejo del canvas no la escribe (se
+    podría dejar un texto cualquiera con la huella buena). Duplicar la copia la lleva: misma huella, misma explicación.
+  - **Medida como todas** (`conContextoDeIA`): `agentSlug` del tipo («artefacto:integration-design») y `origen`
+    «artefactos/recorrido», en `LlmCall`. Sin `AgentRun`: la generación sigue su corrida por el último `AgentRun`
+    «artefacto:*» de la copia y una explicación se confundiría con una generación. Con Cemaco: ~15 mil tokens de entrada,
+    ~2,3 mil de salida, unos US$ 0,027 la primera vez; la segunda, cero.
+  - **El respaldo, sin IA** (`lib/recorridos/del-documento.ts` y `lib/diseno-integracion/recorrido.ts`): se ve apenas
+    abre el paso y lo reemplaza la de la IA cuando llega; queda si la IA falla, tarda más de 45 s o el rol no tiene la
+    celda (`parcial`, sin aviso). Para qué sirve (la primera frase del tip), qué trae en palabras normales («Tiene 6 filas,
+    una por tema…», «Cuenta 7 pasos en 4 etapas, con Ana como persona de ejemplo», «Tiene 5 tramas (T1…T5)… En T1 nadie
+    definió qué pasa si falla») y lo que le falta. Nunca pega el texto de la sección ni dice «Dice:» o «Chips:».
+  - **Nunca contradice lo que corrigió CS**: la pantalla usa la de la IA solo mientras la sección siga como estaba cuando
+    se pidió (la huella de su título y de la data de su bloque, sacada igual en la pantalla y en el servidor,
+    `seccionDeLaFila`); si alguien la edita durante el recorrido, vuelve el respaldo y se pide de nuevo cuando el documento
+    se queda quieto (2,5 s; el servidor rehace solo esa). Antes de pedir, la pantalla espera los guardados en vuelo
+    (`flushPending`) y manda la huella de lo que ve: una sección que en la base dice otra cosa no se explica ni se paga
+    (`desfasadas`, se queda el respaldo).
 - **Es un panel fijo, no el globo de React Joyride** (`components/recorridos/RecorridoDelDocumento.tsx`): una sección
   del documento suele ser más alta que la pantalla y el globo pegado a ella quedaba cortado o tapándola, y el velo no deja
   leer mientras se escribe. El panel va abajo a la derecha, cambia de pestaña solo, desplaza y marca la sección. Teclado:
