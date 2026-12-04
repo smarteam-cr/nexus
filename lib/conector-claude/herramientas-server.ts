@@ -1,9 +1,11 @@
 /**
- * lib/conector-claude/herramientas-server.ts — lo que el Claude de una persona puede LEER de Nexus (fase 0 del conector,
- * docs/plan-conector-claude.md › 2.4). SERVER-ONLY.
+ * lib/conector-claude/herramientas-server.ts — lo que el Claude de una persona puede LEER de Nexus: las cuentas, su
+ * memoria y sus reuniones (fase 0 y fase 1 del conector, docs/plan-conector-claude.md › 2.4). SERVER-ONLY.
  *
- * Cuatro lecturas: buscar una cuenta, lo que Nexus sabe de ella, sus reuniones y una reunión por partes. Cada una
- * recibe la persona (su contexto de operación) y nada más: la ruta (app/api/mcp/route.ts) solo traduce.
+ * Seis lecturas: buscar una cuenta, lo que Nexus sabe de ella, sus reuniones, buscar en lo que se dijo, una reunión por
+ * partes y verificar una cita. Los documentos están en ./documentos-server.ts; las tareas, la preventa, los negocios y
+ * las personas en ./cuenta-server.ts; el orden en que se ofrecen, en ./registro-server.ts. Cada una recibe la persona
+ * (su contexto de operación) y nada más: la ruta (app/api/mcp/route.ts) solo traduce.
  *
  * ⛔ Invariante 1, y las reglas del plan (2.7):
  *  - Una cuenta por llamada, verificada en cada una con `exigirCliente` (la misma regla que `requireAccessToClient`). Las
@@ -27,57 +29,27 @@ import { clasesDeTextoDeLasReuniones } from "@/lib/sessions/clase-de-texto-serve
 import type { ClaseDeTexto } from "@/lib/sessions/tiene-texto";
 import { esReunionDePuertasAdentro } from "@/lib/sessions/candidatas-internas";
 import { dominiosDeLaCasa } from "@/lib/sessions/reuniones-para-seguimiento";
+import { comprimirConversacion } from "@/lib/sessions/conversacion";
 import { resumenDeReunion } from "@/lib/contexto/material-cronograma";
+import { buscarEnReunionesDe } from "@/lib/busqueda/buscar-server";
+import { ubicarLaCita } from "@/lib/chat-de-nexus/respuesta";
 import { proyectoNavegableWhere } from "@/lib/projects/scope";
-import { diaDeCostaRica } from "@/lib/notas/reglas";
-import { ErrorDeOperacion, exigirCliente, type ContextoDeNexus } from "@/lib/operaciones/contexto-server";
+import { can } from "@/lib/auth/permissions/engine";
+import { TAMANO_DE_PARTE, TIPO, definir, dia, idDeCuenta, laCuenta, noExiste, sinTildes } from "./base-server";
 
-/** Lo que responde una cuenta que no ve, o una reunión o un proyecto que no es de esa cuenta. */
-export const NO_EXISTE = "No existe.";
+export { NO_EXISTE, TAMANO_DE_PARTE, type Herramienta, type Resultado } from "./base-server";
 
 export const TOPE_DE_CUENTAS = 20;
 export const TOPE_DE_REUNIONES = 20;
-/** Una parte de la transcripción: unos 5.000 tokens. */
-export const TAMANO_DE_PARTE = 20_000;
+export const TOPE_DE_LA_BUSQUEDA = 20;
 
-export type Resultado = { ok: true; datos: Record<string, unknown> } | { ok: false; texto: string };
-
-export interface Herramienta<S extends z.ZodType> {
-  nombre: string;
-  titulo: string;
-  descripcion: string;
-  entrada: S;
-  leer(ctx: ContextoDeNexus, e: z.output<S>): Promise<Resultado>;
-}
-
-const definir = <S extends z.ZodType>(h: Herramienta<S>) => h;
-const noExiste = (): Resultado => ({ ok: false, texto: NO_EXISTE });
-/** El día de la reunión en Costa Rica: una de las 18:30 del lunes es del lunes, no del martes. */
-const dia = (d: Date | null | undefined) => (d ? diaDeCostaRica(d) : null);
 const TEXTO: Record<ClaseDeTexto, string> = { transcripcion: "transcripción", solo_notas: "solo notas", nada: "nada" };
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-const TIPO: Record<string, string> = { CLIENTE: "cartera", PROSPECTO: "prospecto", ALIADO: "aliado" };
-const idDeCuenta = z.string().trim().min(1).max(60).describe("El id de la cuenta, tal como lo da buscar_cuenta.");
-
-interface Cuenta {
-  id: string;
-  nombre: string;
-  tipo: string;
-}
-
-/** La cuenta, si la persona la ve y no es de Smarteam; si no, null (y la herramienta responde «No existe.»). */
-async function laCuenta(ctx: ContextoDeNexus, clientId: string): Promise<Cuenta | null> {
-  try {
-    await exigirCliente(ctx, clientId);
-  } catch (e) {
-    if (e instanceof ErrorDeOperacion && e.status === 403) return null;
-    throw e;
-  }
-  const e = (await ctx.extras.clientes()).porId.get(clientId);
-  if (!e || e.kind === "INTERNO") return null;
-  return { id: e.id, nombre: e.nombre, tipo: TIPO[e.kind] ?? e.kind.toLowerCase() };
-}
+/**
+ * ⛔ El filtro de una reunión de ESTA cuenta, por la regla única de pertenencia (`whereBelongsToClient`), con los mismos
+ * cortes que el chokepoint: que ya ocurrió y que no es una cancelada sin texto. Una reunión que no lo pasa no existe.
+ */
+const deLaCuenta = (clientId: string, ahora: Date) => ({ ...whereBelongsToClient(clientId), date: { lte: ahora }, AND: [NO_ES_CANCELADA_SIN_TEXTO] });
 
 export const BUSCAR_CUENTA = definir({
   nombre: "buscar_cuenta",
@@ -121,9 +93,10 @@ export const BUSCAR_CUENTA = definir({
 
 export const MEMORIA_DE_LA_CUENTA = definir({
   nombre: "memoria_de_la_cuenta",
+  leeLaMemoria: true,
   titulo: "Lo que Nexus sabe de una cuenta",
   descripcion:
-    "Lo que Nexus ya sabe de una cuenta: la ficha (lo confirmado y lo propuesto), las personas, los procesos, la historia de sus proyectos, lo fuera de alcance, lo aprendido en la preventa y lo que dejaron las reuniones. Con un proyecto, lo de ese proyecto: lo que dejó cada reunión, los compromisos abiertos, las desviaciones del cronograma y los resultados. También lista los proyectos con su id.",
+    "Lo que Nexus ya sabe de una cuenta, con más detalle que un resumen: la ficha (lo confirmado y lo propuesto), las personas, los procesos, la historia de sus proyectos, lo fuera de alcance, lo aprendido en la preventa y lo que dejaron las reuniones. Con un proyecto, lo de ese proyecto: lo que dejó cada reunión, los compromisos abiertos, las desviaciones del cronograma y los resultados. También lista los proyectos con su id.",
   entrada: z.object({
     cuenta: idDeCuenta,
     proyecto: z.string().trim().min(1).max(60).optional().describe("El id de un proyecto de esa cuenta (sale de la lista de proyectos de esta misma herramienta)."),
@@ -146,7 +119,9 @@ export const MEMORIA_DE_LA_CUENTA = definir({
       proyecto = { id: p.id, nombre: p.name };
       texto = (await memoriaDelProyecto(p.id, { lector: "conector" })).texto;
     } else {
-      texto = (await memoriaDeLaCuenta(c.id, { lector: "conector" })).texto;
+      // Lo de la preventa (lo aprendido y lo que anotó el equipo en ella), solo con su permiso: como la herramienta «preventa».
+      const sinPreventa = !(await can(ctx.persona, "preventa", "read"));
+      texto = (await memoriaDeLaCuenta(c.id, { lector: "conector", ...(sinPreventa ? { sinPartes: ["preventa", "equipo"] } : {}) })).texto;
     }
     return {
       ok: true,
@@ -177,7 +152,7 @@ export const REUNIONES = definir({
     // ⛔ Por la regla única de pertenencia: solo las reuniones de esta cuenta, que ya ocurrieron y no son una cancelada sin
     // texto (los mismos cortes que el chokepoint, getClientSessions).
     const filas = await prisma.firefliesSession.findMany({
-      where: { ...whereBelongsToClient(c.id), date: { lte: ahora }, AND: [NO_ES_CANCELADA_SIN_TEXTO] },
+      where: deLaCuenta(c.id, ahora),
       // El id desempata: dos reuniones a la misma hora no se repiten ni se pierden al pasar de página.
       orderBy: [{ date: "desc" }, { id: "desc" }],
       skip: saltar,
@@ -223,7 +198,7 @@ export const LEER_REUNION = definir({
     const ahora = ctx.ahora;
     // ⛔ Por la regla única: una reunión de otra cuenta, futura o cancelada sin texto no existe para esta.
     const f = await prisma.firefliesSession.findFirst({
-      where: { id: e.reunion, ...whereBelongsToClient(c.id), date: { lte: ahora }, AND: [NO_ES_CANCELADA_SIN_TEXTO] },
+      where: { id: e.reunion, ...deLaCuenta(c.id, ahora) },
       select: {
         id: true,
         title: true,
@@ -261,11 +236,91 @@ export const LEER_REUNION = definir({
   },
 });
 
-/** Las lecturas del conector, en el orden en que se ofrecen. */
-export const HERRAMIENTAS_DEL_CONECTOR = [BUSCAR_CUENTA, MEMORIA_DE_LA_CUENTA, REUNIONES, LEER_REUNION] as const;
+export const BUSCAR_EN_REUNIONES = definir({
+  nombre: "buscar_en_reuniones",
+  titulo: "Buscar en lo que se dijo en las reuniones",
+  descripcion:
+    "Busca palabras sueltas o «una frase entre comillas» en lo que se dijo en las reuniones de una cuenta (las que tienen transcripción). Devuelve los turnos que más se parecen: lo que se dijo tal cual, quién lo dijo, en qué reunión (su id) y qué día. Úsala antes de leer transcripciones enteras para encontrar algo.",
+  entrada: z.object({
+    cuenta: idDeCuenta,
+    buscar: z.string().trim().min(3, "Busca algo de al menos 3 letras.").max(200).describe("Las palabras o la frase entre comillas."),
+    cuantos: z.number().int().min(1).max(TOPE_DE_LA_BUSQUEDA).optional().describe("Cuántos turnos devolver (12 si no se dice, 20 como mucho)."),
+  }),
+  async leer(ctx, e) {
+    const c = await laCuenta(ctx, e.cuenta);
+    if (!c) return noExiste();
+    // La búsqueda (lib/busqueda) filtra por la misma pertenencia; encima, solo las reuniones que el resto del conector
+    // reconoce (una que movieron al futuro y guarda el texto de antes no sale acá si no sale en `reuniones`).
+    const hallados = await buscarEnReunionesDe(c.id, e.buscar, e.cuantos ?? 12);
+    if (hallados === null) return { ok: false, texto: "La búsqueda en las reuniones todavía no está disponible." };
+    const validas = hallados.length
+      ? new Set(
+          (await prisma.firefliesSession.findMany({ where: { id: { in: [...new Set(hallados.map((h) => h.sessionId))] }, ...deLaCuenta(c.id, ctx.ahora) }, select: { id: true } })).map((f) => f.id),
+        )
+      : new Set<string>();
+    const turnos = hallados.filter((h) => validas.has(h.sessionId));
+    return {
+      ok: true,
+      datos: {
+        cuenta: c,
+        buscado: e.buscar,
+        turnos: turnos.map((h) => ({ reunion: h.sessionId, titulo: h.titulo, dia: dia(new Date(h.fecha)), quien: h.hablante, dijo: h.texto })),
+        ...(turnos.length ? {} : { nota: "No hay nada con eso en las reuniones con transcripción de esta cuenta." }),
+      },
+    };
+  },
+});
 
-/** El resultado como respuesta de una herramienta de MCP: JSON en texto, o el error. */
-export function comoRespuestaDeMcp(r: Resultado): { content: { type: "text"; text: string }[]; isError?: boolean } {
-  if (!r.ok) return { content: [{ type: "text", text: r.texto }], isError: true };
-  return { content: [{ type: "text", text: JSON.stringify(r.datos) }] };
+/** Una reunión de la cuenta, por la regla única; null si no es de ella, no ocurrió o se canceló sin texto. */
+async function laReunion(clientId: string, reunionId: string, ahora: Date) {
+  return prisma.firefliesSession.findFirst({
+    where: { id: reunionId, ...deLaCuenta(clientId, ahora) },
+    select: {
+      id: true,
+      title: true,
+      date: true,
+      participants: true,
+      organizerEmail: true,
+      summary: true,
+      transcript: true,
+      minute: { select: { summary: true, decisions: true, agreements: true, risks: true, status: true } },
+    },
+  });
 }
+
+export const VERIFICAR_CITA = definir({
+  nombre: "verificar_cita",
+  titulo: "Verificar una cita",
+  descripcion:
+    "Dice si una frase está en lo que se dijo en una reunión de la cuenta, palabra por palabra (tolera los «eh» y una frase que la transcripción partió en dos turnos), con la misma vara que usa Nexus. Si está, devuelve quién la dijo y el texto tal como quedó en la transcripción. Úsala antes de citar a alguien.",
+  entrada: z.object({
+    cuenta: idDeCuenta,
+    reunion: z.string().trim().min(1).max(200).describe("El id de la reunión."),
+    cita: z.string().trim().min(8, "La cita es muy corta para verificarla.").max(2_000).describe("La frase, como la vas a citar."),
+  }),
+  async leer(ctx, e) {
+    const c = await laCuenta(ctx, e.cuenta);
+    if (!c) return noExiste();
+    const f = await laReunion(c.id, e.reunion, ctx.ahora);
+    if (!f) return noExiste();
+    const turnos = f.transcript?.trim() ? comprimirConversacion(f.transcript, Number.MAX_SAFE_INTEGER).turnos : [];
+    const notas = resumenDeReunion({ title: f.title, summary: f.summary, minuta: f.minute }).texto;
+    const ubicada = turnos.length
+      ? ubicarLaCita(e.cita, { clave: "R", tipo: "reunion", titulo: f.title, fecha: dia(f.date), turnos: turnos.map((t) => ({ hablante: t.hablante, deQuien: null, texto: t.texto })) })
+      : null;
+    // Sin transcripción (o sin la cita en ella), en las notas de la reunión: ahí no hay quién la dijo.
+    const enLasNotas = !ubicada && notas ? ubicarLaCita(e.cita, { clave: "N", tipo: "tarjetas", titulo: f.title, fecha: dia(f.date), texto: notas }) : null;
+    return {
+      ok: true,
+      datos: {
+        cuenta: c,
+        reunion: { id: f.id, titulo: f.title, dia: dia(f.date) },
+        esta: !!(ubicada || enLasNotas),
+        ...(ubicada ? { donde: "transcripción", quien: ubicada.hablante, textoEnLaReunion: ubicada.texto } : {}),
+        ...(enLasNotas ? { donde: "notas de la reunión", textoEnLaReunion: enLasNotas.texto } : {}),
+        ...(!turnos.length ? { nota: "Esta reunión no tiene transcripción: se buscó solo en sus notas." } : {}),
+      },
+    };
+  },
+});
+

@@ -77,6 +77,7 @@ export const SCOPE_COVERAGE: Record<string, Cobertura> = {
   "lib/nexus-chat/lecturas-server.ts": { modo: "criterio", criterio: "navegable" },
   // El conector de Claude (fase 0): los proyectos de la cuenta que ve el Claude de la persona son los de la ficha.
   "lib/conector-claude/herramientas-server.ts": { modo: "criterio", criterio: "navegable" },
+  "lib/conector-claude/documentos-server.ts": { modo: "criterio", criterio: "navegable" },
   "lib/portfolio/load.ts": { modo: "criterio", criterio: "cartera" },
   "lib/cs/watchdog.ts": { modo: "criterio", criterio: "cartera" },
   // La lectura de una reunión (T2): en la recuperación confirma que el proyecto principal ya vinculado es del dueño.

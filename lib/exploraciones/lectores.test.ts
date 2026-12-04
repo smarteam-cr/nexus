@@ -410,6 +410,16 @@ const CENSO: Record<string, { destino: Destino; motivo: string }> = {
     destino: "ventas",
     motivo: "Reconoce el error de un cambio a la guía (ErrorDeLaGuia) para darle su mensaje a la persona. No lee ninguna exploración.",
   },
+  // El conector de Claude (fase 1, 2026-12-03, docs/plan-conector-claude.md): lo lee una persona del equipo desde su
+  // Claude, solo de las cuentas que ve y con `preventa.read`. Interno, como el chat de la cuenta.
+  "lib/conector-claude/cuenta-server.ts": {
+    destino: "ventas",
+    motivo: "La herramienta «preventa» del conector: las tarjetas, las sesiones de la guía, lo que sabe el equipo y los casos elegidos. Solo lee; quien pregunta tiene preventa.read.",
+  },
+  "lib/conector-claude/documentos-server.ts": {
+    destino: "ventas",
+    motivo: "La herramienta «documento» del conector, tipo la_escala: la FOTO publicada (lo que vio el cliente) y qué respondió. Solo lee, nunca lo vivo.",
+  },
   "lib/nexus-chat/turno-server.ts": {
     destino: "ventas",
     motivo: "El chat de la cuenta abierto desde la guía: suma la guía de la próxima sesión al mensaje de ese turno. Chat interno.",

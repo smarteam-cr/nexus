@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { COOKIE_VER_COMO, MENSAJE_SOLO_LECTURA, bloqueaEscritura } from "@/lib/auth/ver-como";
 import { destinoTrasLogin } from "@/lib/auth/destino-tras-login";
+import { COOKIE_DEL_PEDIDO, RUTA_DE_LA_COOKIE, VIDA_DEL_PEDIDO_S, pedidoGuardado } from "@/lib/conector-claude/pedido-guardado";
 
 // Rutas públicas exactas
 //   - /sw.js → Service Worker de notificaciones (asset público, sin secretos). Debe servirse
@@ -23,7 +24,22 @@ import { destinoTrasLogin } from "@/lib/auth/destino-tras-login";
 //     verifica la firma v3 con el secreto de la app ANTES de guardar nada (lib/hubspot/webhooks.ts).
 //   - /api/mcp → Nexus como conector de Claude (docs/plan-conector-claude.md). Claude no tiene la cookie: la ruta
 //     exige su propio token antes de leer nada (app/api/mcp/route.ts) y sin él responde 401.
-const PUBLIC_PATHS = ["/", "/sw.js", "/api/health", "/api/hubspot/webhooks", "/api/mcp"];
+//   - La puerta OAuth del conector (fase 1, lib/conector-claude/oauth.ts): los metadatos (RFC 9728 y 8414), el registro
+//     cerrado, el canje y la revocación. Claude no tiene la cookie: el canje se autentica con el código y PKCE, o con el
+//     refresh_token. `/oauth/authorize` (la pantalla de permiso) y su decisión SÍ piden el login (abajo).
+const PUBLIC_PATHS = [
+  "/",
+  "/sw.js",
+  "/api/health",
+  "/api/hubspot/webhooks",
+  "/api/mcp",
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-protected-resource/api/mcp",
+  "/.well-known/oauth-authorization-server",
+  "/oauth/register",
+  "/oauth/token",
+  "/oauth/revoke",
+];
 
 // Prefijos siempre públicos:
 //   - /api/auth/hubspot/*  → flujo OAuth HubSpot (integración, no auth de usuario)
@@ -106,9 +122,22 @@ export async function middleware(request: NextRequest) {
   // Al login, recordando a dónde iba (2026-11-19, el QR de una trivia): tras iniciar sesión vuelve ahí. Solo pantallas
   // (GET fuera de /api) y solo rutas de esta app (lib/auth/destino-tras-login.ts).
   const login = new URL("/", request.url);
-  const destino = request.method === "GET" ? destinoTrasLogin(pathname) : null;
+  // El pedido del conector de Claude viaja en los parámetros, que el login no recuerda: se guardan en una cookie corta y
+  // /oauth/continue los trae de vuelta (lib/conector-claude/pedido-guardado.ts).
+  const pedidoDeClaude = request.method === "GET" && pathname === "/oauth/authorize" ? pedidoGuardado(request.nextUrl.search) : null;
+  const destino = pedidoDeClaude ? "/oauth/continue" : request.method === "GET" ? destinoTrasLogin(pathname) : null;
   if (destino) login.searchParams.set("next", destino);
-  return NextResponse.redirect(login);
+  const redireccion = NextResponse.redirect(login);
+  if (pedidoDeClaude) {
+    redireccion.cookies.set(COOKIE_DEL_PEDIDO, pedidoDeClaude, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: RUTA_DE_LA_COOKIE,
+      maxAge: VIDA_DEL_PEDIDO_S,
+      secure: process.env.NODE_ENV === "production",
+    });
+  }
+  return redireccion;
 }
 
 export const config = {

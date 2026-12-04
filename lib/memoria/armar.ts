@@ -386,12 +386,21 @@ export interface OpcionesDeLaCuenta {
   proyectoActualId?: string | null;
   /** La pieza del lector (lib/memoria/consumidores.ts): decide la regla de la frontera que va en el encabezado. */
   pieza?: string | null;
+  /** Cuántas veces los topes de siempre (el lector, `escalaDeLosTopes`); 1 si no se dice. */
+  escala?: number;
+}
+
+/** Los topes en caracteres por parte, por `escala` (el conector de Claude lee más que un prompt). */
+export function topesDeLasPartes(escala = 1): typeof TOPES_DE_LA_MEMORIA.partes {
+  const T = TOPES_DE_LA_MEMORIA.partes;
+  if (escala === 1) return T;
+  return Object.fromEntries(Object.entries(T).map(([k, v]) => [k, Math.round(v * escala)])) as typeof T;
 }
 
 export function armarMemoriaDeLaCuenta(datos: DatosDeLaCuenta, opts: OpcionesDeLaCuenta): MemoriaArmada {
   const q = queCargar(opts.alcance);
   const sin = new Set(opts.sinPartes ?? []);
-  const T = TOPES_DE_LA_MEMORIA.partes;
+  const T = topesDeLasPartes(opts.escala);
   const todas: ParteArmada[] = [
     {
       clave: "ficha",
@@ -422,7 +431,7 @@ export function armarMemoriaDeLaCuenta(datos: DatosDeLaCuenta, opts: OpcionesDeL
     },
   ];
   const partes = todas.filter((p) => !sin.has(p.clave));
-  return juntar(encabezado(opts.alcance, `De la cuenta «${datos.cliente.nombre}».`, opts.pieza), partes, TOPES_DE_LA_MEMORIA.cuenta);
+  return juntar(encabezado(opts.alcance, `De la cuenta «${datos.cliente.nombre}».`, opts.pieza), partes, Math.round(TOPES_DE_LA_MEMORIA.cuenta * (opts.escala ?? 1)));
 }
 
 // ── La memoria del proyecto ──────────────────────────────────────────────────────────────────
@@ -511,12 +520,14 @@ export interface OpcionesDelProyecto {
   sinPartes?: readonly ClaveDeParte[];
   /** La pieza del lector: decide la regla de la frontera que va en el encabezado. */
   pieza?: string | null;
+  /** Cuántas veces los topes de siempre (el lector, `escalaDeLosTopes`); 1 si no se dice. */
+  escala?: number;
 }
 
 export function armarMemoriaDelProyecto(datos: DatosDelProyecto, opts: OpcionesDelProyecto): MemoriaArmada {
   const q = queCargar(opts.alcance);
   const sin = new Set(opts.sinPartes ?? []);
-  const T = TOPES_DE_LA_MEMORIA.partes;
+  const T = topesDeLasPartes(opts.escala);
   const todas: ParteArmada[] = [
     { clave: "minutas", cuerpo: recortarAlTope(parteDeMinutas(datos, q, new Set(opts.yaLeidas ?? [])), T.minutas) },
     { clave: "compromisos", cuerpo: q.compromisos ? recortarAlTope(parteDeCompromisos(datos), T.compromisos) : "" },
@@ -525,7 +536,7 @@ export function armarMemoriaDelProyecto(datos: DatosDelProyecto, opts: OpcionesD
     { clave: "hechos", cuerpo: q.hechos ? recortarAlTope(parteDeHechos(datos.hechos ?? []), T.hechos) : "" },
   ];
   const partes = todas.filter((p) => !sin.has(p.clave));
-  return juntar(encabezado(opts.alcance, `Del proyecto «${datos.proyecto.nombre}».`, opts.pieza), partes, TOPES_DE_LA_MEMORIA.proyecto);
+  return juntar(encabezado(opts.alcance, `Del proyecto «${datos.proyecto.nombre}».`, opts.pieza), partes, Math.round(TOPES_DE_LA_MEMORIA.proyecto * (opts.escala ?? 1)));
 }
 
 // ── Lo esencial de la cuenta (el pase de cuenta) ─────────────────────────────────────────────

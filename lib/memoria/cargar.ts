@@ -185,7 +185,7 @@ async function leerAuditoria(clientId: string): Promise<AuditoriaDeLaMemoria | n
 async function cargarDatosDeLaCuenta(
   clientId: string,
   q: QueCargar,
-  opts: { proyectoActualId: string | null; sinPartes: ReadonlySet<ClaveDeParte>; alcance: AlcanceDeMemoria; sinNotasDeLaPreventa?: string | null },
+  opts: { proyectoActualId: string | null; sinPartes: ReadonlySet<ClaveDeParte>; alcance: AlcanceDeMemoria; sinNotasDeLaPreventa?: string | null; escala?: number },
 ): Promise<DatosDeLaCuenta | null> {
   const [cliente, procesos, entrega, fueraDeAlcance, preventa, auditoria, hechos, personasYTickets, notasDelEquipo, comunicaciones, compromisosDeLaCuenta, equipo] = await Promise.all([
     seguro(
@@ -210,7 +210,7 @@ async function cargarDatosDeLaCuenta(
     opts.sinPartes.has("historia") ? Promise.resolve(null) : seguro("la entrega publicada", () => leerEntregaPublicada(clientId, opts.proyectoActualId), null),
     q.fueraDeAlcance && !opts.sinPartes.has("fueraDeAlcance") ? seguro("lo fuera de alcance", () => leerFueraDeAlcance(clientId), []) : Promise.resolve([]),
     q.preventa && !opts.sinPartes.has("preventa")
-      ? seguro("lo aprendido en la preventa", () => loAprendidoEnLaPreventa(clientId, { tope: TOPES_DE_LA_MEMORIA.partes.preventa }), null)
+      ? seguro("lo aprendido en la preventa", () => loAprendidoEnLaPreventa(clientId, { tope: Math.round(TOPES_DE_LA_MEMORIA.partes.preventa * (opts.escala ?? 1)) }), null)
       : Promise.resolve(null),
     q.auditoria && !opts.sinPartes.has("auditoria") ? seguro("la auditoría del portal", () => leerAuditoria(clientId), null) : Promise.resolve(null),
     q.hechos && !opts.sinPartes.has("hechos") ? seguro("los hechos de la cuenta", () => leerHechos(clientId, null), []) : Promise.resolve([]),
@@ -308,16 +308,20 @@ export async function memoriaDeLaCuenta(
   /**
    * `sinNotasDeLaPreventa` (25 nov): «Ubicar» manda las notas de su preventa aparte, como fuentes que se citan; en «Lo que
    * confirmó el equipo» van solo las de las otras preventas de la empresa.
+   * `sinPartes` (3 dic): lo que ESTA persona no puede leer, encima de lo que el lector ya excluye (el conector de Claude
+   * saca lo de la preventa a quien no tiene `preventa.read`).
    */
-  opts: { lector: LectorDeMemoria; projectId?: string | null; tambienLeer?: readonly ClaveDeParte[]; sinNotasDeLaPreventa?: string | null },
+  opts: { lector: LectorDeMemoria; projectId?: string | null; tambienLeer?: readonly ClaveDeParte[]; sinNotasDeLaPreventa?: string | null; sinPartes?: readonly ClaveDeParte[] },
 ): Promise<MemoriaArmada> {
   const c = consumidorDeLaMemoria(opts.lector);
   const sinPartes = partesExcluidas(c.sinPartes, opts.tambienLeer);
+  for (const p of opts.sinPartes ?? []) sinPartes.add(p);
   const datos = await cargarDatosDeLaCuenta(clientId, queCargar(c.alcance), {
     proyectoActualId: opts.projectId ?? null,
     sinPartes,
     alcance: c.alcance,
     sinNotasDeLaPreventa: opts.sinNotasDeLaPreventa ?? null,
+    escala: c.escalaDeLosTopes,
   });
   if (!datos) return VACIA;
   return armarMemoriaDeLaCuenta(datos, {
@@ -326,6 +330,7 @@ export async function memoriaDeLaCuenta(
     sinPartes: [...sinPartes],
     proyectoActualId: opts.projectId ?? null,
     pieza: c.pieza,
+    escala: c.escalaDeLosTopes,
   });
 }
 
@@ -449,7 +454,7 @@ export async function memoriaDelProyecto(
   ]);
   return armarMemoriaDelProyecto(
     { proyecto: { nombre: proyecto.name }, reuniones, compromisos, desviaciones, resultados, hechos },
-    { alcance: c.alcance, yaLeidas: opts.yaLeidas, sinPartes: [...sin], pieza: c.pieza },
+    { alcance: c.alcance, yaLeidas: opts.yaLeidas, sinPartes: [...sin], pieza: c.pieza, escala: c.escalaDeLosTopes },
   );
 }
 

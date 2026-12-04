@@ -2625,8 +2625,72 @@ model AppUser {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
+  conexionesDeClaude  ConexionDeClaude[] // las conexiones de su Claude con Nexus (el conector, fase 1)
+  llamadasDelConector LlamadaDelConector[]
+
   @@index([email])
   @@index([authUserId])
+}
+
+// ─── El conector de Claude (fase 1, docs/plan-conector-claude.md › 2.2) ─────────
+// La puerta OAuth propia de Nexus: el Claude de una persona entra con el login de Google de siempre y Nexus le da sus
+// propios tokens. SQL: scripts/sql/2026-12-03-conector-de-claude.sql (aditivo, con RLS).
+
+/// Una conexión del Claude de una persona con Nexus. Nace al «Permitir» con un código de un solo uso (60 s, atado a
+/// PKCE) y, al canjearlo, guarda la huella (sha256) del token de acceso (1 hora) y del de refresco (30 días, se renueva
+/// en cada uso). Nunca un token en claro. Cortarla (`cortadaEn`) hace que la próxima llamada responda 401.
+model ConexionDeClaude {
+  id                     String               @id @default(cuid())
+  appUserId              String // la persona, por su id (nunca por el correo)
+  appUser                AppUser              @relation(fields: [appUserId], references: [id], onDelete: Cascade)
+  /// El `client_id` de OAuth: la identidad publicada de Claude (una URL) o el que dio el registro
+  clienteOAuth           String
+  /// Desde dónde se conectó, lo que se muestra: «Claude» o «Claude Code»
+  aplicacion             String
+  redirectUri            String
+  alcances               String[]
+  /// El recurso para el que se emitió el token (la dirección de /api/mcp): un token de otro recurso no entra
+  recurso                String
+  codigoHuella           String?              @unique
+  codigoVence            DateTime?
+  /// El code_challenge (S256) del pedido: el canje exige su code_verifier
+  codeChallenge          String?
+  accesoHuella           String?              @unique
+  accesoVence            DateTime?
+  refrescoHuella         String?              @unique
+  refrescoVence          DateTime?
+  /// Las huellas de los refrescos ya usados, la más nueva primero (hasta 1.000): uno que vuelve es un token robado
+  refrescosUsados        String[]             @default([])
+  refrescadaEn           DateTime?
+  ultimoUsoEn            DateTime?
+  cortadaEn              DateTime?
+  cortadaPorEmail        String? // quién la cortó
+  createdAt              DateTime             @default(now())
+  llamadas               LlamadaDelConector[]
+
+  @@index([appUserId, createdAt])
+  @@index([refrescosUsados], type: Gin)
+}
+
+/// Una llamada a una herramienta del conector: quién, qué herramienta, qué cuenta pidió, cuándo y cuánto devolvió. Sin
+/// el contenido. Sirve para los topes por persona y para medir el piloto.
+model LlamadaDelConector {
+  id           String            @id @default(cuid())
+  conexionId   String? // nullable porque el token de prueba de la base local no tiene conexión
+  conexion     ConexionDeClaude? @relation(fields: [conexionId], references: [id], onDelete: Cascade)
+  appUserId    String
+  appUser      AppUser           @relation(fields: [appUserId], references: [id], onDelete: Cascade)
+  herramienta  String
+  /// El id de cuenta que pidió Claude, tal cual (puede ser una que no ve: por eso no es una clave foránea)
+  cuentaPedida String?
+  /// ok · no_existe · error · tope
+  resultado    String
+  caracteres   Int
+  ms           Int
+  createdAt    DateTime          @default(now())
+
+  @@index([appUserId, createdAt])
+  @@index([conexionId, createdAt])
 }
 
 enum AppUserKind {
