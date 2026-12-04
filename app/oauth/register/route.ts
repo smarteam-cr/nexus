@@ -17,7 +17,12 @@ export async function POST(req: Request) {
     return json({ error: "invalid_client_metadata", error_description: "El cuerpo tiene que ser JSON." }, 400);
   }
   const r = registrarCliente(cuerpo);
-  if (!r.ok) return json({ error: r.error, error_description: r.descripcion }, 400);
+  if (!r.ok) {
+    // Para diagnosticar desde el servidor qué manda el cliente (las direcciones de vuelta son públicas).
+    const vueltas = cuerpo && typeof cuerpo === "object" ? (cuerpo as { redirect_uris?: unknown }).redirect_uris : null;
+    console.warn(`[conector] registro rechazado (${r.error}): redirect_uris=${JSON.stringify(vueltas)?.slice(0, 300)}`);
+    return json({ error: r.error, error_description: r.descripcion }, 400);
+  }
   return json(
     {
       client_id: r.clientId,

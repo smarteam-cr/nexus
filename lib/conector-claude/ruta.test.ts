@@ -20,7 +20,7 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
-import { POST } from "@/app/api/mcp/route";
+import { GET, POST } from "@/app/api/mcp/route";
 
 const TOKEN = "t".repeat(48);
 const LOCAL = "postgresql://postgres:postgres@localhost:5433/nexus_local";
@@ -40,6 +40,23 @@ function pedirLasHerramientas(token?: string) {
     }),
   );
 }
+
+describe("⛔ la dirección abierta en el navegador", () => {
+  const conAccept = (accept: string) => GET(new Request("https://nexus.smarteamcr.com/api/mcp", { headers: { Accept: accept } }));
+
+  it("una persona con el navegador ve la página, no un 401 vacío", async () => {
+    const r = await conAccept("text/html,application/xhtml+xml,*/*;q=0.8");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("text/html");
+    expect(await r.text()).toContain("Agregar conector personalizado");
+  });
+
+  it("⛔ Claude (el GET del stream) sigue recibiendo el 401 con la dirección de los metadatos", async () => {
+    const r = await conAccept("application/json, text/event-stream");
+    expect(r.status).toBe(401);
+    expect(r.headers.get("www-authenticate")).toContain("resource_metadata=");
+  });
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

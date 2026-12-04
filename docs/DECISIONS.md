@@ -17479,6 +17479,14 @@ revirtió.
     del portal: el kickoff, su foto sin lo oculto (por id o clave); la planificación y la entrega, su foto sin las
     secciones ocultas del canvas; el diagnóstico, la última versión presentada; el desarrollo, en vivo lo confirmado; la
     propuesta y La escala, solo con su enlace vigente (y La escala, si se le muestra al cliente).
+  - **La identidad de claude.ai que no se puede bajar se acepta, solo con la vuelta de claude.ai** (4 dic). La
+    documentación de Claude no publica la dirección de la identidad de claude.ai, y Cloudflare le pone un desafío de
+    navegador a un pedido de servidor en claude.ai fuera de las rutas conocidas. Si el documento de un dominio de
+    Anthropic (claude.ai, claude.com, anthropic.com) no se puede bajar, se acepta solo con las vueltas de Claude en la
+    nube. *Por qué:* el código va al servidor de Claude y a ningún otro lado; la seguridad la da la vuelta, no el
+    documento. Una vuelta local (Claude Code) sí exige el documento, y uno que se bajó y no cuadra se rechaza.
+  - **La dirección del conector abierta en el navegador muestra qué es y cómo se agrega** (4 dic): a un GET que pide
+    HTML sin token. Claude (POST, o el GET del stream) sigue por el servidor MCP. Sin datos de nadie.
 
 ## El Resumen con mejor criterio: el problema que cruza equipos, cada equipo con su peso y la cuenta con tus cifras (2026-11-24)
 

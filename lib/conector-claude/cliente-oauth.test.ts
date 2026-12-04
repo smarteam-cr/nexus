@@ -42,18 +42,41 @@ describe("⛔ la identidad publicada de Claude", () => {
     expect(await clienteConocido(CIMD)).toBeNull();
   });
 
-  it("un documento que dice otro id, un error o algo que no es JSON: null", async () => {
+  it("un documento que se bajó y no cuadra (otro id, JSON roto): null", async () => {
     vi.stubGlobal("fetch", responder(JSON.stringify({ ...DOC, client_id: "https://claude.ai/otro" })));
     expect(await clienteConocido(CIMD)).toBeNull();
     olvidarLosClientes();
-    vi.stubGlobal("fetch", responder("no es json"));
+    vi.stubGlobal("fetch", responder("{ esto no es json"));
     expect(await clienteConocido(CIMD)).toBeNull();
+  });
+
+  it("si el cuerpo se corta a la mitad, no revienta: no se pudo", async () => {
+    const roto = new ReadableStream({ start: (c) => c.error(new Error("se cortó")) });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(roto, { status: 200, headers: { "Content-Type": "application/json" } })));
+    expect(await clienteConocido(CIMD)).toMatchObject({ sinDocumento: true });
+  });
+
+  it("⛔ si no se pudo bajar (desafío de Cloudflare, error, caído), solo con la vuelta de claude.ai, nunca una local", async () => {
+    const soloLaNube = { clientId: CIMD, vueltas: ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"], sinDocumento: true };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<!DOCTYPE html><title>Just a moment...</title>", { status: 403, headers: { "Content-Type": "text/html" } })));
+    expect(await clienteConocido(CIMD)).toEqual(soloLaNube);
     olvidarLosClientes();
-    vi.stubGlobal("fetch", responder("{}", 404));
-    expect(await clienteConocido(CIMD)).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html></html>", { status: 200, headers: { "Content-Type": "text/html" } })));
+    expect(await clienteConocido(CIMD)).toEqual(soloLaNube);
     olvidarLosClientes();
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("redirect"))));
-    expect(await clienteConocido(CIMD)).toBeNull();
+    const c = await clienteConocido(CIMD);
+    expect(c).toEqual(soloLaNube);
+    // Con eso, una vuelta local no pasa (validarPedido mira que esté entre las declaradas).
+    expect(c?.vueltas.some((v) => v.startsWith("http://localhost"))).toBe(false);
+  });
+
+  it("anthropic.com también es de Claude; un parecido no", async () => {
+    const f = responder("{}", 404);
+    vi.stubGlobal("fetch", f);
+    expect(await clienteConocido("https://api.anthropic.com/oauth/client.json")).toMatchObject({ clientId: "https://api.anthropic.com/oauth/client.json" });
+    expect(await clienteConocido("https://evilclaude.ai/x.json")).toBeNull();
+    expect(await clienteConocido("https://claude.ai.evil.example/x.json")).toBeNull();
   });
 
   it("los dos ids del registro no bajan nada", async () => {
