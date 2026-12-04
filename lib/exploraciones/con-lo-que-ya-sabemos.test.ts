@@ -315,13 +315,16 @@ describe("lo que cazó la revisión del 24 nov", () => {
     expect(sugeridas.indexOf("guardAccessToClient(fila.clientId)")).toBeLessThan(sugeridas.indexOf("reunionesDeTrabajoSugeridas("));
   });
 
-  it("⛔ la marca de reunión de trabajo se pone solo en la preventa de un cliente y en una que ya pasó, y solo ahí se lee", () => {
+  /* La cuenta (4 dic, etapa A del diseño de la integración) también lee la marca: todas sus reuniones son de trabajo
+     (`transcripcionesDeLaEmpresa`), y nadie la pone a mano ahí. */
+  it("⛔ la marca de reunión de trabajo se pone solo en la preventa de un cliente y en una que ya pasó, y solo ahí y en la cuenta se lee", () => {
     const ruta = leer("app", "api", "sales", "exploraciones", "[id]", "sesiones", "route.ts");
     expect(ruta).toMatch(/const deTrabajo = !!c\.deLoQueYaSabemos && c\.tipo === "pasada" && !lectura\.fila\.projectId && partirDeLoQueYaSabemos\(lectura\.fila\.client\.kind\)/);
     const fuentes = leer("lib", "exploraciones", "fuentes.ts");
     expect(fuentes).toMatch(/const deTrabajo = !opts\.projectId && armadas\.corte\.esCliente \? clavesDeTrabajo\(pestanas\) : new Set<string>\(\)/);
     const resumen = leer("lib", "exploraciones", "resumen-de-la-escala-server.ts");
-    expect(resumen).toMatch(/const conMarcas = !fila\.projectId && partirDeLoQueYaSabemos\(fila\.client\.kind\)/);
+    expect(resumen).toMatch(/const conMarcas = !!fila\.projectId \|\| partirDeLoQueYaSabemos\(fila\.client\.kind\)/);
+    expect(fuentes).toMatch(/reuniones\.push\(\{ fuente: id, etiqueta, deTrabajo: true \}\)/);
   });
 
   it("⛔ la página del cliente nombra las reuniones de trabajo aparte (D4), en una celda, y las áreas sin «exploradas»", () => {

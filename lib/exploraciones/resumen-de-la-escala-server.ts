@@ -59,7 +59,8 @@ import { generarDescripcionesDeLaEscala } from "./descripcion-de-la-escala-serve
 import { EQUIPOS, type ClaveDeEquipo } from "./equipos";
 import { areasDeLaPagina, resultadosDeLaEscala, type ResultadoDeUnArea } from "./escala-para-el-cliente";
 import { leerContenido } from "./esquemas";
-import { reunionesDeLaExploracion, transcripcionesDeLaExploracion } from "./fuentes";
+import { reunionesDeLaExploracion, transcripcionesDeLaEmpresa, transcripcionesDeLaExploracion } from "./fuentes";
+import { reunionesElegidasDeLaEmpresa } from "./escala-de-la-cuenta";
 import { guardarAlRehacer } from "./versiones-del-resumen-server";
 import { leerLoLeido } from "./lo-leido";
 import { perdidaDeLaEscala, perdidaParaElAgente } from "./perdida-de-la-escala";
@@ -232,16 +233,25 @@ export async function loQueLeeElResumen(l: Extract<Lectura, { ok: true }>, ahora
     fuera: estado.contenido.fuera,
     elegidas: estado.contenido.reunionesElegidas,
   };
-  // ⛔ Invariante 1: las dos pasan por el chokepoint de sesiones de ESTA empresa.
-  const [conTexto, todas] = await Promise.all([
-    transcripcionesDeLaExploracion(
-      deLaFila,
-      // Sin lugar para los equipos que el cliente no ve: sus reuniones no se leen (revisión del 24 nov).
-      { cuantas: MAX_REUNIONES, caracteres: TOPE_DE_UNA * 2, porEquipo: REUNIONES_POR_EQUIPO, sinLugar: equiposQueNoVe(l.deLasAreas.map((x) => x.resultado.areaId)) },
-      ahora,
-    ),
-    reunionesDeLaExploracion(deLaFila, ahora),
-  ]);
+  /* ⛔ Invariante 1: las dos pasan por el chokepoint de sesiones de ESTA empresa.
+     La escala de la CUENTA (`leer` solo deja pasar, con proyecto, la del contenedor «Información del cliente») no tiene
+     sesiones: lee las reuniones de la empresa, como ya hacía la ubicación (4 dic, etapa A del diseño de la integración;
+     antes respondía 409 siempre y en producción nunca se generó un Resumen desde la ficha). */
+  const [conTexto, todas] = fila.projectId
+    ? await reunionesElegidasDeLaEmpresa(fila.clientId)
+        .then((elegidas) =>
+          transcripcionesDeLaEmpresa(fila.clientId, { cuantas: MAX_REUNIONES, caracteres: TOPE_DE_UNA * 2, elegidas, fuera: estado.contenido.fuera }, ahora),
+        )
+        .then((r) => [r, r.todas] as const)
+    : await Promise.all([
+        transcripcionesDeLaExploracion(
+          deLaFila,
+          // Sin lugar para los equipos que el cliente no ve: sus reuniones no se leen (revisión del 24 nov).
+          { cuantas: MAX_REUNIONES, caracteres: TOPE_DE_UNA * 2, porEquipo: REUNIONES_POR_EQUIPO, sinLugar: equiposQueNoVe(l.deLasAreas.map((x) => x.resultado.areaId)) },
+          ahora,
+        ),
+        reunionesDeLaExploracion(deLaFila, ahora),
+      ]);
   const fuera = new Set(estado.contenido.fuera ?? []);
   /* Una sesión es una reunión que pasó y en la que se conversó: no un documento subido a mano, ni una de Meet sin texto
      o cortada (revisión del 9 nov: un PDF contaba como sesión y una reunión vacía sumaba la hora del evento). */
@@ -319,8 +329,10 @@ export async function loQueLeeElResumen(l: Extract<Lectura, { ok: true }>, ahora
   /* Una reunión de trabajo (24 nov, la preventa de un cliente): la que la exploración marcó así al leerla, o la de una sesión
      marcada. Cuenta, pesa menos y «Lo que hicimos» la nombra aparte (D4). */
   const deTrabajoDeLaFuente = new Map(conTexto.reuniones.map((r, i) => [conTexto.sesiones[i], !!r.deTrabajo]));
-  // La marca vale solo en la preventa de un cliente (posicionar.ts › `partirDeLoQueYaSabemos`); en otro lado se ignora.
-  const conMarcas = !fila.projectId && partirDeLoQueYaSabemos(fila.client.kind);
+  // La marca vale en la preventa de un cliente (posicionar.ts › `partirDeLoQueYaSabemos`) y en la cuenta; en otro lado se ignora.
+  /* La cuenta (4 dic) también: no tiene sesiones de diagnóstico, todas sus reuniones son de trabajo (las marca
+     `transcripcionesDeLaEmpresa`) y «Lo que hicimos» no las cuenta como sesiones de diagnóstico. */
+  const conMarcas = !!fila.projectId || partirDeLoQueYaSabemos(fila.client.kind);
   const esDeTrabajo = (r: (typeof hechas)[number]): boolean => conMarcas && (deTrabajoDeLaFuente.get(r.id) ?? !!sesionDe(r)?.deLoQueYaSabemos);
   const duracion = new Map(filas.map((f) => [f.id, minutosDeLaReunion(f)]));
   const sesiones: SesionHecha[] = hechas
@@ -517,7 +529,9 @@ export async function ultimaTerminadaDelResumen(exploracionId: string): Promise<
  * la preventa de un cliente el camino es sumar reuniones de trabajo (Nexus sugiere cuáles).
  */
 export function sinReunionesParaElResumen(fila: { projectId: string | null; client: { kind: string } }): string {
-  if (fila.projectId) return "Ninguna sesión de esta escala tiene transcripción todavía: el Resumen sale de lo que se habló en ellas.";
+  // La de la cuenta (la única con proyecto que llega acá) lee las reuniones de la empresa, no sesiones (4 dic).
+  if (fila.projectId)
+    return "La empresa no tiene reuniones con transcripción todavía (las de puertas adentro no cuentan): el Resumen sale de lo que se habló con el cliente.";
   if (partirDeLoQueYaSabemos(fila.client.kind))
     return "Ninguna sesión tiene transcripción todavía: suma reuniones de trabajo con «+ Agregar sesión» (Nexus sugiere cuáles) y el Resumen sale de lo que se habló en ellas.";
   return "Ninguna sesión de esta preventa tiene transcripción todavía: el Resumen sale de lo que se habló en ellas.";

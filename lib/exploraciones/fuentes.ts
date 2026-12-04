@@ -1171,6 +1171,79 @@ export async function transcripcionesDeLaExploracion(
 }
 
 /**
+ * Las reuniones de la EMPRESA que lee el Resumen del Diagnóstico de rendimiento de la CUENTA (4 dic, etapa A del diseño de
+ * la integración). La escala de la ficha no tiene sesiones (DECISIONS «Una sola escala»), así que el Resumen lee las mismas
+ * reuniones que ya lee la ubicación (`reunionesEnResumen`), pero con su transcripción: primero las que alguien eligió en una
+ * sesión de cualquier exploración de la empresa (`elegidas`, la más nueva primero, hasta la MITAD de los lugares, la misma
+ * regla que `reunionesEnResumen`: la otra mitad es lo reciente, que dice dónde está la empresa hoy), después las más
+ * recientes. Solo las que tienen TRANSCRIPCIÓN: el Resumen cita solo transcripciones, y una con solo notas le quitaba el
+ * lugar a una que se podía citar (revisión del 4 dic). Sin las de puertas adentro (lo dicho entre el equipo no es palabra
+ * del cliente), sin las sacadas («Fuera»), sin las que casi no tuvieron conversación y sin las que no ocurrieron. ⛔ Invariante #1: los ids salen de `getClientSessions` de ESTA
+ * empresa y recién ahí se lee el texto. Devuelve lo mismo que `transcripcionesDeLaExploracion` (S1…Sn) y, en `todas`, las
+ * leídas como reuniones de la exploración: son las reuniones de trabajo que cuenta «Lo que hicimos».
+ */
+export async function transcripcionesDeLaEmpresa(
+  clientId: string,
+  o: { cuantas: number; caracteres: number; elegidas?: readonly string[]; fuera?: readonly string[] },
+  ahora = new Date(),
+): Promise<{ fuentes: Fuente[]; reuniones: { fuente: string; etiqueta: string; equipo?: ClaveDeEquipo; deTrabajo?: true }[]; sesiones: string[]; todas: ReunionDeLaExploracion[] }> {
+  const vacio = { fuentes: [], reuniones: [], sesiones: [], todas: [] };
+  const fuera = new Set((o.fuera ?? []).filter((k) => k.startsWith("meet:")).map((k) => k.slice(5)));
+  const elegidas = [...new Set(o.elegidas ?? [])].filter((id) => !fuera.has(id));
+  const [deLasElegidas, recientes, internos] = await Promise.all([
+    elegidas.length ? getClientSessions(clientId, { ids: elegidas.slice(0, 40), before: ahora }) : Promise.resolve([]),
+    getClientSessions(clientId, { take: 60, before: ahora }),
+    dominiosInternos(),
+  ]);
+  const primero = new Set(deLasElegidas.map((s) => s.id));
+  const candidatas = [...deLasElegidas, ...recientes.filter((s) => !primero.has(s.id))].filter(
+    (s) => !fuera.has(s.id) && !esReunionDePuertasAdentro({ participants: s.participants }, internos),
+  );
+  if (!candidatas.length) return vacio;
+  const filas = await prisma.firefliesSession.findMany({
+    // Ids que el chokepoint ya filtró por dueño y por fecha; el techo se repite.
+    where: { id: { in: candidatas.map((s) => s.id) }, date: { lte: ahora } },
+    select: { id: true, title: true, date: true, transcript: true, googleEventId: true },
+  });
+  const porId = new Map(filas.map((f) => [f.id, f]));
+  const fuentes: Fuente[] = [];
+  const reuniones: { fuente: string; etiqueta: string; deTrabajo: true }[] = [];
+  const sesiones: string[] = [];
+  const todas: ReunionDeLaExploracion[] = [];
+  const conTranscripcion = (id: string) => {
+    const t = (porId.get(id)?.transcript ?? "").trim();
+    return !!t && !transcripcionCorta(t);
+  };
+  // Las elegidas primero (la más nueva primero) hasta la mitad de los lugares; después las recientes, también por fecha.
+  const elegidasQueEntran = deLasElegidas.filter((s) => !fuera.has(s.id) && candidatas.includes(s) && conTranscripcion(s.id)).slice(0, Math.ceil(o.cuantas / 2));
+  const yaEntraron = new Set(elegidasQueEntran.map((s) => s.id));
+  // Las demás, por fecha (una elegida que no entró en su mitad compite como cualquiera, por lo reciente).
+  const enOrden = [...elegidasQueEntran, ...candidatas.filter((s) => !yaEntraron.has(s.id) && conTranscripcion(s.id)).sort((a, b) => b.date - a.date)];
+  for (const s of enOrden) {
+    if (fuentes.length >= o.cuantas) break;
+    const f = porId.get(s.id);
+    if (!f) continue;
+    const texto = (f.transcript ?? "").trim();
+    const id = `S${fuentes.length + 1}`;
+    const etiqueta = `Reunión del ${fecha(f.date)}: ${f.title}`;
+    fuentes.push({ id, etiqueta, texto: texto.slice(0, o.caracteres) });
+    // Todas son reuniones de trabajo: la cuenta no tiene sesiones de diagnóstico (pesan menos y se nombran aparte).
+    reuniones.push({ fuente: id, etiqueta, deTrabajo: true });
+    sesiones.push(f.id);
+    todas.push({
+      id: f.id,
+      titulo: f.title,
+      fecha: f.date.toISOString(),
+      origen: "meet",
+      leida: false,
+      texto: "transcripcion",
+      ...(f.googleEventId ? { eventoId: f.googleEventId } : {}),
+    });
+  }
+  return { fuentes, reuniones, sesiones, todas };
+}
+
+/**
  * Las reuniones de la CUENTA con su transcripción entera, la más nueva primero («Hablar con Nexus» responde preguntas,
  * 21 nov). Por el chokepoint (invariante #1): los ids salen de `getClientSessions` de esta empresa (solo las que ya
  * ocurrieron) y recién ahí se lee el texto. Cada turno lleva de qué lado es, por el nombre de quien habla contra el equipo
