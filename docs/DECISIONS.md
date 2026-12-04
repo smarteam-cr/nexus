@@ -18950,3 +18950,47 @@ Eran dos lectores de la misma pieza con dos reglas. Afecta a 161 de los 169 clie
   que no quede nada por validar».
 - **Comprobado sin IA** con `scripts/simular-resumen-de-la-escala.ts` (solo lectura) el 4 dic: Cemaco · Costa Rica pasa
   de 0 a 7 reuniones leídas y RC Inmobiliaria de 0 a 7.
+
+## El diseño de la integración: el documento de la empresa (2026-12-04)
+
+Etapa B de `docs/diseno-de-integracion-plan.md`, primera mitad (la generación con IA y su contexto son la segunda). Elías
+lo aprobó el 4 dic.
+
+- **Un tipo nuevo, `integration-design`, de la EMPRESA** (`lib/artefactos/tipos.ts`: `duenos: ["empresa"]`, `copias:
+  "una"`, `pieza: null`, permiso `desarrollo`, contexto de `tech-requirements`). Vive como `ProjectCanvas` con `clientId`
+  y `slug = "integration-design"`, como el diagnóstico de la empresa: existe antes del proyecto. **Uno por empresa**: el
+  índice único parcial (clientId, slug) lo sostiene; el plan habla de varios por empresa (uno con el ERP y otro con el
+  e-commerce) y eso queda para cuando haga falta, sin DDL hoy.
+- **Se arma desde «Documentos de la empresa»** de la ficha, junto al diagnóstico (`PIEZAS_DE_LA_EMPRESA` suma la pieza;
+  cada una sabe con qué estructura nace). Nace con el catálogo entero y solo el cierre sembrado. La entrada desde la
+  preventa y el handoff es de la segunda mitad.
+- **Las dos vistas entran por la DEFINICIÓN** (`SectionDef.vista`: `negocio`, `tecnica` o `ambas`), como `diseno` y
+  `chips`, nunca por `data`; `toSectionDef` la copia. El editor y el enlace muestran dos pestañas arriba y pintan una vista;
+  el PDF, las dos una detrás de la otra (el orden del documento ya va negocio → quien integra). Una sección creada en
+  runtime toma la vista de la que la precede. Reordenar en una pestaña no mueve las de la otra
+  (`lib/diseno-integracion/vistas.ts`).
+- **Tres secciones nuevas** (`di_historia`, `di_modelo`, `di_tramas`, módulos de este documento): el dibujo es SVG sin
+  estado calculado de una especificación de texto (`lib/diseno-integracion/diagramas.ts`), y debajo la especificación
+  como filas legibles; en el editor esas filas se editan y el dibujo se rehace solo. Nada se arrastra ni guarda
+  posiciones. La portada y el cierre son los del requerimiento técnico, prestados; la prosa es `kickoff_prose` y las
+  tablas, la tabla genérica con columnas sembradas.
+- **Un solo adaptador** (`components/canvas/diseno-integracion-landing-adapter.ts`) para el editor, el enlace y el PDF.
+  El editor y el enlace de la empresa ahora eligen el adaptador por el `slug` del documento (`adaptadorDelTipo`), en vez
+  de fijar el del diagnóstico; el chokepoint del enlace solo sirve piezas de `PIEZAS_DE_LA_EMPRESA`. El editor del
+  diagnóstico de la empresa conserva su paleta interna; el diseño se edita en la de marca, como lo ven la empresa y el PDF.
+- **PDF de un documento de la empresa**: scope nuevo `company-document` en `lib/print/doc-types.ts` (el id de la URL es
+  el canvas; `slugDeLaEmpresa` dice qué pieza imprime). El gate busca el canvas solo entre los de una empresa y de esa
+  pieza, y pide `guardAccessToClient` de esa empresa; ajeno o de otra pieza es 404. Salió gratis el del diagnóstico de la
+  empresa (`company-diagnosis`). Mismas reglas que los demás: contenido vivo, sin lo oculto ni lo DRAFT.
+- **No entra al enlace de un artefacto de proyecto** (`secciones-del-enlace.ts`): ese enlace es de las copias de un
+  proyecto y este tipo no tiene. Se comparte con el enlace de la empresa (la foto publicada), como el diagnóstico.
+- **«Mejorar con IA» queda registrado** (`DOC_DE_LOS_TIPOS_NUEVOS`): sus tres especificaciones son puro esquema, sin
+  estado curado anidado, así que el merge superficial no borra nada. Su editor de la empresa no lo ofrece todavía.
+- **Los dibujos no se achican en el PDF** (revisión del 4 dic): la hoja deja unos 934 px útiles y el PDF no puede
+  desplazar de lado, así que la geometría no pasa de ese ancho: la historia sigue en otro renglón de la misma franja desde
+  el cuarto paso de una etapa, la secuencia junta las columnas (y angosta las cajas) con más de tres sistemas, y el modelo
+  mide 1000. La letra de 12 no baja de 11. En pantalla el dibujo va a su tamaño natural y se desplaza dentro de su lienzo.
+- **El PDF del diagnóstico de la empresa no lleva la línea «Fecha · Versión · Estado»** del de un proyecto: ni su editor ni
+  su enlace la muestran, y un documento de la empresa no se aprueba (diría «Borrador» para siempre).
+- **Una sección de diagrama sin nada que dibujar no se publica**, ni su título: su `vacia` es la misma función que usa su
+  componente (`historiaVacia`, `modeloVacio`, `tramasVacias` en `lib/diseno-integracion/secciones.ts`).

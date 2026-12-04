@@ -39,6 +39,8 @@ import { HOJA_DE_RUTA_SECTION_DEFS } from "@/components/landing/configs/hoja-de-
 import { landingConfigForHojaDeRuta } from "@/components/landing/configs/hoja-de-ruta";
 import { ENTREGA_DEFS_ADICIONALES, PLANIFICACION_DEFS_ADICIONALES } from "@/components/landing/configs/plantillas-adicionales.defs";
 import { INTEGRACION_SECTION_COMPONENTS, landingConfigForIntegracion } from "@/components/landing/configs/integracion";
+import { DISENO_INTEGRACION_SECTION_DEFS } from "@/components/landing/configs/diseno-integracion.defs";
+import { DISENO_INTEGRACION_SECTION_COMPONENTS, landingConfigForDisenoIntegracion } from "@/components/landing/configs/diseno-integracion";
 import { EXPLORACION_SECTION_DEFS } from "@/components/landing/configs/exploracion.defs";
 import { EXPLORACION_SECTION_COMPONENTS, landingConfigForExploracion } from "@/components/landing/configs/exploracion";
 import {
@@ -108,6 +110,8 @@ const DEFS_DE_TODOS_LOS_DOCUMENTOS: readonly { doc: string; def: BCSectionDef }[
   ...ADOPCION_SECTION_DEFS.map((def) => ({ doc: "adopcion", def })),
   ...INTEGRACION_SECTION_DEFS.map((def) => ({ doc: "integracion", def })),
   ...HOJA_DE_RUTA_SECTION_DEFS.map((def) => ({ doc: "hoja-de-ruta", def })),
+  // El diseño de la integración (2026-12-04), un documento de la empresa: portada y cierre prestados del requerimiento.
+  ...DISENO_INTEGRACION_SECTION_DEFS.map((def) => ({ doc: "diseno-integracion", def })),
   ...PLANIFICACION_DEFS_ADICIONALES.map((def) => ({ doc: "planificacion", def })),
   ...ENTREGA_DEFS_ADICIONALES.map((def) => ({ doc: "entrega", def })),
 ];
@@ -339,6 +343,7 @@ describe("un renderer, un contrato de datos", () => {
       ["DESARROLLO", DESARROLLO_SECTION_COMPONENTS],
       ["ADOPCION", ADOPCION_SECTION_COMPONENTS],
       ["INTEGRACION", INTEGRACION_SECTION_COMPONENTS],
+      ["DISENO_INTEGRACION", DISENO_INTEGRACION_SECTION_COMPONENTS],
       ["DIAGNOSTICO", DIAGNOSTICO_SECTION_COMPONENTS],
       ["ENTREGA", ENTREGA_SECTION_COMPONENTS],
       ["EXPLORACION", EXPLORACION_SECTION_COMPONENTS],
@@ -348,7 +353,7 @@ describe("un renderer, un contrato de datos", () => {
       ["ROLES", ROLES_SECTION_COMPONENTS],
     ];
     const TODOS_LOS_MAPAS: Record<string, unknown> = Object.assign({}, ...MAPAS.map(([, m]) => m));
-    expect(MAPAS.length, "se cayó un mapa de la guarda").toBe(14);
+    expect(MAPAS.length, "se cayó un mapa de la guarda").toBe(15);
     expect(Object.keys(TODOS_LOS_MAPAS).length, "la guarda no está mirando nada").toBeGreaterThan(50);
     const rotos: string[] = [];
     for (const [alias, canonico] of Object.entries(ALIAS_DE_SECTION_TYPE)) {
@@ -383,6 +388,7 @@ describe("un renderer, un contrato de datos", () => {
       DESARROLLO_SECTION_COMPONENTS,
       ADOPCION_SECTION_COMPONENTS,
       INTEGRACION_SECTION_COMPONENTS,
+      DISENO_INTEGRACION_SECTION_COMPONENTS,
       DIAGNOSTICO_SECTION_COMPONENTS,
       ENTREGA_SECTION_COMPONENTS,
       EXPLORACION_SECTION_COMPONENTS,
@@ -530,6 +536,11 @@ describe("un renderer, un contrato de datos", () => {
        equipo» con la tarjeta fija arriba, y la ruta de Academy. Solo el kickoff las usa. */
     kickoff_tu_rol: "modulo",
     kickoff_academy: "modulo",
+    /* Los tres diagramas del diseño de la integración (2026-12-04): la historia de un caso, el modelo de objetos y las
+       tramas con su secuencia. Solo ese documento los usa. */
+    di_historia: "modulo",
+    di_modelo: "modulo",
+    di_tramas: "modulo",
   };
 
   it("⭐ nada queda sin clasificar, y nada cambia de clase en silencio", () => {
@@ -768,6 +779,47 @@ describe("Integración técnica: registry completo + keys congeladas", () => {
   it("sin componentes huérfanos en INTEGRACION_SECTION_COMPONENTS", () => {
     const usados = new Set(INTEGRACION_SECTION_DEFS.map((d) => d.sectionType ?? d.key));
     expect(Object.keys(INTEGRACION_SECTION_COMPONENTS).filter((t) => !usados.has(t))).toEqual([]);
+  });
+});
+
+describe("Diseño de la integración: registry completo + keys y vistas congeladas (Elías, 4 dic)", () => {
+  it("cada def resuelve componente y la config no dropea ninguna", () => {
+    const faltantes = DISENO_INTEGRACION_SECTION_DEFS.filter((d) => !DISENO_INTEGRACION_SECTION_COMPONENTS[d.sectionType ?? d.key]);
+    expect(faltantes.map((d) => `${d.key}→${d.sectionType}`)).toEqual([]);
+    expect(landingConfigForDisenoIntegracion().sections.map((s) => s.key)).toEqual(DISENO_INTEGRACION_SECTION_DEFS.map((d) => d.key));
+  });
+
+  it("snapshot de keys con su vista: la portada en las dos, el negocio primero, quien integra después y el cierre al final", () => {
+    expect(DISENO_INTEGRACION_SECTION_DEFS.map((d) => `${d.key} · ${d.vista}`)).toEqual([
+      "portada · ambas",
+      "lo_que_se_compro · negocio",
+      "que_cambia · negocio",
+      "la_historia · negocio",
+      "papel_de_cada_sistema · negocio",
+      "palabras_que_se_confunden · negocio",
+      "que_hace_cada_quien · negocio",
+      "lo_que_falta_decidir · negocio",
+      "fechas · negocio",
+      "fase_2 · negocio",
+      "como_lo_compruebas · negocio",
+      "reglas_generales · tecnica",
+      "modelo_de_objetos · tecnica",
+      "etapas_del_pipeline · tecnica",
+      "tramas · tecnica",
+      "lo_que_tienen_que_entregarnos · tecnica",
+      "pendientes_tecnicos · tecnica",
+      "cierre · tecnica",
+    ]);
+  });
+
+  it("⚠ la vista entra por la definición y sobrevive a `toSectionDef` (la trampa de los campos no copiados)", () => {
+    const porKey = new Map(landingConfigForDisenoIntegracion().sections.map((s) => [s.key, s.vista]));
+    for (const d of DISENO_INTEGRACION_SECTION_DEFS) expect(porKey.get(d.key), d.key).toBe(d.vista);
+  });
+
+  it("sin componentes huérfanos en DISENO_INTEGRACION_SECTION_COMPONENTS", () => {
+    const usados = new Set(DISENO_INTEGRACION_SECTION_DEFS.map((d) => d.sectionType ?? d.key));
+    expect(Object.keys(DISENO_INTEGRACION_SECTION_COMPONENTS).filter((t) => !usados.has(t))).toEqual([]);
   });
 });
 
@@ -1112,6 +1164,7 @@ describe("eyebrow ≠ título en toda def con encabezado del motor", () => {
     desarrollo: DESARROLLO_SECTION_DEFS,
     adopcion: ADOPCION_SECTION_DEFS,
     integracion: INTEGRACION_SECTION_DEFS,
+    "diseno-integracion": DISENO_INTEGRACION_SECTION_DEFS,
     exploracion: EXPLORACION_SECTION_DEFS,
     diagnostico: DIAGNOSTICO_SECTION_DEFS,
     implementacion: IMPLEMENTACION_SECTION_DEFS,

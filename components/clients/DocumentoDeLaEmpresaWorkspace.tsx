@@ -2,7 +2,11 @@
 
 /**
  * components/clients/DocumentoDeLaEmpresaWorkspace.tsx — el editor de un documento de la EMPRESA, sin proyecto (R3 etapas
- * 2 y 3, 2026-10-27): hoy, el diagnóstico de un prospecto.
+ * 2 y 3, 2026-10-27): el diagnóstico de un prospecto y, desde el 4 dic, el diseño de la integración.
+ *
+ * El adaptador sale del tipo del documento (`adaptadorDelTipo(slug)`, components/artefactos/adaptadores.ts), el mismo que
+ * usan su enlace y su PDF. Un documento con vistas (el diseño de la integración) muestra arriba sus dos pestañas y pinta
+ * una a la vez; reordenar en una pestaña no mueve las secciones de la otra (lib/diseno-integracion/vistas.ts).
  *
  * El mismo motor y el mismo adaptador que el diagnóstico de un proyecto (y que la vista de la empresa,
  * components/external/DocumentoDeLaEmpresaClientView.tsx): quien lo escribe ve lo que la empresa abre. Las rutas son las
@@ -12,11 +16,16 @@
  *
  * La barra es del equipo (UI interna: primitivas, tokens, tuteo); el documento es tema claro del motor.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import LandingView, { type LandingSectionData } from "@/components/landing/LandingView";
-import type { LandingContext } from "@/components/landing/types";
+import type { LandingConfig, LandingContext } from "@/components/landing/types";
 import { useCanvasSections } from "@/components/canvas/useCanvasSections";
-import { buildDiagnosticoConfig, buildDiagnosticoSections, ctxDelDiagnostico } from "@/components/canvas/diagnostico-landing-adapter";
+import { adaptadorDelTipo } from "@/components/artefactos/adaptadores";
+import { PestanasDeLaVista, idDeLaPestana } from "@/components/landing/diseno-integracion/PestanasDeLaVista";
+import { PrintDownloadButton } from "@/components/print/PrintDocButton";
+import { printDocDeLaEmpresa } from "@/lib/print/doc-types";
+import { tipoDeArtefacto } from "@/lib/artefactos/tipos";
+import { configDeLaVista, ordenDespuesDeReordenarLaVista, tieneVistas, type Vista } from "@/lib/diseno-integracion/vistas";
 import { Alert, Button } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
 
@@ -26,7 +35,18 @@ interface Compartido {
   cambiosSinPublicar: boolean;
 }
 
-export default function DocumentoDeLaEmpresaWorkspace({ clientId, canvasId, clientName }: { clientId: string; canvasId: string; clientName: string }) {
+export default function DocumentoDeLaEmpresaWorkspace({
+  clientId,
+  canvasId,
+  clientName,
+  slug,
+}: {
+  clientId: string;
+  canvasId: string;
+  clientName: string;
+  /** La pieza del documento (`diagnosis`, `integration-design`): elige el adaptador. La página solo abre las que lo tienen. */
+  slug: string;
+}) {
   const base = `/api/clients/${clientId}/documentos/${canvasId}`;
   const [cambio, setCambio] = useState(0);
   const cs = useCanvasSections(base, canvasId, () => setCambio((n) => n + 1), { poll: false });
@@ -57,9 +77,17 @@ export default function DocumentoDeLaEmpresaWorkspace({ clientId, canvasId, clie
     }
   };
 
-  const config = useMemo(() => buildDiagnosticoConfig(cs.sections.map((s) => s.key)), [cs.sections]);
+  const adaptador = adaptadorDelTipo(slug);
+  const heroKey = tipoDeArtefacto(slug)?.estructurales[0] ?? null;
+  const impresion = printDocDeLaEmpresa(slug);
+  const [vista, setVista] = useState<Vista>("negocio");
+  const idDelPanel = useId();
+  const completa: LandingConfig | null = useMemo(() => adaptador?.config(cs.sections.map((s) => s.key)) ?? null, [adaptador, cs.sections]);
+  const conVistas = !!completa && tieneVistas(completa.sections);
+  const config = useMemo(() => (completa && conVistas ? configDeLaVista(completa, vista) : completa), [completa, conVistas, vista]);
   const sections: LandingSectionData[] = useMemo(() => {
-    const built = buildDiagnosticoSections(cs.sections);
+    if (!adaptador) return [];
+    const built = adaptador.sections(cs.sections);
     return cs.sections.map((s, i) => ({
       key: s.key,
       data: built[i].data,
@@ -67,9 +95,9 @@ export default function DocumentoDeLaEmpresaWorkspace({ clientId, canvasId, clie
       eyebrowOverride: s.eyebrowOverride,
       hidden: s.hidden === true,
     }));
-  }, [cs.sections]);
+  }, [adaptador, cs.sections]);
   const idByKey = useMemo(() => new Map(cs.sections.map((s) => [s.key, s.id])), [cs.sections]);
-  const ctx: LandingContext = useMemo(() => ({ clientName, diagnostico: ctxDelDiagnostico(sections) }), [clientName, sections]);
+  const ctx: LandingContext = useMemo(() => ({ clientName, ...adaptador?.ctx?.(sections) }), [adaptador, clientName, sections]);
 
   if (cs.loading) {
     return (
@@ -79,6 +107,14 @@ export default function DocumentoDeLaEmpresaWorkspace({ clientId, canvasId, clie
             <div className="skeleton-shimmer h-3 w-1/3 rounded" />
           </div>
         ))}
+      </div>
+    );
+  }
+
+  if (!adaptador || !config || !completa) {
+    return (
+      <div className="mx-auto w-full max-w-[960px] px-4 py-6">
+        <Alert variant="danger">Este documento no se puede abrir acá.</Alert>
       </div>
     );
   }
@@ -119,7 +155,13 @@ export default function DocumentoDeLaEmpresaWorkspace({ clientId, canvasId, clie
             </Button>
           </>
         )}
+        {impresion && (
+          <div className="ml-auto">
+            <PrintDownloadButton tipo={impresion} docId={canvasId} />
+          </div>
+        )}
       </div>
+      {conVistas && <PestanasDeLaVista vista={vista} onCambio={setVista} idDelPanel={idDelPanel} />}
       {cs.error && (
         <div className="mx-auto w-full max-w-[960px] px-4">
           <Alert variant="danger" onDismiss={() => cs.clearError()}>
@@ -127,13 +169,15 @@ export default function DocumentoDeLaEmpresaWorkspace({ clientId, canvasId, clie
           </Alert>
         </div>
       )}
-      <div className="stl stl-internal">
+      <div className="stl stl-internal" {...(conVistas ? { id: idDelPanel, role: "tabpanel", "aria-labelledby": idDeLaPestana(idDelPanel, vista) } : {})}>
         <LandingView
           config={config}
           ctx={ctx}
           sections={sections}
           mode="edit"
-          palette="internal"
+          /* El diagnóstico se editaba en la paleta interna desde el 27 oct y así sigue; el diseño de la integración, en la de
+             marca, como lo ven la empresa y el PDF. */
+          palette={slug === "diagnosis" ? "internal" : adaptador.palette}
           showBriefs={false}
           onSectionChange={(key, data) => {
             const s = cs.sections.find((x) => x.key === key);
@@ -155,8 +199,10 @@ export default function DocumentoDeLaEmpresaWorkspace({ clientId, canvasId, clie
             if (id) void cs.setHidden(id, hidden);
           }}
           onReorder={(keys) => {
-            const heroId = idByKey.get("diagnostico");
-            const ids = [heroId, ...keys.map((k) => idByKey.get(k))].filter((x): x is string => !!x);
+            const heroId = heroKey ? idByKey.get(heroKey) : undefined;
+            /* Con vistas, `keys` son solo las de la pestaña abierta: las de la otra se quedan en sus lugares. */
+            const orden = conVistas ? ordenDespuesDeReordenarLaVista(completa.sections.filter((d) => !d.pinned).map((d) => d.key), keys) : keys;
+            const ids = [heroId, ...orden.map((k) => idByKey.get(k))].filter((x): x is string => !!x);
             if (ids.length) cs.reorderSections(ids);
           }}
         />

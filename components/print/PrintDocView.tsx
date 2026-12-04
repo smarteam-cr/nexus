@@ -50,6 +50,7 @@ import {
 import { buildAdopcionConfig, buildAdopcionSections } from "@/components/canvas/adopcion-landing-adapter";
 import { buildIntegracionConfig, buildIntegracionSections } from "@/components/canvas/integracion-landing-adapter";
 import { buildHojaDeRutaConfig, buildHojaDeRutaSections } from "@/components/canvas/hoja-de-ruta-landing-adapter";
+import { buildDisenoIntegracionConfig, buildDisenoIntegracionSections } from "@/components/canvas/diseno-integracion-landing-adapter";
 
 interface Adaptador {
   /** `templateId` solo lo usa el caso de negocio, que elige plantilla por DOCUMENTO. */
@@ -137,6 +138,10 @@ const ADAPTADORES: Record<string, Adaptador> = {
   "adoption-plan": { config: buildAdopcionConfig, sections: buildAdopcionSections },
   integration: { config: buildIntegracionConfig, sections: buildIntegracionSections },
   roadmap: { config: buildHojaDeRutaConfig, sections: buildHojaDeRutaSections },
+  /* Los documentos de la EMPRESA (2026-12-04), con el adaptador que comparten con su editor y su enlace. El diseño de la
+     integración va ENTERO: las dos vistas, una detrás de la otra (las pestañas son de la pantalla). */
+  "integration-design": { config: buildDisenoIntegracionConfig, sections: buildDisenoIntegracionSections },
+  "company-diagnosis": { config: buildDiagnosticoConfig, sections: buildDiagnosticoSections, ctx: ctxDelDiagnosticoImpreso },
 };
 
 export default function PrintDocView({ doc }: { doc: PrintDocPayload }) {

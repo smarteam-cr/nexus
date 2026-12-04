@@ -33,8 +33,9 @@ import { buildPlanificacionConfig } from "@/components/canvas/planificacion-land
 import { buildImplementacionConfig } from "@/components/canvas/implementacion-landing-adapter";
 import { buildEntregaConfig } from "@/components/canvas/entrega-landing-adapter";
 import { buildExploracionConfig } from "@/components/canvas/exploracion-landing-adapter";
+import { buildDisenoIntegracionConfig } from "@/components/canvas/diseno-integracion-landing-adapter";
 
-/** Los siete adaptadores que pasan por `buildLandingConfigFromOrder`. */
+/** Los ocho adaptadores que pasan por `buildLandingConfigFromOrder`. */
 const ADAPTADORES = [
   ["kickoff", buildKickoffConfig],
   ["desarrollo", buildDesarrolloConfig],
@@ -43,6 +44,8 @@ const ADAPTADORES = [
   ["implementacion", buildImplementacionConfig],
   ["entrega", buildEntregaConfig],
   ["exploracion", buildExploracionConfig],
+  // El diseño de la integración (2026-12-04), un documento de la empresa: el mismo núcleo, la misma tolerancia.
+  ["diseno-integracion", buildDisenoIntegracionConfig],
 ] as const;
 
 describe("⭐ una sección creada en runtime se pinta en TODOS los documentos", () => {
@@ -126,6 +129,7 @@ describe("⛔ el PDF no puede divergir del editor", () => {
       "buildPlanificacionConfig",
       "buildImplementacionConfig",
       "buildExploracionConfig",
+      "buildDisenoIntegracionConfig",
     ]) {
       expect(
         mapa.includes(build),

@@ -115,7 +115,7 @@ describe("los tipos nuevos de artefacto con assist (etapa V6 adelantada, docs/ar
       if (doc.agentId !== null) rotos.push(`${tipo}: un tipo nuevo no tiene fila en Agent (su corrida va con agentSlug)`);
     }
     expect(rotos).toEqual([]);
-    expect(Object.keys(DOC_DE_LOS_TIPOS_NUEVOS).sort()).toEqual(["adoption-plan", "roadmap"]);
+    expect(Object.keys(DOC_DE_LOS_TIPOS_NUEVOS).sort()).toEqual(["adoption-plan", "integration-design", "roadmap"]);
   });
 
   it("una copia se mejora con el documento de su tipo, y la exploración sigue fuera: su lienzo trae su asistente", async () => {

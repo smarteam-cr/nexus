@@ -76,8 +76,18 @@ describe("el PDF y el enlace de un artefacto", () => {
     const src = fs.readFileSync(path.resolve(__dirname, "../../components/artefactos/adaptadores.ts"), "utf8");
     const bloque = /const ADAPTADORES[\s\S]*?\n};/.exec(src)?.[0] ?? "";
     const claves = new Set([...bloque.matchAll(/^  (?:"([a-z-]+)"|([a-z]+)|\[(TIPO_[A-Z_]+)\]):/gm)].map((m) => m[1] ?? m[2] ?? m[3]));
-    const esperadas = TIPOS.filter((t) => tipoCompartible(t.id) || t.id === "exploration" || t.id === "implementation").map((t) =>
-      t.id === TIPO_PLAN_DE_ADOPCION ? "TIPO_PLAN_DE_ADOPCION" : t.id === TIPO_REQUERIMIENTO_TECNICO ? "TIPO_REQUERIMIENTO_TECNICO" : t.id === TIPO_HOJA_DE_RUTA ? "TIPO_HOJA_DE_RUTA" : t.id,
+    /* El diseño de la integración (2026-12-04) es de la EMPRESA: no se comparte por el enlace de un artefacto sino por el de
+       la empresa (lib/clients/documentos-de-la-empresa-compartir.ts), y su editor y ese enlace usan este mismo registro. */
+    const esperadas = TIPOS.filter((t) => tipoCompartible(t.id) || t.id === "exploration" || t.id === "implementation" || t.id === "integration-design").map((t) =>
+      t.id === TIPO_PLAN_DE_ADOPCION
+        ? "TIPO_PLAN_DE_ADOPCION"
+        : t.id === TIPO_REQUERIMIENTO_TECNICO
+          ? "TIPO_REQUERIMIENTO_TECNICO"
+          : t.id === TIPO_HOJA_DE_RUTA
+            ? "TIPO_HOJA_DE_RUTA"
+            : t.id === "integration-design"
+              ? "TIPO_DISENO_DE_INTEGRACION"
+              : t.id,
     );
     expect([...claves].sort()).toEqual(esperadas.sort());
   });

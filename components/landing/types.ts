@@ -724,6 +724,9 @@ export interface SectionProps<T> {
  */
 export type DisenoDeProsa = "tarjetas" | "datos" | "numerada" | "check" | "enfoque";
 
+/** Las vistas de un documento con dos lecturas (el diseño de la integración). `ambas` = sale en las dos (la portada). */
+export type VistaDeLaSeccion = "negocio" | "tecnica" | "ambas";
+
 /**
  * Rótulos de las dos columnas de la comparación de procesos, declarados POR DOCUMENTO.
  *
@@ -829,6 +832,13 @@ export interface SectionDef {
    * `diseno`: mismo esquema y mismo `sectionType` (L2 etapa 2, 2026-10-24: el desafío principal del diagnóstico).
    */
   revision?: string;
+  /**
+   * En qué VISTA del documento vive la sección (2026-12-04, el diseño de la integración): «Para el negocio», «Para quien
+   * integra» o las dos (la portada). Entra por la DEFINICIÓN, como `diseno`: el editor y el enlace filtran por pestaña con
+   * ella y el PDF las pinta una detrás de la otra. Ausente = el documento no tiene vistas (o una sección creada en
+   * runtime, que toma la vista de la que la precede: lib/diseno-integracion/vistas.ts).
+   */
+  vista?: VistaDeLaSeccion;
   empty: unknown;              // data inicial (template vacío)
   /**
    * ¿No tiene nada que mostrarle al cliente? Reemplaza a `isBlank` en lectura (la vista del cliente y el PDF), para

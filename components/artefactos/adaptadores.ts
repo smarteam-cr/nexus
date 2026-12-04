@@ -18,10 +18,11 @@ import { buildPlanificacionConfig, buildPlanificacionSections } from "@/componen
 import { buildExploracionConfig, buildExploracionSections } from "@/components/canvas/exploracion-landing-adapter";
 import { buildAdopcionConfig, buildAdopcionSections } from "@/components/canvas/adopcion-landing-adapter";
 import { buildIntegracionConfig, buildIntegracionSections } from "@/components/canvas/integracion-landing-adapter";
+import { buildDisenoIntegracionConfig, buildDisenoIntegracionSections } from "@/components/canvas/diseno-integracion-landing-adapter";
 import { buildHojaDeRutaConfig, buildHojaDeRutaSections } from "@/components/canvas/hoja-de-ruta-landing-adapter";
 import { buildEntregaConfig, buildEntregaSections } from "@/components/canvas/entrega-landing-adapter";
 import { buildImplementacionConfig, buildImplementacionSections } from "@/components/canvas/implementacion-landing-adapter";
-import { TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION } from "@/lib/artefactos/tipos";
+import { TIPO_DISENO_DE_INTEGRACION, TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION } from "@/lib/artefactos/tipos";
 
 export interface AdaptadorDelTipo {
   config: (orderedKeys: string[]) => LandingConfig;
@@ -48,6 +49,8 @@ const ADAPTADORES: Readonly<Record<string, AdaptadorDelTipo>> = {
   [TIPO_PLAN_DE_ADOPCION]: { config: buildAdopcionConfig, sections: buildAdopcionSections, palette: "brand" },
   [TIPO_REQUERIMIENTO_TECNICO]: { config: buildIntegracionConfig, sections: buildIntegracionSections, palette: "brand" },
   [TIPO_HOJA_DE_RUTA]: { config: buildHojaDeRutaConfig, sections: buildHojaDeRutaSections, palette: "brand" },
+  /* Un documento de la EMPRESA (2026-12-04): lo pintan su editor y su enlace de la empresa con este mismo adaptador. */
+  [TIPO_DISENO_DE_INTEGRACION]: { config: buildDisenoIntegracionConfig, sections: buildDisenoIntegracionSections, palette: "brand" },
   delivery: { config: buildEntregaConfig, sections: (rows) => buildEntregaSections(rows as never), palette: "brand" },
   implementation: { config: buildImplementacionConfig, sections: (rows) => buildImplementacionSections(rows as never), palette: "internal" },
 };

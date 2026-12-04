@@ -7,6 +7,9 @@
  * proyecto, y un prospecto no los tiene (queda como pendiente, ver DECISIONS). El documento de resultados de la preventa
  * (C5) espera el formato que define Ventas.
  *
+ * Desde el 4 dic, también el DISEÑO DE LA INTEGRACIÓN (etapa B de docs/diseno-de-integracion-plan.md): nace con sus dos
+ * vistas enteras y, en esta mitad, se escribe a mano. Se comparte con el mismo enlace y la misma foto.
+ *
  * Etapa 3 · La vista de la empresa: un ENLACE propio (`AccesoAlDocumento`, la URL es el secreto, como la propuesta) que
  * sirve la FOTO publicada (`publishedSnapshot`) del documento, con lo oculto filtrado contra el documento vivo. Publicar
  * de nuevo actualiza la foto y conserva el enlace; dejar de compartir lo revoca; volver a compartir crea uno nuevo.
@@ -16,15 +19,47 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardarVersionPublicada } from "@/lib/canvas/versiones";
-import { DIAGNOSTICO_CANVAS, diagnosticoSectionSequence, type CanvasDefinition } from "@/lib/canvas/canvas-defs";
+import { DIAGNOSTICO_CANVAS, diagnosticoSectionSequence, sectionSequence, type CanvasDefinition } from "@/lib/canvas/canvas-defs";
 import { reconcileOnDemandCanvasSections } from "@/lib/canvas/default-canvases";
-import { conPlantillaAnotada, plantillaDe, seccionesDeLaPlantilla } from "@/lib/entregables/registro";
+import { conPlantillaAnotada, plantillaDe, seccionesDeLaPlantilla, type PlantillaDeEntregable } from "@/lib/entregables/registro";
 import { DIAGNOSTICO_DEF_BY_KEY } from "@/components/landing/configs/diagnostico.defs";
+import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
+import { plantillaDelTipo, TIPO_DISENO_DE_INTEGRACION } from "@/lib/artefactos/tipos";
+import { canvasDefDeUnaCopia } from "@/lib/artefactos/catalogo";
 import { documentoDeLaEmpresa } from "./documentos-de-la-empresa-server";
 
-/** Las piezas que hoy se pueden armar como documento de la empresa. Una sola: el diagnóstico. */
+interface EstructuraDeLaPieza {
+  plantilla: PlantillaDeEntregable;
+  def: CanvasDefinition;
+  secuencia: (existingKeys: string[]) => string[];
+}
+
+/**
+ * Las piezas que se pueden armar como documento de la empresa: el diagnóstico (27 oct) y el diseño de la integración (4 dic).
+ * Cada una sabe con qué estructura nace: el diagnóstico, con la de su plantilla (la esencial por defecto, la recomendada y
+ * la que se lee en cinco minutos); el diseño, con su catálogo entero (las dos vistas). El `slug` del documento es la key.
+ */
 export const PIEZAS_DE_LA_EMPRESA = {
-  diagnosis: { nombre: "Diagnóstico", canvas: DIAGNOSTICO_CANVAS, secuencia: diagnosticoSectionSequence, defs: DIAGNOSTICO_DEF_BY_KEY },
+  diagnosis: {
+    nombre: "Diagnóstico",
+    defs: DIAGNOSTICO_DEF_BY_KEY,
+    estructura: (plantillaId: string | null): EstructuraDeLaPieza | null => {
+      const plantilla = plantillaDe("diagnosis", plantillaId ?? "diagnostico-esencial");
+      if (!plantilla) return null;
+      return { plantilla, def: { ...DIAGNOSTICO_CANVAS, sections: seccionesDeLaPlantilla(plantilla, DIAGNOSTICO_CANVAS.sections) }, secuencia: diagnosticoSectionSequence };
+    },
+  },
+  [TIPO_DISENO_DE_INTEGRACION]: {
+    nombre: "Diseño de la integración",
+    defs: DISENO_INTEGRACION_DEF_BY_KEY,
+    estructura: (plantillaId: string | null): EstructuraDeLaPieza | null => {
+      const plantilla = plantillaDelTipo(TIPO_DISENO_DE_INTEGRACION, plantillaId);
+      if (!plantilla) return null;
+      const def = canvasDefDeUnaCopia(TIPO_DISENO_DE_INTEGRACION, plantilla.id);
+      const canon = def.sections.map((s) => s.key);
+      return { plantilla, def, secuencia: (existentes) => sectionSequence(canon, existentes) };
+    },
+  },
 } as const;
 export type PiezaDeLaEmpresa = keyof typeof PIEZAS_DE_LA_EMPRESA;
 export const esPiezaDeLaEmpresa = (s: unknown): s is PiezaDeLaEmpresa => typeof s === "string" && s in PIEZAS_DE_LA_EMPRESA;
@@ -49,16 +84,15 @@ export async function crearDocumentoDeLaEmpresa(
   porEmail: string | null,
 ): Promise<{ canvasId: string; creado: boolean }> {
   const p = PIEZAS_DE_LA_EMPRESA[pieza];
-  // La esencial por defecto: es la recomendada para un diagnóstico, y la que se lee en cinco minutos.
-  const plantilla = plantillaDe(pieza, plantillaId ?? "diagnostico-esencial");
-  if (!plantilla) throw new ErrorDelDocumento(400, `${p.nombre} no tiene la plantilla «${plantillaId}».`);
+  const estructura = p.estructura(plantillaId);
+  if (!estructura) throw new ErrorDelDocumento(400, `${p.nombre} no tiene la plantilla «${plantillaId}».`);
+  const { plantilla, def, secuencia } = estructura;
   const cliente = await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } });
   if (!cliente) throw new ErrorDelDocumento(404, "La empresa no existe.");
 
   const { id, creado } = await documentoDeLaEmpresa(clientId, pieza, p.nombre);
   if (creado) {
-    const def: CanvasDefinition = { ...p.canvas, sections: seccionesDeLaPlantilla(plantilla, p.canvas.sections) };
-    await reconcileOnDemandCanvasSections(id, def, p.secuencia);
+    await reconcileOnDemandCanvasSections(id, def, secuencia);
     const c = await prisma.projectCanvas.findUnique({ where: { id }, select: { sections: true } });
     const conLabels = def.sections.map((s) => ({ key: s.key, label: s.label }));
     const base = Array.isArray(c?.sections) && (c!.sections as unknown[]).length ? c!.sections : conLabels;

@@ -21,8 +21,12 @@
  * pieza cae al fallback por construcción, sin un `if` que haya que mantener.
  */
 
-/** De dónde sale el contenido y, por lo tanto, quién autoriza. */
-export type PrintScope = "project-piece" | "business-case" | "role";
+/**
+ * De dónde sale el contenido y, por lo tanto, quién autoriza. `company-document` (2026-12-04): un documento de la EMPRESA,
+ * sin proyecto ni propuesta (lib/clients/documentos-de-la-empresa-compartir.ts); el id de la URL es el del canvas y
+ * autoriza el acceso a SU empresa.
+ */
+export type PrintScope = "project-piece" | "business-case" | "role" | "company-document";
 
 export interface PrintDocType {
   /** Identidad en la URL y en `PrintJobToken.docType`. Estable: nunca cambia. */
@@ -52,6 +56,8 @@ export interface PrintDocType {
    * algo, para que `rows: []` siga significando "no hay nada que imprimir".
    */
   ctxSections?: readonly string[];
+  /** Solo `company-document`: la pieza (el `slug` del documento de la empresa) que imprime. Otro slug es 404. */
+  slugDeLaEmpresa?: string;
 }
 
 export const PRINT_DOC_TYPES: PrintDocType[] = [
@@ -154,6 +160,26 @@ export const PRINT_DOC_TYPES: PrintDocType[] = [
     palette: "brand", // lo ve el cliente
     ready: true,
   },
+  /* Los documentos de la EMPRESA (2026-12-04): el id de la URL es el del canvas. El diseño de la integración sale con sus
+     dos vistas, una detrás de la otra; el diagnóstico de la empresa salió gratis con el mismo camino. */
+  {
+    id: "integration-design",
+    pieceSlug: null,
+    scope: "company-document",
+    label: "Diseño de la integración",
+    palette: "brand", // lo ve el cliente y quien integra
+    ready: true,
+    slugDeLaEmpresa: "integration-design",
+  },
+  {
+    id: "company-diagnosis",
+    pieceSlug: null,
+    scope: "company-document",
+    label: "Diagnóstico",
+    palette: "brand", // como el diagnóstico de un proyecto
+    ready: true,
+    slugDeLaEmpresa: "diagnosis",
+  },
   {
     id: "role",
     pieceSlug: null, // vive en RoleProfile.content, no en CanvasBlock
@@ -174,6 +200,11 @@ const POR_SLUG = new Map(LISTOS.filter((t) => t.pieceSlug).map((t) => [t.pieceSl
  *  tocar la base. */
 export function printDocType(id: string | null | undefined): PrintDocType | null {
   return id ? (POR_ID.get(id) ?? null) : null;
+}
+
+/** El PDF de un documento de la EMPRESA de esa pieza, o null si no tiene. Lo consulta su editor. */
+export function printDocDeLaEmpresa(slug: string | null | undefined): PrintDocType | null {
+  return slug ? (LISTOS.find((t) => t.scope === "company-document" && t.slugDeLaEmpresa === slug) ?? null) : null;
 }
 
 /** ¿Esta pieza tiene PDF propio, o va por el camino genérico? Lo consulta el botón. */

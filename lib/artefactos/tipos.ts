@@ -153,6 +153,14 @@ export const SECCIONES_DEL_MAPA_DE_INTEGRACION = [
   "cierre",
 ] as const;
 
+/**
+ * El DISEÑO DE LA INTEGRACIÓN (etapa B de docs/diseno-de-integracion-plan.md, Elías, 4 dic): un documento de la EMPRESA,
+ * no de un proyecto, para que exista antes del proyecto (Ventas lo empieza en la preventa de un prospecto y el CSE lo
+ * encuentra en la ficha el día del handoff). Uno por empresa: el índice único parcial (clientId, slug) lo sostiene. Dos
+ * vistas, «Para el negocio» y «Para quien integra», y los tres diagramas (components/landing/configs/diseno-integracion.defs.ts).
+ */
+export const TIPO_DISENO_DE_INTEGRACION = "integration-design";
+
 export const TIPOS: readonly TipoDeArtefacto[] = [
   {
     id: "exploration",
@@ -297,6 +305,29 @@ export const TIPOS: readonly TipoDeArtefacto[] = [
       },
     ],
     estructurales: ["requerimiento", "cierre"],
+  },
+  {
+    id: TIPO_DISENO_DE_INTEGRACION,
+    nombre: "Diseño de la integración",
+    conArticulo: "un diseño de la integración",
+    paraQue:
+      "Cómo queda una integración con HubSpot, en dos vistas: para el negocio (lo que se compró, qué cambia, la historia de un caso, lo que falta decidir) y para quien integra (el modelo de objetos, las etapas y las tramas). De la empresa: existe antes del proyecto.",
+    copias: "una",
+    duenos: ["empresa"],
+    clientFacing: true,
+    vive: "canvas",
+    pieza: null,
+    clase: "entregable",
+    permiso: "desarrollo",
+    contextoDe: "tech-requirements",
+    plantillas: [
+      {
+        id: "diseno-integracion",
+        nombre: "Diseño de la integración",
+        paraQue: "Las dos vistas completas, con la historia, el modelo de objetos y las tramas dibujados.",
+      },
+    ],
+    estructurales: ["portada", "cierre"],
   },
   {
     id: TIPO_PLAN_DE_ADOPCION,

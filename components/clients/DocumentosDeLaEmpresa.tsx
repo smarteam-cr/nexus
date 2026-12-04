@@ -2,8 +2,9 @@
 
 /**
  * components/clients/DocumentosDeLaEmpresa.tsx — los documentos de la EMPRESA, sin proyecto (R3 etapas 2 y 3,
- * 2026-10-27): la lista, si la empresa ya los ve, y armar el diagnóstico (esencial o completo). Para un prospecto, por
- * ejemplo: antes no había dónde, porque todo documento era de un proyecto o de una propuesta.
+ * 2026-10-27): la lista, si la empresa ya los ve, y armar el diagnóstico (esencial o completo) o, desde el 4 dic, el diseño
+ * de la integración (uno por empresa, con sus dos vistas). Para un prospecto, por ejemplo: antes no había dónde, porque
+ * todo documento era de un proyecto o de una propuesta.
  *
  * UI interna: primitivas y tokens, tuteo.
  */
@@ -13,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { Button, EmptyState, PageHeader, Segmentado } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
+import { TIPO_DISENO_DE_INTEGRACION } from "@/lib/artefactos/tipos";
 
 export interface FilaDeDocumento {
   id: string;
@@ -39,18 +41,19 @@ export function DocumentosDeLaEmpresa({
   contenedor: string;
 }) {
   const [plantilla, setPlantilla] = useState<(typeof PLANTILLAS)[number]["value"]>("diagnostico-esencial");
-  const [creando, setCreando] = useState(false);
+  const [creando, setCreando] = useState<string | null>(null);
   const router = useRouter();
   const toast = useToast();
   const tieneDiagnostico = documentos.some((d) => d.pieza === "diagnosis");
+  const tieneDiseno = documentos.some((d) => d.pieza === TIPO_DISENO_DE_INTEGRACION);
 
-  const crear = async () => {
-    setCreando(true);
+  const crear = async (pieza: string, conPlantilla: string | null) => {
+    setCreando(pieza);
     try {
       const r = await fetch(`/api/clients/${clientId}/documentos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pieza: "diagnosis", plantilla }),
+        body: JSON.stringify(conPlantilla ? { pieza, plantilla: conPlantilla } : { pieza }),
       });
       const j = (await r.json().catch(() => null)) as { canvasId?: string; error?: string } | null;
       if (!r.ok || !j?.canvasId) return toast.error(j?.error ?? "No se pudo crear. Vuelve a intentarlo.");
@@ -58,7 +61,7 @@ export function DocumentosDeLaEmpresa({
     } catch {
       toast.error("Error de conexión.");
     } finally {
-      setCreando(false);
+      setCreando(null);
     }
   };
 
@@ -68,7 +71,7 @@ export function DocumentosDeLaEmpresa({
         title="Documentos de la empresa"
         backHref={`/clients/${clientId}`}
         backLabel={empresa}
-        description="Los documentos que son de la empresa y no de un proyecto: un diagnóstico para un prospecto, por ejemplo. Se escriben a mano y se comparten con un enlace."
+        description="Los documentos que son de la empresa y no de un proyecto: un diagnóstico para un prospecto o el diseño de una integración, por ejemplo. Se escriben a mano y se comparten con un enlace."
       />
 
       {!tieneDiagnostico && (
@@ -85,10 +88,30 @@ export function DocumentosDeLaEmpresa({
               onCambio={setPlantilla}
               etiqueta="Plantilla del diagnóstico"
             />
-            <Button variant="primary" size="sm" loading={creando} onClick={() => void crear()}>
+            <Button variant="primary" size="sm" loading={creando === "diagnosis"} disabled={!!creando} onClick={() => void crear("diagnosis", plantilla)}>
               Armar el diagnóstico
             </Button>
           </div>
+        </section>
+      )}
+
+      {!tieneDiseno && (
+        <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <h2 className="text-sm font-semibold text-fg">Armar el diseño de la integración de {empresa}</h2>
+          <p className="text-xs text-fg-muted">
+            Cómo queda la integración con HubSpot, en dos vistas: una para el negocio (lo que se compró, qué cambia, la historia
+            de un caso, lo que falta decidir) y otra para quien integra (el modelo de objetos, las etapas y las tramas). Sale
+            también en el enlace y en el PDF.
+          </p>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={creando === TIPO_DISENO_DE_INTEGRACION}
+            disabled={!!creando}
+            onClick={() => void crear(TIPO_DISENO_DE_INTEGRACION, null)}
+          >
+            Armar el diseño de la integración
+          </Button>
         </section>
       )}
 

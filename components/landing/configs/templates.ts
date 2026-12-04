@@ -168,6 +168,8 @@ export function toSectionDef(
     compara: d.compara,
     diseno: d.diseno,
     revision: d.revision,
+    /* La quinta vez de la misma trampa: sin esta línea las pestañas del diseño de la integración no filtran nada. */
+    vista: d.vista,
     empty: d.empty,
     Component,
   };
