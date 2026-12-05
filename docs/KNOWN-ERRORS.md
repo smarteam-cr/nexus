@@ -82,7 +82,21 @@ No tropezar dos veces. Si pisás uno nuevo, agregalo acá.
   `test/global-setup.integration.ts` aplica los `.sql` posteriores al baseline antes de cada `npm run test:int`, y
   si uno falla al reaplicarse lo dice con su nombre: se arregla el `.sql`, no se saltea.
 - **Tests de integración que fallan sin motivo en un worktree: una fila recién creada «no existe», o un único que choca en una tabla que nació vacía.** *Causa:* todos los worktrees usan la MISMA `nexus_test` (el Postgres del checkout principal, puerto 5433): otra sesión corrió `test:int` a la vez (trunca todo antes de cada caso) o su global-setup le aplicó un `.sql` que tu rama no tiene (pasó el 2026-10-25 con el índice único de `Client.hubspotCompanyId`). *Guarda:* correr solo tus archivos (`npx vitest run --project integration <archivo>`), y antes de dar un rojo por tuyo, mirar si el objeto que choca está en algún `.sql` de tu rama.
-- **El deploy falla en `npm run build` con «next/font/google queries have exactly one entry» (o «Can't resolve '@vercel/turbopack-next/internal/font/google/font'») y `app/layout.tsx` no cambió.** *Causa:* el build baja la letra de Google y esa descarga falló por un momento (16 nov). *Guarda:* `deploy.sh` deja corriendo el contenedor viejo; volver a correr el deploy. Si se repite, mirar desde el VPS que `fonts.gstatic.com` responda.
+- **El deploy falla en `npm run build` con «next/font/google queries have exactly one entry» (o «Can't resolve
+  '@vercel/turbopack-next/internal/font/google/font'») y `app/layout.tsx` no cambió.** *Causa:* `next/font/google` bajaba
+  las letras de Google en cada build y esa descarga fallaba a ratos (16 nov; dos veces seguidas la noche del 4 dic, ya con
+  JetBrains Mono sumada). *Guarda (4 dic):* las letras viven en el repo. Los woff2 están en `app/fonts/` y
+  `app/fonts/letras.ts` (generado) los declara con `next/font/local`, y `app/fonts/letras.css` (generado) pone las
+  variables `--font-*` y los respaldos: el build no sale a internet por ellas. `lib/ui/letras-en-el-repo.test.ts` falla
+  si algo vuelve a importar `next/font/google`. Para sumar una letra, un peso o un estilo: se cambia
+  `scripts/lib/letras.ts` y se corre `npx tsx scripts/bajar-letras.ts` (lo único que habla con Google). Si este error
+  vuelve a aparecer, algo importó `next/font/google` de nuevo.
+- **Una letra de `next/font/local` se ve bien en el dev y en producción sale con el respaldo (Arial).** *Causa
+  (2026-12-04, al pasar las letras al repo):* con Turbopack, el build de producción, la clase de la opción `variable`
+  pone el nombre de la CONSTANTE (`geistSans`) y no la `font-family` declarada, que es la de las `@font-face`: la
+  variable apunta a una familia que no existe. Lo mismo pasa con el respaldo de `adjustFontFallback`. *Guarda:* las
+  llamadas de `app/fonts/letras.ts` no usan `variable` y llevan `adjustFontFallback: false`; las variables y los
+  respaldos (con las medidas de Google) van en `app/fonts/letras.css`. Lo cuida `lib/ui/letras-en-el-repo.test.ts`.
 - **El build de producción se cae con «Dependency tracking is disabled so invalidation is not allowed» (Turbopack),
   siempre igual, y tsc y las pruebas están en verde.** *Causa (25 nov, rama «Ubicar con notas»):* un import nuevo:
   `agente-pedido.ts` (servidor, también en el bundle de `instrumentation.ts`) importando `completar-el-diagnostico.ts`

@@ -70,18 +70,30 @@ describe("C-15: el shell no exporta `revalidate`, y las fuentes de landing no se
     expect(conRevalidate, "revalidate en una ruta dinámica: no aplica y engaña al que lo lee").toEqual([]);
   });
 
-  it("las tres familias de landing llevan preload: false; Geist (la de la app) no", () => {
+  it("las familias de los documentos llevan preload: false; Geist (la de la app) no", () => {
     /* La edición que lo pone en rojo: sacar `preload: false` de una familia «porque la landing
-       la usa» — la landing la sigue pidiendo igual; lo que vuelve es la precarga en toda la app. */
-    const src = fs.readFileSync(path.join(RAIZ, "app/layout.tsx"), "utf8");
-    for (const familia of ["Montserrat(", "Open_Sans(", "Plus_Jakarta_Sans("]) {
-      const i = src.indexOf(familia);
-      expect(i, `${familia} salió del layout`).toBeGreaterThan(-1);
-      const bloque = src.slice(i, src.indexOf("});", i));
-      expect(bloque, `${familia} se precarga en toda la app`).toContain("preload: false");
+       la usa» — la landing la sigue pidiendo igual; lo que vuelve es la precarga en toda la app.
+       Desde el 2026-12-04 las letras se declaran en app/fonts/letras.ts (generado por
+       scripts/bajar-letras.ts, con next/font/local): se mira la llamada del latin de cada familia,
+       que es la que precargaría. Las de los otros subconjuntos nacen sin precarga. */
+    const src = fs.readFileSync(path.join(RAIZ, "app/fonts/letras.ts"), "utf8");
+    const bloque = (constante: string) => {
+      const i = src.indexOf(`export const ${constante} = localFont(`);
+      expect(i, `${constante} salió de app/fonts/letras.ts`).toBeGreaterThan(-1);
+      return src.slice(i, src.indexOf("});", i));
+    };
+    for (const familia of ["montserrat", "openSans", "jakarta", "jetbrainsMono"]) {
+      expect(bloque(familia), `${familia} se precarga en toda la app`).toContain("preload: false");
     }
-    const geist = src.slice(src.indexOf("Geist({"), src.indexOf("});", src.indexOf("Geist({")));
-    expect(geist, "Geist es la fuente de la app: sí se precarga").not.toContain("preload: false");
+    for (const familia of ["geistSans", "geistMono"]) {
+      expect(bloque(familia), `${familia} es de la app: sí se precarga`).not.toContain("preload: false");
+    }
+    /* Y nada más: una llamada de otro subconjunto (cirílico, vietnamita, símbolos…) sin `preload: false`
+       sumaría su archivo a la precarga de cada pantalla. Exactamente dos, y son el latin de Geist y de Geist Mono. */
+    const precargadas = [...src.matchAll(/export const (\w+) = localFont\(\{([\s\S]*?)\r?\n\}\);/g)]
+      .filter((m) => !m[2].includes("preload: false"))
+      .map((m) => `${m[1]} ${/path: "\.\/([^"]+)"/.exec(m[2])?.[1]}`);
+    expect(precargadas).toEqual(["geistSans geist/latin.woff2", "geistMono geist-mono/latin.woff2"]);
   });
 });
 
