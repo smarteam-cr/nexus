@@ -40,7 +40,7 @@ const visibles = (c: NavContext) =>
 const UNIVERSALES = ["para-ti", "clients", "marketing", "sessions", "knowledge", "documentacion", "escala"];
 
 describe("gates del sidebar congelados (espejo de los booleanos pre-migración)", () => {
-  it("SUPER_ADMIN ve los 18 ítems", () => {
+  it("SUPER_ADMIN ve los 19 ítems", () => {
     const c = ctx(true, {
       clientes: { viewAll: true },
       customerSuccess: { read: true },
@@ -50,6 +50,7 @@ describe("gates del sidebar congelados (espejo de los booleanos pre-migración)"
       agentes: { read: true },
       configuracion: { read: true },
       trivias: { read: true },
+      plantillas: { edit: true },
     });
     expect(visibles(c)).toEqual([
       "para-ti",
@@ -67,6 +68,8 @@ describe("gates del sidebar congelados (espejo de los booleanos pre-migración)"
       "escala",
       // Trivias (2026-11-19): por defecto solo SUPER_ADMIN (la celda trivias.read).
       "trivias",
+      // Plantillas (2026-12-05): el atajo, para quien las mantiene (plantillas.edit).
+      "templates",
       "agents",
       "team",
       "roles",

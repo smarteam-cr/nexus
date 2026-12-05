@@ -148,4 +148,6 @@ export const PAGE_SHELL_COVERAGE: Record<string, ShellDecl> = {
   "trivia/new": { shell: "SHELL_NARROW" },
   "trivia/[id]": { shell: "SHELL_NARROW" },
   "trivia/games/[gameId]": { shell: "SHELL_DEFAULT" },
+  templates: { shell: "SHELL_DEFAULT" },
+  "templates/[slug]": { shell: "SHELL_DEFAULT" },
 };

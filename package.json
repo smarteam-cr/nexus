@@ -54,6 +54,7 @@
     "google-auth-library": "^10.6.2",
     "googleapis": "^171.4.0",
     "html-to-text": "^10.0.0",
+    "htmlparser2": "^10.1.0",
     "jose": "^6.2.0",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.577.0",

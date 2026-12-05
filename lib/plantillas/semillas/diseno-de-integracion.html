@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diseño de la integración · Almacenes Ceiba</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<!--
+  PLANTILLA de Nexus: «Diseño de la integración». Lo que está escrito es un EJEMPLO (Almacenes Ceiba, una empresa
+  inventada): se reemplaza entero con el caso del cliente. Las marcas data-seccion, data-nombre, data-palabras,
+  data-obligatorio y data-patron se conservan tal cual aunque cambien los títulos: con ellas Nexus compara el documento
+  con esta plantilla.
+-->
+<style>
+body{margin:0;background:#ffffff}
+a{color:#0B58D3}a:hover{color:#051849}
+.tb{width:100%;border-collapse:collapse;font-size:14px}
+.tb th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#5F6A88;font-weight:700;padding:10px 12px;border-bottom:2px solid #051849;white-space:nowrap}
+.tb td{padding:12px;border-bottom:1px solid #D9E0EC;vertical-align:top;color:#3B4668}
+.tb td:first-child{color:#051849;font-weight:600}
+#v-integra .tb td{padding:11px 12px}
+.tb code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;background:#F3F6FB;padding:1px 5px;border-radius:4px;color:#051849}
+nav a[data-v]:focus-visible{outline:3px solid #1E8FF6;outline-offset:-3px}
+@media print{.vista[hidden]{display:block!important}nav[aria-label="Las dos vistas"]{display:none}}
+</style>
+</head>
+<body>
+<div style="font-family: 'Plus Jakarta Sans', system-ui, 'Segoe UI', sans-serif; color: #051849; background: #ffffff; font-size: 16px; line-height: 1.55">
+
+<div style="background: #FBF1E4; font-size: 13px; padding: 8px 32px; display: flex; gap: 8px; flex-wrap: wrap">
+<b>Ejemplo del formato.</b><span>Almacenes Ceiba es una empresa inventada, con un caso de retail como el que vende Smarteam. Los nombres de Smarteam son los del equipo.</span>
+</div>
+
+<!-- ===================== VISTA PARA EL NEGOCIO ===================== -->
+<div class="vista" id="v-negocio">
+
+<header data-seccion="portada-negocio" data-nombre="Portada · vista para el negocio" style="background: #051849; color: #ffffff; padding: 48px 32px 36px">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-end; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 12px; flex: 1 1 560px; min-width: 0">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #1E8FF6">Diseño de la integración · Almacenes Ceiba</div>
+<h1 style="margin: 0; font-size: 46px; line-height: 1.08; font-weight: 800; letter-spacing: -.02em; max-width: 18ch; text-wrap: balance">Un negocio por compra, con sus productos y su factura</h1>
+<p style="margin: 0; font-size: 18px; color: #C9D5F2; max-width: 62ch">Las ventas de las 14 tiendas, la tienda en línea y las facturas del ERP llegan a HubSpot como negocios. Con eso ves a cada cliente entero y le hablas según lo que compró.</p>
+</div>
+<div data-obligatorio="fecha-comprometida" data-nombre="la fecha comprometida" data-patron="fecha comprometida.{0,40}?(\d{1,2}( de)? [a-z]{3,}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2})" style="background: #FFD84A; color: #051849; padding: 16px 20px; border-radius: 8px; display: flex; flex-direction: column">
+<span style="font-size: 13px; font-weight: 700">Fecha comprometida</span>
+<b style="font-size: 36px; line-height: 1.05; font-weight: 800">15 nov</b>
+</div>
+</div>
+<div data-obligatorio="sistemas" data-nombre="los sistemas que se conectan" data-patron="hubspot" style="display: flex; flex-wrap: wrap; gap: 8px">
+<span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid #FF7A59; color: #FFD3C6">HubSpot · Sales y Marketing Hub</span>
+<span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid #4FC7B3; color: #CFF3EC">POS de las tiendas</span>
+<span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid #7EA2FF; color: #DCE6FF">Tienda en línea (VTEX)</span>
+<span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid #E8B04A; color: #FBE7C2">ERP (SAP Business One)</span>
+<span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); color: #ffffff">API de Smarteam en medio</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); border: 1px solid rgba(255,255,255,.2); border-radius: 10px; overflow: hidden">
+<div style="padding: 12px 14px; border-right: 1px solid rgba(255,255,255,.2); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9FB2DE">1 · Lo vendido</span><b style="font-size: 14px">Marco Salas</b><span style="font-size: 12px; color: #C9D5F2">✓ Así lo vendió · 12 sep</span></div>
+<div style="padding: 12px 14px; border-right: 1px solid rgba(255,255,255,.2); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9FB2DE">2 · El diseño</span><b style="font-size: 14px">Esta página</b><span style="font-size: 12px; color: #C9D5F2">✓ Versión 3 · 6 oct</span></div>
+<div style="padding: 12px 14px; border-right: 1px solid rgba(255,255,255,.2); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9FB2DE">3 · Lo valida CS</span><b style="font-size: 14px">Valentina</b><span style="font-size: 12px; color: #C9D5F2">✓ 7 oct · versión 3</span></div>
+<div style="padding: 12px 14px; border-right: 1px solid rgba(255,255,255,.2); background: rgba(30,143,246,.18); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9FB2DE">4 · Validación interna</span><b style="font-size: 14px">Marco, Alex o Elías</b><span style="font-size: 12px; color: #FFD27A">● Falta: 1 cambio por revisar</span></div>
+<div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9FB2DE">5 · Se construye</span><b style="font-size: 14px">Alejandro y Breiner</b><span style="font-size: 12px; color: #C9D5F2">○ Después de la 4</span></div>
+</div>
+</div>
+</header>
+
+<nav style="border-bottom: 1px solid #D9E0EC; background: #ffffff; padding: 0 32px" aria-label="Las dos vistas">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; gap: 4px; flex-wrap: wrap; align-items: center">
+<a href="#negocio" data-v="negocio" aria-current="page" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #051849; text-decoration: none; border-bottom: 3px solid #051849">Para el negocio</a>
+<a href="#integra" data-v="integra" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #5F6A88; text-decoration: none; border-bottom: 3px solid transparent">Para quien integra</a>
+<span style="margin-left: auto; font-size: 13px; color: #5F6A88">El mismo diseño, contado para Ventas, dirección y el cliente.</span>
+</div>
+</nav>
+
+<section data-seccion="centro" data-nombre="Lo que se compró" data-palabras="el centro" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Lo que se compró</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">El negocio es el centro</h2>
+<p style="margin: 0; border-left: 4px solid #E8481C; padding: 4px 0 4px 18px; font-size: 20px; font-weight: 600; line-height: 1.45; max-width: 60ch">«Cada compra en una tienda o en línea es un negocio en HubSpot, con sus productos, su factura, el contacto y la empresa si compra como empresa. Con eso armamos la vista 360 del cliente.»</p>
+<p style="margin: 0; font-size: 13px; color: #5F6A88; padding-left: 22px">Marco Salas, en la reunión de handoff del 12 sep 2026. Es la línea que manda en este diseño: si algo de abajo la contradice, está en «Cambios frente a lo vendido».</p>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px">
+<div style="border-top: 2px solid #051849; padding-top: 10px; font-size: 14px; color: #3B4668"><b style="display: block; color: #051849; font-size: 15px">Lo que entra</b>Ventas de tienda y en línea, facturas, devoluciones, clientes con DPI o correo.</div>
+<div style="border-top: 2px solid #051849; padding-top: 10px; font-size: 14px; color: #3B4668"><b style="display: block; color: #051849; font-size: 15px">Lo que no entra</b>Inventario, precios por tienda y el programa de lealtad (fase 2).</div>
+<div style="border-top: 2px solid #051849; padding-top: 10px; font-size: 14px; color: #3B4668"><b style="display: block; color: #051849; font-size: 15px">Para qué</b>Ver a cada cliente entero y mandarle campañas según lo que compró, en qué tienda y cuándo.</div>
+</div>
+</div>
+</section>
+
+<section data-seccion="hoy-y-despues" data-nombre="Hoy y con la integración" data-palabras="hoy" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC; background: #F3F6FB">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Qué cambia</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Hoy, y con la integración</h2>
+<div style="overflow-x: auto">
+<table class="tb">
+<thead><tr><th>Tema</th><th>Hoy</th><th>Con la integración</th></tr></thead>
+<tbody>
+<tr><td>Compras en tienda</td><td>Se quedan en el POS. HubSpot no sabe que Ana compró.</td><td>Cada compra es un negocio en HubSpot en 15 minutos.</td></tr>
+<tr><td>Facturas</td><td>Se exportan a Excel cada semana.</td><td>Cada factura se asocia a su negocio el mismo día.</td></tr>
+<tr><td>Devoluciones</td><td>Restan en el ERP, no en los reportes de ventas.</td><td>El negocio guarda lo vendido y lo devuelto aparte.</td></tr>
+<tr><td>Tienda en línea</td><td>Solo manda el contacto, sin lo que compró.</td><td>Manda la compra completa, como una tienda más.</td></tr>
+<tr><td>Campañas</td><td>Una lista para todos.</td><td>Según lo que compró cada cliente, dónde y cuándo.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section data-seccion="historia" data-nombre="La historia de una compra" data-palabras="pasa" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">La historia de una compra</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Lo que pasa cuando Ana compra un sartén</h2>
+<p style="margin: 0; color: #3B4668; max-width: 70ch">Ana Martínez es una clienta de ejemplo. El color de cada caja dice qué sistema lo hace; cada zona es una etapa. La flecha roja es lo que hoy no funciona.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: #5F6A88">
+<span style="display: inline-flex; gap: 6px; align-items: center"><i style="width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #051849; background: #ffffff"></i>Ana</span>
+<span style="display: inline-flex; gap: 6px; align-items: center"><i style="width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #127A6C; background: #E3F3F0"></i>POS de las tiendas</span>
+<span style="display: inline-flex; gap: 6px; align-items: center"><i style="width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #2F5FD0; background: #E7EDFB"></i>Tienda en línea</span>
+<span style="display: inline-flex; gap: 6px; align-items: center"><i style="width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #9A5B00; background: #FDF1DC"></i>ERP</span>
+<span style="display: inline-flex; gap: 6px; align-items: center"><i style="width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #E0562F; background: #FDEBE5"></i>HubSpot</span>
+<span style="display: inline-flex; gap: 6px; align-items: center"><i style="width: 18px; height: 0; border-top: 2px dashed #B42318"></i>Roto hoy</span>
+</div>
+<div style="overflow-x: auto; border: 1px solid #D9E0EC; border-radius: 12px">
+<div style="position: relative; width: 1040px; height: 664px; background: #ffffff; font-family: 'Plus Jakarta Sans', system-ui, 'Segoe UI', sans-serif; color: #051849">
+
+<div style="position: absolute; left: 16px; top: 40px; width: 1008px; height: 180px; background: #F7F9FC; border: 1px solid #E3E8F1; border-radius: 12px; box-sizing: border-box"></div>
+<div style="position: absolute; left: 16px; top: 252px; width: 1008px; height: 180px; background: #FFF8F5; border: 1px solid #F6DED5; border-radius: 12px; box-sizing: border-box"></div>
+<div style="position: absolute; left: 16px; top: 464px; width: 1008px; height: 180px; background: #F7F9FC; border: 1px solid #E3E8F1; border-radius: 12px; box-sizing: border-box"></div>
+
+<svg role="img" aria-label="De Ana compra al POS registra la venta" width="79" height="8" viewBox="0 0 79 8" preserveAspectRatio="none" style="position: absolute; left: 320px; top: 132px; width: 79px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="historia-flecha-1" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3B4668" stroke="none" style="stroke: none; fill: #3B4668; fill: context-stroke"/></marker></defs><path d="M 0 4 L 75 4" marker-end="url(#historia-flecha-1)"></path></svg>
+
+<svg role="img" aria-label="Del POS al negocio en HubSpot: roto, hoy no llega" width="8" height="139" viewBox="0 0 8 139" preserveAspectRatio="none" style="position: absolute; left: 516px; top: 172px; width: 8px; height: 139px; overflow: visible; fill: none; stroke: #B42318; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 6"><defs><marker id="historia-flecha-2" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#B42318" stroke="none" style="stroke: none; fill: #B42318; fill: context-stroke"/></marker></defs><path d="M 4 0 L 4 135" marker-end="url(#historia-flecha-2)"></path></svg>
+
+<svg aria-hidden="true" width="8" height="64" viewBox="0 0 8 64" preserveAspectRatio="none" style="position: absolute; left: 456px; top: 172px; width: 8px; height: 64px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 4 0 L 4 64"></path></svg>
+<svg aria-hidden="true" width="260" height="8" viewBox="0 0 260 8" preserveAspectRatio="none" style="position: absolute; left: 200px; top: 232px; width: 260px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 260 4 L 0 4"></path></svg>
+<svg role="img" aria-label="Del POS al ERP: la venta, para facturar" width="8" height="75" viewBox="0 0 8 75" preserveAspectRatio="none" style="position: absolute; left: 196px; top: 236px; width: 8px; height: 75px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="historia-flecha-3" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3B4668" stroke="none" style="stroke: none; fill: #3B4668; fill: context-stroke"/></marker></defs><path d="M 4 0 L 4 71" marker-end="url(#historia-flecha-3)"></path></svg>
+
+<svg aria-hidden="true" width="8" height="72" viewBox="0 0 8 72" preserveAspectRatio="none" style="position: absolute; left: 836px; top: 172px; width: 8px; height: 72px; overflow: visible; fill: none; stroke: #9A5B00; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 6"><path d="M 4 0 L 4 72"></path></svg>
+<svg aria-hidden="true" width="240" height="8" viewBox="0 0 240 8" preserveAspectRatio="none" style="position: absolute; left: 600px; top: 240px; width: 240px; height: 8px; overflow: visible; fill: none; stroke: #9A5B00; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 6"><path d="M 240 4 L 0 4"></path></svg>
+<svg role="img" aria-label="De la tienda en línea al negocio: hoy solo manda el contacto" width="8" height="67" viewBox="0 0 8 67" preserveAspectRatio="none" style="position: absolute; left: 596px; top: 244px; width: 8px; height: 67px; overflow: visible; fill: none; stroke: #9A5B00; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 6"><defs><marker id="historia-flecha-4" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#9A5B00" stroke="none" style="stroke: none; fill: #9A5B00; fill: context-stroke"/></marker></defs><path d="M 4 0 L 4 63" marker-end="url(#historia-flecha-4)"></path></svg>
+
+<svg role="img" aria-label="Del ERP al negocio: la factura" width="79" height="8" viewBox="0 0 79 8" preserveAspectRatio="none" style="position: absolute; left: 320px; top: 344px; width: 79px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="historia-flecha-5" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3B4668" stroke="none" style="stroke: none; fill: #3B4668; fill: context-stroke"/></marker></defs><path d="M 0 4 L 75 4" marker-end="url(#historia-flecha-5)"></path></svg>
+
+<svg role="img" aria-label="Del negocio a la vista 360 de Ana" width="79" height="8" viewBox="0 0 79 8" preserveAspectRatio="none" style="position: absolute; left: 640px; top: 344px; width: 79px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="historia-flecha-6" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3B4668" stroke="none" style="stroke: none; fill: #3B4668; fill: context-stroke"/></marker></defs><path d="M 0 4 L 75 4" marker-end="url(#historia-flecha-6)"></path></svg>
+
+<svg role="img" aria-label="De la vista 360 al correo de marketing, a los 30 días" width="8" height="139" viewBox="0 0 8 139" preserveAspectRatio="none" style="position: absolute; left: 836px; top: 384px; width: 8px; height: 139px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="historia-flecha-7" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3B4668" stroke="none" style="stroke: none; fill: #3B4668; fill: context-stroke"/></marker></defs><path d="M 4 0 L 4 135" marker-end="url(#historia-flecha-7)"></path></svg>
+
+<svg role="img" aria-label="Del correo a Ana, que vuelve y compra con el cupón" width="79" height="8" viewBox="0 0 79 8" preserveAspectRatio="none" style="position: absolute; left: 641px; top: 556px; width: 79px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="historia-flecha-8" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3B4668" stroke="none" style="stroke: none; fill: #3B4668; fill: context-stroke"/></marker></defs><path d="M 79 4 L 4 4" marker-end="url(#historia-flecha-8)"></path></svg>
+
+<svg aria-hidden="true" width="368" height="8" viewBox="0 0 368 8" preserveAspectRatio="none" style="position: absolute; left: 32px; top: 556px; width: 368px; height: 8px; overflow: visible; fill: none; stroke: #0B58D3; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 3 5"><path d="M 368 4 L 0 4"></path></svg>
+<svg aria-hidden="true" width="8" height="424" viewBox="0 0 8 424" preserveAspectRatio="none" style="position: absolute; left: 28px; top: 136px; width: 8px; height: 424px; overflow: visible; fill: none; stroke: #0B58D3; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 3 5"><path d="M 4 424 L 4 0"></path></svg>
+<svg role="img" aria-label="De la nueva compra de Ana de vuelta al inicio: otra compra, otro negocio" width="47" height="8" viewBox="0 0 47 8" preserveAspectRatio="none" style="position: absolute; left: 32px; top: 132px; width: 47px; height: 8px; overflow: visible; fill: none; stroke: #0B58D3; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="historia-flecha-9" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#0B58D3" stroke="none" style="stroke: none; fill: #0B58D3; fill: context-stroke"/></marker></defs><path d="M 0 4 L 43 4" marker-end="url(#historia-flecha-9)"></path></svg>
+
+<div style="position: absolute; left: 80px; top: 100px; width: 240px; height: 72px; box-sizing: border-box; padding: 8px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.3; background: #ffffff; border: 1.5px solid #051849; border-radius: 10px"><span><b>1 · Ana compra 3 productos</b><br>en Ceiba Zona 10, con su DPI</span></div>
+<div style="position: absolute; left: 400px; top: 100px; width: 240px; height: 72px; box-sizing: border-box; padding: 8px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.3; background: #E3F3F0; border: 1.5px solid #127A6C; border-radius: 10px"><span><b>2 · El POS registra la venta</b><br>#48213 · Q 1,240</span></div>
+<div style="position: absolute; left: 720px; top: 100px; width: 240px; height: 72px; box-sizing: border-box; padding: 8px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.3; background: #E7EDFB; border: 1.5px solid #2F5FD0; border-radius: 10px"><span><b>La tienda en línea</b><br>registra el pedido pagado</span></div>
+<div style="position: absolute; left: 80px; top: 312px; width: 240px; height: 72px; box-sizing: border-box; padding: 8px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.3; background: #FDF1DC; border: 1.5px solid #9A5B00; border-radius: 10px"><span><b>3 · El ERP emite la factura</b><br>FEL A-99812</span></div>
+<div style="position: absolute; left: 400px; top: 312px; width: 240px; height: 72px; box-sizing: border-box; padding: 8px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.3; background: #051849; color: #ffffff; border: 2px solid #E0562F; border-radius: 10px"><span><b>4 · Negocio «Compra #48213»</b><br>3 productos · factura · Ana · tienda</span></div>
+<div style="position: absolute; left: 720px; top: 312px; width: 240px; height: 72px; box-sizing: border-box; padding: 8px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.3; background: #FDEBE5; border: 1.5px solid #E0562F; border-radius: 10px"><span><b>5 · Vista 360 de Ana</b><br>3 compras · Q 4,870 · Zona 10</span></div>
+<div style="position: absolute; left: 720px; top: 524px; width: 240px; height: 72px; box-sizing: border-box; padding: 8px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.3; background: #FDEBE5; border: 1.5px solid #E0562F; border-radius: 10px"><span><b>6 · Un correo a los 30 días</b><br>cuidado del sartén + cupón</span></div>
+<div style="position: absolute; left: 400px; top: 524px; width: 240px; height: 72px; box-sizing: border-box; padding: 8px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.3; background: #ffffff; border: 1.5px solid #051849; border-radius: 10px"><span><b>Ana vuelve y compra</b><br>en línea, con el cupón</span></div>
+
+<div style="position: absolute; left: 784px; top: 50px; width: 224px; text-align: right; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5F6A88">La compra</div>
+<div style="position: absolute; left: 784px; top: 262px; width: 224px; text-align: right; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #C2400F">El negocio, en HubSpot</div>
+<div style="position: absolute; left: 784px; top: 474px; width: 224px; text-align: right; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5F6A88">La siguiente compra</div>
+
+<div style="position: absolute; left: 368px; top: 272px; width: 140px; text-align: center; font-size: 12px; line-height: 16px; font-weight: 700; color: #B42318; background: #FDE8E6; border-radius: 8px">Roto: hoy no llega</div>
+<div style="position: absolute; left: 625px; top: 256px; width: 190px; text-align: center; font-size: 12px; line-height: 16px; font-weight: 700; color: #9A5B00">Hoy solo manda el contacto</div>
+<div style="position: absolute; left: 250px; top: 248px; width: 160px; text-align: center; font-size: 12px; line-height: 16px; color: #5F6A88">la venta, para facturar</div>
+<div style="position: absolute; left: 330px; top: 320px; width: 60px; text-align: center; font-size: 12px; line-height: 16px; color: #5F6A88">factura</div>
+<div style="position: absolute; left: 852px; top: 446px; width: 96px; font-size: 12px; line-height: 16px; color: #5F6A88">a los 30 días</div>
+<div style="position: absolute; left: 645px; top: 532px; width: 70px; text-align: center; font-size: 12px; line-height: 16px; color: #5F6A88">un cupón</div>
+<div style="position: absolute; left: 44px; top: 440px; width: 180px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">otra compra, otro negocio</div>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px 28px; font-size: 15px; color: #3B4668">
+<p style="margin: 0"><b style="color: #051849">1. Ana compra un sartén, una olla y unas pinzas</b> en la tienda de Zona 10 y da su DPI en caja.</p>
+<p style="margin: 0"><b style="color: #051849">2. El POS registra la venta</b> #48213 por Q 1,240. Hoy esa venta se queda en el POS.</p>
+<p style="margin: 0"><b style="color: #051849">3. El ERP emite la factura electrónica</b> (FEL) a nombre de Ana.</p>
+<p style="margin: 0"><b style="color: #051849">4. HubSpot crea el negocio «Compra #48213»</b> con los 3 productos, la factura, Ana y la tienda. Es el corazón del diseño.</p>
+<p style="margin: 0"><b style="color: #051849">5. La ficha de Ana se completa sola:</b> 3 compras este año, Q 4,870, su tienda es Zona 10, compra cocina.</p>
+<p style="margin: 0"><b style="color: #051849">6. Marketing le escribe a los 30 días</b> con cómo cuidar el sartén y un cupón. Ana vuelve y compra en línea: otro negocio, y el ciclo empieza de nuevo.</p>
+</div>
+</div>
+</section>
+
+<section data-seccion="quien-manda" data-nombre="Quién manda en cada dato" data-palabras="manda" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC; background: #F3F6FB">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">El papel de cada sistema</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Quién manda en cada dato</h2>
+<p style="margin: 0; color: #3B4668; max-width: 70ch">Cuando dos sistemas tienen el mismo dato, uno manda y el otro copia. Así nadie corrige una factura en HubSpot ni una campaña en el ERP.</p>
+<div style="overflow-x: auto">
+<table class="tb">
+<thead><tr><th>Sistema</th><th>Qué hace en esta historia</th><th>Manda en</th><th>Solo copia</th><th>Hoy</th></tr></thead>
+<tbody>
+<tr><td>POS de las tiendas</td><td>Registra cada venta en caja y pide el DPI o el correo.</td><td>La venta y sus productos</td><td>—</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #B42318; background: #FDE8E6; white-space: nowrap">No manda nada</span></td></tr>
+<tr><td>Tienda en línea</td><td>Registra la venta en línea y el cliente que se registra.</td><td>La venta en línea</td><td>—</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC; white-space: nowrap">Solo el contacto</span></td></tr>
+<tr><td>ERP</td><td>Emite la factura y la nota de crédito de una devolución.</td><td>Facturas y notas de crédito</td><td>La venta, que recibe del POS</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC; white-space: nowrap">Facturas en Excel</span></td></tr>
+<tr><td>HubSpot</td><td>Junta todo en el negocio, arma la vista 360 y lanza las campañas.</td><td>Etapa del cliente, campañas, consentimiento</td><td>Ventas, productos y facturas</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #157347; background: #E4F4EC; white-space: nowrap">Listo para recibir</span></td></tr>
+<tr><td>API de Smarteam</td><td>Recibe de cada sistema, busca o crea en HubSpot y asocia.</td><td>Nada: no guarda datos</td><td>—</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC; white-space: nowrap">Por construir</span></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section data-seccion="vendido-facturado" data-nombre="Vendido, facturado y devuelto" data-palabras="facturad" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Tres palabras que se confunden</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Vendido, facturado y devuelto no son lo mismo</h2>
+<p style="margin: 0; color: #3B4668; max-width: 70ch">En la compra de Ana los tres números existen a la vez. Cada uno vive en un lugar distinto de HubSpot, y cada reporte dice cuál usa.</p>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); border: 1px solid #D9E0EC; border-radius: 12px; overflow: hidden">
+<div style="padding: 20px; border-right: 1px solid #D9E0EC; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 17px">Vendido</b><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 22px">Q 1,240</span><span style="font-size: 14px; color: #3B4668">Lo que Ana pagó en caja. Es el monto del negocio y el que suman los reportes de ventas por tienda.</span><span style="font-size: 12px; font-weight: 600; color: #0B58D3">Negocio › Monto</span></div>
+<div style="padding: 20px; border-right: 1px solid #D9E0EC; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 17px">Facturado</b><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 22px">Q 1,107.14 + IVA</span><span style="font-size: 14px; color: #3B4668">Lo que dice la factura FEL. Puede llegar horas después de la venta y es el número de contabilidad, no el de ventas.</span><span style="font-size: 12px; font-weight: 600; color: #0B58D3">Factura asociada al negocio</span></div>
+<div style="padding: 20px; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 17px">Devuelto</b><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 22px">− Q 310</span><span style="font-size: 14px; color: #3B4668">Si Ana devuelve las pinzas, el ERP emite una nota de crédito. La venta no se borra: el negocio guarda lo vendido y lo devuelto.</span><span style="font-size: 12px; font-weight: 600; color: #0B58D3">Negocio › Monto devuelto</span></div>
+</div>
+</div>
+</section>
+
+<section data-seccion="dia-a-dia" data-nombre="Lo que cambia en el día a día" data-palabras="dia a dia" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC; background: #F3F6FB">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Qué tiene que hacer cada quien</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Lo que cambia en el día a día de Ceiba</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px">
+<div style="background: #ffffff; border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 16px">Cajeros de las tiendas</b><span style="font-size: 14px; color: #3B4668">Piden el DPI o el correo en cada compra, antes de cobrar. Sin eso, la compra no tiene a quién asociarse.</span></div>
+<div style="background: #ffffff; border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 16px">Gerentes de tienda</b><span style="font-size: 14px; color: #3B4668">Revisan cada lunes en HubSpot las ventas de su tienda y cuántas tienen cliente identificado.</span></div>
+<div style="background: #ffffff; border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 16px">Marketing</b><span style="font-size: 14px; color: #3B4668">Arma las campañas desde los negocios: qué compró cada quien, dónde y hace cuánto.</span></div>
+</div>
+</div>
+</section>
+
+<section data-seccion="decisiones" data-nombre="Las decisiones del cliente" data-palabras="decision" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Lo que falta decidir</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Tres decisiones de Almacenes Ceiba</h2>
+<p style="margin: 0; color: #3B4668; max-width: 70ch">No son técnicas: las decide el negocio. Mientras no se decidan, desarrollo construye lo demás.</p>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px; background: #F3F6FB; border-radius: 10px; padding: 16px 20px"><div style="flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 4px"><b style="font-size: 16px">¿Una compra sin DPI ni correo crea un negocio?</b><span style="font-size: 14px; color: #3B4668">Es el 38 % de las ventas en caja. Si crea negocio, cuenta en las ventas por tienda pero no tiene cliente. Si no, esos montos no están en HubSpot.</span></div><div style="flex: 0 1 240px; font-size: 13px; color: #5F6A88"><b style="display: block; color: #051849">Decide: Gerencia comercial</b>Para el 20 oct · bloquea la trama T1</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px; background: #F3F6FB; border-radius: 10px; padding: 16px 20px"><div style="flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 4px"><b style="font-size: 16px">¿Las tarjetas de regalo son una venta o un producto?</b><span style="font-size: 14px; color: #3B4668">Si son venta, cuentan dos veces: al comprarlas y al usarlas.</span></div><div style="flex: 0 1 240px; font-size: 13px; color: #5F6A88"><b style="display: block; color: #051849">Decide: Finanzas</b>Para el 20 oct · no bloquea</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px; background: #F3F6FB; border-radius: 10px; padding: 16px 20px"><div style="flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 4px"><b style="font-size: 16px">¿A qué tienda pertenece un cliente que compra en varias?</b><span style="font-size: 14px; color: #3B4668">La campaña de cada tienda necesita saber a quién le habla. Propuesta: la tienda de su última compra.</span></div><div style="flex: 0 1 240px; font-size: 13px; color: #5F6A88"><b style="display: block; color: #051849">Decide: Marketing</b>Para el 27 oct · no bloquea</div></div>
+</div>
+<div style="overflow-x: auto">
+<table class="tb">
+<thead><tr><th>Fecha</th><th>Qué pasa</th></tr></thead>
+<tbody>
+<tr><td>20 oct</td><td>Ceiba decide las tres preguntas de arriba</td></tr>
+<tr><td>24 oct</td><td>El proveedor del POS entrega la documentación de su API</td></tr>
+<tr><td>8 nov</td><td>Smarteam termina T1 y T2; pruebas con Ceiba en la tienda de Zona 10</td></tr>
+<tr><td>15 nov</td><td>Fecha comprometida</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section data-seccion="despues" data-nombre="Lo que viene después (fase 2)" data-palabras="viene" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC; background: #FBF1E4">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #C2400F">Fase 2 · el mundo ideal</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Lo que viene después, sobre la misma base</h2>
+<p style="margin: 0; color: #3B4668; max-width: 70ch">Nada de esto entra ahora. Se anota para que el diseño de hoy no lo cierre.</p>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 18px; font-size: 14px; color: #3B4668">
+<div><b style="display: block; color: #051849; font-size: 15px">Lealtad</b>Los puntos de cada compra en la ficha de Ana, y campañas cuando está cerca de canjear.</div>
+<div><b style="display: block; color: #051849; font-size: 15px">Lista de espera</b>Ana se anota por un producto agotado y recibe el aviso cuando llega a su tienda.</div>
+<div><b style="display: block; color: #051849; font-size: 15px">Inventario por tienda</b>Las campañas solo ofrecen lo que hay en la tienda de cada cliente.</div>
+<div><b style="display: block; color: #051849; font-size: 15px">Recomendaciones</b>Qué suele comprar después quien compró un sartén, sacado de los negocios.</div>
+</div>
+</div>
+</section>
+
+<section data-seccion="pruebas" data-nombre="Las pruebas que el cliente hace solo" data-palabras="prueba" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Cómo lo compruebas tú</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Cuatro pruebas que puedes hacer sin nosotros</h2>
+<div style="display: flex; flex-direction: column">
+<div style="display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 16px 0; border-bottom: 1px solid #D9E0EC; align-items: start"><span style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid #051849; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">1</span><span><b>Compra en una tienda con tu DPI.</b><br><span style="font-size: 14px; color: #3B4668">Cualquier producto, en cualquier tienda.</span></span><span style="font-size: 14px; color: #3B4668; background: #F3F6FB; border-radius: 8px; padding: 10px 12px">En 15 minutos, busca tu nombre en HubSpot: ves un negocio nuevo con el producto, la tienda y el monto.</span></div>
+<div style="display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 16px 0; border-bottom: 1px solid #D9E0EC; align-items: start"><span style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid #051849; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">2</span><span><b>Espera la factura.</b><br><span style="font-size: 14px; color: #3B4668">El ERP la emite como siempre.</span></span><span style="font-size: 14px; color: #3B4668; background: #F3F6FB; border-radius: 8px; padding: 10px 12px">Ese mismo día, el negocio tiene la factura asociada, con el mismo número FEL del papel.</span></div>
+<div style="display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 16px 0; border-bottom: 1px solid #D9E0EC; align-items: start"><span style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid #051849; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">3</span><span><b>Devuelve uno de los productos.</b><br><span style="font-size: 14px; color: #3B4668">Con la nota de crédito normal de la tienda.</span></span><span style="font-size: 14px; color: #3B4668; background: #F3F6FB; border-radius: 8px; padding: 10px 12px">El negocio sigue ahí con el monto vendido, y el monto devuelto aparece aparte.</span></div>
+<div style="display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 16px 0; border-bottom: 1px solid #D9E0EC; align-items: start"><span style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid #051849; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">4</span><span><b>Compra en línea con el mismo correo.</b><br><span style="font-size: 14px; color: #3B4668">En la tienda en línea, otro día.</span></span><span style="font-size: 14px; color: #3B4668; background: #F3F6FB; border-radius: 8px; padding: 10px 12px">Tu ficha tiene las dos compras, una de tienda y otra en línea, sin un contacto repetido.</span></div>
+</div>
+</div>
+</section>
+
+<section data-seccion="cambios" data-nombre="Cambios frente a lo vendido" data-palabras="cambio,handoff" style="padding: 44px 32px; background: #F3F6FB">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Cambios frente a lo vendido</div>
+<h2 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.2">Lo que cambió desde el handoff, y quién lo decidió</h2>
+<p style="margin: 0; color: #3B4668; max-width: 72ch">Cada vez que el diseño se aparta de lo que se vendió, queda anotado aquí antes de construir. Lo decide quien vendió o la validación interna. Esta sección se ve en Nexus; el enlace del cliente no la muestra.</p>
+<div style="overflow-x: auto">
+<table class="tb">
+<thead><tr><th>Qué cambia</th><th>Lo vendido decía</th><th>Por qué</th><th>Lo propuso</th><th>Decisión</th></tr></thead>
+<tbody>
+<tr><td>Las facturas como objeto central, sin negocios</td><td>El negocio es el centro; la factura se asocia</td><td>El cliente pidió «ver sus facturas» en HubSpot</td><td>Nexus, al comparar · 2 oct</td><td><b style="color: #B42318">No se aprueba</b><br>Marco, 3 oct: la factura se asocia al negocio, y así igual las ve</td></tr>
+<tr><td>Lista de espera pasa a la fase 2</td><td>Entraba en la fase 1</td><td>El POS no la registra hoy; hace falta un cambio del proveedor</td><td>Valentina · 6 oct</td><td><b style="color: #157347">Se aprueba</b><br>Marco, 6 oct · Ceiba lo sabe por correo</td></tr>
+<tr><td>Monto devuelto como propiedad del negocio</td><td>No lo decía</td><td>Sin esto, las devoluciones inflan las ventas</td><td>Alejandro · 6 oct</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC">Por revisar</span><br>Lo decide la validación interna</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<footer style="padding: 28px 32px 48px; font-size: 13px; color: #5F6A88"><div style="max-width: 1120px; margin: 0 auto">Diseño de la integración · Almacenes Ceiba · versión 3 · En el PDF, las dos vistas salen una detrás de la otra.</div></footer>
+
+</div>
+
+<!-- ===================== VISTA PARA QUIEN INTEGRA ===================== -->
+<div class="vista" id="v-integra" hidden>
+
+<header data-seccion="portada-tecnica" data-nombre="Portada · vista para quien integra" style="background: #051849; color: #ffffff; padding: 36px 32px 28px">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-end; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 10px; flex: 1 1 560px; min-width: 0">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #1E8FF6">Diseño de la integración · Almacenes Ceiba · versión 3</div>
+<h1 style="margin: 0; font-size: 38px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; text-wrap: balance">Seis objetos, cuatro tramas y un negocio al centro</h1>
+<p style="margin: 0; font-size: 16px; color: #C9D5F2; max-width: 64ch">Qué objetos de HubSpot se usan, cómo se asocian y qué mensaje manda cada sistema. Si desarrollo tiene una pregunta, la respuesta debería estar aquí.</p>
+</div>
+<div style="background: #FFD84A; color: #051849; padding: 14px 18px; border-radius: 8px; display: flex; flex-direction: column"><span style="font-size: 13px; font-weight: 700">Fecha comprometida</span><b style="font-size: 32px; line-height: 1.05; font-weight: 800">15 nov</b></div>
+</div>
+</header>
+
+<nav style="border-bottom: 1px solid #D9E0EC; background: #ffffff; padding: 0 32px" aria-label="Las dos vistas">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; gap: 4px; flex-wrap: wrap; align-items: center">
+<a href="#negocio" data-v="negocio" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #5F6A88; text-decoration: none; border-bottom: 3px solid transparent">Para el negocio</a>
+<a href="#integra" data-v="integra" aria-current="page" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #051849; text-decoration: none; border-bottom: 3px solid #051849">Para quien integra</a>
+<span style="margin-left: auto; font-size: 13px; color: #5F6A88">Desarrollo lee la versión validada: la 3, del 7 oct.</span>
+</div>
+</nav>
+
+<section data-seccion="reglas" data-nombre="Reglas generales" data-palabras="regla" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Reglas generales</div>
+<h2 style="margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2">Seis reglas que valen para todas las tramas</h2>
+<ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; color: #3B4668; max-width: 80ch">
+<li><b style="color: #051849">Una compra es un negocio.</b> Del POS o de la tienda en línea, siempre en el pipeline «Compras».</li>
+<li><b style="color: #051849">El DPI es la llave del contacto; el correo, la de respaldo.</b> Primero se busca; solo si no existe, se crea.</li>
+<li><b style="color: #051849">Todo cambio va sobre el mismo negocio,</b> encontrado por <code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; background: #F3F6FB; padding: 1px 5px; border-radius: 4px">id_venta</code>. Una venta que llega dos veces queda una sola.</li>
+<li><b style="color: #051849">Cada sistema manda en sus datos:</b> el POS en la venta, el ERP en la factura, HubSpot en las campañas. Nadie corrige en HubSpot una factura.</li>
+<li><b style="color: #051849">Cada etapa del pipeline la mueve un solo sistema</b> (tabla de abajo).</li>
+<li><b style="color: #051849">Lo que falla va a una cola</b> con su motivo, que se revisa cada mañana. Nada se pierde en silencio.</li>
+</ol>
+</div>
+</section>
+
+<section data-seccion="modelo" data-nombre="El modelo de objetos" data-palabras="asociad" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC; background: #F3F6FB">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">El modelo de objetos</div>
+<h2 style="margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2">El negocio al centro, todo lo demás asociado a él</h2>
+<p style="margin: 0; color: #3B4668; max-width: 72ch">Cada caja es un objeto de HubSpot con su llave única. Las líneas dicen cuántos de cada lado (1, N, 0..1). El borde punteado es un objeto personalizado que hay que crear.</p>
+<div style="overflow-x: auto; border: 1px solid #D9E0EC; border-radius: 12px; background: #ffffff">
+<div style="position: relative; width: 1040px; height: 520px; background: #ffffff; font-family: 'Plus Jakarta Sans', system-ui, 'Segoe UI', sans-serif; color: #051849">
+
+<svg role="img" aria-label="Contacto con Negocio: un contacto, muchas compras" width="112" height="8" viewBox="0 0 112 8" preserveAspectRatio="none" style="position: absolute; left: 288px; top: 264px; width: 112px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 0 4 L 112 4"></path></svg>
+<svg role="img" aria-label="Empresa con Contacto: una empresa, muchos contactos" width="8" height="72" viewBox="0 0 8 72" preserveAspectRatio="none" style="position: absolute; left: 172px; top: 144px; width: 8px; height: 72px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 4 0 L 4 72"></path></svg>
+<svg aria-hidden="true" width="172" height="8" viewBox="0 0 172 8" preserveAspectRatio="none" style="position: absolute; left: 288px; top: 88px; width: 172px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 6"><path d="M 0 4 L 172 4"></path></svg>
+<svg role="img" aria-label="Empresa con Negocio: solo si compra con NIT" width="8" height="108" viewBox="0 0 8 108" preserveAspectRatio="none" style="position: absolute; left: 456px; top: 92px; width: 8px; height: 108px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 6"><path d="M 4 0 L 4 108"></path></svg>
+<svg aria-hidden="true" width="8" height="108" viewBox="0 0 8 108" preserveAspectRatio="none" style="position: absolute; left: 576px; top: 92px; width: 8px; height: 108px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 4 0 L 4 108"></path></svg>
+<svg role="img" aria-label="Negocio con Líneas de pedido: un negocio, muchas líneas" width="172" height="8" viewBox="0 0 172 8" preserveAspectRatio="none" style="position: absolute; left: 580px; top: 88px; width: 172px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 0 4 L 172 4"></path></svg>
+<svg role="img" aria-label="Negocio con Factura: una o más facturas y notas de crédito" width="112" height="8" viewBox="0 0 112 8" preserveAspectRatio="none" style="position: absolute; left: 640px; top: 264px; width: 112px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 0 4 L 112 4"></path></svg>
+<svg role="img" aria-label="Negocio con Punto de venta: cada compra se vendió en una tienda" width="8" height="56" viewBox="0 0 8 56" preserveAspectRatio="none" style="position: absolute; left: 516px; top: 336px; width: 8px; height: 56px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 4 0 L 4 56"></path></svg>
+
+<div style="position: absolute; left: 64px; top: 40px; width: 224px; height: 104px; box-sizing: border-box; padding: 12px 14px; display: flex; align-items: flex-start; text-align: left; font-size: 13px; line-height: 1.45; background: #ffffff; border: 1.5px solid #051849; border-radius: 10px"><span><b style="font-size: 15px">Empresa</b> · estándar<br><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">llave: nit (única)</span><br><span style="color: #5F6A88">solo si compra con NIT</span></span></div>
+<div style="position: absolute; left: 64px; top: 216px; width: 224px; height: 104px; box-sizing: border-box; padding: 12px 14px; display: flex; align-items: flex-start; text-align: left; font-size: 13px; line-height: 1.45; background: #ffffff; border: 1.5px solid #051849; border-radius: 10px"><span><b style="font-size: 15px">Contacto</b> · estándar<br><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">llave: dpi (única), si no email</span><br><span style="color: #5F6A88">Ana Martínez</span></span></div>
+<div style="position: absolute; left: 400px; top: 200px; width: 240px; height: 136px; box-sizing: border-box; padding: 12px 14px; display: flex; align-items: flex-start; text-align: left; font-size: 13px; line-height: 1.45; background: #051849; color: #ffffff; border: 2px solid #E0562F; border-radius: 12px"><span><b style="font-size: 16px">Negocio</b> · <b style="color: #FFB49E">EL CENTRO</b><br><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #C9D5F2">llave: id_venta (única)<br>pipeline: Compras<br>amount · monto_devuelto · canal</span><br><span style="color: #8FC3FF">«Compra #48213»</span></span></div>
+<div style="position: absolute; left: 752px; top: 40px; width: 224px; height: 104px; box-sizing: border-box; padding: 12px 14px; display: flex; align-items: flex-start; text-align: left; font-size: 13px; line-height: 1.45; background: #ffffff; border: 1.5px solid #051849; border-radius: 10px"><span><b style="font-size: 15px">Líneas de pedido</b> · estándar<br><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">sku · quantity · price</span><br><span style="color: #5F6A88">sartén, olla, pinzas</span></span></div>
+<div style="position: absolute; left: 752px; top: 216px; width: 224px; height: 104px; box-sizing: border-box; padding: 12px 14px; display: flex; align-items: flex-start; text-align: left; font-size: 13px; line-height: 1.45; background: #ffffff; border: 1.5px solid #051849; border-radius: 10px"><span><b style="font-size: 15px">Factura</b> · estándar<br><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">llave: numero_fel (única)<br>tipo: factura | nota_credito</span><br><span style="color: #5F6A88">FEL A-99812</span></span></div>
+<div style="position: absolute; left: 400px; top: 392px; width: 240px; height: 104px; box-sizing: border-box; padding: 12px 14px; display: flex; align-items: flex-start; text-align: left; font-size: 13px; line-height: 1.45; background: #ffffff; border: 1.5px dashed #051849; border-radius: 10px"><span><b style="font-size: 15px">Punto de venta</b> · <span style="color: #C2400F">personalizado</span><br><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">llave: codigo_tienda (única)</span><br><span style="color: #5F6A88">14 tiendas + «En línea»</span></span></div>
+
+<div style="position: absolute; left: 296px; top: 240px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">1</div>
+<div style="position: absolute; left: 380px; top: 240px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">N</div>
+<div style="position: absolute; left: 314px; top: 280px; width: 60px; text-align: center; font-size: 12px; line-height: 16px; color: #5F6A88">compra</div>
+<div style="position: absolute; left: 184px; top: 150px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">1</div>
+<div style="position: absolute; left: 184px; top: 194px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">N</div>
+<div style="position: absolute; left: 296px; top: 64px; width: 32px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">0..1</div>
+<div style="position: absolute; left: 340px; top: 64px; width: 112px; text-align: center; font-size: 12px; line-height: 16px; color: #5F6A88">si compra con NIT</div>
+<div style="position: absolute; left: 468px; top: 176px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">N</div>
+<div style="position: absolute; left: 588px; top: 176px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">1</div>
+<div style="position: absolute; left: 728px; top: 64px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">N</div>
+<div style="position: absolute; left: 640px; top: 64px; width: 52px; text-align: center; font-size: 12px; line-height: 16px; color: #5F6A88">lleva</div>
+<div style="position: absolute; left: 648px; top: 240px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">1</div>
+<div style="position: absolute; left: 712px; top: 240px; width: 32px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">1..N</div>
+<div style="position: absolute; left: 644px; top: 280px; width: 104px; text-align: center; font-size: 12px; line-height: 16px; color: #5F6A88">facturas y notas de crédito</div>
+<div style="position: absolute; left: 528px; top: 340px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">N</div>
+<div style="position: absolute; left: 528px; top: 372px; width: 14px; font-size: 12px; line-height: 16px; font-weight: 700; color: #0B58D3">1</div>
+<div style="position: absolute; left: 548px; top: 356px; width: 92px; font-size: 12px; line-height: 16px; color: #5F6A88">se vendió en</div>
+</div>
+</div>
+</div>
+</section>
+
+<section data-seccion="quien-mueve" data-nombre="Quién mueve cada etapa del pipeline" data-palabras="etapa" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Etapas del pipeline «Compras»</div>
+<h2 style="margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2">Quién mueve cada etapa</h2>
+<div style="overflow-x: auto">
+<table class="tb">
+<thead><tr><th>Etapa</th><th>Qué significa</th><th>Quién la mueve</th><th>Cómo</th></tr></thead>
+<tbody>
+<tr><td>Pagada</td><td>La compra se cobró en caja o en línea</td><td>POS o tienda en línea</td><td>Trama T1 o T4</td></tr>
+<tr><td>Facturada</td><td>Tiene su factura FEL asociada</td><td>ERP</td><td>Trama T2</td></tr>
+<tr><td>Devolución parcial</td><td>Se devolvió parte; el monto devuelto es menor al vendido</td><td>ERP</td><td>Trama T3</td></tr>
+<tr><td>Devuelta</td><td>Se devolvió todo</td><td>ERP</td><td>Trama T3</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section data-seccion="mensajes" data-nombre="Los mensajes entre los sistemas" data-palabras="mensaje" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC; background: #F3F6FB">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Las tramas</div>
+<h2 style="margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2">Cuatro mensajes entre los sistemas</h2>
+<div style="overflow-x: auto; background: #ffffff; border-radius: 12px; padding: 4px 8px">
+<table class="tb">
+<thead><tr><th>Trama</th><th>Operación</th><th>Dirección</th><th>Cuándo</th><th>Estado</th></tr></thead>
+<tbody>
+<tr><td>T1 · Venta en tienda</td><td>Crear o actualizar el negocio con sus líneas y asociaciones</td><td>POS → API → HubSpot</td><td>Al cerrar la venta en caja</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #B42318; background: #FDE8E6; white-space: nowrap">Roto: no existe</span></td></tr>
+<tr><td>T2 · Factura</td><td>Crear la factura y asociarla al negocio</td><td>ERP → API → HubSpot</td><td>En lotes cada 15 min</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC; white-space: nowrap">En construcción</span></td></tr>
+<tr><td>T3 · Devolución</td><td>Crear la nota de crédito y sumar el monto devuelto</td><td>ERP → API → HubSpot</td><td>Al emitirse la nota</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC; white-space: nowrap">Por validar</span></td></tr>
+<tr><td>T4 · Venta en línea</td><td>La misma de T1, con canal «En línea»</td><td>VTEX → API → HubSpot</td><td>Webhook de pedido pagado</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC; white-space: nowrap">Solo manda el contacto</span></td></tr>
+</tbody>
+</table>
+</div>
+
+<article style="background: #ffffff; border: 1px solid #D9E0EC; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 18px; border-bottom: 1px solid #D9E0EC">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #0B58D3">T1</span>
+<h3 style="margin: 0; font-size: 18px">Venta en tienda → negocio con productos</h3>
+<span style="margin-left: auto; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #B42318; background: #FDE8E6">Roto: no existe</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); border-bottom: 1px solid #D9E0EC; font-size: 14px; color: #3B4668">
+<div style="padding: 12px 18px; border-right: 1px solid #D9E0EC"><b style="display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88">Operación</b>Upsert del negocio por id_venta</div>
+<div style="padding: 12px 18px; border-right: 1px solid #D9E0EC"><b style="display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88">Dirección</b>POS → API de Smarteam → HubSpot</div>
+<div style="padding: 12px 18px; border-right: 1px solid #D9E0EC"><b style="display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88">Disparador</b>Venta cerrada en caja</div>
+<div style="padding: 12px 18px"><b style="display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88">Si falla</b>3 reintentos y la cola de cada mañana</div>
+</div>
+<div style="overflow-x: auto; border-bottom: 1px solid #D9E0EC">
+<div style="position: relative; width: 1040px; height: 392px; background: #ffffff; font-family: 'Plus Jakarta Sans', system-ui, 'Segoe UI', sans-serif; color: #051849">
+
+<svg aria-hidden="true" width="8" height="308" viewBox="0 0 8 308" preserveAspectRatio="none" style="position: absolute; left: 176px; top: 68px; width: 8px; height: 308px; overflow: visible; fill: none; stroke: #9AA6C2; stroke-width: 1.5; stroke-dasharray: 4 4"><path d="M 4 0 L 4 308"></path></svg>
+<svg aria-hidden="true" width="8" height="308" viewBox="0 0 8 308" preserveAspectRatio="none" style="position: absolute; left: 516px; top: 68px; width: 8px; height: 308px; overflow: visible; fill: none; stroke: #9AA6C2; stroke-width: 1.5; stroke-dasharray: 4 4"><path d="M 4 0 L 4 308"></path></svg>
+<svg aria-hidden="true" width="8" height="308" viewBox="0 0 8 308" preserveAspectRatio="none" style="position: absolute; left: 856px; top: 68px; width: 8px; height: 308px; overflow: visible; fill: none; stroke: #9AA6C2; stroke-width: 1.5; stroke-dasharray: 4 4"><path d="M 4 0 L 4 308"></path></svg>
+
+<svg role="img" aria-label="Paso 1, del POS a la API: la venta cerrada" width="339" height="8" viewBox="0 0 339 8" preserveAspectRatio="none" style="position: absolute; left: 180px; top: 108px; width: 339px; height: 8px; overflow: visible; fill: none; stroke: #051849; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="secuencia-flecha-1" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#051849" stroke="none" style="stroke: none; fill: #051849; fill: context-stroke"/></marker></defs><path d="M 0 4 L 335 4" marker-end="url(#secuencia-flecha-1)"></path></svg>
+<svg role="img" aria-label="Paso 2, de la API a HubSpot: busca el contacto" width="339" height="8" viewBox="0 0 339 8" preserveAspectRatio="none" style="position: absolute; left: 520px; top: 148px; width: 339px; height: 8px; overflow: visible; fill: none; stroke: #051849; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="secuencia-flecha-2" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#051849" stroke="none" style="stroke: none; fill: #051849; fill: context-stroke"/></marker></defs><path d="M 0 4 L 335 4" marker-end="url(#secuencia-flecha-2)"></path></svg>
+<svg role="img" aria-label="Paso 3, de HubSpot a la API: el contacto encontrado" width="339" height="8" viewBox="0 0 339 8" preserveAspectRatio="none" style="position: absolute; left: 521px; top: 188px; width: 339px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 6"><defs><marker id="secuencia-flecha-3" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3B4668" stroke="none" style="stroke: none; fill: #3B4668; fill: context-stroke"/></marker></defs><path d="M 339 4 L 4 4" marker-end="url(#secuencia-flecha-3)"></path></svg>
+<svg role="img" aria-label="Paso 4, de la API a HubSpot: upsert del negocio" width="339" height="8" viewBox="0 0 339 8" preserveAspectRatio="none" style="position: absolute; left: 520px; top: 228px; width: 339px; height: 8px; overflow: visible; fill: none; stroke: #051849; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="secuencia-flecha-4" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#051849" stroke="none" style="stroke: none; fill: #051849; fill: context-stroke"/></marker></defs><path d="M 0 4 L 335 4" marker-end="url(#secuencia-flecha-4)"></path></svg>
+<svg role="img" aria-label="Paso 5, de la API a HubSpot: crea las líneas de pedido" width="339" height="8" viewBox="0 0 339 8" preserveAspectRatio="none" style="position: absolute; left: 520px; top: 268px; width: 339px; height: 8px; overflow: visible; fill: none; stroke: #051849; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="secuencia-flecha-5" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#051849" stroke="none" style="stroke: none; fill: #051849; fill: context-stroke"/></marker></defs><path d="M 0 4 L 335 4" marker-end="url(#secuencia-flecha-5)"></path></svg>
+<svg role="img" aria-label="Paso 6, de la API a HubSpot: asocia contacto, tienda y líneas" width="339" height="8" viewBox="0 0 339 8" preserveAspectRatio="none" style="position: absolute; left: 520px; top: 308px; width: 339px; height: 8px; overflow: visible; fill: none; stroke: #051849; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="secuencia-flecha-6" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#051849" stroke="none" style="stroke: none; fill: #051849; fill: context-stroke"/></marker></defs><path d="M 0 4 L 335 4" marker-end="url(#secuencia-flecha-6)"></path></svg>
+<svg role="img" aria-label="Paso 7, de la API al POS: listo, con el id del negocio" width="339" height="8" viewBox="0 0 339 8" preserveAspectRatio="none" style="position: absolute; left: 181px; top: 348px; width: 339px; height: 8px; overflow: visible; fill: none; stroke: #3B4668; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 6"><defs><marker id="secuencia-flecha-7" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3B4668" stroke="none" style="stroke: none; fill: #3B4668; fill: context-stroke"/></marker></defs><path d="M 339 4 L 4 4" marker-end="url(#secuencia-flecha-7)"></path></svg>
+
+<div style="position: absolute; left: 80px; top: 24px; width: 200px; height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; background: #E3F3F0; border: 1.5px solid #127A6C; border-radius: 8px">POS</div>
+<div style="position: absolute; left: 420px; top: 24px; width: 200px; height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; background: #F3F6FB; border: 1.5px solid #051849; border-radius: 8px">API de Smarteam</div>
+<div style="position: absolute; left: 760px; top: 24px; width: 200px; height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: #C2400F; background: #FDEBE5; border: 1.5px solid #E0562F; border-radius: 8px">HubSpot</div>
+
+<div style="position: absolute; left: 190px; top: 84px; width: 320px; text-align: center; font-size: 13px; line-height: 16px"><b>1</b> · POST /ventas: la venta cerrada</div>
+<div style="position: absolute; left: 530px; top: 124px; width: 320px; text-align: center; font-size: 13px; line-height: 16px"><b>2</b> · busca el contacto por DPI, si no por correo</div>
+<div style="position: absolute; left: 530px; top: 164px; width: 320px; text-align: center; font-size: 13px; line-height: 16px; color: #3B4668"><b>3</b> · contacto 9912 (si no existe, lo crea)</div>
+<div style="position: absolute; left: 530px; top: 204px; width: 320px; text-align: center; font-size: 13px; line-height: 16px"><b>4</b> · upsert del negocio por id_venta</div>
+<div style="position: absolute; left: 530px; top: 244px; width: 320px; text-align: center; font-size: 13px; line-height: 16px"><b>5</b> · crea las 3 líneas de pedido (batch)</div>
+<div style="position: absolute; left: 530px; top: 284px; width: 320px; text-align: center; font-size: 13px; line-height: 16px"><b>6</b> · asocia contacto, punto de venta y líneas</div>
+<div style="position: absolute; left: 190px; top: 324px; width: 320px; text-align: center; font-size: 13px; line-height: 16px; color: #3B4668"><b>7</b> · 200 · id del negocio</div>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 520px; min-width: 0; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+<b style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88">Los datos</b>
+<div style="overflow-x: auto">
+<table class="tb">
+<thead><tr><th>Propiedad en HubSpot</th><th>Origen del dato</th><th>Transformación</th></tr></thead>
+<tbody>
+<tr><td><code>id_venta</code></td><td><code>Sale.Id</code></td><td>Ninguna · es la llave</td></tr>
+<tr><td><code>dealname</code></td><td><code>Sale.Id</code> + tienda</td><td>«Compra #48213 · Zona 10»</td></tr>
+<tr><td><code>amount</code></td><td><code>Sale.Total</code></td><td>Con IVA, en quetzales</td></tr>
+<tr><td><code>closedate</code></td><td><code>Sale.ClosedAt</code></td><td>A UTC</td></tr>
+<tr><td><code>pipeline</code> · <code>dealstage</code></td><td>Fijo</td><td>Compras · Pagada</td></tr>
+<tr><td><code>canal</code></td><td>Fijo</td><td>«Tienda»</td></tr>
+<tr><td>Línea · <code>hs_sku</code></td><td><code>Sale.Items[].Sku</code></td><td>Busca el producto por SKU</td></tr>
+<tr><td>Línea · <code>quantity</code>, <code>price</code></td><td><code>Items[].Qty</code>, <code>.UnitPrice</code></td><td>Ninguna</td></tr>
+</tbody>
+</table>
+</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 13px; color: #3B4668; display: flex; flex-direction: column; gap: 4px">
+<li>Si no hay DPI ni correo, espera la decisión «¿Una compra sin DPI crea un negocio?».</li>
+<li>Un SKU que no existe en Productos va a la cola; el negocio se crea igual.</li>
+</ul>
+</div>
+<div style="flex: 1 1 380px; min-width: 0; padding: 16px 18px; border-left: 1px solid #D9E0EC; display: flex; flex-direction: column; gap: 10px">
+<b style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88">Ejemplo del mensaje que manda el POS</b>
+<pre style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.55; background: #051849; color: #E4EBFF; padding: 14px; border-radius: 8px; overflow-x: auto; white-space: pre">POST …/ceiba/ventas
+{
+  "Id": "48213",
+  "Store": "Z10",
+  "ClosedAt": "2026-10-14T16:42:08-06:00",
+  "Total": 1240.00,
+  "Customer": {
+    "Dpi": "2456 78901 0101",
+    "Email": "ana.martinez@correo.com",
+    "FirstName": "Ana",
+    "LastName": "Martínez"
+  },
+  "Items": [
+    { "Sku": "COC-SAR-28", "Qty": 1, "UnitPrice": 640.00 },
+    { "Sku": "COC-OLL-24", "Qty": 1, "UnitPrice": 290.00 },
+    { "Sku": "COC-PIN-01", "Qty": 1, "UnitPrice": 310.00 }
+  ]
+}</pre>
+</div>
+</div>
+</article>
+
+<article style="background: #ffffff; border: 1px solid #D9E0EC; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 18px; border-bottom: 1px solid #D9E0EC">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #0B58D3">T2</span>
+<h3 style="margin: 0; font-size: 18px">Factura del ERP → factura asociada al negocio</h3>
+<span style="margin-left: auto; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC">En construcción</span>
+</div>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 520px; min-width: 0; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+<b style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88">Los datos</b>
+<div style="overflow-x: auto">
+<table class="tb">
+<thead><tr><th>Propiedad en HubSpot</th><th>Origen del dato</th><th>Transformación</th></tr></thead>
+<tbody>
+<tr><td><code>numero_fel</code></td><td><code>OINV.U_FEL</code></td><td>Ninguna · es la llave</td></tr>
+<tr><td><code>tipo</code></td><td>Fijo</td><td>«factura»</td></tr>
+<tr><td><code>total</code> · <code>iva</code></td><td><code>OINV.DocTotal</code>, <code>.VatSum</code></td><td>Ninguna</td></tr>
+<tr><td>Asociación al negocio</td><td><code>OINV.U_IdVentaPOS</code></td><td>Busca el negocio por <code>id_venta</code></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div style="flex: 1 1 380px; min-width: 0; padding: 16px 18px; border-left: 1px solid #D9E0EC; display: flex; flex-direction: column; gap: 10px">
+<b style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88">Ejemplo del lote</b>
+<pre style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.55; background: #051849; color: #E4EBFF; padding: 14px; border-radius: 8px; overflow-x: auto; white-space: pre">{
+  "facturas": [{
+    "U_FEL": "A-99812",
+    "U_IdVentaPOS": "48213",
+    "DocTotal": 1240.00,
+    "VatSum": 132.86,
+    "DocDate": "2026-10-14"
+  }]
+}</pre>
+</div>
+</div>
+</article>
+<p style="margin: 0; font-size: 13px; color: #5F6A88">T3 y T4 tienen la misma forma: operación, dirección, disparador, qué pasa si falla, la secuencia, los datos y un ejemplo del mensaje.</p>
+</div>
+</section>
+
+<section data-seccion="sin-esto" data-nombre="Lo que tiene que entregar el cliente" data-palabras="sin esto" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Lo que tienen que entregarnos</div>
+<h2 style="margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2">Sin esto no se puede construir</h2>
+<div style="overflow-x: auto">
+<table class="tb">
+<thead><tr><th>Qué hace falta</th><th>Quién lo entrega</th><th>Para cuándo</th><th>Estado</th></tr></thead>
+<tbody>
+<tr><td>Documentación del webhook o la API del POS</td><td>Proveedor del POS</td><td>24 oct, antes de construir T1</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #B42318; background: #FDE8E6">Pendiente</span></td></tr>
+<tr><td>Usuario de pruebas del ERP con permiso a facturas y notas de crédito</td><td>TI de Ceiba</td><td>Antes de construir T2</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #157347; background: #E4F4EC">Entregado</span></td></tr>
+<tr><td>Campo <code>U_IdVentaPOS</code> en la factura del ERP</td><td>Socio de SAP de Ceiba</td><td>Antes de construir T2</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC">En curso</span></td></tr>
+<tr><td>Licencia que permita el objeto Punto de venta</td><td>Ceiba con HubSpot</td><td>Antes de empezar</td><td><span style="font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: #9A5B00; background: #FDF1DC">Por confirmar</span></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section data-seccion="falta" data-nombre="Pendientes técnicos" data-palabras="falta" style="padding: 44px 32px; border-bottom: 1px solid #D9E0EC; background: #F3F6FB">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Pendientes técnicos</div>
+<h2 style="margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2">Lo que falta para el 15 nov</h2>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; color: #3B4668; max-width: 84ch">
+<li style="display: flex; gap: 10px"><span style="flex: 0 0 16px; height: 16px; margin-top: 4px; border: 1.5px solid #5F6A88; border-radius: 4px"></span><span>Crear en HubSpot las propiedades <code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; background: #ffffff; padding: 1px 5px; border-radius: 4px">id_venta</code>, <code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; background: #ffffff; padding: 1px 5px; border-radius: 4px">canal</code> y <code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; background: #ffffff; padding: 1px 5px; border-radius: 4px">monto_devuelto</code>, con id_venta como única.</span></li>
+<li style="display: flex; gap: 10px"><span style="flex: 0 0 16px; height: 16px; margin-top: 4px; border: 1.5px solid #5F6A88; border-radius: 4px"></span><span>Crear el pipeline «Compras» con sus cuatro etapas y pasar los IDs a desarrollo.</span></li>
+<li style="display: flex; gap: 10px"><span style="flex: 0 0 16px; height: 16px; margin-top: 4px; border: 1.5px solid #5F6A88; border-radius: 4px"></span><span>Cargar los productos con su SKU, igual al del POS.</span></li>
+<li style="display: flex; gap: 10px"><span style="flex: 0 0 16px; height: 16px; margin-top: 4px; border: 1.5px solid #5F6A88; border-radius: 4px"></span><span>Crear el objeto Punto de venta con las 14 tiendas y «En línea».</span></li>
+<li style="display: flex; gap: 10px"><span style="flex: 0 0 16px; height: 16px; margin-top: 4px; border: 1.5px solid #5F6A88; border-radius: 4px"></span><span>Cambiar la tienda en línea para que mande el pedido completo, no solo el contacto.</span></li>
+<li style="display: flex; gap: 10px"><span style="flex: 0 0 16px; height: 16px; margin-top: 4px; border: 1.5px solid #5F6A88; border-radius: 4px"></span><span>Limpiar los contactos repetidos que dejó la tienda en línea antes de la carga inicial.</span></li>
+</ul>
+</div>
+</section>
+
+<section data-seccion="validado" data-nombre="Quién validó el diseño" data-palabras="valida" style="padding: 44px 32px">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0B58D3">Quién validó este diseño</div>
+<h2 style="margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2">Validado antes de construir</h2>
+<p style="margin: 0; color: #3B4668; max-width: 72ch">Desarrollo empieza cuando las dos validaciones están y no queda un cambio frente a lo vendido sin decidir.</p>
+<div data-obligatorio="quien-valida" data-nombre="quién valida el diseño" data-patron="quien valida|lo valida|validad[oa] por|validacion interna" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 14px">
+<div style="border: 1px solid #D9E0EC; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88; font-weight: 700">Vendió</span><b>Marco Salas</b><span style="font-size: 13px; color: #3B4668">✓ Así lo vendió · 12 sep</span></div>
+<div style="border: 1px solid #D9E0EC; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88; font-weight: 700">Lo valida CS</span><b>Valentina</b><span style="font-size: 13px; color: #3B4668">✓ 7 oct · versión 3</span></div>
+<div style="border: 1px solid #D9E0EC; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88; font-weight: 700">Validación interna</span><b>Marco, Alex o Elías</b><span style="font-size: 13px; color: #9A5B00">● Pendiente · 1 cambio por revisar</span></div>
+<div style="border: 1px solid #D9E0EC; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5F6A88; font-weight: 700">Construye</span><b>Alejandro y Breiner</b><span style="font-size: 13px; color: #3B4668">○ Cuando esté validado</span></div>
+</div>
+</div>
+</section>
+
+</div>
+</div>
+<script>
+(function(){
+var vistas={negocio:document.getElementById('v-negocio'),integra:document.getElementById('v-integra')};
+function ver(k){if(!vistas[k])k='negocio';for(var x in vistas)vistas[x].hidden=x!==k;}
+document.addEventListener('click',function(e){
+  var a=e.target&&e.target.closest?e.target.closest('a[data-v]'):null;
+  if(!a)return;
+  e.preventDefault();
+  ver(a.getAttribute('data-v'));
+  window.scrollTo(0,0);
+});
+ver((location.hash||'').slice(1));
+})();
+</script>
+</body>
+</html>

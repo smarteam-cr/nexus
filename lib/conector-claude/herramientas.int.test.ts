@@ -77,10 +77,10 @@ const ENTRADAS: Record<string, (cuenta: string) => Record<string, unknown>> = {
 };
 
 describe("⛔ una CSE sin acceso a una cuenta recibe «No existe.» en cada herramienta", () => {
-  it("las catorce: todas menos buscar_cuenta y plantillas piden una cuenta, y la ajena no existe en ninguna", async () => {
+  it("las quince: todas menos buscar_cuenta, plantillas y leer_plantilla piden una cuenta, y la ajena no existe en ninguna", async () => {
     const { ctx, ajena } = await mundo();
-    // buscar_cuenta da solo nombres y plantillas no lee ninguna cuenta: las demás piden una.
-    const conCuenta = HERRAMIENTAS_DEL_CONECTOR.filter((h) => h.nombre !== "buscar_cuenta" && h.nombre !== "plantillas");
+    // buscar_cuenta da solo nombres, y plantillas y leer_plantilla no leen ninguna cuenta: las demás piden una.
+    const conCuenta = HERRAMIENTAS_DEL_CONECTOR.filter((h) => h.nombre !== "buscar_cuenta" && h.nombre !== "plantillas" && h.nombre !== "leer_plantilla");
     expect(conCuenta.map((h) => h.nombre).sort()).toEqual(Object.keys(ENTRADAS).sort());
     for (const h of conCuenta) {
       const entrada = h.entrada.parse(ENTRADAS[h.nombre](ajena.id));

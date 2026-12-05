@@ -109,6 +109,13 @@ test("H — `desarrollo.validate` (firmar «Validado» el diseño de la integrac
   expect(conValidar.sort()).toEqual(["CSL", "SUPER_ADMIN"]);
 });
 
+test("I — `plantillas.edit` (subir una versión nueva de una plantilla HTML): CSL y SUPER_ADMIN; nadie más (5 dic)", () => {
+  /* Una versión nueva la usan todos desde ese momento: la suben Alex (la CSL) y Elías. A alguien más se le prende desde
+     /team, por persona (DECISIONS «Plantillas HTML del conector»). */
+  const conEditar = ALL_ROLES.filter((r) => DEFAULT_MATRIX[r].sections.plantillas.edit === true);
+  expect(conEditar.sort()).toEqual(["CSL", "SUPER_ADMIN"]);
+});
+
 test("F — computeEffective NO muta DEFAULT_MATRIX", () => {
   const antes = structuredClone(DEFAULT_MATRIX.CSE);
   computeEffective("CSE", { v: 1, sections: { cronograma: { write: false } } }, null);

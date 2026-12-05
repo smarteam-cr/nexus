@@ -505,6 +505,16 @@ export const APP_NAV: readonly NavItemConfig[] = [
     ),
   },
   {
+    // Plantillas (2026-12-05, piloto): las plantillas HTML que el Claude de cada persona trae por el conector. Verlas es de
+    // todo interno (la página no pide celda), pero el atajo lo ve quien las mantiene: la celda plantillas.edit.
+    key: "templates",
+    label: "Plantillas",
+    href: "/templates",
+    gate: { kind: "permission", section: "plantillas", action: "edit" },
+    group: "operacion",
+    icon: icon("M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"),
+  },
+  {
     key: "agents",
     label: "Agentes",
     href: "/agents",
