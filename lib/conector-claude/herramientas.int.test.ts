@@ -74,10 +74,11 @@ const ENTRADAS: Record<string, (cuenta: string) => Record<string, unknown>> = {
   reuniones_al_contexto: (cuenta) => ({ cuenta, documento: "kickoff", reuniones: ["x"] }),
   nota_en_la_cuenta: (cuenta) => ({ cuenta, texto: "Algo." }),
   generar_documento: (cuenta) => ({ cuenta, documento: "kickoff" }),
+  subir_documento: (cuenta) => ({ cuenta, plantilla: "diseno-de-integracion", html: "<section data-seccion=\"x\"><h2>X</h2></section>" }),
 };
 
 describe("⛔ una CSE sin acceso a una cuenta recibe «No existe.» en cada herramienta", () => {
-  it("las quince: todas menos buscar_cuenta, plantillas y leer_plantilla piden una cuenta, y la ajena no existe en ninguna", async () => {
+  it("las dieciséis: todas menos buscar_cuenta, plantillas y leer_plantilla piden una cuenta, y la ajena no existe en ninguna", async () => {
     const { ctx, ajena } = await mundo();
     // buscar_cuenta da solo nombres, y plantillas y leer_plantilla no leen ninguna cuenta: las demás piden una.
     const conCuenta = HERRAMIENTAS_DEL_CONECTOR.filter((h) => h.nombre !== "buscar_cuenta" && h.nombre !== "plantillas" && h.nombre !== "leer_plantilla");

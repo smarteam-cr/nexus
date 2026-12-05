@@ -19349,3 +19349,36 @@ como están y conviven.
   no es una diferencia. Lo que solo calza por la posición se dice «¿renombrada?» y no se afirma. Cada diferencia muestra
   los títulos tal cual. El aprendizaje de una plantilla junta la última versión de cada documento: «En N de M agregaron
   «…»», «En N de M falta un dato: …».
+- **Lo que Claude sube** (pieza 2, `subir_documento`, `lib/plantillas/documentos-server.ts`, tabla `DocumentoHtml`, SQL
+  `2026-12-05-documentos-html.sql`): cada subida es una VERSIÓN de un documento del proyecto, un tipo de artefacto nuevo
+  («Documento armado en Claude», `claude-document`) que admite copias como los demás: nombre, estado, enlace del cliente y
+  archivar. No se crea desde «+ Nuevo artefacto» ni se duplica (`soloDesdeClaude`): lo crea la primera subida, y las
+  siguientes, con su id, le suman una versión; ninguna pisa ni borra la anterior. Pide la MISMA celda que generar el
+  documento de su plantilla (la del tipo: el mapeo de integración, `desarrollo.generate`; sumar una versión,
+  `regenerate`), y una cuenta, un proyecto, un documento o una plantilla que no son de la persona responden «No existe.».
+  Deja su `AgentRun` «conector-claude» y su fila en el registro de llamadas, como las demás escrituras. Al subir se guarda
+  la comparación con la versión vigente de la plantilla (lo que cambió y el dato que falta) y se le devuelve a Claude en
+  palabras. No se comparte solo: el enlace lo crea la persona en Nexus, y sirve, entera y en el marco aislado (sin quién
+  la subió ni la comparación, que son del equipo), la versión que una PERSONA eligió para el cliente
+  (`DocumentoHtml.alClienteEn`, la más reciente): al compartir, la última de ese momento; después, la que alguien elige
+  con «Mostrar esta versión al cliente». Lo que sube Claude no le llega solo al cliente (revisión del 5 dic: el pedido
+  escondido en una reunión que hace subir otra versión llegaría directo al enlace), y `subir_documento` se lo dice a
+  Claude («El cliente sigue viendo la versión N»). En el proyecto se lee, no se edita: arriba la plantilla de la que
+  partió, lo que cambió, lo que falta, las versiones y cuál ve el cliente; abajo el documento.
+- **La revisión corre también al mostrar** (`revisarHtml`, adentro y en el enlace): una versión guardada que con la
+  revisión de hoy ya no pasa no se muestra (adentro dice por qué; el enlace da 404). Y rechaza lo que el navegador y la
+  revisión leerían distinto: comentarios cerrados con `--!>`, `<!-->`, `<!--->` y `<![CDATA[` (con ellos un `<meta
+  http-equiv="refresh">` quedaba «dentro de un comentario» para la revisión y vivo para el navegador), y busca el refresh
+  también escrito con referencias numéricas (`&#114;efresh`).
+- **El kit de interacciones** (`lib/plantillas/kit.ts`, acordado con la coordinación el 5 dic): los scripts por huella
+  chocaban con la libertad que quiere Elías, porque cada artefacto de Claude trae su propio script de pestañas y en Nexus
+  no corría (le pasó a su CEMACO). En vez de abrir los scripts, Nexus sirve con TODO documento subido UN script suyo,
+  aprobado por huella, que hace funcionar por atributos lo común: pestañas (`data-tab` y `data-panel`, agrupadas por
+  `data-tabs`; arranca en el ancla de la dirección, en `data-activo` o en la primera), mostrar y ocultar (`data-alternar`),
+  copiar (`data-copiar-de`: el texto VISIBLE de un elemento, para que el botón no copie algo distinto de lo que se lee) y
+  los enlaces a un ancla; los plegables son `<details>`. Nada usa la red, y el kit CANCELA todo enlace que salga del
+  documento (en la fase de captura): un enlace invisible sobre toda la página se llevaría el texto con el primer clic. La
+  plantilla no trae scripts propios, sus instrucciones piden no escribirlos y `leer_plantilla` lo explica con un ejemplo;
+  si un documento trae scripts, `subir_documento` dice cuáles no corren y cómo pasarlos al kit («usa data-tab en lugar de
+  tu script de pestañas»), para que el Claude de la persona lo arregle y lo vuelva a subir como versión nueva. Los
+  scripts de una plantilla siguen corriendo por su huella, por si una los necesita.

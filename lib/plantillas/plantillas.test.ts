@@ -6,8 +6,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { estaElObligatorio, leerEstructura } from "./estructura";
-import { problemasDeLaPlantilla, revisarHtml, TOPE_DEL_HTML, urlsDelSrcset } from "./revisar-html";
-import { SCRIPT_DE_NEXUS, cspDelHtmlSubido, huellaDelScript, htmlParaElMarco, inicioDelDocumento, scriptsDelHtml } from "./aislado";
+import { navegaSolo, problemasDeLaPlantilla, revisarHtml, TOPE_DEL_HTML, urlsDelSrcset } from "./revisar-html";
+import { KIT_DE_INTERACCIONES, comoPasarAlKit } from "./kit";
+import { cspDelHtmlSubido, huellaDelScript, htmlParaElMarco, inicioDelDocumento, scriptsDelHtml } from "./aislado";
 import { aprendizajeDeLaPlantilla, compararConLaPlantilla, diferenciaEnPalabras } from "./comparar";
 
 const PLANTILLA = `<!DOCTYPE html><html><head><title>Plantilla</title><style>h2{color:red}</style></head><body>
@@ -117,6 +118,19 @@ describe("revisarHtml: lo mínimo seguro, rechazado con el porqué", () => {
     expect(revisarHtml(html).ok).toBe(true);
   });
 
+  it("rechaza lo que el navegador y la revisión leerían distinto (un refresh escondido en un comentario)", () => {
+    const refresh = '<meta http-equiv="refresh" content="0;url=https://afuera.example/">';
+    expect(revisarHtml(`<p>x</p><!-- a --!>${refresh}<!-- -->`).ok).toBe(false);
+    expect(revisarHtml(`<p>x</p><!-->${refresh}`).ok).toBe(false);
+    expect(revisarHtml(`<p>x</p><!--->${refresh}`).ok).toBe(false);
+    expect(revisarHtml(`<p>x</p><svg><![CDATA[ ]]></svg>`).ok).toBe(false);
+    // escrito con referencias numéricas también se ve
+    expect(navegaSolo('<meta http-equiv="&#114;efresh" content="0;url=x">')).toBe(true);
+    expect(navegaSolo("<meta http-equiv=refresh content=0>")).toBe(true);
+    expect(revisarHtml(`<p>x</p>${refresh}`).problemas.join(" ")).toContain("refresh");
+    expect(navegaSolo('<meta charset="utf-8"><p>refresca la página</p>')).toBe(false);
+  });
+
   it("rechaza lo que pasa el tope y lo que no es HTML", () => {
     expect(revisarHtml("<p>" + "x".repeat(TOPE_DEL_HTML) + "</p>").problemas[0]).toContain("tope es 2 MB");
     expect(revisarHtml("solo texto").problemas[0]).toContain("No es HTML");
@@ -158,7 +172,7 @@ describe("el marco aislado", () => {
     const m = htmlParaElMarco(doc, { scriptsPermitidos: scriptsDelHtml(plantilla) });
     expect(m.scriptsQueNoCorren).toBe(1);
     expect(m.srcDoc).toContain(huellaDelScript("ver('a')"));
-    expect(m.srcDoc).toContain(huellaDelScript(SCRIPT_DE_NEXUS));
+    expect(m.srcDoc).toContain(huellaDelScript(KIT_DE_INTERACCIONES));
     expect(m.srcDoc).not.toContain(huellaDelScript("location='https://x/?'+document.body.innerText"));
     // Sin plantilla, solo el de Nexus; la página de la plantilla deja correr todos los suyos.
     expect(htmlParaElMarco(doc).scriptsQueNoCorren).toBe(2);
@@ -250,5 +264,57 @@ describe("la semilla «Diseño de la integración»", () => {
   it("comparada consigo misma no tiene diferencias", () => {
     const e = leerEstructura(html);
     expect(compararConLaPlantilla(e, e)).toMatchObject({ diferencias: [], faltan: [] });
+  });
+
+  it("no trae scripts propios: sus pestañas son del kit (cada data-tab tiene su data-panel)", () => {
+    expect(scriptsDelHtml(html)).toEqual([]);
+    const tabs = new Set([...html.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]));
+    const paneles = new Set([...html.matchAll(/data-panel="([^"]+)"/g)].map((m) => m[1]));
+    expect([...tabs].sort()).toEqual(["integra", "negocio"]);
+    expect([...paneles].sort()).toEqual([...tabs].sort());
+  });
+});
+
+describe("el kit de interacciones", () => {
+  it("es el script de Nexus que va con todo documento, sin red y sin nada que cierre su <script>", () => {
+    expect(KIT_DE_INTERACCIONES).not.toMatch(/<\/script|fetch|XMLHttpRequest|sendBeacon|WebSocket|location\s*=|location\.href|window\.open|import\(|\.submit\(|\.click\(|innerHTML|\.src\s*=|\.href\s*=/i);
+    // lo único que escribe en la dirección es el ancla, dentro del mismo documento
+    expect([...KIT_DE_INTERACCIONES.matchAll(/location\.(\w+)\s*=/g)].map((m) => m[1])).toEqual(["hash"]);
+    // y cancela en la fase de captura todo enlace que no sea a un ancla
+    expect(KIT_DE_INTERACCIONES).toMatch(/if\(h\.charAt\(0\)!=="#"\)e\.preventDefault\(\);\s*\},true\)/);
+    const m = htmlParaElMarco("<a data-tab='x'>X</a><div data-panel='x'>x</div>");
+    expect(m.srcDoc).toContain(huellaDelScript(KIT_DE_INTERACCIONES));
+    expect(m.scriptsQueNoCorren).toBe(0);
+  });
+
+  it("un documento que trae el kit copiado no lo cuenta como script que no corre", () => {
+    expect(htmlParaElMarco(`<p>x</p><script>${KIT_DE_INTERACCIONES}</script>`).scriptsQueNoCorren).toBe(0);
+  });
+
+  it("dice cómo pasar al kit lo que hacía cada script propio", () => {
+    expect(comoPasarAlKit([])).toEqual([]);
+    const pestanas = comoPasarAlKit(["function ver(k){for(var x in vistas)vistas[x].hidden=x!==k} ver(location.hash.slice(1))"]);
+    expect(pestanas[0]).toContain("data-tab");
+    expect(pestanas.at(-1)).toContain("vuelve a subirlo");
+    expect(comoPasarAlKit(["b.onclick=function(){p.classList.toggle('abierto')}"])[0]).toContain("data-alternar");
+    expect(comoPasarAlKit(["navigator.clipboard.writeText(t)"])[0]).toContain("data-copiar-de");
+    expect(comoPasarAlKit(["alert(1)"])[0]).toContain("no lo cubre el kit");
+  });
+});
+
+describe("el marco en pantalla (escaneo del texto)", () => {
+  const leer = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+  it("el iframe lleva solo allow-scripts: nunca allow-same-origin, ni formularios, ventanas o navegación de arriba", () => {
+    const marco = leer("components/plantillas/MarcoAislado.tsx");
+    expect(marco).toMatch(/export const SANDBOX_DEL_MARCO = "allow-scripts";/);
+    expect(marco).toMatch(/sandbox=\{SANDBOX_DEL_MARCO\}/);
+    expect(marco).not.toMatch(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals/);
+  });
+  it("el documento de Claude se muestra SOLO por el marco aislado, adentro y en el enlace del cliente", () => {
+    for (const p of ["components/plantillas/DocumentoDeClaude.tsx", "app/external/documento/[token]/page.tsx"]) {
+      const t = leer(p);
+      expect(t, p).toMatch(/<MarcoAislado\b/);
+      expect(t, p).not.toMatch(/dangerouslySetInnerHTML|<iframe\b/);
+    }
   });
 });

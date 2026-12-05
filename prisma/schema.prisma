@@ -1465,6 +1465,7 @@ model ProjectCanvas {
   canvasSections CanvasSection[]
   versiones      VersionDeDocumento[]
   hitos          HitoDeDocumento[]
+  documentosHtml DocumentoHtml[]
   // R3 (2026-10-27): el enlace con que la empresa ve este documento, si es de la empresa (sin proyecto).
   accesoDeLaEmpresa AccesoAlDocumento?
   // OJO — en la base hay además un índice ÚNICO PARCIAL que Prisma no sabe declarar:
@@ -2723,9 +2724,36 @@ model VersionDePlantilla {
   /// Qué cambió frente a la anterior, en palabras de quien la subió.
   nota          String?
   creadaPor     String // correo
-  createdAt     DateTime      @default(now())
+  createdAt     DateTime        @default(now())
+  documentos    DocumentoHtml[]
 
   @@unique([plantillaId, numero])
+}
+
+/// Una VERSIÓN de un documento armado en Claude con una plantilla HTML y subido por el conector (`subir_documento`, pieza 2
+/// del piloto, 2026-12-05). El documento es una copia de `ProjectCanvas` de tipo «claude-document» (lib/artefactos/tipos.ts);
+/// su contenido vive acá, una fila por cada vez que se sube. La vigente es la de número más alto.
+model DocumentoHtml {
+  id                 String              @id @default(cuid())
+  canvasId           String
+  canvas             ProjectCanvas       @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  numero             Int
+  /// La versión de la plantilla de la que partió. nullable porque una plantilla borrada se lleva sus versiones y el documento queda.
+  plantillaVersionId String?
+  plantillaVersion   VersionDePlantilla? @relation(fields: [plantillaVersionId], references: [id], onDelete: SetNull)
+  html               String              @db.Text
+  bytes              Int
+  /// Lo que cambió frente a la plantilla al subirlo (lib/plantillas/comparar.ts › Comparacion). null si no se pudo comparar.
+  comparacion        Json?
+  subidoPor          String // correo
+  /// Cuándo una persona eligió esta versión para el cliente: el enlace muestra la elegida más recientemente. null = nunca
+  /// (lo que sube Claude no llega solo al cliente, como un bloque del motor en borrador).
+  alClienteEn        DateTime?
+  alClientePor       String? // correo
+  createdAt          DateTime            @default(now())
+
+  @@unique([canvasId, numero])
+  @@index([plantillaVersionId])
 }
 
 enum AppUserKind {

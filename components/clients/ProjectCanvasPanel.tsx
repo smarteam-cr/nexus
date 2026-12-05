@@ -74,7 +74,8 @@ import BarraDelArtefacto from "@/components/artefactos/BarraDelArtefacto";
 import { MenuDeArchivar, useArchivarArtefacto } from "@/components/artefactos/ArchivarArtefacto";
 import NuevoArtefactoModal from "@/components/artefactos/NuevoArtefactoModal";
 import { esCopia, nombreDelArtefacto, tipoDelDocumento } from "@/lib/artefactos/copias";
-import { admiteCopias, seRenombra, TIPO_CUESTIONARIOS, tipoDeArtefacto } from "@/lib/artefactos/tipos";
+import { admiteCopias, seRenombra, TIPO_CUESTIONARIOS, TIPO_DOCUMENTO_DE_CLAUDE, tipoDeArtefacto } from "@/lib/artefactos/tipos";
+import DocumentoDeClaude from "@/components/plantillas/DocumentoDeClaude";
 import NombreEditable from "@/components/artefactos/NombreEditable";
 import AlertaDeAccesoAlPortal, { useAccesoAlPortal } from "./AlertaDeAccesoAlPortal";
 
@@ -1498,6 +1499,12 @@ export default function ProjectCanvasPanel({
       {copiaActiva && tipoActivo === TIPO_CUESTIONARIOS && activeCanvasId && (
         <CanvasBoundary label="los cuestionarios">
           <CuestionarioPanel key={activeCanvasId} projectId={projectId} canvasId={activeCanvasId} onCambio={cuestionariosCambiaron} />
+        </CanvasBoundary>
+      )}
+      {/* Un documento armado en Claude (piloto de plantillas HTML, 5 dic): se lee en su marco aislado; lo cambia otra subida. */}
+      {copiaActiva && tipoActivo === TIPO_DOCUMENTO_DE_CLAUDE && activeCanvasId && (
+        <CanvasBoundary label="el documento armado en Claude">
+          <DocumentoDeClaude key={activeCanvasId} projectId={projectId} canvasId={activeCanvasId} />
         </CanvasBoundary>
       )}
       {activeSlug === "questionnaires" && conCuestionarios && slotDelPanel && !queSigueOcupado && queSigueParaElDocumento &&

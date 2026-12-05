@@ -26,11 +26,17 @@ vi.mock("@/lib/entregables/lanzar-server", () => ({
     return { ok: true, gate: { section: "kickoff", action: generar.regenera ? "regenerate" : "generate" } };
   },
 }));
+// La dirección de Nexus sale de los encabezados del pedido: en la prueba, una fija.
+vi.mock("./direcciones-server", () => ({ direccionesDeLaPantalla: async () => ({ emisor: "http://nexus.test", recurso: "http://nexus.test/api/mcp" }) }));
 
 import { prisma } from "@/lib/db/prisma";
 import { pipelineByKey } from "@/lib/projects/kind";
 import { contextoDeOperacion } from "@/lib/operaciones/contexto-server";
-import { GENERAR_DOCUMENTO_DESDE_CLAUDE, NOTA_EN_LA_CUENTA, REUNIONES_AL_CONTEXTO } from "./escrituras-server";
+import { GENERAR_DOCUMENTO_DESDE_CLAUDE, NOTA_EN_LA_CUENTA, REUNIONES_AL_CONTEXTO, SUBIR_DOCUMENTO } from "./escrituras-server";
+import { subirVersionDePlantilla } from "@/lib/plantillas/plantillas-server";
+import { compartirArtefacto } from "@/lib/artefactos/compartir-server";
+import { artefactoParaElToken } from "@/lib/external/artefacto-view";
+import { documentoDelProyecto, marcoParaElCliente, mostrarAlCliente } from "@/lib/plantillas/documentos-server";
 import { NO_EXISTE } from "./base-server";
 
 const CS = pipelineByKey("customer-success").hubspotPipelineId;
@@ -155,5 +161,174 @@ describe("generar_documento", () => {
     generar.regenera = false;
     expect(await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, documento: "kickoff" })).toMatchObject({ ok: true });
     expect(generar.aplicar).toHaveBeenCalledTimes(1);
+  });
+});
+
+/* ── subir_documento (piloto de plantillas HTML, 5 dic) ─────────────────────────────────────────────────────────── */
+
+const SCRIPT_DE_LA_PLANTILLA = "document.body.dataset.listo='1';";
+const PLANTILLA = `<!doctype html><html><head><title>Diseño</title></head><body>
+<section data-seccion="portada"><h1>[[Cliente]] · Diseño</h1></section>
+<section data-seccion="decisiones" data-nombre="Decisiones" data-palabras="decisiones"><h2>Decisiones</h2>
+<p data-obligatorio="fecha" data-nombre="la fecha comprometida">[[la fecha]]</p></section>
+<section data-seccion="riesgos" data-nombre="Riesgos"><h2>Riesgos</h2></section>
+<script>${SCRIPT_DE_LA_PLANTILLA}</script></body></html>`;
+
+/** Lo que sube el Claude de la persona: cambió Riesgos por Glosario, dejó la fecha sin llenar y sumó un script suyo. */
+const DOCUMENTO = `<!doctype html><html><head><title>CEMACO</title></head><body>
+<section data-seccion="portada"><h1>CEMACO · Diseño</h1></section>
+<section data-seccion="decisiones"><h2>Lo que decidimos</h2><p data-obligatorio="fecha">[[la fecha]]</p></section>
+<section><h2>Glosario</h2></section>
+<script>${SCRIPT_DE_LA_PLANTILLA}</script><script>alert(1)</script></body></html>`;
+
+async function conPlantilla() {
+  const slug = `diseno-${++serie}`;
+  await subirVersionDePlantilla({ slug, nombre: "Diseño de prueba", paraQue: "Probar.", tipoArtefacto: "integration-design", html: PLANTILLA, instrucciones: "Llénala.", porEmail: "csl@smarteamcr.com" });
+  return slug;
+}
+const versiones = (canvasId: string) => prisma.documentoHtml.findMany({ where: { canvasId }, orderBy: { numero: "asc" }, select: { numero: true, subidoPor: true, comparacion: true } });
+
+describe("subir_documento", () => {
+  it("⛔ en una cuenta ajena, o con el proyecto de la ajena, responde «No existe.» y no guarda nada", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    const plantilla = await conPlantilla();
+    expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: ajena.id, plantilla, html: DOCUMENTO })).toEqual(noExiste);
+    expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, proyecto: ajena.proyecto, plantilla, html: DOCUMENTO })).toEqual(noExiste);
+    expect(await prisma.documentoHtml.count()).toBe(0);
+    expect(await corridas(ajena.id)).toEqual([]);
+  });
+
+  it("crea el documento con su versión 1, dice qué cambió y qué falta, y deja su AgentRun", async () => {
+    const { ctx, cse, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO, nombre: "Integración CEMACO" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const id = r.datos.documento as string;
+    expect(r.datos).toMatchObject({
+      nombre: "Integración CEMACO",
+      version: 1,
+      enNexus: `http://nexus.test/clients/${propia.id}?tab=${propia.proyecto}&canvas=${id}`,
+      // Glosario quedó en el lugar de Riesgos con otro título: no se afirma, se pregunta.
+      diferencias: ["¿Renombró «Riesgos» como «Glosario»? (está en su lugar, pero el título no se parece)"],
+      faltan: ["la fecha comprometida"],
+      scriptsQueNoCorren: expect.stringContaining("Un script tuyo no corre"),
+      comoArreglarlo: [expect.stringContaining("no lo cubre el kit"), expect.stringContaining("vuelve a subirlo con documento")],
+    });
+    const canvas = await prisma.projectCanvas.findUniqueOrThrow({ where: { id }, select: { projectId: true, slug: true, tipoArtefacto: true, titulo: true, terminadoEn: true } });
+    expect(canvas).toEqual({ projectId: propia.proyecto, slug: null, tipoArtefacto: "claude-document", titulo: "Integración CEMACO", terminadoEn: null });
+    expect((await versiones(id)).map((v) => [v.numero, v.subidoPor])).toEqual([[1, cse.email]]);
+    expect(await corridas(propia.id)).toEqual([{ sectionLabel: "subir_documento", triggeredByEmail: cse.email, projectId: propia.proyecto }]);
+  });
+
+  it("con documento le suma una versión (nunca pisa la anterior); un documento de otro proyecto no existe", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    const plantilla = await conPlantilla();
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO });
+    const id = r.ok ? (r.datos.documento as string) : "";
+    const r2 = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO.replace("Glosario", "Glosario y siglas"), documento: id });
+    expect(r2).toMatchObject({ ok: true, datos: { documento: id, version: 2 } });
+    expect((await versiones(id)).map((v) => v.numero)).toEqual([1, 2]);
+    // El documento de otro proyecto (de otra cuenta) pedido desde la propia: no existe, y no gana versión.
+    const ajenaCtx = contextoDeOperacion(await prisma.teamMember.create({ data: { name: "Otro", email: `otro-cse${++serie}@smarteamcr.com`, roleEnum: "SUPER_ADMIN" } }));
+    const deLaAjena = await SUBIR_DOCUMENTO.leer(ajenaCtx, { cuenta: ajena.id, plantilla, html: DOCUMENTO });
+    const idAjeno = deLaAjena.ok ? (deLaAjena.datos.documento as string) : "";
+    expect(idAjeno).not.toBe("");
+    expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO, documento: idAjeno })).toEqual(noExiste);
+    expect((await versiones(idAjeno)).length).toBe(1);
+  });
+
+  it("⛔ sin la celda de generar el documento de la plantilla (desarrollo), no sube", async () => {
+    const { cse, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const sin = await prisma.teamMember.update({ where: { id: cse.id }, data: { permissionOverrides: { v: 1, sections: { desarrollo: { generate: false } } } } });
+    const r = await SUBIR_DOCUMENTO.leer(contextoDeOperacion(sin), { cuenta: propia.id, plantilla, html: DOCUMENTO });
+    expect(r).toMatchObject({ ok: false, texto: expect.stringContaining("No tienes permiso") });
+    expect(await prisma.documentoHtml.count()).toBe(0);
+  });
+
+  it("⛔ un HTML con un iframe o una imagen externa no entra, y dice qué arreglar", async () => {
+    const { ctx, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO.replace("<h2>Glosario</h2>", '<h2>Glosario</h2><iframe src="https://x.test"></iframe><img src="https://x.test/a.png">') });
+    expect(r).toMatchObject({ ok: false, texto: expect.stringContaining("<iframe>") });
+    expect(r.ok ? "" : r.texto).toContain("https://x.test/a.png");
+    expect(await prisma.documentoHtml.count()).toBe(0);
+  });
+
+  it("un script propio de pestañas: dice que no corre y cómo pasarlo al kit (data-tab y data-panel)", async () => {
+    const { ctx, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const conPestanas = DOCUMENTO.replace("<script>alert(1)</script>", "<script>document.querySelectorAll('a[data-v]').forEach(function(a){a.onclick=function(){location.hash=a.dataset.v}})</script>");
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: conPestanas });
+    expect(r).toMatchObject({ ok: true, datos: { comoArreglarlo: [expect.stringContaining("data-tab"), expect.stringContaining("vuelve a subirlo")] } });
+    // Sin scripts propios (la interacción por atributos del kit), no hay nada que arreglar.
+    const limpio = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO.replace("<script>alert(1)</script>", "") });
+    expect(limpio.ok && limpio.datos.comoArreglarlo).toBeUndefined();
+  });
+
+  it("una plantilla que no existe responde «No existe.»", async () => {
+    const { ctx, propia } = await mundo();
+    expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla: "no-hay-tal", html: DOCUMENTO })).toEqual(noExiste);
+  });
+
+  it("⛔ el enlace del cliente sirve la versión ELEGIDA en el marco aislado: la CSP primero, solo el script de la plantilla", async () => {
+    const { ctx, cse, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO });
+    const id = r.ok ? (r.datos.documento as string) : "";
+    // Compartir es la decisión de la persona: al cliente le llega la versión de ese momento (la 1).
+    const { enlace } = await compartirArtefacto({ projectId: propia.proyecto, clientId: propia.id, canvasId: id, porEmail: cse.email });
+    const token = enlace!.split("/").pop()!;
+    const vista = await artefactoParaElToken(token);
+    expect(vista).toMatchObject({ tipo: "claude-document", rows: [] });
+    const marco = vista!.marco!;
+    expect(marco.indexOf("Content-Security-Policy")).toBeLessThan(marco.indexOf("<html"));
+    expect(marco).toContain("CEMACO · Diseño");
+    expect(marco).not.toContain("'unsafe-inline' 'sha");
+    expect(marco).toMatch(/script-src 'sha256-[^']+' 'sha256-[^']+';/);
+    // ⛔ Lo que sube Claude NO le llega solo: la versión 2 espera a que alguien la elija en Nexus.
+    const r2 = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO.replace("CEMACO · Diseño", "CEMACO · Diseño v2"), documento: id });
+    expect(r2.ok && r2.datos.guardado).toContain("El cliente sigue viendo la versión 1");
+    expect((await artefactoParaElToken(token))!.marco).not.toContain("Diseño v2");
+    expect(await mostrarAlCliente(id, 2, cse.email)).toBe(true);
+    expect((await artefactoParaElToken(token))!.marco).toContain("Diseño v2");
+    expect(await mostrarAlCliente(id, 9, cse.email)).toBe(false);
+    // Una versión guardada que hoy no pasa la revisión (un refresh escondido) no se sirve: el enlace da 404.
+    await prisma.documentoHtml.updateMany({ where: { canvasId: id, numero: 2 }, data: { html: DOCUMENTO.replace("<h1>", '<meta http-equiv="&#114;efresh" content="0;url=https://afuera.test"><h1>') } });
+    expect(await marcoParaElCliente(id)).toBeNull();
+    expect(await artefactoParaElToken(token)).toBeNull();
+    await mostrarAlCliente(id, 1, cse.email);
+    expect((await artefactoParaElToken(token))!.marco).toContain("CEMACO · Diseño");
+    // Archivado, el enlace no abre.
+    await prisma.projectCanvas.update({ where: { id }, data: { disabledAt: new Date() } });
+    expect(await artefactoParaElToken(token)).toBeNull();
+  });
+
+  it("⛔ sumar una versión pide la celda de REGENERAR: con generar solo, crea pero no reescribe", async () => {
+    const { cse, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const sin = contextoDeOperacion(await prisma.teamMember.update({ where: { id: cse.id }, data: { permissionOverrides: { v: 1, sections: { desarrollo: { regenerate: false } } } } }));
+    const r = await SUBIR_DOCUMENTO.leer(sin, { cuenta: propia.id, plantilla, html: DOCUMENTO });
+    expect(r.ok).toBe(true);
+    const id = r.ok ? (r.datos.documento as string) : "";
+    const r2 = await SUBIR_DOCUMENTO.leer(sin, { cuenta: propia.id, plantilla, html: DOCUMENTO, documento: id });
+    expect(r2).toMatchObject({ ok: false, texto: expect.stringContaining("No tienes permiso") });
+    expect((await versiones(id)).length).toBe(1);
+  });
+
+  it("⛔ el filtro único: un documento solo es de SU proyecto, y archivado solo se lee", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    const plantilla = await conPlantilla();
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO });
+    const id = r.ok ? (r.datos.documento as string) : "";
+    expect(await documentoDelProyecto(propia.proyecto, id)).not.toBeNull();
+    expect(await documentoDelProyecto(ajena.proyecto, id)).toBeNull();
+    await prisma.projectCanvas.update({ where: { id }, data: { disabledAt: new Date() } });
+    expect(await documentoDelProyecto(propia.proyecto, id)).not.toBeNull();
+    expect(await documentoDelProyecto(propia.proyecto, id, { vivo: true })).toBeNull();
+    // Un canvas del proyecto que no es un documento armado en Claude tampoco.
+    const otro = await prisma.projectCanvas.create({ data: { projectId: propia.proyecto, name: "Plan", titulo: "Plan", tipoArtefacto: "adoption-plan" } });
+    expect(await documentoDelProyecto(propia.proyecto, otro.id)).toBeNull();
   });
 });

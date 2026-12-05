@@ -21,7 +21,7 @@ import { HOJA_DE_RUTA_DEF_BY_KEY } from "@/components/landing/configs/hoja-de-ru
 import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
 import { ENTREGA_DEF_BY_KEY_CON_ADICIONALES, PLANIFICACION_DEF_BY_KEY_CON_ADICIONALES } from "@/components/landing/configs/plantillas-adicionales.defs";
 import { esCustomKey, originalDeLaCopia } from "@/lib/landing/custom-sections";
-import { admiteCopias, TIPO_DISENO_DE_INTEGRACION, TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION, tipoDeArtefacto } from "./tipos";
+import { admiteCopias, TIPO_DOCUMENTO_DE_CLAUDE, TIPO_DISENO_DE_INTEGRACION, TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION, tipoDeArtefacto } from "./tipos";
 
 /** Las defs de cada tipo que se puede compartir por enlace. La exploración no está: es interna. */
 const DEFS_DEL_ENLACE: Readonly<Record<string, Record<string, BCSectionDef>>> = {
@@ -43,8 +43,12 @@ export const SECCIONES_INTERNAS: Readonly<Record<string, readonly string[]>> = {
   delivery: ["logros", "cumplimiento", "impacto", "escala", "desafio_resuelto", "alcance", "pendientes", "continuidad"],
 };
 
-/** ¿Este tipo se comparte por su enlace propio? Lo lee el cliente y se sabe qué sale. */
+/**
+ * ¿Este tipo se comparte por su enlace propio? Lo lee el cliente y se sabe qué sale. El documento armado en Claude sale
+ * entero (su HTML, en el marco aislado): no tiene secciones del motor que filtrar.
+ */
 export function tipoCompartible(tipo: string | null | undefined): boolean {
+  if (tipo === TIPO_DOCUMENTO_DE_CLAUDE) return true;
   return !!tipo && admiteCopias(tipo) && !!tipoDeArtefacto(tipo)?.clientFacing && tipo in DEFS_DEL_ENLACE;
 }
 

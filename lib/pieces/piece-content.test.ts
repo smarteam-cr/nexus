@@ -20,6 +20,19 @@ describe("una copia de un tipo (artefactos, etapa V3)", () => {
     expect(juzgar("reglas")).toBe(true);
     expect(juzgar("cierre", true)).toBe(true);
   });
+
+  it("un documento armado en Claude cuenta como escrito sin bloques (nace con su primera versión)", () => {
+    const r = deriveCanvasesConContenido({
+      canvases: [
+        { id: "d", slug: null, tipoArtefacto: "claude-document" },
+        { id: "o", slug: null, tipoArtefacto: "adoption-plan" },
+      ],
+      seccionesConBloques: [],
+      canvasesConBloqueGenerado: [],
+      timelineTieneFases: false,
+    });
+    expect([...r]).toEqual(["d"]);
+  });
 });
 
 const base = {

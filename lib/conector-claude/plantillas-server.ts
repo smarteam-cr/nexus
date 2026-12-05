@@ -13,6 +13,7 @@ import { buscarPlantillas, seccionesDeLaPlantilla, tiposConPlantillas } from "./
 import { definir, noExiste, partesQueTiene, unaParte } from "./base-server";
 import { listarPlantillasHtml, versionVigente } from "@/lib/plantillas/plantillas-server";
 import { sinTildes } from "@/lib/plantillas/estructura";
+import { COMO_USAR_EL_KIT } from "@/lib/plantillas/kit";
 
 /** Las plantillas HTML vigentes, como las ve el Claude que las va a usar. [] si falta el SQL. */
 async function plantillasHtml() {
@@ -109,6 +110,7 @@ export const LEER_PLANTILLA = definir({
               instrucciones: v.version.instrucciones,
               secciones: v.estructura.secciones.filter((s) => s.clave).map((s) => ({ seccion: s.clave, nombre: s.nombre ?? s.titulo, vista: s.nivel === 1 })),
               datosQueNoPuedenFaltar: v.estructura.obligatorios.map((o) => ({ dato: o.clave, nombre: o.nombre })),
+              interacciones: COMO_USAR_EL_KIT,
             }
           : {}),
         parte: parte.parte,

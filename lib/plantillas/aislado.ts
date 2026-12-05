@@ -11,8 +11,9 @@
  *   · una CSP propia, la PRIMERA etiqueta del documento (antes de cualquier cosa que no sea un comentario o el doctype: un
  *     «<head» escrito en un comentario o en un script no la corre de lugar), sin red (`connect-src 'none'`), imágenes solo
  *     `data:`/`blob:` y las letras de Google como única excepción externa (style-src y font-src);
- *   · los scripts corren SOLO si son de la plantilla: la CSP los permite por su huella (`script-src 'sha256-…'`), no con
- *     `'unsafe-inline'`. Un script que el Claude de la persona agregó o cambió no corre, ni un `onclick=` ni un
+ *   · corren SOLO los scripts aprobados por su huella (`script-src 'sha256-…'`), nunca `'unsafe-inline'`: el KIT DE
+ *     INTERACCIONES de Nexus (./kit.ts: pestañas, mostrar y ocultar, copiar, por atributos), que va con todo documento, y
+ *     los de la plantilla. Un script que el Claude de la persona agregó o cambió no corre, ni un `onclick=` ni un
  *     `javascript:`. Por qué: lo único que ningún navegador deja cerrar es que el documento navegue SU marco a otra
  *     dirección, y un script que lo hiciera podría llevarse en esa dirección el texto de un documento lleno con datos de la
  *     cuenta (un pedido escondido en una reunión basta para que Claude lo escriba). Los scripts de una plantilla los sube
@@ -23,21 +24,15 @@
  * hacerlo crecer con lo que avisa el documento entra en bucle con una portada de `100vh`.
  *
  * Los enlaces a un ancla («#decisiones»): en un `srcdoc` se resuelven contra la dirección de la página de Nexus, así que el
- * clic navegaría el marco a Nexus (que no se deja enmarcar) y el documento desaparecería. El script de Nexus los atiende:
- * si el documento no lo hizo ya, cambia el ancla dentro del mismo documento (y los scripts de la plantilla oyen
- * `hashchange` como siempre).
+ * clic navegaría el marco a Nexus (que no se deja enmarcar) y el documento desaparecería. El kit los atiende: si el
+ * documento no lo hizo ya, cambia el ancla dentro del mismo documento (y los scripts de la plantilla oyen `hashchange`).
  */
 import { createHash } from "node:crypto";
 import { Parser } from "htmlparser2";
+import { KIT_DE_INTERACCIONES } from "./kit";
 
 const LETRAS_CSS = "https://fonts.googleapis.com";
 const LETRAS_ARCHIVOS = "https://fonts.gstatic.com";
-
-/** Lo que Nexus le suma a todo documento: atender los enlaces a un ancla sin salir del documento. */
-export const SCRIPT_DE_NEXUS =
-  `(function(){document.addEventListener("click",function(e){if(e.defaultPrevented)return;` +
-  `var t=e.target,l=t&&t.closest?t.closest("a[href^='#']"):null;if(!l)return;e.preventDefault();` +
-  `var id=l.getAttribute("href").slice(1);if(id){location.hash=id}else{scrollTo(0,0)}})})();`;
 
 /** El texto de un script como lo ve el navegador al calcular su huella: los saltos de línea, normalizados. */
 const normalizado = (s: string) => s.replace(/\r\n?/g, "\n");
@@ -106,8 +101,10 @@ export function inicioDelDocumento(html: string): number {
 
 export interface MarcoListo {
   srcDoc: string;
-  /** Cuántos scripts del documento no corren (no son de la plantilla). */
+  /** Cuántos scripts del documento no corren (no son de la plantilla ni el kit). */
   scriptsQueNoCorren: number;
+  /** Su texto, para decirle a Claude cómo pasarlos al kit (./kit.ts › comoPasarAlKit). */
+  textosQueNoCorren: string[];
 }
 
 /**
@@ -117,9 +114,10 @@ export interface MarcoListo {
 export function htmlParaElMarco(html: string, o: { scriptsPermitidos?: readonly string[]; todosSusScripts?: boolean } = {}): MarcoListo {
   const propios = scriptsDelHtml(html);
   const permitidas = new Set((o.todosSusScripts ? propios : (o.scriptsPermitidos ?? [])).map(huellaDelScript));
-  const scriptsQueNoCorren = propios.filter((s) => !permitidas.has(huellaDelScript(s))).length;
-  const csp = cspDelHtmlSubido([huellaDelScript(SCRIPT_DE_NEXUS), ...permitidas]);
+  const kit = huellaDelScript(KIT_DE_INTERACCIONES);
+  const textosQueNoCorren = propios.filter((s) => !permitidas.has(huellaDelScript(s)) && huellaDelScript(s) !== kit);
+  const csp = cspDelHtmlSubido([huellaDelScript(KIT_DE_INTERACCIONES), ...permitidas]);
   const i = inicioDelDocumento(html);
-  const etiquetas = `<meta http-equiv="Content-Security-Policy" content="${csp}"><script>${SCRIPT_DE_NEXUS}</script>`;
-  return { srcDoc: html.slice(0, i) + etiquetas + html.slice(i), scriptsQueNoCorren };
+  const etiquetas = `<meta http-equiv="Content-Security-Policy" content="${csp}"><script>${KIT_DE_INTERACCIONES}</script>`;
+  return { srcDoc: html.slice(0, i) + etiquetas + html.slice(i), scriptsQueNoCorren: textosQueNoCorren.length, textosQueNoCorren };
 }

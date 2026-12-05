@@ -19,7 +19,8 @@ import { DESARROLLO_DEF_BY_KEY } from "@/components/landing/configs/desarrollo.d
 import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
 
 // Los cuestionarios tienen canvas para su nombre y su estado, pero nada del motor adentro.
-const DEL_MOTOR = TIPOS.filter((t) => t.vive === "canvas" && t.id !== "handoff" && t.id !== TIPO_CUESTIONARIOS);
+// El documento armado en Claude, tampoco: su contenido es el HTML que se subió.
+const DEL_MOTOR = TIPOS.filter((t) => t.vive === "canvas" && t.id !== "handoff" && t.id !== TIPO_CUESTIONARIOS && !t.soloDesdeClaude);
 
 describe("tipos: el set y lo que admite cada uno", () => {
   it("snapshot del set de tipos (id · copias · dueños · lo lee el cliente)", () => {
@@ -35,6 +36,7 @@ describe("tipos: el set y lo que admite cada uno", () => {
       "roadmap · varias · proyecto+empresa · cliente",
       "delivery · varias · proyecto · cliente",
       "implementation · varias · proyecto · interno",
+      "claude-document · varias · proyecto · cliente",
       "timeline · una · proyecto · cliente",
       "handoff · una · proyecto · interno",
     ]);
@@ -433,5 +435,13 @@ describe("templates: generar una copia manda lo mismo que el documento de siempr
 describe("la sugerencia de Aprendizaje (Elías, 31 oct)", () => {
   it("apunta a una plantilla que existe en la Entrega, y solo a las de las copias", () => {
     expect(plantillasDelTipo("delivery").map((p) => p.id)).toContain(ARTEFACTO_DE_LA_ETAPA.aprendizaje.plantilla);
+  });
+});
+
+describe("el documento armado en Claude (piloto de plantillas HTML, 5 dic)", () => {
+  it("admite copias (nombre, estado, enlace) pero no se crea en «+ Nuevo artefacto» ni se duplica", () => {
+    expect(admiteCopias("claude-document")).toBe(true);
+    expect(tiposCreablesEnElProyecto().map((t) => t.id)).not.toContain("claude-document");
+    expect(tipoDeArtefacto("claude-document")).toMatchObject({ sinDuplicar: true, soloDesdeClaude: true, clientFacing: true });
   });
 });

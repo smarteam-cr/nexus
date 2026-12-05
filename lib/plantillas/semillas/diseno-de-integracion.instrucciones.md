@@ -30,9 +30,12 @@ dos pestañas: «Para el negocio» (sin jerga) y «Para quien integra» (objetos
 - Un solo archivo HTML, menos de 2 MB. Conserva el aspecto: los mismos estilos y colores (azul marino #051849,
   azul #0B58D3, amarillo #FFD84A) y las letras Plus Jakarta Sans y JetBrains Mono.
 - Sin `<script src>`, `<iframe>`, `<object>`, `<embed>`, `<base>` ni `<meta http-equiv="refresh">`.
-- **El script de las pestañas se copia TAL CUAL, letra por letra**, sin reformatearlo ni moverle espacios: Nexus solo deja
-  correr los scripts de la plantilla, reconocidos por su huella. Uno que agregues o cambies no corre, y tampoco un
-  `onclick=` en una etiqueta. Las pestañas funcionan con los enlaces `data-v` de la plantilla.
+- **No escribas scripts propios**: en Nexus no corren, ni un `onclick=` en una etiqueta. La interacción la da el kit de
+  Nexus, por atributos: las pestañas, con `data-tab="x"` en cada enlace y `data-panel="x"` en la vista que muestra (las
+  demás con `hidden`), como ya trae la plantilla; mostrar y ocultar, con `data-alternar="id"`; copiar, con
+  `data-copiar-de="id"` (copia el texto visible de ese elemento); un plegable, con `<details>`. Los enlaces a otra página
+  no abren dentro de Nexus: escribe la dirección como texto. Ejemplo:
+  `<a href="#integra" data-tab="integra">Para quien integra</a>` … `<div data-panel="integra" hidden>…</div>`.
 - `<link>` solo a fonts.googleapis.com o fonts.gstatic.com.
 - Ninguna imagen ni recurso externo (`src=` o `url(...)` con http). Los diagramas van como SVG o HTML dentro del archivo;
   si necesitas una imagen, sube la imagen como parte del HTML (`data:`).

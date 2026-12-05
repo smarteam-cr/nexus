@@ -74,6 +74,33 @@ export function urlsDelSrcset(srcset: string): string[] {
   return out;
 }
 
+/**
+ * Lo que el lector de Nexus (htmlparser2) y el navegador leen DISTINTO, y que por eso no se acepta: un comentario que el
+ * navegador cierra donde el lector no (`--!>`, `<!-->`, `<!--->`) y las secciones CDATA. Escondido ahí, un
+ * `<meta http-equiv="refresh">` pasaba la revisión y el navegador lo cumplía (revisión del 5 dic).
+ */
+const LECTURA_DISTINTA: Array<[RegExp, string]> = [
+  [/--!>/, "Trae un comentario cerrado con «--!>»: ciérralo con «-->»."],
+  [/<!--->|<!-->/, "Trae un comentario vacío («<!-->» o «<!--->»): quítalo."],
+  [/<!\[CDATA\[/i, "Trae una sección <![CDATA[: escribe ese texto como texto normal."],
+];
+
+/** Las referencias numéricas resueltas (`&#114;` → «r»), como las lee el navegador en un atributo. */
+const conLasReferencias = (s: string) =>
+  s.replace(/&#(x[0-9a-f]+|\d+);?/gi, (_m, n: string) => {
+    const c = n[0].toLowerCase() === "x" ? parseInt(n.slice(1), 16) : parseInt(n, 10);
+    return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : "";
+  });
+
+/**
+ * Lo que hace saltar el marco a otra dirección sin un clic: un `<meta http-equiv="refresh">`. Además de buscarlo como
+ * etiqueta, se busca en TODO el texto con las referencias resueltas: así no se escapa donde el navegador lo lee y el lector
+ * no (dentro de un `<style>` de un SVG, por ejemplo).
+ */
+export function navegaSolo(html: string): boolean {
+  return /http-equiv\s*=\s*["']?\s*refresh/i.test(conLasReferencias(html));
+}
+
 export function revisarHtml(html: string): RevisionDelHtml {
   const bytes = Buffer.byteLength(html, "utf8");
   const problemas: string[] = [];
@@ -88,6 +115,8 @@ export function revisarHtml(html: string): RevisionDelHtml {
   const anotar = (p: string) => {
     if (!problemas.includes(p) && problemas.length < 20) problemas.push(p);
   };
+  for (const [re, p] of LECTURA_DISTINTA) if (re.test(html)) anotar(p);
+  if (navegaSolo(html)) anotar("Trae un <meta http-equiv=\"refresh\">: quítalo.");
   let enStyle = false;
   let css = "";
 

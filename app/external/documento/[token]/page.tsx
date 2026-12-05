@@ -20,6 +20,7 @@ import DocumentoDeLaEmpresaClientView from "@/components/external/DocumentoDeLaE
 import { documentoDeLaEmpresaParaElToken } from "@/lib/external/documento-de-la-empresa-view";
 import ArtefactoClientView from "@/components/external/ArtefactoClientView";
 import { artefactoParaElToken } from "@/lib/external/artefacto-view";
+import MarcoAislado from "@/components/plantillas/MarcoAislado";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,9 @@ export default async function DocumentoDeLaEmpresaPage({ params }: { params: Pro
   const artefacto = await artefactoParaElToken(token);
   // Un 404 neutro: no distingue un token inválido de uno revocado, de un documento sin publicar ni de uno archivado.
   if (!artefacto) notFound();
+  // Un documento armado en Claude: su HTML en el marco aislado, sin el motor (lib/plantillas/aislado.ts). Es la página
+  // entera: trae su propia marca (la de la plantilla), así que va sin el encabezado de Smarteam y sin doble barra.
+  if (artefacto.marco) return <MarcoAislado srcDoc={artefacto.marco} titulo={artefacto.nombre} aPantallaCompleta />;
   return (
     <ExternalShell smarteamLogoUrl={artefacto.smarteamLogoUrl ?? undefined}>
       <ArtefactoClientView data={artefacto} />

@@ -22,7 +22,7 @@ a{color:#0B58D3}a:hover{color:#051849}
 .tb td:first-child{color:#051849;font-weight:600}
 #v-integra .tb td{padding:11px 12px}
 .tb code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;background:#F3F6FB;padding:1px 5px;border-radius:4px;color:#051849}
-nav a[data-v]:focus-visible{outline:3px solid #1E8FF6;outline-offset:-3px}
+nav a[data-tab]:focus-visible{outline:3px solid #1E8FF6;outline-offset:-3px}
 @media print{.vista[hidden]{display:block!important}nav[aria-label="Las dos vistas"]{display:none}}
 </style>
 </head>
@@ -34,7 +34,7 @@ nav a[data-v]:focus-visible{outline:3px solid #1E8FF6;outline-offset:-3px}
 </div>
 
 <!-- ===================== VISTA PARA EL NEGOCIO ===================== -->
-<div class="vista" id="v-negocio">
+<div class="vista" id="v-negocio" data-panel="negocio">
 
 <header data-seccion="portada-negocio" data-nombre="Portada · vista para el negocio" style="background: #051849; color: #ffffff; padding: 48px 32px 36px">
 <div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px">
@@ -68,8 +68,8 @@ nav a[data-v]:focus-visible{outline:3px solid #1E8FF6;outline-offset:-3px}
 
 <nav style="border-bottom: 1px solid #D9E0EC; background: #ffffff; padding: 0 32px" aria-label="Las dos vistas">
 <div style="max-width: 1120px; margin: 0 auto; display: flex; gap: 4px; flex-wrap: wrap; align-items: center">
-<a href="#negocio" data-v="negocio" aria-current="page" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #051849; text-decoration: none; border-bottom: 3px solid #051849">Para el negocio</a>
-<a href="#integra" data-v="integra" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #5F6A88; text-decoration: none; border-bottom: 3px solid transparent">Para quien integra</a>
+<a href="#negocio" data-tab="negocio" aria-current="page" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #051849; text-decoration: none; border-bottom: 3px solid #051849">Para el negocio</a>
+<a href="#integra" data-tab="integra" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #5F6A88; text-decoration: none; border-bottom: 3px solid transparent">Para quien integra</a>
 <span style="margin-left: auto; font-size: 13px; color: #5F6A88">El mismo diseño, contado para Ventas, dirección y el cliente.</span>
 </div>
 </nav>
@@ -303,7 +303,7 @@ nav a[data-v]:focus-visible{outline:3px solid #1E8FF6;outline-offset:-3px}
 </div>
 
 <!-- ===================== VISTA PARA QUIEN INTEGRA ===================== -->
-<div class="vista" id="v-integra" hidden>
+<div class="vista" id="v-integra" data-panel="integra" hidden>
 
 <header data-seccion="portada-tecnica" data-nombre="Portada · vista para quien integra" style="background: #051849; color: #ffffff; padding: 36px 32px 28px">
 <div style="max-width: 1120px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-end; justify-content: space-between">
@@ -318,8 +318,8 @@ nav a[data-v]:focus-visible{outline:3px solid #1E8FF6;outline-offset:-3px}
 
 <nav style="border-bottom: 1px solid #D9E0EC; background: #ffffff; padding: 0 32px" aria-label="Las dos vistas">
 <div style="max-width: 1120px; margin: 0 auto; display: flex; gap: 4px; flex-wrap: wrap; align-items: center">
-<a href="#negocio" data-v="negocio" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #5F6A88; text-decoration: none; border-bottom: 3px solid transparent">Para el negocio</a>
-<a href="#integra" data-v="integra" aria-current="page" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #051849; text-decoration: none; border-bottom: 3px solid #051849">Para quien integra</a>
+<a href="#negocio" data-tab="negocio" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #5F6A88; text-decoration: none; border-bottom: 3px solid transparent">Para el negocio</a>
+<a href="#integra" data-tab="integra" aria-current="page" style="display: inline-flex; align-items: center; min-height: 52px; padding: 0 16px; font-weight: 700; color: #051849; text-decoration: none; border-bottom: 3px solid #051849">Para quien integra</a>
 <span style="margin-left: auto; font-size: 13px; color: #5F6A88">Desarrollo lee la versión validada: la 3, del 7 oct.</span>
 </div>
 </nav>
@@ -594,19 +594,5 @@ nav a[data-v]:focus-visible{outline:3px solid #1E8FF6;outline-offset:-3px}
 
 </div>
 </div>
-<script>
-(function(){
-var vistas={negocio:document.getElementById('v-negocio'),integra:document.getElementById('v-integra')};
-function ver(k){if(!vistas[k])k='negocio';for(var x in vistas)vistas[x].hidden=x!==k;}
-document.addEventListener('click',function(e){
-  var a=e.target&&e.target.closest?e.target.closest('a[data-v]'):null;
-  if(!a)return;
-  e.preventDefault();
-  ver(a.getAttribute('data-v'));
-  window.scrollTo(0,0);
-});
-ver((location.hash||'').slice(1));
-})();
-</script>
 </body>
 </html>
