@@ -10,6 +10,7 @@ import "server-only";
 import type { z } from "zod";
 import { BUSCAR_CUENTA, BUSCAR_EN_REUNIONES, LEER_REUNION, MEMORIA_DE_LA_CUENTA, REUNIONES, VERIFICAR_CITA } from "./herramientas-server";
 import { DOCUMENTO } from "./documentos-server";
+import { PLANTILLAS } from "./plantillas-server";
 import { NEGOCIOS_Y_PERSONAS, PREVENTA, TAREAS } from "./cuenta-server";
 import { ESCRITURAS_DEL_CONECTOR } from "./escrituras-server";
 import type { Herramienta, Resultado } from "./base-server";
@@ -22,6 +23,7 @@ export const HERRAMIENTAS_DEL_CONECTOR: readonly Herramienta<z.ZodObject>[] = [
   LEER_REUNION,
   VERIFICAR_CITA,
   DOCUMENTO,
+  PLANTILLAS,
   TAREAS,
   PREVENTA,
   NEGOCIOS_Y_PERSONAS,

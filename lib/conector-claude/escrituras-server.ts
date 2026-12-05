@@ -33,6 +33,7 @@ import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import { definir, idDeCuenta, idDeProyecto, laCuenta, noExiste, type Cuenta } from "./base-server";
 import { DEL_PROYECTO, elProyecto } from "./documentos-server";
 import { deLaCuenta } from "./herramientas-server";
+import { plantillaParaGenerar } from "./plantillas";
 
 export const AGENTE_DEL_CONECTOR = "conector-claude";
 
@@ -148,12 +149,12 @@ export const GENERAR_DOCUMENTO_DESDE_CLAUDE = definir({
   escribe: true,
   reescribe: true,
   descripcion:
-    "Genera un documento de un proyecto con su plantilla, igual que el botón «Generar» de Nexus: kickoff, diagnostico, planificacion, desarrollo o entrega. Lo escribe la IA de Nexus en segundo plano (tarda unos minutos) con las reuniones elegidas y lo que Nexus sabe; queda como borrador para revisar en Nexus y NO se publica al cliente. En instrucciones va lo que pidió la persona, con sus palabras. Si el documento ya existe, la primera llamada avisa y hay que volver a llamar con reescribir: true: reescribe lo que escribió la IA.",
+    "Genera un documento de un proyecto con su plantilla, igual que el botón «Generar» de Nexus: kickoff, diagnostico, planificacion, desarrollo (el requerimiento técnico) o entrega. Antes, consulta la herramienta plantillas para elegir la plantilla y pásala con su nombre tal como lo devuelve (o su id). Lo escribe la IA de Nexus en segundo plano (tarda unos minutos) con las reuniones elegidas y lo que Nexus sabe; queda como borrador para revisar en Nexus y NO se publica al cliente. En instrucciones va lo que pidió la persona, con sus palabras. Si el documento ya existe, la primera llamada avisa y hay que volver a llamar con reescribir: true: reescribe lo que escribió la IA.",
   entrada: z.object({
     cuenta: idDeCuenta,
     proyecto: idDeProyecto.optional().describe("El id del proyecto (si la cuenta tiene varios)."),
     documento: z.enum(Object.keys(GENERABLES) as [keyof typeof DEL_PROYECTO, ...(keyof typeof DEL_PROYECTO)[]]).describe("Qué documento."),
-    plantilla: z.string().trim().min(1).max(60).optional().describe("La plantilla (sin ella, la de siempre)."),
+    plantilla: z.string().trim().min(1).max(120).optional().describe("La plantilla, con el nombre o el id que devuelve la herramienta plantillas (solo las marcadas seGeneraDesdeClaude). Sin ella, la misma que elige el botón «Generar» para ese proyecto."),
     instrucciones: z.string().trim().max(TOPE_INSTRUCCIONES_DEL_PEDIDO).optional().describe("Lo que pidió la persona para esta generación."),
     reescribir: z.boolean().optional().describe("true para confirmar que reescribe un documento que ya existe."),
   }),
@@ -164,7 +165,10 @@ export const GENERAR_DOCUMENTO_DESDE_CLAUDE = definir({
     if ("ok" in p) return p;
     const pieza = GENERABLES[e.documento];
     if (!pieza) return { ok: false, texto: "Ese documento no se genera con plantilla." };
-    const entrada = { clientId: c.id, projectId: p.id, pieza, ...(e.plantilla ? { plantilla: e.plantilla } : {}), ...(e.instrucciones ? { instrucciones: e.instrucciones } : {}) };
+    // La plantilla por su nombre (como la devuelve `plantillas`) o su id.
+    const plantilla = e.plantilla ? plantillaParaGenerar(pieza, e.plantilla) : null;
+    if (plantilla && !plantilla.ok) return { ok: false, texto: plantilla.texto };
+    const entrada = { clientId: c.id, projectId: p.id, pieza, ...(plantilla?.ok ? { plantilla: plantilla.id } : {}), ...(e.instrucciones ? { instrucciones: e.instrucciones } : {}) };
     // Las mismas puertas que el botón, por la operación de siempre (permiso, si se puede, si ya corre).
     const prep = await GENERAR_DOCUMENTO.preparar(ctx, entrada);
     if (!prep.ok) return { ok: false, texto: prep.motivo };
