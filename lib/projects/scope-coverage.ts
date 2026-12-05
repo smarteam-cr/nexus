@@ -34,6 +34,13 @@ export type Cobertura =
   | { modo: "exento"; razon: string };
 
 export const SCOPE_COVERAGE: Record<string, Cobertura> = {
+  // La franja de pasos del Diseño de la integración (2026-12-05): busca el trato de venta en los OTROS proyectos de la
+  // misma ficha para saber quién vendió. No lista ni cuenta proyectos para nadie: solo lee sus `hubspotDealId`.
+  "lib/diseno-integracion/franja-server.ts": {
+    modo: "exento",
+    razon:
+      "Lee el hubspotDealId de los otros proyectos de la misma ficha para encontrar al vendedor del paso «Lo vendido»; no decide qué proyectos cuentan.",
+  },
   // La empresa arriba de sus unidades (2026-11-26): deshacerla devuelve sus proyectos a la vieja principal.
   "lib/clients/crear-empresa-server.ts": {
     modo: "exento",
