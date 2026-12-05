@@ -23,6 +23,10 @@ describe("la página del conector", () => {
     const html = paginaDelConector({ emisor: "https://nexus.smarteamcr.com", recurso: "https://nexus.smarteamcr.com/api/mcp" });
     expect(html).toContain("https://nexus.smarteamcr.com/api/mcp");
     expect(html).toContain("Agregar conector personalizado");
+    // El plan Team de Smarteam: quien administra, una vez; cada persona, Conectar.
+    expect(html).toContain("Configuración de la organización › Conectores");
+    expect(html).toContain("OAuth con registro automático");
+    expect(html).toContain("Personalizar › Conectores");
     expect(html).toContain('href="https://nexus.smarteamcr.com/integrations/claude-connections"');
   });
 });

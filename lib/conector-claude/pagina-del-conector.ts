@@ -37,6 +37,7 @@ export function paginaDelConector(d: { emisor: string; recurso: string }): strin
   .marca { color: var(--marca); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; margin: 0 0 6px; }
   h1 { font-size: 20px; margin: 0 0 8px; }
   p { margin: 0 0 12px; color: var(--suave); }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
   ol { margin: 0 0 16px; padding-left: 20px; }
   li { margin: 4px 0; }
   code { display: block; padding: 10px 12px; border: 1px solid var(--linea); border-radius: 8px; font: 14px ui-monospace, Consolas, monospace; color: var(--texto); word-break: break-all; margin: 0 0 16px; }
@@ -51,14 +52,23 @@ export function paginaDelConector(d: { emisor: string; recurso: string }): strin
     <h1>Esta es la dirección del conector de Nexus para Claude</h1>
     <p>Con ella, tu Claude lee lo que tú ves en Nexus (las cuentas, sus reuniones, sus documentos y sus tareas) y, con tu aprobación, guarda notas, elige reuniones para un documento y lo genera. Una cuenta por vez; nunca publica nada al cliente. No se abre aquí: se agrega en Claude.</p>
     <code>${recurso}</code>
-    <p>Para conectarlo:</p>
+    <h2>En el Claude de Smarteam (plan Team)</h2>
+    <p><strong>Quien administra la organización, una sola vez:</strong></p>
     <ol>
-      <li>En claude.ai, abre <strong>Configuración › Conectores</strong>.</li>
-      <li>Toca <strong>Agregar conector personalizado</strong>.</li>
-      <li>Ponle de nombre «Nexus» y pega la dirección de arriba.</li>
-      <li>Toca <strong>Conectar</strong>: se abre el login de Nexus con Google y después «Permitir».</li>
+      <li>En claude.ai, abre <strong>Configuración de la organización › Conectores</strong>.</li>
+      <li>Toca <strong>Agregar › Personalizado › Web</strong>.</li>
+      <li>Pega la dirección de arriba y ponle de nombre «Nexus».</li>
+      <li>En la autenticación, deja <strong>OAuth con registro automático</strong>.</li>
     </ol>
-    <p>En el plan de Smarteam, quien administra Claude lo agrega una vez para todos; cada persona solo toca <strong>Conectar</strong>. Una vez conectado en claude.ai, también funciona en la app de escritorio y en el teléfono.</p>
+    <p><strong>Cada persona:</strong></p>
+    <ol>
+      <li>En claude.ai, abre <strong>Personalizar › Conectores</strong>.</li>
+      <li>Busca «Nexus» (marcado <strong>Custom</strong>) y toca <strong>Conectar</strong>.</li>
+      <li>Entra a Nexus con tu cuenta de Google y toca <strong>Permitir</strong>.</li>
+    </ol>
+    <h2>En una cuenta personal de Claude</h2>
+    <p>Configuración › Conectores › Agregar conector personalizado › pega la dirección › Conectar › entra a Nexus › Permitir.</p>
+    <p>Una vez conectado en claude.ai, también funciona en la app de escritorio y en el teléfono.</p>
     <p><a href="${conexiones}">Ver tus conexiones con Claude en Nexus</a></p>
   </div>
 </main>
