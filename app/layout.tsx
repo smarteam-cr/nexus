@@ -1,68 +1,17 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { Geist, Geist_Mono, JetBrains_Mono, Montserrat, Open_Sans, Plus_Jakarta_Sans } from "next/font/google";
+import "./fonts/letras";
 import "./globals.css";
 import "react-day-picker/style.css";
 import { ToastProvider } from "@/components/ui/Toast";
 import { UndoProvider } from "@/components/ui/UndoProvider";
 import NotificationsInit from "@/components/notifications/NotificationsInit";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-// Design system del landing de Kickoff (Smarteam). Solo se usan dentro de
-// `.kickoff-landing` vía sus CSS variables; no cambian la fuente del resto de la app.
-//
-// C-15 (2026-09-04): `preload: false` en las tres familias de landing. El layout raíz las
-// declara para TODA la app, y con el default Next emitía un <link rel="preload"> por archivo
-// de fuente en cada página interna —donde ninguna se usa—. Sin preload la @font-face queda
-// igual (la landing y las vistas externas la piden cuando la necesitan, con `display: swap`);
-// solo desaparece la descarga anticipada en las páginas que no la usan. Geist sigue con
-// preload: es la fuente de la app.
-const montserrat = Montserrat({
-  variable: "--font-montserrat",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  display: "swap",
-  preload: false,
-});
-
-const openSans = Open_Sans({
-  variable: "--font-open-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-  preload: false,
-});
-
-// Línea gráfica Smarteam (retema 2026-07): familia ÚNICA de las landings
-// cliente-facing (BC/Kickoff/Desarrollo/website). Solo la consumen los scopes
-// `.stl` y `.kickoff-landing` vía var(--font-jakarta) — la app interna no cambia.
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
-  display: "swap",
-  preload: false,
-});
-
-// La letra de los datos técnicos del aspecto EDITORIAL del motor de documentos (2026-12-04, el diseño de la integración
-// aprobado en Claude Design): las llaves, las cifras y los mensajes de ejemplo. Solo `.stl.stl-editorial` la usa.
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  display: "swap",
-  preload: false,
-});
+// Las letras viven en el repo (2026-12-04): app/fonts/letras.ts, generado por scripts/bajar-letras.ts, las declara con
+// next/font/local, y app/fonts/letras.css define las variables en el <body>. El build ya no las baja de Google
+// (KNOWN-ERRORS: la descarga fallaba a ratos y tumbaba el deploy). Mismas familias, pesos, subconjuntos y variables que
+// antes: Geist y Geist Mono son la app y se precargan; Montserrat, Open Sans, Plus Jakarta Sans y JetBrains Mono son de
+// los documentos y de las páginas externas, sin precarga (C-15).
 
 export const metadata: Metadata = {
   title: "Nexus",
@@ -103,7 +52,7 @@ export default async function RootLayout({
           reportándose normalmente, así que los de verdad no se tapan. */}
       <body
         suppressHydrationWarning
-        className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} ${openSans.variable} ${jakarta.variable} ${jetbrainsMono.variable} antialiased`}
+        className="antialiased"
       >
         <ToastProvider>
           <UndoProvider>

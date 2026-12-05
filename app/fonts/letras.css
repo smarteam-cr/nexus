@@ -1,0 +1,69 @@
+/*
+ * GENERADO por scripts/bajar-letras.ts: no se edita a mano. Para sumar una letra, un peso o un estilo, se cambia
+ * scripts/lib/letras.ts y se vuelve a correr `npx tsx scripts/bajar-letras.ts`.
+ *
+ * El respaldo de cada letra mientras carga (Arial con las medidas corregidas para que el texto no salte) y las seis
+ * variables que usa el CSS de la app y de los documentos. Las @font-face de las letras las pone app/fonts/letras.ts.
+ */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial");
+  ascent-override: 95.94%;
+  descent-override: 28.16%;
+  line-gap-override: 0.00%;
+  size-adjust: 104.76%;
+}
+
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Arial");
+  ascent-override: 74.67%;
+  descent-override: 21.92%;
+  line-gap-override: 0.00%;
+  size-adjust: 134.59%;
+}
+
+@font-face {
+  font-family: "Montserrat Fallback";
+  src: local("Arial");
+  ascent-override: 85.79%;
+  descent-override: 22.25%;
+  line-gap-override: 0.00%;
+  size-adjust: 112.83%;
+}
+
+@font-face {
+  font-family: "Open Sans Fallback";
+  src: local("Arial");
+  ascent-override: 101.65%;
+  descent-override: 27.86%;
+  line-gap-override: 0.00%;
+  size-adjust: 105.15%;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans Fallback";
+  src: local("Arial");
+  ascent-override: 98.88%;
+  descent-override: 21.15%;
+  line-gap-override: 0.00%;
+  size-adjust: 104.98%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Arial");
+  ascent-override: 75.79%;
+  descent-override: 22.29%;
+  line-gap-override: 0.00%;
+  size-adjust: 134.59%;
+}
+
+body {
+  --font-geist-sans: "Geist", "Geist Fallback";
+  --font-geist-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-montserrat: "Montserrat", "Montserrat Fallback";
+  --font-open-sans: "Open Sans", "Open Sans Fallback";
+  --font-jakarta: "Plus Jakarta Sans", "Plus Jakarta Sans Fallback";
+  --font-jetbrains-mono: "JetBrains Mono", "JetBrains Mono Fallback";
+}
