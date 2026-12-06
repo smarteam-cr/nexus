@@ -218,6 +218,8 @@ export const DEFAULT_MATRIX: Record<TeamRole, PermissionMap> = {
        no: lo ya escrito por doce manos no se recoge. `manage` suma ordenar (archivar páginas
        ajenas, restaurarlas, bloquear); misma doctrina que `cronograma.delete`. */
     documentacion: ["write", "manage"],
+    /* Plantillas HTML del conector (5 dic): la CSL sube versiones nuevas, como SUPER_ADMIN (all-true). */
+    plantillas: ["edit"],
   }),
   // MARKETING: ≈ CSL pero sin borrar clientes, sin regenerar cronograma, sin
   // área de Ventas ni auditorías; editor del área de Marketing.

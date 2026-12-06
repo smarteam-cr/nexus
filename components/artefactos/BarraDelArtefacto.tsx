@@ -30,7 +30,7 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleDateString("es-CR", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "America/Costa_Rica" });
 
 /** El enlace propio del documento: crearlo, copiarlo, abrirlo y dejar de compartir. El botón dice si ya está compartido. */
-function BotonDeAcceso({ projectId, canvasId, nombre }: { projectId: string; canvasId: string; nombre: string }) {
+function BotonDeAcceso({ projectId, canvasId, nombre, deClaude = false }: { projectId: string; canvasId: string; nombre: string; deClaude?: boolean }) {
   const base = rutaDelEnlace({ projectId, canvasId });
   /** null = leyendo; «error» = no se pudo leer (no es lo mismo que «no se comparte»). */
   const [estado, setEstado] = useState<Enlace | "error" | null>(null);
@@ -78,7 +78,11 @@ function BotonDeAcceso({ projectId, canvasId, nombre }: { projectId: string; can
       open={open}
       onClose={() => setOpen(false)}
       title={`Acceso a «${nombre}»`}
-      description="Un enlace propio de este documento, sin contraseña. Muestra lo que está escrito ahora, sin lo oculto ni lo interno: sirve para compartir pantalla."
+      description={
+        deClaude
+          ? "Un enlace propio de este documento, sin contraseña. Muestra tal cual la versión elegida para el cliente (al compartirlo, la última); una versión nueva le llega solo cuando alguien la elige."
+          : "Un enlace propio de este documento, sin contraseña. Muestra lo que está escrito ahora, sin lo oculto ni lo interno: sirve para compartir pantalla."
+      }
     >
       {estado === "error" ? (
         <Alert variant="danger">No se pudo leer si este documento se comparte. Cierra y vuelve a intentarlo.</Alert>
@@ -188,7 +192,7 @@ export default function BarraDelArtefacto({
           Contexto adicional
         </button>
       )}
-      {t?.clientFacing && compartible && (esCopia || !t.sinEnlaceElDeSiempre) && <BotonDeAcceso projectId={projectId} canvasId={canvasId} nombre={nombre} />}
+      {t?.clientFacing && compartible && (esCopia || !t.sinEnlaceElDeSiempre) && <BotonDeAcceso projectId={projectId} canvasId={canvasId} nombre={nombre} deClaude={!!t.soloDesdeClaude} />}
       <Menu
         align="end"
         triggerTitle="Más"
@@ -201,8 +205,9 @@ export default function BarraDelArtefacto({
           </span>
         }
         items={[
-          { key: "otra", label: t ? rotuloDeCrearOtro(t) : "Crear otro documento", onSelect: onCrearOtra },
-          { key: "archivar", label: "Archivar", danger: true, separatorBefore: true, onSelect: () => archivo.pedir({ nombre, canvasId, loVeElCliente: !!t?.clientFacing }) },
+          // Un documento armado en Claude no se crea acá: lo sube el Claude de cada persona.
+          ...(t?.soloDesdeClaude ? [] : [{ key: "otra", label: t ? rotuloDeCrearOtro(t) : "Crear otro documento", onSelect: onCrearOtra }]),
+          { key: "archivar", label: "Archivar", danger: true, separatorBefore: !t?.soloDesdeClaude, onSelect: () => archivo.pedir({ nombre, canvasId, loVeElCliente: !!t?.clientFacing }) },
         ]}
       />
       {archivo.dialogo}

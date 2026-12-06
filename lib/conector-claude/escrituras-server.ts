@@ -10,6 +10,9 @@
  *  - `generar_documento`: lo mismo que el botón «Generar» (`documento.generar`, lib/operaciones/documentos-server.ts →
  *    `lanzarEntregable`): corre la IA de Nexus, con su medidor y su tope diario. Si el documento ya existe, pide
  *    `reescribir: true` antes de pisarlo.
+ *  - `subir_documento` (piloto de plantillas HTML, 5 dic): el HTML que armó Claude con una plantilla de Nexus, como
+ *    versión de un «Documento armado en Claude» del proyecto (lib/plantillas/documentos-server.ts). Sin IA de Nexus; no
+ *    pisa nada (cada subida es una versión nueva) y no comparte con el cliente.
  *
  * ⛔ Las reglas, iguales para las tres:
  *  - Una cuenta por llamada, verificada con `laCuenta`; el proyecto, de esa cuenta (si no, «No existe.»).
@@ -34,6 +37,12 @@ import { definir, idDeCuenta, idDeProyecto, laCuenta, noExiste, type Cuenta } fr
 import { DEL_PROYECTO, elProyecto } from "./documentos-server";
 import { deLaCuenta } from "./herramientas-server";
 import { plantillaParaGenerar } from "./plantillas";
+import { versionVigente } from "@/lib/plantillas/plantillas-server";
+import { DocumentoRechazado, subirDocumentoHtml } from "@/lib/plantillas/documentos-server";
+import { diferenciaEnPalabras } from "@/lib/plantillas/comparar";
+import { TOPE_DEL_HTML } from "@/lib/plantillas/revisar-html";
+import { TIPO_DOCUMENTO_DE_CLAUDE, tipoDeArtefacto } from "@/lib/artefactos/tipos";
+import { direccionesDeLaPantalla } from "./direcciones-server";
 
 export const AGENTE_DEL_CONECTOR = "conector-claude";
 
@@ -189,5 +198,76 @@ export const GENERAR_DOCUMENTO_DESDE_CLAUDE = definir({
   },
 });
 
+export const SUBIR_DOCUMENTO = definir({
+  nombre: "subir_documento",
+  titulo: "Subir un documento armado aquí",
+  escribe: true,
+  descripcion:
+    "Sube a un proyecto el HTML que armaste con una plantilla de Nexus (la de leer_plantilla), completo y en una sola llamada. Nexus lo guarda como una versión de un documento del proyecto, lo compara con la plantilla y te dice qué cambió y qué dato falta. Sin documento crea uno nuevo; con documento (el id que devolvió la primera subida) le suma una versión: nunca borra ni pisa la anterior. No le llega al cliente: la versión que ve el cliente la elige una persona en Nexus. Nexus no acepta recursos externos (imágenes van dentro del HTML como data:, solo las letras de Google), iframes ni scripts externos. Tus scripts propios no corren: la interacción va con los atributos del kit de Nexus (pestañas con data-tab y data-panel, data-alternar, data-copiar; ver leer_plantilla), y si trae scripts la respuesta dice cómo pasarlos al kit. Antes de llamarla, dile a la persona a qué proyecto lo subes.",
+  entrada: z.object({
+    cuenta: idDeCuenta,
+    proyecto: idDeProyecto.optional().describe("El id del proyecto (si la cuenta tiene varios)."),
+    plantilla: z.string().trim().min(2).max(80).describe("La plantilla de la que partiste, como la da `plantillas` (por ejemplo «diseno-de-integracion»)."),
+    html: z.string().min(1).max(TOPE_DEL_HTML).describe("El documento entero, en HTML."),
+    nombre: z.string().trim().max(120).optional().describe("El nombre del documento en Nexus (solo al crearlo). Sin él, el de la plantilla."),
+    documento: z.string().trim().min(1).max(60).optional().describe("El id del documento al que le sumas una versión, como lo devolvió la primera subida."),
+  }),
+  async leer(ctx, e) {
+    const c = await laCuenta(ctx, e.cuenta);
+    if (!c) return noExiste();
+    const p = await elProyecto(c, e.proyecto);
+    if ("ok" in p) return p;
+    const plantilla = await versionVigente(e.plantilla);
+    if (!plantilla) return noExiste();
+    // La misma celda que generar ese documento en Nexus: la del tipo de la plantilla (el mapeo de integración: desarrollo).
+    const seccion = (tipoDeArtefacto(plantilla.plantilla.tipoArtefacto) ?? tipoDeArtefacto(TIPO_DOCUMENTO_DE_CLAUDE))!.permiso;
+    const accion = e.documento ? "regenerate" : "generate";
+    if (!(await can(ctx.persona, seccion, accion))) {
+      return { ok: false, texto: `No tienes permiso para ${e.documento ? "sumar versiones a" : "crear"} este documento en Nexus (lo da la celda de generar «${tipoDeArtefacto(plantilla.plantilla.tipoArtefacto)?.nombre ?? plantilla.plantilla.nombre}»).` };
+    }
+    let subido;
+    try {
+      subido = await subirDocumentoHtml({ projectId: p.id, plantilla, html: e.html, nombre: e.nombre, canvasId: e.documento, porEmail: ctx.persona.email });
+    } catch (err) {
+      if (err instanceof DocumentoRechazado) return { ok: false, texto: `Nexus no lo aceptó. ${err.problemas.join(" ")}` };
+      throw err;
+    }
+    if (!subido) return noExiste();
+    await anotarEscritura(ctx, {
+      herramienta: "subir_documento",
+      cuenta: c,
+      projectId: p.id,
+      detalle: { canvasId: subido.canvasId, version: subido.numero, plantilla: plantilla.plantilla.slug, plantillaVersion: plantilla.version.numero, nuevo: subido.nuevo },
+    });
+    const { emisor } = await direccionesDeLaPantalla();
+    const diferencias = subido.comparacion.diferencias.map(diferenciaEnPalabras);
+    return {
+      ok: true,
+      datos: {
+        cuenta: c,
+        proyecto: p,
+        documento: subido.canvasId,
+        nombre: subido.nombre,
+        version: subido.numero,
+        enNexus: `${emisor}/clients/${c.id}?tab=${p.id}&canvas=${subido.canvasId}`,
+        plantilla: { plantilla: plantilla.plantilla.slug, version: plantilla.version.numero },
+        diferencias: diferencias.length ? diferencias : ["Tiene las mismas secciones que la plantilla."],
+        faltan: subido.comparacion.faltan.map((f) => f.nombre),
+        ...(subido.scriptsQueNoCorren
+          ? {
+              scriptsQueNoCorren: `${subido.scriptsQueNoCorren === 1 ? "Un script tuyo no corre" : `${subido.scriptsQueNoCorren} scripts tuyos no corren`} en Nexus: ahí solo corre el kit de interacciones de Nexus, que funciona por atributos.`,
+              comoArreglarlo: subido.comoPasarAlKit,
+            }
+          : {}),
+        guardado: `${subido.nuevo ? "Quedó como un documento nuevo" : `Quedó como la versión ${subido.numero}`} en «${p.nombre}», ${subido.terminado ? "marcado como terminado" : "en construcción"}. ${
+          subido.compartido && subido.alCliente
+            ? `El cliente sigue viendo la versión ${subido.alCliente} por su enlace: esta le llega solo cuando alguien la elige en Nexus («Mostrar esta versión al cliente»).`
+            : "No le llega al cliente: lo comparte la persona en Nexus, cuando lo decida."
+        }`,
+      },
+    };
+  },
+});
+
 /** Las que escriben, en el orden en que se ofrecen (después de las que leen). */
-export const ESCRITURAS_DEL_CONECTOR = [REUNIONES_AL_CONTEXTO, NOTA_EN_LA_CUENTA, GENERAR_DOCUMENTO_DESDE_CLAUDE] as const;
+export const ESCRITURAS_DEL_CONECTOR = [REUNIONES_AL_CONTEXTO, NOTA_EN_LA_CUENTA, GENERAR_DOCUMENTO_DESDE_CLAUDE, SUBIR_DOCUMENTO] as const;

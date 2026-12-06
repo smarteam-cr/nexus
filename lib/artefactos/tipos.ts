@@ -63,6 +63,11 @@ export interface TipoDeArtefacto {
   /** La copia sí se comparte por enlace, el documento de siempre no: la entrega guarda en su Json lo que el cliente no ve. */
   sinEnlaceElDeSiempre?: boolean;
   /**
+   * Se crea SOLO desde Claude (`subir_documento`, el piloto de plantillas HTML del 5 dic): no está en «+ Nuevo artefacto» ni
+   * se ofrece «Crear otro». Su contenido no es del motor: es el HTML que subió el Claude de alguien (`DocumentoHtml`).
+   */
+  soloDesdeClaude?: boolean;
+  /**
    * Sus plantillas propias. Sin esto, las de su entregable (lib/entregables/registro.ts). Las que suman a un entregable van
    * acá y no en el registro a propósito: son de las copias, y el selector del documento de siempre no cambia.
    */
@@ -163,6 +168,13 @@ export const SECCIONES_DEL_MAPA_DE_INTEGRACION = [
  *     lo sostiene, y solo ahí aplica (una copia de proyecto no tiene slug).
  */
 export const TIPO_DISENO_DE_INTEGRACION = "integration-design";
+
+/**
+ * Un DOCUMENTO ARMADO EN CLAUDE (piloto del 5 dic, DECISIONS «Plantillas HTML del conector»): el Claude de una persona llena
+ * una plantilla HTML de Nexus y lo sube al proyecto con `subir_documento`. Es una copia como cualquier otra (nombre, estado,
+ * enlace del cliente, archivar), con su HTML en `DocumentoHtml` y nada del motor adentro.
+ */
+export const TIPO_DOCUMENTO_DE_CLAUDE = "claude-document";
 
 export const TIPOS: readonly TipoDeArtefacto[] = [
   {
@@ -455,6 +467,24 @@ export const TIPOS: readonly TipoDeArtefacto[] = [
     estructurales: ["implementacion", "cierre"],
   },
   {
+    id: TIPO_DOCUMENTO_DE_CLAUDE,
+    nombre: "Documento armado en Claude",
+    conArticulo: "un documento armado en Claude",
+    paraQue: "Un documento que armó el Claude de alguien con una plantilla de Nexus y subió al proyecto. Nexus guarda cada versión y lo compara con la plantilla.",
+    copias: "varias",
+    sinDuplicar: true,
+    soloDesdeClaude: true,
+    duenos: ["proyecto"],
+    clientFacing: true,
+    vive: "canvas",
+    pieza: null,
+    clase: "entregable",
+    // El piloto es el mapeo de integración: subir uno pide la celda de generar el diseño (la de su plantilla, en el conector).
+    permiso: "desarrollo",
+    contextoDe: null,
+    estructurales: [],
+  },
+  {
     id: "timeline",
     nombre: "Cronograma",
     conArticulo: "un cronograma",
@@ -511,7 +541,7 @@ export function seRenombra(id: string | null | undefined): boolean {
 
 /** Los tipos con que se crea un documento en un proyecto, en el orden en que se ofrecen. */
 export function tiposCreablesEnElProyecto(clase?: TipoDeArtefacto["clase"]): TipoDeArtefacto[] {
-  return TIPOS.filter((t) => admiteCopias(t.id) && (!clase || t.clase === clase));
+  return TIPOS.filter((t) => admiteCopias(t.id) && !t.soloDesdeClaude && (!clase || t.clase === clase));
 }
 
 /**

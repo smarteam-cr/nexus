@@ -19299,3 +19299,88 @@ el esquema, el agente y el chat no cambian):
 
 Lo que NO entró y por qué (para no re-litigarlo como olvido): «Cambios frente a lo vendido» y «Quién validó» no son secciones del documento hoy. Los textos del diseño son
 del ejemplo Almacenes Ceiba: se copió la forma, no el contenido.
+
+## Plantillas HTML del conector: Nexus es el dueño de las plantillas, no el que arma el documento (2026-12-05, piloto)
+
+Rumbo acordado con Elías el 5 dic: el documento lo arma el Claude de cada persona; Nexus guarda la plantilla, la entrega,
+recibe lo armado y aprende de lo que cambia. El ciclo: la CSE le pide el documento a su Claude › Claude trae la plantilla
+(`leer_plantilla`) › la llena con el contexto de la cuenta (las lecturas del conector) › «súbelo» (`subir_documento`) ›
+Nexus lo compara con la plantilla. PILOTO solo con el mapeo de integración; los documentos que Nexus genera hoy siguen
+como están y conviven.
+
+- **El registro** (`lib/plantillas/`, tablas `PlantillaHtml` y `VersionDePlantilla`, SQL `2026-12-05-plantillas-html.sql`):
+  una plantilla con sus versiones; la vigente es la de número más alto, y las viejas quedan porque cada documento subido
+  dice de cuál partió. Página interna `/templates` (verla es de todo interno; el atajo del menú, de quien las mantiene).
+  Subir una versión nueva pide una celda nueva, `plantillas.edit` (CSL y SUPER_ADMIN por defecto; a Marco se le prende
+  desde /team). La primera versión se siembra con `scripts/sembrar-plantillas-html.ts` desde `lib/plantillas/semillas/`.
+- **La plantilla se define dentro del HTML**, con atributos: `data-seccion` (+ `data-nombre`, `data-palabras`) marca cada
+  sección que se compara (un h1 es una vista, un h2 una sección; los h3 son el detalle de cada cliente y no cuentan), y
+  `data-obligatorio` (+ `data-nombre`, `data-patron`) un dato que no puede faltar. Un hueco por llenar va entre `[[ ]]`.
+  Así subir una versión nueva es subir el HTML y las instrucciones: no hay un formulario de secciones que se desalinee.
+  Una versión sin ninguna sección marcada no entra (sin marcas no hay con qué comparar).
+- **El conector**: `plantillas` suma las HTML aparte (`plantillasHtml`) y, pedidas por su nombre, las da solas;
+  `leer_plantilla` da la vigente en partes de 20.000 caracteres (las instrucciones, las secciones y los obligatorios en la
+  primera). Ninguna de las dos lee datos de una cuenta.
+- **Lo mínimo seguro, al subir** (`lib/plantillas/revisar-html.ts`): se RECHAZA con un mensaje que dice qué arreglar, nunca
+  se reescribe a escondidas. Tope de 2 MB; nada de `<script src>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta
+  refresh>`; `<link>` y `@import` solo a las letras de Google; ninguna imagen ni recurso externo (`src`, `srcset`,
+  `poster`, SVG `href`, `url()`): «sube la imagen como parte del HTML» (`data:`). Los scripts escritos adentro sí (las
+  pestañas de un artefacto de Claude; decidido con la coordinación el 5 dic).
+- **Cómo se muestra** (`lib/plantillas/aislado.ts`, `components/plantillas/MarcoAislado.tsx`), igual en el editor, la
+  página de la plantilla y el enlace del cliente; el servidor arma el `srcdoc`. Tres barreras: un `<iframe srcdoc>` con
+  `sandbox="allow-scripts"` SIN `allow-same-origin` (origen opaco: no ve cookies, sesión ni DOM de Nexus, no abre ventanas
+  ni envía formularios); una CSP propia como PRIMERA etiqueta (solo después del doctype: los comentarios no se saltan,
+  porque el navegador cierra uno con `<!-->` o `--!>` y un script escondido correría antes), sin red (`connect-src 'none'`),
+  imágenes solo `data:`/`blob:` y las letras de Google como única excepción; y **los scripts corren solo si son de la
+  plantilla**, permitidos por su huella sha256 (nunca `'unsafe-inline'`: un script agregado o cambiado, un `onclick=` o un
+  `javascript:` no corren). Por qué la tercera, que la revisión del 5 dic encontró: lo único que ningún navegador deja
+  cerrar es que el documento navegue SU marco a otra dirección, y un script podría llevarse ahí el texto de un documento
+  lleno con datos de la cuenta; ese script lo podría escribir el Claude de la persona por un pedido escondido en una
+  reunión. Lo que queda: los scripts de una plantilla los sube quien tiene `plantillas.edit`, y su página los muestra para
+  revisarlos. Comprobado en Chrome (5 dic): el permitido corre y las pestañas cambian; `fetch`, una imagen externa y la
+  cookie quedan bloqueados; un script ajeno, un `onclick` y los dos trucos para correr antes de la CSP no corren. El marco
+  tiene un alto fijo y se recorre adentro: medirlo desde afuera no se puede (origen opaco), y crecer con lo que avisa el
+  documento entra en bucle con una portada de `100vh`. No hay una ruta que sirva el HTML: Nexus manda
+  `X-Frame-Options: DENY`, y la descarga de una versión sale como texto adjunto con `nosniff`, nunca pintada en el origen de
+  Nexus. Los enlaces a un ancla (`#…`), que en un `srcdoc` navegarían el marco a Nexus, los atiende el script de Nexus:
+  cambia el ancla dentro del documento (los scripts de la plantilla oyen `hashchange`).
+- **Comparar sin IA y explicable** (`lib/plantillas/comparar.ts`): cada sección del documento se empareja por su marca, por
+  la vista, por las palabras de la sección o por el título (la mitad de las palabras); un título que cambió para el cliente
+  no es una diferencia. Lo que solo calza por la posición se dice «¿renombrada?» y no se afirma. Cada diferencia muestra
+  los títulos tal cual. El aprendizaje de una plantilla junta la última versión de cada documento vivo (los archivados no
+  cuentan): «En N de M agregaron «…»», «En N de M falta un dato: …». Se ve en la página de la plantilla (pieza 3,
+  «Lo que se aprende de los documentos»), con un «Cómo se cuenta» plegado; cuenta y no dice de qué cliente es cada
+  documento: decidir si algo entra a la plantilla es de quien la mantiene (`plantillas.edit`).
+- **Lo que Claude sube** (pieza 2, `subir_documento`, `lib/plantillas/documentos-server.ts`, tabla `DocumentoHtml`, SQL
+  `2026-12-05-documentos-html.sql`): cada subida es una VERSIÓN de un documento del proyecto, un tipo de artefacto nuevo
+  («Documento armado en Claude», `claude-document`) que admite copias como los demás: nombre, estado, enlace del cliente y
+  archivar. No se crea desde «+ Nuevo artefacto» ni se duplica (`soloDesdeClaude`): lo crea la primera subida, y las
+  siguientes, con su id, le suman una versión; ninguna pisa ni borra la anterior. Pide la MISMA celda que generar el
+  documento de su plantilla (la del tipo: el mapeo de integración, `desarrollo.generate`; sumar una versión,
+  `regenerate`), y una cuenta, un proyecto, un documento o una plantilla que no son de la persona responden «No existe.».
+  Deja su `AgentRun` «conector-claude» y su fila en el registro de llamadas, como las demás escrituras. Al subir se guarda
+  la comparación con la versión vigente de la plantilla (lo que cambió y el dato que falta) y se le devuelve a Claude en
+  palabras. No se comparte solo: el enlace lo crea la persona en Nexus, y sirve, entera y en el marco aislado (sin quién
+  la subió ni la comparación, que son del equipo), la versión que una PERSONA eligió para el cliente
+  (`DocumentoHtml.alClienteEn`, la más reciente): al compartir, la última de ese momento; después, la que alguien elige
+  con «Mostrar esta versión al cliente». Lo que sube Claude no le llega solo al cliente (revisión del 5 dic: el pedido
+  escondido en una reunión que hace subir otra versión llegaría directo al enlace), y `subir_documento` se lo dice a
+  Claude («El cliente sigue viendo la versión N»). En el proyecto se lee, no se edita: arriba la plantilla de la que
+  partió, lo que cambió, lo que falta, las versiones y cuál ve el cliente; abajo el documento.
+- **La revisión corre también al mostrar** (`revisarHtml`, adentro y en el enlace): una versión guardada que con la
+  revisión de hoy ya no pasa no se muestra (adentro dice por qué; el enlace da 404). Y rechaza lo que el navegador y la
+  revisión leerían distinto: comentarios cerrados con `--!>`, `<!-->`, `<!--->` y `<![CDATA[` (con ellos un `<meta
+  http-equiv="refresh">` quedaba «dentro de un comentario» para la revisión y vivo para el navegador), y busca el refresh
+  también escrito con referencias numéricas (`&#114;efresh`).
+- **El kit de interacciones** (`lib/plantillas/kit.ts`, acordado con la coordinación el 5 dic): los scripts por huella
+  chocaban con la libertad que quiere Elías, porque cada artefacto de Claude trae su propio script de pestañas y en Nexus
+  no corría (le pasó a su CEMACO). En vez de abrir los scripts, Nexus sirve con TODO documento subido UN script suyo,
+  aprobado por huella, que hace funcionar por atributos lo común: pestañas (`data-tab` y `data-panel`, agrupadas por
+  `data-tabs`; arranca en el ancla de la dirección, en `data-activo` o en la primera), mostrar y ocultar (`data-alternar`),
+  copiar (`data-copiar-de`: el texto VISIBLE de un elemento, para que el botón no copie algo distinto de lo que se lee) y
+  los enlaces a un ancla; los plegables son `<details>`. Nada usa la red, y el kit CANCELA todo enlace que salga del
+  documento (en la fase de captura): un enlace invisible sobre toda la página se llevaría el texto con el primer clic. La
+  plantilla no trae scripts propios, sus instrucciones piden no escribirlos y `leer_plantilla` lo explica con un ejemplo;
+  si un documento trae scripts, `subir_documento` dice cuáles no corren y cómo pasarlos al kit («usa data-tab en lugar de
+  tu script de pestañas»), para que el Claude de la persona lo arregle y lo vuelva a subir como versión nueva. Los
+  scripts de una plantilla siguen corriendo por su huella, por si una los necesita.

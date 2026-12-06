@@ -20,6 +20,8 @@ import { enlaceDelDocumento } from "@/lib/clients/documentos-de-la-empresa-compa
 import { tipoDelDocumento } from "./copias";
 import { tipoDeArtefacto } from "./tipos";
 import { tipoCompartible } from "./secciones-del-enlace";
+import { TIPO_DOCUMENTO_DE_CLAUDE } from "./tipos";
+import { alCompartirElDocumento } from "@/lib/plantillas/documentos-server";
 
 export interface EstadoDelEnlace {
   /** La URL que se comparte, o null si no se comparte. */
@@ -69,7 +71,9 @@ async function documentoCompartible(o: { projectId: string; clientId: string; ca
 
 /** Comparte el documento con su enlace propio: lo crea, o lo reactiva con un token nuevo si estaba revocado. */
 export async function compartirArtefacto(o: { projectId: string; clientId: string; canvasId: string; porEmail: string | null }): Promise<EstadoDelEnlace> {
-  await documentoCompartible(o);
+  const c = await documentoCompartible(o);
+  // Un documento armado en Claude: compartirlo elige la última versión para el cliente, si nunca se eligió una.
+  if (tipoDelDocumento(c) === TIPO_DOCUMENTO_DE_CLAUDE) await alCompartirElDocumento(o.canvasId, o.porEmail);
   const ahora = new Date();
   await prisma.$transaction(async (tx) => {
     const acceso = await tx.accesoAlDocumento.findUnique({ where: { canvasId: o.canvasId }, select: { id: true, revokedAt: true, clientId: true } });

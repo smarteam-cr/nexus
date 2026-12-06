@@ -38,6 +38,7 @@ import { mismoDato } from "./kickoff-sin-tocar";
 import { prisma } from "@/lib/db/prisma";
 import { CANVAS_DEF_BY_SLUG } from "@/lib/canvas/canvas-defs";
 import { SECCIONES_SOLO_INTERNAS } from "@/lib/business-cases/section-briefs";
+import { TIPO_DOCUMENTO_DE_CLAUDE } from "@/lib/artefactos/tipos";
 
 /** SLUG de la pieza cuyo contenido no vive en bloques (ver cabecera). */
 export const TIMELINE_PIECE_SLUG = "timeline";
@@ -92,6 +93,9 @@ export function deriveCanvasesConContenido(input: ContenidoInput): Set<string> {
     if (SECCIONES_SOLO_INTERNAS.has(s.key)) continue;
     if (!semillaPorCanvas.get(s.canvasId)?.has(s.key)) conContenido.add(s.canvasId);
   }
+
+  // Puerta 3: un documento armado en Claude nace con su primera versión (lib/plantillas/documentos-server.ts): siempre tiene.
+  for (const c of input.canvases) if (!c.slug && c.tipoArtefacto === TIPO_DOCUMENTO_DE_CLAUDE) conContenido.add(c.id);
 
   if (input.timelineTieneFases) {
     const timeline = input.canvases.find((c) => c.slug === TIMELINE_PIECE_SLUG);

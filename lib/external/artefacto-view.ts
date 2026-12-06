@@ -16,6 +16,8 @@
  * Sirve solo lo confirmado, sin lo oculto, sin las secciones que leen el proyecto (las `ctxDriven` que no son la portada
  * ni el cierre), sin las secciones internas de su tipo (la estimación del equipo técnico) y sin nada interno: ni quién lo
  * escribió, ni las fuentes, ni el estado de los bloques, ni el costo de una licencia (`sinLoInterno`).
+ * Un DOCUMENTO ARMADO EN CLAUDE (piloto de plantillas HTML, 5 dic) pasa las mismas puertas y sale ENTERO: su última versión
+ * en el marco aislado (`marco`, lib/plantillas/aislado.ts), sin quién lo subió ni la comparación con la plantilla.
  */
 import "server-only";
 import { prisma } from "@/lib/db/prisma";
@@ -32,6 +34,8 @@ import { resultadosDelProyecto } from "@/lib/handoff/resultados";
 import { brandLogoMap, getBrandLogos } from "./smarteam-logo";
 import { seccionesQueSalenPorElEnlace, tipoCompartible } from "@/lib/artefactos/secciones-del-enlace";
 import { sinLoTecnicoDeLaPlanificacion } from "@/lib/planificacion/secciones";
+import { TIPO_DOCUMENTO_DE_CLAUDE } from "@/lib/artefactos/tipos";
+import { marcoParaElCliente } from "@/lib/plantillas/documentos-server";
 
 export interface ArtefactoViewData {
   /** El tipo del documento (lib/artefactos/tipos.ts): elige su adaptador del motor. */
@@ -47,6 +51,8 @@ export interface ArtefactoViewData {
   rows: LandingSectionRow[];
   /** Las secciones ocultas: la portada y el cierre las arma el motor aunque no venga su fila, y tienen que salir ocultas. */
   ocultas: string[];
+  /** Un documento armado en Claude: el `srcdoc` listo para el marco aislado (sin filas del motor). */
+  marco?: string;
   /** Diagnóstico: la línea base y la meta de los objetivos, de la lista VIVA de resultados (como su superficie y su PDF). */
   resultados?: Array<{ id: string; resultado: string; metrica: string; lineaBase: string; meta: string; plazo: string; confirmadoAt?: string }>;
 }
@@ -93,6 +99,26 @@ export async function artefactoParaElToken(token: string): Promise<ArtefactoView
   if (c.project.clientId !== acceso.clientId || c.disabledAt || c.project.esPrueba) return null;
   const tipo = tipoDelDocumento(c);
   if (!tipo || !tipoCompartible(tipo)) return null;
+
+  if (tipo === TIPO_DOCUMENTO_DE_CLAUDE) {
+    const marco = await marcoParaElCliente(c.id);
+    if (!marco) return null;
+    await prisma.accesoAlDocumento.update({ where: { id: acceso.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
+    const logos = await getBrandLogos();
+    return {
+      tipo,
+      nombre: nombreDelArtefacto(c),
+      clientName: acceso.client.name,
+      clientLogoUrl: acceso.client.logoUrl,
+      clientLogoDarkUrl: acceso.client.logoDarkUrl,
+      clientLogoScale: acceso.client.logoScale,
+      smarteamLogoUrl: logos.smarteam ?? null,
+      brandLogos: brandLogoMap(logos),
+      ocultas: [],
+      rows: [],
+      marco,
+    };
+  }
 
   const secciones = await prisma.canvasSection.findMany({
     where: { canvasId: c.id },

@@ -191,4 +191,6 @@ export const SKELETON_COVERAGE: Record<string, Cobertura> = {
   "trivia/new": { modo: "own" },
   "trivia/[id]": { modo: "own" },
   "trivia/games/[gameId]": { modo: "own" },
+  templates: { modo: "own" },
+  "templates/[slug]": { modo: "own" },
 };

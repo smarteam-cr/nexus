@@ -405,6 +405,15 @@ export const PERMISSION_SECTIONS = [
     label: "Conector de Claude",
     actions: [{ key: "usar", label: "Conectar su Claude a Nexus (leer y, con su aprobación, guardar notas, elegir reuniones y generar documentos)", enforced: true }],
   },
+  /* Plantillas HTML del conector (piloto del 5 dic, DECISIONS «Plantillas HTML del conector»): Nexus es el dueño de las
+     plantillas que el Claude de cada persona llena y sube. Verlas y su aprendizaje es de todo interno (sin celda);
+     SUBIR una versión nueva (lo que todos usan desde ese momento) es esta celda: CSL y SUPER_ADMIN por defecto (Alex y
+     Elías), y a alguien más (Marco) se le prende en Equipo. */
+  {
+    key: "plantillas",
+    label: "Plantillas",
+    actions: [{ key: "edit", label: "Subir una versión nueva de una plantilla (la que usan todos desde ese momento)", enforced: true }],
+  },
   {
     key: "equipo",
     label: "Equipo",

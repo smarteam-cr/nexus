@@ -5,13 +5,37 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// Las plantillas HTML viven en la base (lib/plantillas): acá, una fija. Una prueba unitaria nunca consulta la base.
+vi.mock("@/lib/plantillas/plantillas-server", () => ({
+  listarPlantillasHtml: async () => [
+    { id: "p1", slug: "diseno-de-integracion", nombre: "Diseño de la integración", paraQue: "El mapa.", tipoArtefacto: "integration-design", vigente: { numero: 2, en: new Date(), por: "x" } },
+    { id: "p2", slug: "sin-versiones", nombre: "Sin versiones", paraQue: "-", tipoArtefacto: "x", vigente: null },
+  ],
+  versionVigente: async (slug: string) =>
+    slug !== "diseno-de-integracion"
+      ? null
+      : {
+          plantilla: { id: "p1", slug, nombre: "Diseño de la integración", paraQue: "El mapa.", tipoArtefacto: "integration-design" },
+          version: { id: "v2", numero: 2, html: "a".repeat(20_000) + "b".repeat(20_000) + "c".repeat(5), instrucciones: "Llénala así.", nota: null, en: new Date(), por: "x" },
+          estructura: {
+            titulo: null,
+            texto: "",
+            secciones: [
+              { clave: "portada", titulo: "[[El hallazgo]]", nivel: 1, nombre: "Portada" },
+              { clave: null, titulo: "Sin marca", nivel: 2 },
+              { clave: "decisiones", titulo: "Cuatro decisiones", nivel: 2, nombre: "Decisiones" },
+            ],
+            obligatorios: [{ clave: "fecha", nombre: "la fecha comprometida", patron: null, lleno: false }],
+          },
+        },
+}));
 
 import { plantillasDelTipo, tiposCreablesPorClase } from "@/lib/artefactos/tipos";
 import { seccionesDeUnaCopia, templateDelTipo } from "@/lib/artefactos/catalogo";
 import { entregableDe } from "@/lib/entregables/registro";
 import { templateDeLaPlantilla } from "@/lib/entregables/plantillas";
 import { buscarPlantillas, plantillaParaGenerar, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
-import { PLANTILLAS } from "./plantillas-server";
+import { LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
 
 describe("⛔ sale de «+ Nuevo artefacto», no de una lista aparte", () => {
   it("los mismos tipos, en el mismo orden, con las mismas plantillas (y después las del documento de siempre que esa lista no trae)", () => {
@@ -133,5 +157,46 @@ describe("la herramienta", () => {
     // «Más parecida» no es «recomendada»: una campaña no la recomienda Nexus.
     const campana = await PLANTILLAS.leer(ctx, { nombre: "campaña" });
     expect(campana.ok && (campana.datos.plantillas as { recomendadaPorNexus: boolean }[])[0].recomendadaPorNexus).toBe(false);
+  });
+
+  it("las plantillas HTML van aparte (solo las que tienen versión) y, pedidas por su nombre, solas", async () => {
+    const lista = await PLANTILLAS.leer(ctx, {});
+    expect(lista.ok && (lista.datos.plantillasHtml as { plantilla: string; version: number }[])).toEqual([
+      expect.objectContaining({ plantilla: "diseno-de-integracion", version: 2 }),
+    ]);
+    const r = await PLANTILLAS.leer(ctx, { nombre: "plantilla del diseño de integraciones" });
+    expect(r.ok && r.datos.plantillas).toBeUndefined();
+    expect(r.ok && (r.datos.plantillasHtml as { plantilla: string }[]).map((p) => p.plantilla)).toEqual(["diseno-de-integracion"]);
+  });
+});
+
+describe("leer_plantilla", () => {
+  const ctx = {} as Parameters<typeof LEER_PLANTILLA.leer>[0];
+
+  it("la primera parte trae las instrucciones, las secciones marcadas y los obligatorios, y dice que hay más", async () => {
+    const r = await LEER_PLANTILLA.leer(ctx, { plantilla: "diseno-de-integracion" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.datos).toMatchObject({ plantilla: "diseno-de-integracion", version: 2, parte: 1, de: 3, instrucciones: "Llénala así." });
+    expect(r.datos.secciones).toEqual([
+      { seccion: "portada", nombre: "Portada", vista: true },
+      { seccion: "decisiones", nombre: "Decisiones", vista: false },
+    ]);
+    expect(r.datos.datosQueNoPuedenFaltar).toEqual([{ dato: "fecha", nombre: "la fecha comprometida" }]);
+    expect(r.datos.html).toBe("a".repeat(20_000));
+    expect(String(r.datos.siguiente)).toContain("parte 2");
+  });
+
+  it("las siguientes, solo su pedazo; la última no pide otra; juntas dan el HTML entero", async () => {
+    const partes = await Promise.all([1, 2, 3].map((parte) => LEER_PLANTILLA.leer(ctx, { plantilla: "diseno-de-integracion", parte })));
+    const datos = partes.map((p) => (p.ok ? p.datos : {}));
+    expect(datos[1].instrucciones).toBeUndefined();
+    expect(datos[2].siguiente).toBeUndefined();
+    expect(datos.map((d) => d.html).join("")).toBe("a".repeat(20_000) + "b".repeat(20_000) + "c".repeat(5));
+  });
+
+  it("una parte que no existe lo dice, y una plantilla que no existe es «No existe.»", async () => {
+    expect(await LEER_PLANTILLA.leer(ctx, { plantilla: "diseno-de-integracion", parte: 4 })).toEqual({ ok: false, texto: "Esa parte no existe. Tiene 3 partes." });
+    expect(await LEER_PLANTILLA.leer(ctx, { plantilla: "otra" })).toEqual({ ok: false, texto: "No existe." });
   });
 });
