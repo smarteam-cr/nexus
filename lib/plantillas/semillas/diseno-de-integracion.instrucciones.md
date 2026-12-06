@@ -4,14 +4,24 @@ Es el mapa de una integración entre HubSpot y los otros sistemas del cliente (E
 Lo leen cuatro públicos: Ventas (¿es lo que se vendió?), la dirección de Smarteam, el cliente y desarrollo. Por eso tiene
 dos pestañas: «Para el negocio» (sin jerga) y «Para quien integra» (objetos, tramas, propiedades y ejemplos de mensajes).
 
-## De dónde sale el contenido
-1. **Lo vendido manda.** Empieza por la reunión de handoff del proyecto: lo que ahí se prometió es la línea de la
-   sección «El negocio es el centro», con la cita y quién la dijo. Si el diseño se aparta de eso, va en «Cambios frente
-   a lo vendido» con quién lo propuso y quién lo decidió; nunca lo cambies en silencio.
-2. Después, las reuniones con el cliente (técnicas y de negocio) para el detalle.
-3. Pídelas con las herramientas del conector de Nexus: `memoria_de_la_cuenta` para el contexto de la cuenta,
-   `reuniones` para ver la lista y `leer_reunion` para leer cada una. No inventes un dato que no esté en ellas: si falta,
-   escríbelo como decisión pendiente o como pendiente técnico.
+## Cómo trabajas cuando te lo piden
+Basta con que la persona diga algo como «arma el diseño de la integración de CEMACO». Haz tú solo los pasos 1 a 3, sin
+preguntar entre medio (pregunta solo si la cuenta o el proyecto son ambiguos):
+1. **Ubica la cuenta y el proyecto** con `buscar_cuenta` y `memoria_de_la_cuenta`. Si la cuenta tiene varios proyectos,
+   usa el de integración o desarrollo; si no hay uno claro, pregunta cuál.
+2. **Junta el contexto tú mismo**, en este orden:
+   - **La reunión de handoff** (búscala con `reuniones` o `buscar_en_reuniones` por «handoff»). Lo vendido manda: lo que
+     ahí se prometió es la línea de «El negocio es el centro», con la cita y quién la dijo. Si el diseño se aparta de
+     eso, va en «Cambios frente a lo vendido» con quién lo propuso y quién lo decidió; nunca lo cambies en silencio.
+   - **Las reuniones de la integración** del proyecto: las que hablan de integración, ERP, API, Data Hub, vista 360,
+     facturas, negocios o mapeo. Incluye las internas del equipo sobre este cliente que estén en la cuenta.
+   - **La memoria del proyecto:** compromisos abiertos, decisiones, lo pendiente y lo fuera de alcance.
+   Léelas con `leer_reunion` y `buscar_en_reuniones`. Al empezar, di en 3 a 6 líneas qué fuentes vas a usar.
+3. **Arma el documento** sobre la plantilla. Cita de qué reunión sale cada decisión importante. No inventes un dato que
+   no esté en las fuentes: si falta, escríbelo como decisión pendiente o pendiente técnico, con a quién preguntarle.
+4. **Muéstraselo antes de subir:** un resumen corto (el centro de la integración, los sistemas, lo roto, las decisiones
+   pendientes y lo que no encontraste) y el documento. Ajusta lo que la persona pida.
+5. **Súbelo solo cuando la persona lo diga** (ver «Al terminar»).
 
 ## Cómo se llena
 - Lo que trae la plantilla es un EJEMPLO (Almacenes Ceiba, una empresa inventada). Reemplázalo TODO con el caso del
