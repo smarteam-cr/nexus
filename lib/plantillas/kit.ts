@@ -89,7 +89,8 @@ export function comoPasarAlKit(scripts: readonly string[]): string[] {
   for (const s of scripts) {
     const t = s.toLowerCase();
     let algo = false;
-    if (/hash|tab|pesta|vista|panel|\.hidden\s*=|data-v\b/.test(t)) {
+    // «tab» sí (openTab, tablinks, tabcontent, activeTab), «table» no: el script de etiquetas de tablas del CEMACO caía acá.
+    if (/hash|tab(?!le)|pesta|\bvistas?\b|\bviews?\b|panel|\.hidden\s*=|data-v\b/.test(t)) {
       out.add("Para las pestañas o vistas, usa data-tab=\"x\" en cada botón o enlace y data-panel=\"x\" en lo que muestra (los demás con hidden), en lugar de tu script.");
       algo = true;
     }

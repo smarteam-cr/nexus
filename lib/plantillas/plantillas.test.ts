@@ -247,6 +247,15 @@ describe("aprendizajeDeLaPlantilla", () => {
     ]);
     expect(l.find((x) => x.tipo === "agregada")?.titulos).toEqual(["Riesgos del proyecto", "Riesgos del Proyecto"]);
   });
+
+  it("una plantilla retirada (sin versión vigente) cuenta igual, con los títulos que guardó cada comparación", () => {
+    const plantilla = leerEstructura(PLANTILLA);
+    const docs = [`<h1>A</h1><h2>Las decisiones</h2>`].map((h) => compararConLaPlantilla(plantilla, leerEstructura(h)));
+    const sin = { titulo: null, secciones: [], obligatorios: [], texto: "" };
+    const l = aprendizajeDeLaPlantilla(sin, docs);
+    expect(l.length).toBe(aprendizajeDeLaPlantilla(plantilla, docs).length);
+    expect(l.map((x) => x.texto)).toContain("En 1 de 1 quitaron «Reglas».");
+  });
 });
 
 describe("la semilla «Diseño de la integración»", () => {
@@ -299,6 +308,13 @@ describe("el kit de interacciones", () => {
     expect(comoPasarAlKit(["b.onclick=function(){p.classList.toggle('abierto')}"])[0]).toContain("data-alternar");
     expect(comoPasarAlKit(["navigator.clipboard.writeText(t)"])[0]).toContain("data-copiar-de");
     expect(comoPasarAlKit(["alert(1)"])[0]).toContain("no lo cubre el kit");
+    // El script de etiquetas de tablas del CEMACO (5 dic): «table» no es una pestaña.
+    const etiquetas = "new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td')){c.dataset.l=c.closest('table').rows[0].cells[0].textContent}})";
+    expect(comoPasarAlKit([etiquetas])[0]).toContain("no lo cubre el kit");
+    expect(comoPasarAlKit(["const views={a:1};addEventListener('hashchange',show)"])[0]).toContain("data-tab");
+    for (const s of ["function openTab(e,n){document.getElementsByClassName('tabcontent')}", "var tablinks=document.querySelectorAll('.x')", "let activeTab=0"]) {
+      expect(comoPasarAlKit([s])[0], s).toContain("data-tab");
+    }
   });
 });
 

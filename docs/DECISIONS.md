@@ -19347,8 +19347,10 @@ como están y conviven.
 - **Comparar sin IA y explicable** (`lib/plantillas/comparar.ts`): cada sección del documento se empareja por su marca, por
   la vista, por las palabras de la sección o por el título (la mitad de las palabras); un título que cambió para el cliente
   no es una diferencia. Lo que solo calza por la posición se dice «¿renombrada?» y no se afirma. Cada diferencia muestra
-  los títulos tal cual. El aprendizaje de una plantilla junta la última versión de cada documento: «En N de M agregaron
-  «…»», «En N de M falta un dato: …».
+  los títulos tal cual. El aprendizaje de una plantilla junta la última versión de cada documento vivo (los archivados no
+  cuentan): «En N de M agregaron «…»», «En N de M falta un dato: …». Se ve en la página de la plantilla (pieza 3,
+  «Lo que se aprende de los documentos»), con un «Cómo se cuenta» plegado; cuenta y no dice de qué cliente es cada
+  documento: decidir si algo entra a la plantilla es de quien la mantiene (`plantillas.edit`).
 - **Lo que Claude sube** (pieza 2, `subir_documento`, `lib/plantillas/documentos-server.ts`, tabla `DocumentoHtml`, SQL
   `2026-12-05-documentos-html.sql`): cada subida es una VERSIÓN de un documento del proyecto, un tipo de artefacto nuevo
   («Documento armado en Claude», `claude-document`) que admite copias como los demás: nombre, estado, enlace del cliente y
