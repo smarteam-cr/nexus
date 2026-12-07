@@ -104,3 +104,60 @@ test("mezcla: tarea agregada + particularidad visible", () => {
   });
   expect(suggestPublishReason(prev, next)).toBe("Se agregó 1 tarea y se hizo visible 1 particularidad.");
 });
+
+/* 7 dic 2026: la línea de arriba del cronograma usa este texto para decir qué cambió desde lo publicado. Los cambios
+   que no agregan ni quitan nada (el estado de una tarea, una desviación resuelta, la página) antes salían vacíos. */
+test("estado de una tarea y una particularidad resuelta", () => {
+  const t = (status: string) => ({ title: "T1", weekIndex: 0, status, party: "SMARTEAM" });
+  const prev = data({ phases: [phase("A", [t("PENDING")])], particularidades: [{ ...part("Atraso", "2026-07-01T00:00:00.000Z"), estado: "ABIERTA" }] });
+  const next = data({ phases: [phase("A", [t("DONE")])], particularidades: [{ ...part("Atraso", "2026-07-01T00:00:00.000Z"), estado: "CERRADA" }] });
+  expect(suggestPublishReason(prev, next)).toBe("1 tarea cambió de estado y se actualizó 1 particularidad.");
+});
+
+test("una fase renombrada y el encabezado de la página", () => {
+  const prev = data({ phases: [phase("A")] });
+  const next = data({ phases: [{ ...phase("A"), name: "Diagnóstico" }], pagina: { titulo: "Plan" } });
+  expect(suggestPublishReason(prev, next)).toBe("Se renombró 1 fase y cambió el encabezado de la página del cliente.");
+});
+
+test("responsable, duración y tipo de las tareas, en plural", () => {
+  const t = (title: string, o: Record<string, unknown> = {}) => ({ title, weekIndex: 0, status: "PENDING", party: "SMARTEAM", ...o });
+  const prev = data({ phases: [phase("A", [t("T1"), t("T2"), t("T3")])] });
+  const next = data({ phases: [phase("A", [t("T1", { party: "CLIENTE" }), t("T2", { party: "AMBOS", semanas: 2 }), t("T3", { type: "SESSION" })])] });
+  expect(suggestPublishReason(prev, next)).toBe(
+    "Cambió el responsable de 2 tareas y cambió la duración o el tipo de 2 tareas.",
+  );
+});
+
+test("las semanas de una fase sin mover el cierre (otra fase en paralelo marca el fin)", () => {
+  const larga = { ...phase("B"), order: 1, startWeek: 0, durationWeeks: 6 }; // en paralelo desde la semana 0
+  const prev = data({ phases: [phase("A"), larga] });
+  const next = data({ phases: [{ ...phase("A"), startWeek: 1 }, larga] });
+  expect(suggestPublishReason(prev, next)).toBe("Cambiaron las semanas de 1 fase.");
+});
+
+test("si la fase movió el cierre, se dice el cierre y no las semanas", () => {
+  const prev = data({ phases: [phase("A")] });
+  const next = data({ phases: [{ ...phase("A"), durationWeeks: 4 }] });
+  const frase = suggestPublishReason(prev, next);
+  expect(frase).not.toMatch(/semanas de 1 fase/);
+  expect(frase).not.toBe("");
+});
+
+test("las notas y las sesiones de dos fases", () => {
+  const prev = data({ phases: [phase("A"), phase("B")] });
+  const next = data({
+    phases: [{ ...phase("A"), notes: "Con ventas" }, { ...phase("B"), notes: "Con TI", sessionCount: 3 }],
+  });
+  expect(suggestPublishReason(prev, next)).toBe(
+    "Cambiaron las notas de 2 fases y cambió el tipo o las sesiones de 1 fase.",
+  );
+});
+
+test("dos particularidades actualizadas (otro impacto, otra fase)", () => {
+  const a = part("Atraso", "2026-07-01T00:00:00.000Z");
+  const b = part("Accesos", "2026-07-08T00:00:00.000Z");
+  const prev = data({ phases: [phase("A")], particularidades: [a, b] });
+  const next = data({ phases: [phase("A")], particularidades: [{ ...a, weeksImpact: 2 }, { ...b, phaseId: "A" }] });
+  expect(suggestPublishReason(prev, next)).toBe("Se actualizaron 2 particularidades.");
+});

@@ -13,6 +13,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { ConfirmDialog, Menu } from "@/components/ui";
+import type { MenuItemDef } from "@/components/ui/Menu";
 import { useToast } from "@/components/ui/Toast";
 
 export interface PedidoDeArchivar {
@@ -97,8 +98,9 @@ export function useArchivarArtefacto({
   return { pedir: setPedido, dialogo };
 }
 
-/** «Más › Archivar», para los artefactos sin barra (el cronograma y los Cuestionarios). */
-export function MenuDeArchivar({ onArchivar }: { onArchivar: () => void }) {
+/** «Más › Archivar», para los artefactos sin barra (el cronograma y los Cuestionarios). `antes`: lo que va arriba de
+ *  «Archivar» en el mismo menú (el cronograma pone «Publicar ahora»). */
+export function MenuDeArchivar({ onArchivar, antes = [] }: { onArchivar: () => void; antes?: MenuItemDef[] }) {
   return (
     <Menu
       align="end"
@@ -111,7 +113,7 @@ export function MenuDeArchivar({ onArchivar }: { onArchivar: () => void }) {
           </svg>
         </span>
       }
-      items={[{ key: "archivar", label: "Archivar", danger: true, onSelect: onArchivar }]}
+      items={[...antes, { key: "archivar", label: "Archivar", danger: true, onSelect: onArchivar, separatorBefore: antes.length > 0 }]}
     />
   );
 }

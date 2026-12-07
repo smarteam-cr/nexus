@@ -79,6 +79,7 @@ import { limitesDeLaFila, type LimitesDelCronograma } from "@/lib/timeline/limit
 import { SELECT_LIMITES, conSemanaCeroDelPipeline } from "@/lib/timeline/limites-servidor";
 import { semanasQueCaben } from "@/lib/timeline/weeks";
 import { publicadoConTareas } from "@/lib/timeline/foto-publicada";
+import { publicacionDelArbol, type PublicacionDelCronograma } from "@/lib/timeline/cambios-sin-publicar";
 // Auditoría del deshacer (2026-10-05): la versión de la foto (T2), recrear lo borrado (T1) y el borrado
 // explícito de la persona (T5). Puro, con sus tests en lib/timeline/guardado-del-cronograma.test.ts.
 import {
@@ -195,6 +196,9 @@ interface TimelineResponse {
   /** Publicado Y con tareas en la foto que ve el cliente (lib/timeline/foto-publicada.ts). Sin esto, «Generar
    *  cronograma» se ofrece aunque esté publicado (Total Finco, 2 dic 2026). */
   publicadoConTareas: boolean;
+  /** ¿El cliente ve la versión al día? Comparando el CONTENIDO (la foto publicada contra lo que congelaría «Publicar»),
+   *  no fechas: lo decide la línea de arriba del cronograma y su botón (lib/timeline/cambios-sin-publicar.ts, 7 dic). */
+  publicacion: PublicacionDelCronograma;
   /**
    * Las particularidades que el cliente REALMENTE está leyendo hoy — las del `publishedSnapshot`
    * congelado, NO las que tienen `visibleExternal` en vivo.
@@ -211,6 +215,8 @@ interface TimelineResponse {
     party: string;
     phaseId: string | null;
     occurredAt: string;
+    /** El texto que lee el cliente: corregirlo también es algo por publicar (`pendiente-de-subir.ts`). */
+    detail: string | null;
     /** Ausente en los snapshots viejos = abierta (ver `pendiente-de-subir.ts`). */
     estado?: string | null;
   }>;
@@ -294,6 +300,7 @@ function readPublishedParticularidades(snapshot: unknown): TimelineResponse["pub
       party: typeof o.party === "string" ? o.party : "SIN_ATRIBUIR",
       phaseId: typeof o.phaseId === "string" ? o.phaseId : null,
       occurredAt: typeof o.occurredAt === "string" ? o.occurredAt : "",
+      detail: typeof o.detail === "string" ? o.detail : null,
       // Los snapshots anteriores al 2026-08-16 no lo traen; `undefined` se lee como ABIERTA en
       // `pendiente-de-subir.ts`, que es lo que evita que TODO proyecto publicado amanezca
       // diciendo «falta subir» el día del deploy.
@@ -327,6 +334,8 @@ async function loadTimeline(projectId: string): Promise<TimelineResponse | { exi
       pendingParticularidades: true,
       pendingParticularidadesRunId: true,
       publishedSnapshot: true,
+      // Viaja con la foto: para comparar lo que el cliente ve contra lo que vería (la publicación, abajo).
+      paginaDelCliente: true,
       project: { select: { timelinePublishedAt: true, status: true, healthStatusOverride: true, hubspotPipelineId: true } },
       // C-17 (2026-09-04): lo que el summary del panel «Qué hacer acá» necesita y este select no
       // traía (más las fechas reales de fases y tareas, abajo). Antes `loadProjectSummary` volvía
@@ -463,6 +472,7 @@ async function loadTimeline(projectId: string): Promise<TimelineResponse | { exi
     timelinePublishedAt: proyecto.timelinePublishedAt?.toISOString() ?? null,
     hasPublishedOnce: tl.publishedSnapshot != null,
     publicadoConTareas: publicadoConTareas(tl.publishedSnapshot),
+    publicacion: publicacionDelArbol(tl, proyecto.timelinePublishedAt),
     publicadas: readPublishedParticularidades(tl.publishedSnapshot),
     kickoffSessionDate: kickoffDate?.toISOString() ?? null,
     pendingProposal: (tl.pendingProposal as PutBody | null) ?? null,

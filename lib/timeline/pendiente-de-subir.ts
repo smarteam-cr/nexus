@@ -34,6 +34,8 @@ export interface ComunicableLike {
   title: string;
   weeksImpact?: number | null;
   party?: string | null;
+  /** El texto que lee el cliente (7 dic 2026: corregirlo no encendía el aviso, y la barra de arriba sí). */
+  detail?: string | null;
   estado?: string | null;
 }
 
@@ -44,6 +46,7 @@ function renglon(p: ComunicableLike): string {
     p.title.trim(),
     p.weeksImpact ?? 0,
     p.party ?? "",
+    (p.detail ?? "").trim(),
     // Normalizado, no crudo: ver el ⚠ del docblock.
     esAbierta(p) ? "ABIERTA" : "CERRADA",
   ].join("|");

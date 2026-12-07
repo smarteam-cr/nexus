@@ -203,9 +203,8 @@ export function ExternalAccessButton({ projectId, foco }: { projectId: string; f
         toast.error(cuerpo?.message || "No se pudo cambiar la publicación.");
         return;
       }
-      if (kind === "cronograma" && publish) {
-        await fetch(`/api/projects/${projectId}/timeline/confirm-detail`, { method: "POST" }).catch(() => {});
-      }
+      /* El cronograma: publicar ya confirma el detalle junto con la foto (publish-timeline, 7 dic 2026). Antes se
+         confirmaba acá, DESPUÉS de publicar, y la foto quedaba sin tareas. */
       // «¿Cuánto tiempo le dedicaste?» la primera vez que se publica un documento (2026-10-05, lib/tiempos).
       if (publish) {
         const cuerpo = (await res.json().catch(() => null)) as { preguntaDeTiempo?: PreguntaParaResponder | null } | null;

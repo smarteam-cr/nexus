@@ -61,6 +61,7 @@ const REGISTRO: Record<string, string> = {
   "lib/timeline/una-tarea.ts": "las operaciones de una tarea: siempre dentro del cronograma de SU dueño (proyecto o plan)",
   // Scripts de operación.
   "scripts/backfill-timeline-anchor.ts": "pide `projectId` no nulo: un plan no tiene kickoff del que tomar el arranque",
+  "scripts/cronogramas-sin-publicar.ts": "solo lectura; pide `projectId` no nulo (mide los cronogramas publicados de proyectos)",
   "scripts/fusionar-fases-cronograma.ts": POR_CRONOGRAMA,
   "scripts/inspect-handoff-timelines.ts": "solo lectura; filtra por el tipo de servicio del proyecto",
   "scripts/inspect-progress-model.ts": "solo lectura, para mirar; un cronograma de plan sale sin proyecto",

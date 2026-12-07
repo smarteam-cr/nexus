@@ -236,7 +236,7 @@ interface Props {
   /** Las del `publishedSnapshot` congelado: lo que el cliente lee AHORA, distinto de lo que leerá
    *  al «Subir». Sin esto, `visibleExternal` en vivo se confunde con "ya comunicado". */
   publicadas?: Array<{
-    kind: string; party: string; title: string; weeksImpact: number | null; estado?: string | null;
+    kind: string; party: string; title: string; weeksImpact: number | null; detail?: string | null; estado?: string | null;
   }>;
   // Togglear la visibilidad al cliente de una particularidad ya creada. Sin esto, el estado
   // se muestra estático (preview readOnly). La visibilidad recién llega al cliente al «Subir».

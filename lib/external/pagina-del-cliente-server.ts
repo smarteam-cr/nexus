@@ -42,7 +42,8 @@ export async function vistaPreviaDelProyecto(projectId: string): Promise<VistaPr
     clientName: p.client.name,
     clientLogoUrl: p.client.logoUrl ?? null,
     clientLogoScale: p.client.logoScale ?? null,
-    timeline: await readClientTimeline(projectId),
+    // Lo que congelaría «Publicar» (que confirma el detalle): la vista previa muestra lo que el cliente va a ver.
+    timeline: await readClientTimeline(projectId, { comoAlPublicar: true }),
   };
 }
 
@@ -54,7 +55,7 @@ export async function guardarPaginaDelProyecto(projectId: string, pagina: Pagina
   if (mismaPagina(leerPaginaDelCliente(tl.paginaDelCliente), pagina)) return true;
   await prisma.projectTimeline.update({
     where: { id: tl.id },
-    // `lastEditedByHuman` es lo que enciende «Subir al cliente» en el cronograma: el cliente lo ve recién al subir.
+    // El cliente lo ve recién al publicar (la línea de arriba del cronograma lo dice comparando la foto, 7 dic 2026).
     data: { paginaDelCliente: valorDeLaColumna(pagina), lastEditedByHuman: new Date() },
   });
   return true;

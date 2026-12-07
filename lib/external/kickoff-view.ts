@@ -35,8 +35,8 @@ import { readClientProcesos } from "@/lib/canvas/read-procesos";
 import type { KickoffLandingData } from "./kickoff-view-types";
 import { getBrandLogos, platformLogosFor } from "./smarteam-logo";
 import { RECURRENTE_TAG } from "@/lib/tags/catalog";
-import { applyAssignments, normalizeAssignments, HORARIOS_KEY } from "@/lib/kickoff/horario-assignments";
-import { comparaSectionHasContent, stripProseCompara, COMPARA_KEY } from "@/components/canvas/kickoff-landing-adapter";
+import { applyAssignments, normalizeAssignments } from "@/lib/kickoff/horario-assignments";
+import { kickoffParaElCliente } from "./kickoff-para-el-cliente";
 import { normalizeKickoffSnapshot } from "./snapshot-normalize";
 import { canvasOf } from "@/lib/pieces/canvas-query";
 import { normalizarPortadaCongelada } from "@/lib/kickoff/datos-de-la-portada";
@@ -97,7 +97,7 @@ export async function getPublishedKickoffForToken(
   const liveSections = () =>
     prisma.canvasSection.findMany({
       where: { canvasId: canvas.id },
-      orderBy: { order: "asc" },
+      orderBy: [{ order: "asc" }, { id: "asc" }],
       select: {
         id: true,
         key: true,
@@ -107,7 +107,7 @@ export async function getPublishedKickoffForToken(
         order: true,
         blocks: {
           where: { status: "CONFIRMED" },
-          orderBy: { order: "asc" },
+          orderBy: [{ order: "asc" }, { id: "asc" }],
           select: { id: true, blockType: true, content: true, data: true },
         },
       },
@@ -150,11 +150,14 @@ export async function getPublishedKickoffForToken(
   const sections: SectionRow[] = snap.sections ?? [];
   const procesosAll: ProcesoRow[] = snap.procesos ?? [];
 
-  // De-duplicación de la comparación "Hoy / Con el sistema": se calcula sobre TODAS las
-  // secciones del snapshot — incluidas las que el CSE ocultó — porque el filtro `hidden` de
-  // abajo las saca. Con el set ya filtrado, ocultar `hoy_vs_sistema` haría que la comparación
-  // volviera a pintarse desde la prosa, que es exactamente lo contrario de lo pedido.
-  const dropProseCompara = comparaSectionHasContent(sections);
+  /* Lo que ve el cliente de la foto: sin lo oculto, sin la comparación «Hoy / Con el sistema» de la prosa si la sección
+     propia tiene contenido (mirando TODAS las secciones, también las ocultas), y los horarios con la asignación viva.
+     La regla vive en `kickoffParaElCliente` (7 dic 2026): la barra del kickoff compara con la misma. */
+  const paraElCliente = kickoffParaElCliente(
+    { sections, procesos: proj ? procesosAll : [] },
+    hidden,
+    (data) => applyAssignments(data, assignments),
+  );
 
   // 5. Cronograma embebido — regla unificada D.1.5: SOLO si timelinePublishedAt != null.
   //    Sale del SNAPSHOT del timeline (fuente única, mismo staging). "cronograma" en
@@ -164,11 +167,8 @@ export async function getPublishedKickoffForToken(
     : { exists: false as const, anchorStartDate: null, phases: [] };
 
   // 6. Procesos — del SNAPSHOT (no en vivo). #3 — "procesos" oculto saca toda la
-  //    sección; además se filtran los procesos individuales cuyo id esté oculto.
-  const procesos =
-    proj && !hidden.has("procesos")
-      ? procesosAll.filter((p) => !hidden.has(p.id))
-      : [];
+  //    sección; además se filtran los procesos individuales cuyo id esté oculto (en `kickoffParaElCliente`).
+  const procesos = paraElCliente.procesos;
 
   // 7. Marcar uso (no bloquea el render si falla).
   await touchAccess(access.accessId);
@@ -196,28 +196,7 @@ export async function getPublishedKickoffForToken(
     procesos,
     // Los números de la portada al «Subir»: el hero los usa si `timeline` no aporta nada.
     portada: normalizarPortadaCongelada(snap.portada),
-    sections: sections.filter((s) => !hidden.has(s.id)).map((s) => ({
-      id: s.id,
-      key: s.key,
-      label: s.label,
-      titleOverride: s.titleOverride,
-      eyebrowOverride: s.eyebrowOverride,
-      order: s.order,
-      blocks: s.blocks.map((b) => ({
-        id: b.id,
-        blockType: b.blockType,
-        content: b.content,
-        // La asignación de horarios NO viaja congelada en el snapshot: se superpone el overlay vivo.
-        // La comparación legacy embebida en la prosa se descarta acá (no en el componente cliente)
-        // porque el gate depende del set COMPLETO: si `hoy_vs_sistema` está OCULTA, ya se filtró
-        // abajo y el cliente la vería reaparecer desde la prosa.
-        data: s.key === HORARIOS_KEY
-          ? applyAssignments(b.data, assignments)
-          : dropProseCompara && s.key !== COMPARA_KEY
-            ? stripProseCompara(b.data)
-            : b.data,
-      })),
-    })),
+    sections: paraElCliente.sections,
     timeline,
   };
 }

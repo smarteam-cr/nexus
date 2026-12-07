@@ -28,12 +28,15 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { cruzaAlCliente } from "./tarea-del-cronograma";
 import { resolveActiveAccess, touchAccess } from "./access";
 import type { ExternalTimelineData } from "./timeline-view-types";
 import { normalizePublishedTimeline } from "./snapshot-normalize";
-import { leerPaginaDelCliente } from "./pagina-del-cliente";
-import { semanasDeLaTarea } from "@/lib/timeline/weeks";
+import {
+  proyectarCronogramaParaElCliente,
+  SELECT_FASE_PARA_EL_CLIENTE,
+  SELECT_PARTICULARIDAD_PARA_EL_CLIENTE,
+  SELECT_TAREA_PARA_EL_CLIENTE,
+} from "./cronograma-para-el-cliente";
 import type { DuenoDelCronograma } from "@/lib/timeline/una-tarea";
 
 /** Lo que la página /external/cronograma pasa a su render. */
@@ -52,9 +55,11 @@ export interface ExternalTimelinePage {
 /**
  * Lectura del cronograma en shape cliente. NO chequea publicación ni acceso —
  * eso es de los chokepoints que la llaman. Server-side only.
+ * `comoAlPublicar`: con las tareas aunque el detalle no esté confirmado, que es lo que congela «Publicar» (confirma el
+ * detalle antes; app/api/projects/[projectId]/publish-timeline).
  */
-export async function readClientTimeline(projectId: string): Promise<ExternalTimelineData> {
-  return leerParaElCliente({ projectId });
+export async function readClientTimeline(projectId: string, o: { comoAlPublicar?: boolean } = {}): Promise<ExternalTimelineData> {
+  return leerParaElCliente({ projectId }, o);
 }
 
 /**
@@ -66,7 +71,10 @@ export async function readClientTimelineDelPlan(planId: string): Promise<Externa
   return leerParaElCliente({ planId });
 }
 
-async function leerParaElCliente(dueno: DuenoDelCronograma): Promise<ExternalTimelineData> {
+/** Lee las filas y las proyecta con `proyectarCronogramaParaElCliente` (lib/external/cronograma-para-el-cliente.ts): el
+ *  filtro de lo que cruza vive ahí, en una función pura que también usa el GET del cronograma para decir si el
+ *  cliente ve la versión al día. */
+async function leerParaElCliente(dueno: DuenoDelCronograma, o: { comoAlPublicar?: boolean } = {}): Promise<ExternalTimelineData> {
   const tl = await prisma.projectTimeline.findUnique({
     where: dueno,
     select: {
@@ -74,95 +82,38 @@ async function leerParaElCliente(dueno: DuenoDelCronograma): Promise<ExternalTim
       anchorStartDate: true,
       detailConfirmedAt: true,
       paginaDelCliente: true,
-      phases: {
-        orderBy: { order: "asc" },
-        select: {
-          id: true,
-          name: true,
-          order: true,
-          durationWeeks: true,
-          startWeek: true,
-          sessionCount: true,
-          notes: true,
-          activityType: true,
-        },
-      },
+      phases: { orderBy: { order: "asc" }, select: SELECT_FASE_PARA_EL_CLIENTE },
     },
   });
+  if (!tl) return proyectarCronogramaParaElCliente(null);
 
-  // Acciones por semana SOLO si el CSE confirmó el detalle (D.1). Gate
-  // server-side: sin confirmación las tareas ni se consultan — jamás llegan
-  // al JSON del browser. Select explícito: título + semana, nada interno.
-  let tasksByPhase: Map<string, Array<{ title: string; weekIndex: number; semanas?: number; status: string; party: string | null; type: string | null }>> | null = null;
-  if (tl?.detailConfirmedAt) {
-    const tasks = await prisma.timelineTask.findMany({
-      where: { phase: { timelineId: tl.id } },
-      orderBy: [{ weekIndex: "asc" }, { order: "asc" }],
-      // status + party + type cruzan al cronograma compartible (gated por "Subir"); status y
-      // needsValidation además filtran (needsValidation se lee para filtrar, nunca cruza).
-      select: { phaseId: true, title: true, weekIndex: true, semanas: true, status: true, party: true, type: true, needsValidation: true },
-    });
-    tasksByPhase = new Map();
-    for (const t of tasks) {
-      // E — una tarea SUSPENDED se descartó del plan, y una «por validar» el CSE todavía no la
-      // revisó (D0, 2026-10-24): ninguna es parte del cronograma del cliente. Filtramos en JS (NO en
-      // un WHERE con el literal del enum) para no depender de que el valor SUSPENDED exista en la DB.
-      if (!cruzaAlCliente(t)) continue;
-      const arr = tasksByPhase.get(t.phaseId) ?? [];
-      // La duración cruza solo si es más de una semana (una foto de antes y una de ahora de lo mismo, iguales).
-      arr.push({ title: t.title, weekIndex: t.weekIndex, ...(semanasDeLaTarea(t.semanas) > 1 ? { semanas: semanasDeLaTarea(t.semanas) } : {}), status: t.status, party: t.party, type: t.type });
-      tasksByPhase.set(t.phaseId, arr);
-    }
-  }
-
-  // Particularidades visibles al cliente — gate por-registro visibleExternal=true (fail-closed:
-  // si dudo, no cruza), independiente de detailConfirmedAt (una desviación se comunica aunque el
-  // detalle de tareas no esté confirmado). Select EXPLÍCITO de los 7 campos client-safe: NUNCA
-  // cruzan source/needsValidation/createdByEmail NI sourceQuote (nota interna del CSE). Se congelan
-  // dentro de publishedSnapshot al "Subir".
-  let particularidades: ExternalTimelineData["particularidades"] = [];
-  if (tl) {
-    const parts = await prisma.particularidad.findMany({
-      // DOS barreras a propósito (defensa en profundidad):
-      //  · visibleExternal=true  → el CSE decidió que este hecho se comunica.
-      //  · needsValidation=false → es un hecho CONFIRMADO, no una sugerencia sin revisar.
-      // La segunda es redundante hoy (una sugerencia nace con visibleExternal=false y no se
-      // puede prender sin aprobarla), y así debe quedar: si un día alguien agrega una vía
-      // que prenda la visibilidad antes de la aprobación, el cliente igual no lo ve.
+  // Acciones por semana SOLO si el CSE confirmó el detalle (D.1) o si es lo que congelaría «Publicar». Gate
+  // server-side: sin eso las tareas ni se consultan — jamás llegan al JSON del browser.
+  const conTareas = !!tl.detailConfirmedAt || o.comoAlPublicar === true;
+  const [tareas, particularidades] = await Promise.all([
+    conTareas
+      ? prisma.timelineTask.findMany({ where: { phase: { timelineId: tl.id } }, select: SELECT_TAREA_PARA_EL_CLIENTE })
+      : Promise.resolve(null),
+    // DOS barreras a propósito (defensa en profundidad): visibleExternal=true (el CSE decidió comunicarlo) y
+    // needsValidation=false (es un hecho confirmado). La proyección las vuelve a aplicar. ⚠ El `where` NO gana un
+    // filtro de estado, a propósito: una desviación resuelta se sigue comunicando, marcada.
+    prisma.particularidad.findMany({
       where: { timelineId: tl.id, visibleExternal: true, needsValidation: false },
-      orderBy: { occurredAt: "desc" },
-      select: {
-        kind: true, party: true, title: true, detail: true, weeksImpact: true, phaseId: true,
-        occurredAt: true,
-        /* ⚠ El `where` de arriba NO gana un filtro de estado, a propósito: una desviación resuelta
-           se sigue comunicando, marcada. Lo que cruza es el estado para poder marcarla. */
-        estado: true,
-      },
-    });
-    particularidades = parts.map((p) => ({
-      kind: p.kind,
-      party: p.party,
-      title: p.title,
-      detail: p.detail,
-      weeksImpact: p.weeksImpact,
-      phaseId: p.phaseId,
-      occurredAt: p.occurredAt.toISOString(),
-      estado: p.estado,
-    }));
-  }
+      select: SELECT_PARTICULARIDAD_PARA_EL_CLIENTE,
+    }),
+  ]);
 
-  // Lo que el equipo decidió de la página (título, logo, qué se muestra): viaja con la foto y se congela con ella.
-  const pagina = leerPaginaDelCliente(tl?.paginaDelCliente);
-  return {
-    exists: !!tl,
-    anchorStartDate: tl?.anchorStartDate?.toISOString() ?? null,
-    phases: (tl?.phases ?? []).map((p) => ({
-      ...p,
-      ...(tasksByPhase ? { tasks: tasksByPhase.get(p.id) ?? [] } : {}),
-    })),
-    particularidades,
-    ...(pagina ? { pagina } : {}),
-  };
+  return proyectarCronogramaParaElCliente(
+    {
+      anchorStartDate: tl.anchorStartDate,
+      detailConfirmedAt: tl.detailConfirmedAt,
+      paginaDelCliente: tl.paginaDelCliente,
+      phases: tl.phases,
+      tareas,
+      particularidades,
+    },
+    { conDetalle: o.comoAlPublicar === true },
+  );
 }
 
 /**

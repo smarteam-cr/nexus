@@ -115,9 +115,17 @@ describe("⛔ el estado CRUZA al cliente, y la cerrada NO se esconde", () => {
   const CLIENTE = "components/canvas/TimelineSection.tsx";
 
   it("el chokepoint trae el estado", () => {
+    // Desde el 7 dic 2026 el select es una constante de la proyección (la comparten la foto y la línea de arriba del
+    // cronograma): el chokepoint la usa, y la constante trae el estado.
     const src = sinComentarios(CHOKE);
     const i = src.indexOf("prisma.particularidad.findMany");
-    expect(src.slice(i, i + 700), "el estado dejó de cruzar: no se puede marcar resuelta").toContain(
+    expect(src.slice(i, i + 700), "el chokepoint dejó de usar el select de la proyección").toContain(
+      "select: SELECT_PARTICULARIDAD_PARA_EL_CLIENTE",
+    );
+    const proy = sinComentarios("lib/external/cronograma-para-el-cliente.ts");
+    const j = proy.indexOf("SELECT_PARTICULARIDAD_PARA_EL_CLIENTE = {");
+    expect(j, "no está el select de las particularidades").toBeGreaterThan(-1);
+    expect(proy.slice(j, proy.indexOf("}", j)), "el estado dejó de cruzar: no se puede marcar resuelta").toContain(
       "estado: true",
     );
   });
@@ -139,5 +147,19 @@ describe("⛔ el estado CRUZA al cliente, y la cerrada NO se esconde", () => {
     const src = leer(CLIENTE);
     expect(src).toContain('pt.estado === "CERRADA"');
     expect(src).toContain("Resuelta");
+  });
+});
+
+describe("el texto de la desviación (7 dic 2026)", () => {
+  it("corregir el detalle que lee el cliente enciende el aviso, como la barra de arriba", () => {
+    const publicada = { ...atraso("Accesos tarde", 1), detail: "El cliente no dio accesos." };
+    const viva = { ...atraso("Accesos tarde", 1), detail: "El cliente dio los accesos dos semanas tarde." };
+    expect(hayPendienteDeSubir([viva], [publicada])).toBe(true);
+  });
+
+  it("sin cambios en el texto (o con espacios de más) no lo enciende", () => {
+    const publicada = { ...atraso("Accesos tarde", 1), detail: "El cliente no dio accesos." };
+    expect(hayPendienteDeSubir([{ ...publicada, detail: "El cliente no dio accesos.  " }], [publicada])).toBe(false);
+    expect(hayPendienteDeSubir([atraso("Accesos tarde", 1)], [{ ...atraso("Accesos tarde", 1), detail: null }])).toBe(false);
   });
 });

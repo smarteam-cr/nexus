@@ -8,6 +8,7 @@
  * arranque. Función PURA (sin Prisma), para precargar el textarea del modal (editable).
  */
 import type { ExternalTimelineData } from "@/lib/external/timeline-view-types";
+import { compactarPagina } from "@/lib/external/pagina-del-cliente";
 import { projectedEnd, endShiftFragment } from "./weeks";
 
 /** Día de calendario de un ISO, para comparar fechas sin que el instante meta ruido. */
@@ -112,5 +113,96 @@ export function suggestPublishReason(
   );
   if (fin) fragments.push(fin);
 
+  fragments.push(...cambiosDeDetalle(prev, next, { finMovido: !!fin }));
+
   return joinSentence(fragments);
+}
+
+/* ── LO QUE LOS DIFFS DE CONJUNTO NO VEN (7 dic 2026) ─────────────────────────────────────────
+   Marcar tareas como hechas, cambiar el responsable, renombrar una fase o cerrar una particularidad no agregan ni
+   quitan nada: el cliente ve otra cosa y la frase quedaba vacía. Ahora la pantalla dice arriba del cronograma «hay
+   cambios sin publicar» comparando el contenido (lib/timeline/cambios-sin-publicar.ts), y esta frase es la que explica
+   cuáles. Lo de una misma tarea se reconoce por (fase|título|semana), como arriba. */
+
+type TareaExt = NonNullable<ExternalTimelineData["phases"][number]["tasks"]>[number];
+
+function tareasPorClave(data: ExternalTimelineData): Map<string, TareaExt> {
+  const m = new Map<string, TareaExt>();
+  for (const ph of data.phases ?? []) for (const t of ph.tasks ?? []) m.set(`${ph.id}|${t.title}|${t.weekIndex}`, t);
+  return m;
+}
+
+const estado = (t: TareaExt) => t.status ?? null;
+const sesion = (t: TareaExt) => t.type === "SESSION";
+const semanas = (t: TareaExt) => (typeof t.semanas === "number" && t.semanas > 1 ? t.semanas : 1);
+
+function cambiosDeDetalle(prev: ExternalTimelineData, next: ExternalTimelineData, o: { finMovido: boolean }): string[] {
+  const out: string[] = [];
+
+  // Tareas que siguen y cambiaron.
+  const antes = tareasPorClave(prev);
+  const ahora = tareasPorClave(next);
+  let deEstado = 0;
+  let deResponsable = 0;
+  let deOtro = 0;
+  for (const [k, t] of ahora) {
+    const a = antes.get(k);
+    if (!a) continue;
+    if (estado(a) !== estado(t)) deEstado++;
+    if ((a.party ?? null) !== (t.party ?? null)) deResponsable++;
+    if (sesion(a) !== sesion(t) || semanas(a) !== semanas(t)) deOtro++;
+  }
+  if (deEstado > 0) out.push(`${tareas(deEstado)} ${deEstado === 1 ? "cambió" : "cambiaron"} de estado`);
+  if (deResponsable > 0) out.push(`cambió el responsable de ${tareas(deResponsable)}`);
+  if (deOtro > 0) out.push(`cambió la duración o el tipo de ${tareas(deOtro)}`);
+
+  // Fases que siguen y cambiaron.
+  const fasesAntes = new Map((prev.phases ?? []).map((p) => [p.id, p]));
+  let renombradas = 0;
+  let deFechas = 0;
+  let deNotas = 0;
+  let deDetalle = 0;
+  for (const p of next.phases ?? []) {
+    const a = fasesAntes.get(p.id);
+    if (!a) continue;
+    if (a.name !== p.name) renombradas++;
+    if (a.durationWeeks !== p.durationWeeks || (a.startWeek ?? null) !== (p.startWeek ?? null) || a.order !== p.order) deFechas++;
+    if ((a.notes ?? null) !== (p.notes ?? null)) deNotas++;
+    if ((a.sessionCount ?? null) !== (p.sessionCount ?? null) || (a.activityType ?? null) !== (p.activityType ?? null)) deDetalle++;
+  }
+  if (renombradas > 0) out.push(`se ${renombradas === 1 ? "renombró" : "renombraron"} ${fases(renombradas)}`);
+  // Si el cierre se movió ya está dicho; si no, que se movió una fase igual se nota en el Gantt.
+  if (deFechas > 0 && !o.finMovido) out.push(`cambiaron las semanas de ${fases(deFechas)}`);
+  if (deNotas > 0) out.push(`cambiaron las notas de ${fases(deNotas)}`);
+  if (deDetalle > 0) out.push(`cambió el tipo o las sesiones de ${fases(deDetalle)}`);
+
+  // Particularidades que siguen visibles y cambiaron (cerrada, otro detalle, otro impacto).
+  const pAntes = new Map((prev.particularidades ?? []).map((p) => [`${p.title}|${p.occurredAt}`, p]));
+  let partsCambiadas = 0;
+  for (const p of next.particularidades ?? []) {
+    const a = pAntes.get(`${p.title}|${p.occurredAt}`);
+    if (!a) continue;
+    if (
+      (a.estado ?? "ABIERTA") !== (p.estado ?? "ABIERTA") ||
+      (a.detail ?? null) !== (p.detail ?? null) ||
+      (a.weeksImpact ?? null) !== (p.weeksImpact ?? null) ||
+      a.party !== p.party ||
+      a.kind !== p.kind ||
+      (a.phaseId ?? null) !== (p.phaseId ?? null)
+    )
+      partsCambiadas++;
+  }
+  if (partsCambiadas > 0) out.push(`se ${partsCambiadas === 1 ? "actualizó" : "actualizaron"} ${parts(partsCambiadas)}`);
+
+  // La página (título, logo, bienvenida, qué se muestra).
+  const pagina = (d: ExternalTimelineData) => JSON.stringify(ordenarClaves(d.pagina ? compactarPagina(d.pagina) : null));
+  if (pagina(prev) !== pagina(next)) {
+    out.push("cambió el encabezado de la página del cliente");
+  }
+  return out;
+}
+
+function ordenarClaves(v: unknown): unknown {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return v;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

@@ -2,6 +2,7 @@
 
 import { ChatDeSeccionProvider, ChatDeSeccionDisponible } from "@/components/asistente/chat-de-seccion";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useMe } from "@/hooks/useMe";
 import { createPortal } from "react-dom";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import ProjectGPS from "./ProjectGPS";
@@ -227,6 +228,10 @@ export default function ProjectCanvasPanel({
   // Se incrementa al terminar una corrida de agente desde el CTA → remonta el canvas
   // activo (key) para que muestre los bloques nuevos sin recargar la página.
   const [agentNonce, setAgentNonce] = useState(0);
+  // «Más › Publicar ahora» del cronograma: el cronograma publica cada vez que sube (7 dic 2026). Solo para quien
+  // puede editarlo (la misma vara que la barra de publicar del cronograma).
+  const [pedidoDePublicar, setPedidoDePublicar] = useState(0);
+  const puedePublicarElCronograma = useMe()?.capabilities.includes("editTimeline") ?? false;
   // Para refrescar el widget del proyecto (ProjectGPS + pills de setup) al generar un canvas.
   const { bumpGpsRefresh, canvasRefreshSignal } = useWorkspace();
   /* ⛔ ACÁ SE CONSUMÍA EL APLICADOR, y era el bug: este componente MONTA el proveedor, así que
@@ -1128,7 +1133,10 @@ export default function ProjectCanvasPanel({
           )}
           {/* Archivar lo que no tiene barra (12 nov): el cronograma y los Cuestionarios de siempre. */}
           {!enResumen && activeSlug === PIEZA_CRONOGRAMA && activeCanvas && activeCanvasId && !copiaActiva && (
-            <MenuDeArchivar onArchivar={() => archivo.pedir({ nombre: nombreDelArtefacto(activeCanvas), canvasId: activeCanvasId, esCronograma: true })} />
+            <MenuDeArchivar
+              antes={puedePublicarElCronograma ? [{ key: "publicar", label: "Publicar ahora", onSelect: () => setPedidoDePublicar((n) => n + 1) }] : []}
+              onArchivar={() => archivo.pedir({ nombre: nombreDelArtefacto(activeCanvas), canvasId: activeCanvasId, esCronograma: true })}
+            />
           )}
           {!enResumen && piezaSinCanvas === PIEZA_CUESTIONARIOS && (estadoCuestionarios?.sueltos ?? 0) > 0 && (
             <MenuDeArchivar onArchivar={() => archivo.pedir({ nombre: pieceLabel(PIEZA_CUESTIONARIOS), crear: crearLaTandaDeCuestionarios })} />
@@ -1522,6 +1530,7 @@ export default function ProjectCanvasPanel({
             headerSlot={canvasHeaderSlot}
             onOcupado={setCronogramaOcupado}
             onIrAlResumen={irAlResumenEn}
+            pedidoDePublicar={pedidoDePublicar}
           />
         </CanvasBoundary>
       )}

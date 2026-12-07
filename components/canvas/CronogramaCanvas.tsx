@@ -102,6 +102,7 @@ import TaskDetailDrawer from "./TaskDetailDrawer";
    su banner de aceptar/descartar): se retiró ese botón. Todo cambio con IA pasa por el chat. */
 import { aplicarOperaciones, type FaseActual, type Operacion } from "@/lib/timeline/operaciones";
 import PublishBar from "./PublishBar";
+import { lineaDeLaPublicacion, type PublicacionDelCronograma } from "@/lib/timeline/cambios-sin-publicar";
 import { useMe } from "@/hooks/useMe";
 import CronogramaProgressButton from "@/components/clients/CronogramaProgressButton";
 import { useWorkspace } from "@/components/clients/WorkspaceContext";
@@ -342,10 +343,14 @@ export default function CronogramaCanvas({
   headerSlot,
   onOcupado,
   onIrAlResumen,
+  pedidoDePublicar = 0,
 }: {
   projectId: string;
   clientId: string;
   headerSlot?: HTMLElement | null;
+  /** «Más › Publicar ahora» del panel (7 dic 2026): cada vez que sube, se publica como desde la línea de arriba, esté
+   *  o no al día. Para los casos raros en que alguien quiere volver a congelar la foto igual. */
+  pedidoDePublicar?: number;
   /** Avisa al panel cuando el cronograma espera a la IA o aplica algo: el panel no deja cambiar de
    *  pieza en ese rato (desmontar el cronograma tiraría la propuesta que se está armando). */
   onOcupado?: (ocupado: boolean) => void;
@@ -472,7 +477,7 @@ export default function CronogramaCanvas({
      no por suma de semanas: cerrar una desviación no mueve ni una semana, así que con la suma el
      cambio más nuevo del sistema era justo el invisible. Ver `lib/timeline/pendiente-de-subir.ts`. */
   const [publicadas, setPublicadas] = useState<
-    Array<{ kind: string; party: string; title: string; weeksImpact: number | null; estado?: string | null }>
+    Array<{ kind: string; party: string; title: string; weeksImpact: number | null; detail?: string | null; estado?: string | null }>
   >([]);
   // Cambió una particularidad VISIBLE (visibilidad/contenido/borrado) desde la última publicación
   // → la barra "Subir" avisa que hay algo para re-publicar (lo ve el cliente recién al «Subir»).
@@ -546,6 +551,24 @@ export default function CronogramaCanvas({
   const canRegenerateTimeline = me?.permissions?.sections?.cronograma?.regenerate === true;
   const canGenerateTimeline = me?.permissions?.sections?.cronograma?.generate === true;
   const [lastEditedAt, setLastEditedAt] = useState<string | null>(null);
+  /* ¿El cliente ve la versión al día? (7 dic 2026) Lo decide el SERVIDOR comparando el contenido: la foto publicada
+     contra lo que congelaría «Publicar» ahora (lib/timeline/cambios-sin-publicar.ts). Antes la barra comparaba
+     `lastEditedByHuman` contra la fecha de publicación, y esa fecha la estampan solo algunos caminos: el estado de una
+     tarea, el avance, una particularidad… cambiaban lo que vería el cliente sin que apareciera «Publicar» (un cliente
+     recibió un cronograma viejo). Llega con el GET y se vuelve a pedir después de cada guardado de esta pantalla.
+     `publicacionPedida`/`publicacionAplicada` ordenan las respuestas: una vieja (una recarga que salió antes de un
+     guardado) no pisa a una más nueva. */
+  const [publicacion, setPublicacion] = useState<PublicacionDelCronograma | null>(null);
+  const [revisandoPublicacion, setRevisandoPublicacion] = useState(false);
+  const publicacionPedida = useRef(0);
+  const publicacionAplicada = useRef(0);
+  /** `p` undefined = la respuesta falló: no cambia lo que se sabe, pero deja de esperar. */
+  const aplicarPublicacion = useCallback((n: number, p: PublicacionDelCronograma | null | undefined) => {
+    if (n < publicacionAplicada.current) return;
+    publicacionAplicada.current = n;
+    if (p !== undefined) setPublicacion(p);
+    setRevisandoPublicacion(n < publicacionPedida.current);
+  }, []);
   /* «Lo que ve el cliente» (2026-11-27): la página del cronograma tal como la verá al «Subir», editable encima (título,
      logo, bienvenida, qué se muestra). El Gantt del equipo sigue montado por detrás (oculto): volver no lo reabre de cero. */
   const [verComoCliente, setVerComoCliente] = useState(false);
@@ -902,6 +925,7 @@ export default function CronogramaCanvas({
     // mantiene el contenido en pantalla y solo marca `refreshing`.
     if (loadedOnceRef.current) setRefreshing(true);
     else setLoading(true);
+    const nPublicacion = ++publicacionPedida.current;
     try {
       const res = await fetch(`/api/projects/${projectId}/timeline`);
       if (!res.ok) {
@@ -934,10 +958,11 @@ export default function CronogramaCanvas({
         setSummary((data.summary as ProjectSummary | null) ?? null);
         setPublicadas(
           (data.publicadas as Array<{
-            kind: string; party: string; title: string; weeksImpact: number | null; estado?: string | null;
+            kind: string; party: string; title: string; weeksImpact: number | null; detail?: string | null; estado?: string | null;
           }>) ?? [],
         );
         setLastEditedAt(data.lastEditedByHuman ?? null);
+        aplicarPublicacion(nPublicacion, (data.publicacion as PublicacionDelCronograma | undefined) ?? null);
         // La propuesta guardada (del handoff, de «Regenerar todo», del chat…): se revisa en la barra de
         // arriba del Gantt. La que ya está en pantalla no se pisa acá (prev tiene prioridad): la
         // reemplazan `refrescarPropuesta` y `traerPropuestaPendiente`, que comparan token y versión.
@@ -996,16 +1021,32 @@ export default function CronogramaCanvas({
         setSummary(null);
         setPublicadas([]);
         setLastEditedAt(null);
+        aplicarPublicacion(nPublicacion, null);
       }
       setError(null);
     } catch (e) {
+      aplicarPublicacion(nPublicacion, undefined);
       setError(e instanceof Error && e.message ? e.message : "No se pudo cargar el cronograma.");
     }
     setLoading(false);
     setRefreshing(false);
     loadedOnceRef.current = true;
     setDirty(false);
-  }, [projectId]);
+  }, [projectId, aplicarPublicacion]);
+
+  /** Vuelve a preguntar si el cliente ve la versión al día. Después de cada escritura de esta pantalla que no recarga
+   *  el cronograma ni trae la respuesta (el estado de una tarea, una particularidad, la página del cliente): el
+   *  autoguardado no la usa, su PUT ya la devuelve. */
+  const refrescarPublicacion = useCallback(async () => {
+    const n = ++publicacionPedida.current;
+    setRevisandoPublicacion(true);
+    try {
+      const r = await fetch(`/api/projects/${projectId}/timeline/publicacion`);
+      aplicarPublicacion(n, r.ok ? ((await r.json()) as PublicacionDelCronograma) : undefined);
+    } catch {
+      aplicarPublicacion(n, undefined);
+    }
+  }, [projectId, aplicarPublicacion]);
 
   useEffect(() => {
     load();
@@ -1140,8 +1181,8 @@ export default function CronogramaCanvas({
 
   /* Acá vivía un efecto que en CADA montaje le pegaba a `/timeline/publish-suggestion` solo para
      decidir si mostrar la fila "hay cambios que el cliente no vio". Se fue con esa fila: publicar
-     es conversación de la barra amarilla (`PublishBar`, arriba), que ya lo sabe comparando
-     `lastEditedByHuman` contra `timelinePublishedAt` sin pedirle nada al servidor.
+     es conversación de la barra de arriba (`PublishBar`), que lo sabe por `publicacion`: llega con el
+     GET del cronograma (comparando el CONTENIDO, desde el 7 dic 2026) y se refresca tras cada guardado.
      No es solo limpieza: ese endpoint corre `readClientTimeline` entero —arma el snapshot externo
      completo— y era el único bloqueante real para resolver las acciones de 13-17 proyectos de una,
      que es lo que necesita la bandeja del CSE. El endpoint sigue existiendo y se llama cuando
@@ -1186,19 +1227,12 @@ export default function CronogramaCanvas({
   }, [projectId]);
 
   // ── Publicar / actualizar / ocultar el cronograma para el cliente ──────────────
-  // Publicar (o "Actualizar publicación") siempre confirma el detalle de paso
-  // (confirm-detail) para que las tareas crucen al cliente — re-publicar destraba
-  // el caso en que detailConfirmedAt quedó en null y el cronograma seguía publicado.
+  // Publicar confirma el detalle (las tareas) junto con la foto: lo hace el servidor
+  // (publish-timeline, 7 dic 2026), para todas las pantallas que publican.
   const publishTimeline = async (publish: boolean, reason?: string) => {
     setPublishWorking(true);
     setError(null);
     try {
-      // Confirmar el detalle ANTES de publicar: el snapshot client-safe se arma
-      // dentro de publish-timeline (POST) y debe incluir las tareas (gated por
-      // detailConfirmedAt). Re-publicar también destraba detailConfirmedAt=null.
-      if (publish) {
-        await fetch(`/api/projects/${projectId}/timeline/confirm-detail`, { method: "POST" }).catch(() => {});
-      }
       const res = await fetch(`/api/projects/${projectId}/publish-timeline`, {
         method: publish ? "POST" : "DELETE",
         ...(publish
@@ -1527,6 +1561,8 @@ export default function CronogramaCanvas({
   };
   const guardarAhora = async () => {
     const seq = editSeq.current;
+    // La respuesta del PUT trae `publicacion` (es el GET del cronograma): la línea de arriba no la vuelve a pedir.
+    const nPublicacion = ++publicacionPedida.current;
     // T5: lo que la persona borró a mano y esta foto ya no tiene (si lo deshizo, está en la foto y no viaja).
     const borradas = borradasAMano(borradasRef.current, phases);
     setSaving(true);
@@ -1554,6 +1590,7 @@ export default function CronogramaCanvas({
         setOfrecerRecarga(tras.ofrecerRecarga);
         if (tras.bloquear) guardadoBloqueadoRef.current = true;
         lastFailedSeqRef.current = seq; // no reintentar hasta una edición nueva
+        aplicarPublicacion(nPublicacion, undefined);
         setSaving(false);
         return;
       }
@@ -1599,10 +1636,12 @@ export default function CronogramaCanvas({
         // (evita duplicar ítems sin id en el próximo guardado). dirty queda true → re-guarda.
         setPhases((cur) => mergeServerIds(adoptarIdsRecreados(cur, recreadas), data.phases ?? []));
       }
-      // El PUT setea lastEditedByHuman = now → reflejarlo para que aparezca "Subir al cliente".
+      // El PUT setea lastEditedByHuman = now (lo usa la barra solo si no llegó `publicacion`).
       setLastEditedAt(new Date().toISOString());
       setGuardadoDelGantt(String(seq));
+      aplicarPublicacion(nPublicacion, (data.publicacion as PublicacionDelCronograma | undefined) ?? undefined);
     } catch {
+      aplicarPublicacion(nPublicacion, undefined);
       const tras = trasUnGuardadoFallido(null, null);
       setError(tras.mensaje);
       setOfrecerRecarga(tras.ofrecerRecarga);
@@ -3283,6 +3322,8 @@ export default function CronogramaCanvas({
         setParticularidades(prev); // revertir
         const d = await res.json().catch(() => ({}));
         toast.error(d?.error ?? "No se pudo cambiar la visibilidad.");
+      } else {
+        void refrescarPublicacion();
       }
     } catch {
       setParticularidades(prev);
@@ -3348,6 +3389,7 @@ export default function CronogramaCanvas({
         toast.error(d?.error ?? "No se pudo cambiar el estado de la desviación.");
       } else {
         toast.success(accion === "cerrar" ? "Desviación resuelta." : "Desviación reabierta.");
+        void refrescarPublicacion();
       }
     } catch {
       setParticularidades(prev);
@@ -3375,6 +3417,7 @@ export default function CronogramaCanvas({
       const created = await res.json();
       setParticularidades((ps) => [created, ...ps]);
       if (created.visibleExternal) setParticularidadesDirty(true);
+      void refrescarPublicacion();
       setCreatingParticularidad(false);
       toast.success("Aviso creado.");
     } catch {
@@ -3401,6 +3444,7 @@ export default function CronogramaCanvas({
       const updated = await res.json();
       setParticularidades((ps) => ps.map((p) => (p.id === id ? { ...p, ...updated } : p)));
       if (before?.visibleExternal || patch.visibleExternal) setParticularidadesDirty(true);
+      void refrescarPublicacion();
       setEditingParticularidadId(null);
       toast.success("Particularidad actualizada.");
     } catch {
@@ -3422,6 +3466,7 @@ export default function CronogramaCanvas({
       }
       setParticularidades((ps) => ps.filter((p) => p.id !== id));
       if (before?.visibleExternal) setParticularidadesDirty(true);
+      void refrescarPublicacion();
       setEditingParticularidadId(null);
       toast.success("Particularidad eliminada.");
     } catch {
@@ -3533,8 +3578,13 @@ export default function CronogramaCanvas({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: next }),
       });
-      if (!res.ok) await load();
-      else if (next === "DONE") {
+      if (!res.ok) {
+        await load();
+        return;
+      }
+      // El estado de una tarea no estampa `lastEditedByHuman`, pero el cliente lo ve: la línea de arriba se relee.
+      void refrescarPublicacion();
+      if (next === "DONE") {
         const cuerpo = (await res.json().catch(() => null)) as { preguntasDeTiempo?: PreguntaParaResponder[] } | null;
         const p = cuerpo?.preguntasDeTiempo?.[0];
         if (p) setPreguntaDeTarea(p);
@@ -3775,6 +3825,43 @@ export default function CronogramaCanvas({
     }
   };
 
+  const publicarDesdeLaBarra = () => {
+    setError(null);
+    // #3 — Primera publicación: SIN modal de motivo. Reason vacío → el endpoint usa su
+    // default genérico ("Publicación al cliente"), que el panel ya muestra como "sin
+    // motivo". Republicaciones (ya publicado antes) SÍ piden el motivo del cambio.
+    if (!hasPublishedOnce) void publishTimeline(true, "");
+    else void openPublishModal();
+  };
+  /* «Más › Publicar ahora» (ProjectCanvasPanel): publicar aunque la línea diga «al día», para casos raros (el cliente
+     dice que no ve algo). Hace lo mismo que el botón de la barra. El 0 inicial no publica. */
+  /* Antes de publicar espera a que lo editado quede en la base (`esperarQueSeGuarde`, como «Regenerar todo»): la
+     foto se arma con lo guardado, y sin esperar se publicaba lo de antes y la recarga borraba la edición en pantalla.
+     Un pedido que llega mientras el cronograma carga se atiende al terminar de cargar. */
+  const ultimoPedidoDePublicar = useRef(pedidoDePublicar);
+  useEffect(() => {
+    if (pedidoDePublicar === ultimoPedidoDePublicar.current || loading) return;
+    ultimoPedidoDePublicar.current = pedidoDePublicar;
+    if (!canEdit) {
+      toast.error("No tienes permiso para publicar el cronograma.");
+      return;
+    }
+    if (phases.length === 0) {
+      toast.error("El cronograma no tiene fases todavía: no se puede publicar vacío.");
+      return;
+    }
+    if (publishWorking) return;
+    void (async () => {
+      const motivo = await esperarQueSeGuarde();
+      if (motivo) {
+        toast.error(`No se publicó: ${motivo}`);
+        return;
+      }
+      publicarDesdeLaBarra();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo el pedido (o el fin de la carga) dispara
+  }, [pedidoDePublicar, loading]);
+
   // Cáscara del Gantt a ancho completo (el skeleton viejo tenía `max-w-3xl`, así que la
   // página además saltaba en ancho al resolver).
   if (loading) return <CronogramaSkeleton />;
@@ -3822,16 +3909,15 @@ export default function CronogramaCanvas({
      cambiaban, y el corrimiento del cierre). Se retiró con el botón: lo que el chat acuerda se lee en su
      lista numerada, con el corrimiento («LAS FECHAS SE DICEN SIEMPRE», lib/asistente/turno.ts). */
 
-  // ¿Hay cambios guardados sin subir? Hay cronograma y: nunca se subió, O se editó
-  // (lastEditedByHuman) después de la última subida. Cualquiera de los dos → el
-  // cliente todavía no ve el estado guardado → CTA "Subir al cliente".
-  const hasUnpublishedChanges = !!(
+  /* ¿El cliente no ve lo guardado? Lo dice `publicacion` (el servidor compara el CONTENIDO publicado contra lo que se
+     publicaría ahora; 7 dic 2026). Solo si no llegó (una respuesta que falló) queda la regla de fechas de antes: nunca
+     se publicó, se editó (`lastEditedByHuman`) después, o cambió una particularidad visible en esta pantalla. */
+  const hasUnpublishedChanges =
     phases.length > 0 &&
-    (!publishedAt || (lastEditedAt && new Date(lastEditedAt) > new Date(publishedAt)) ||
-      // Cambiar la visibilidad de una particularidad NO toca lastEditedByHuman (no es edición
-      // estructural), pero sí requiere re-Subir para que el cliente lo vea → cuenta como "sin subir".
-      particularidadesDirty)
-  );
+    (publicacion
+      ? publicacion.estado !== "al-dia"
+      : !publishedAt || (!!lastEditedAt && new Date(lastEditedAt) > new Date(publishedAt)) || particularidadesDirty);
+  const lineaDePublicacion = publicacion ? lineaDeLaPublicacion(publicacion, hydratedNow) : null;
   // Para la barra: si hay ediciones sin guardar pero el cronograma está inválido,
   // mostramos el motivo (el auto-guardado espera a que se completen los campos).
   const validationMsg = phases.length > 0 ? validateLocal() : null;
@@ -4089,31 +4175,28 @@ export default function CronogramaCanvas({
         </p>
       )}
 
-      {/* Barra ÚNICA de guardar/subir — mismo diseño que en el kickoff. El guardado
-          es AUTOMÁTICO (interno): "Guardando…" → "Cambios guardados". "Subir al cliente"
-          es el único paso que publica el snapshot al cliente (también el primer publish).
+      {/* Barra ÚNICA de guardar/publicar — mismo diseño que en el kickoff. El guardado es AUTOMÁTICO
+          (interno): "Guardando…". «Publicar» es el único paso que congela la foto que ve el cliente.
+          SIEMPRE a la vista (7 dic 2026): dice qué ve el cliente («la versión al día», «una versión de
+          hace N días: hay cambios sin publicar» con qué cambió, «todavía no se publicó»), decidido por el
+          contenido en el servidor (`publicacion`). Mientras relee después de guardar dice "Guardando…":
+          un «al día» de antes del guardado no se muestra.
           ⭐ Con una propuesta de fases abierta queda LIBRE, con aviso (respuesta 4 de Elías,
           2026-09-24): antes se escondía, y el CSE no podía subir un avance porque había una
           sugerencia sin decidir. */}
       {canEdit && phases.length > 0 && (
         <PublishBar
-          hideWhenClean
-          saving={saving || (dirty && validationMsg === null)}
+          saving={saving || (dirty && validationMsg === null) || revisandoPublicacion}
           hint={dirty && validationMsg !== null ? validationMsg : undefined}
           unpublished={!dirty && hasUnpublishedChanges}
-          onPublish={() => {
-            setError(null);
-            // #3 — Primera publicación: SIN modal de motivo. Reason vacío → el endpoint usa su
-            // default genérico ("Publicación al cliente"), que el panel ya muestra como "sin
-            // motivo". Republicaciones (ya publicado antes) SÍ piden el motivo del cambio.
-            if (!hasPublishedOnce) { void publishTimeline(true, ""); }
-            else { void openPublishModal(); }
-          }}
+          onPublish={publicarDesdeLaBarra}
           publishing={publishWorking}
+          pendingChip={lineaDePublicacion ? "Sin publicar" : "Guardado"}
+          detail={lineaDePublicacion?.detalle ?? null}
+          cleanMessage={lineaDePublicacion?.mensaje ?? "El cliente ve la versión al día."}
           savedMessage={
-            hayBorrador
-              ? `Cambios guardados — el cliente todavía no los ve. ${AVISO_SUBIR_CON_PROPUESTA}`
-              : "Cambios guardados — el cliente todavía no los ve."
+            (lineaDePublicacion?.mensaje ?? "Cambios guardados — el cliente todavía no los ve.") +
+            (hayBorrador ? ` ${AVISO_SUBIR_CON_PROPUESTA}` : "")
           }
         />
       )}
@@ -4558,7 +4641,10 @@ export default function CronogramaCanvas({
               url={`/api/projects/${projectId}/timeline/pagina-del-cliente`}
               puedeEditar={canEdit}
               // Guardar enciende «Subir al cliente», como cualquier cambio del cronograma (el servidor marcó la edición).
-              onGuardado={() => setLastEditedAt(new Date().toISOString())}
+              onGuardado={() => {
+                setLastEditedAt(new Date().toISOString());
+                void refrescarPublicacion();
+              }}
               /* Si el cronograma termina de guardarse con la vista abierta (se cambió algo y se apretó enseguida), la
                  vista se relee: si no, mostraría fechas de antes del guardado. */
               recargarCon={saving ? null : guardadoDelGantt}

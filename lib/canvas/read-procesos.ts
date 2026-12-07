@@ -35,7 +35,9 @@ async function leerBloquesDeProcesos(clientId: string, opts: { onlyConfirmed?: b
       ...(opts.onlyConfirmed ? { status: "CONFIRMED" } : {}),
       section: { key: "procesos", canvas: canvasOfNested("client-info", { projectId: strategy.id }) },
     },
-    orderBy: { order: "asc" },
+    // El id desempata (7 dic 2026): con el mismo `order` el orden lo decidía la base, y la foto del kickoff que se
+    // compara para «cambios sin subir» podía salir distinta sin que nadie tocara nada.
+    orderBy: [{ order: "asc" }, { id: "asc" }],
     select: { id: true, content: true, data: true, status: true },
   });
 }

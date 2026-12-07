@@ -14,6 +14,9 @@
  *                     "Subir al cliente".
  *   4. (al día)     → oculto con hideWhenClean, o un verde sutil.
  *
+ * El cronograma la deja SIEMPRE a la vista (7 dic 2026): dice qué ve el cliente comparando el contenido
+ * (lib/timeline/cambios-sin-publicar.ts), con `pendingChip` y una línea de `detail` (qué cambió).
+ *
  * Presentacional puro. Estilos inline (no Tailwind) para verse IGUAL en el landing
  * claro del kickoff y el panel oscuro del cronograma, sin depender del tema.
  */
@@ -35,6 +38,10 @@ interface PublishBarProps {
   cleanMessage?: string;
   /** No renderizar nada cuando todo está al día. */
   hideWhenClean?: boolean;
+  /** Rótulo del chip cuando hay algo por publicar (default «Guardado»). */
+  pendingChip?: string;
+  /** Una segunda línea, más chica, bajo el mensaje de «por publicar» (p.ej. qué cambió). */
+  detail?: string | null;
   /** Pegar arriba del contenedor con scroll (páginas largas, p.ej. el kickoff). */
   sticky?: boolean;
 }
@@ -87,6 +94,8 @@ export default function PublishBar({
   cleanMessage = "El cliente ve la última versión.",
   hideWhenClean = false,
   sticky = false,
+  pendingChip = "Guardado",
+  detail = null,
 }: PublishBarProps) {
   const view: View = saving ? "saving" : hint ? "hint" : unpublished ? "unpublished" : "clean";
   if (view === "clean" && hideWhenClean) return null;
@@ -138,8 +147,11 @@ export default function PublishBar({
   // unpublished
   return (
     <div style={container}>
-      <span style={CHIP}><IconCheck className="w-3 h-3" />Guardado</span>
-      <span style={{ flex: 1 }}>{savedMessage}</span>
+      <span style={CHIP}>{pendingChip === "Guardado" && <IconCheck className="w-3 h-3" />}{pendingChip}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        {savedMessage}
+        {detail && <span style={{ display: "block", fontSize: 12, opacity: 0.85, marginTop: 2 }}>{detail}</span>}
+      </span>
       <button data-recorrido="publicar"
         onClick={onPublish}
         disabled={publishing}

@@ -12,6 +12,7 @@ import { prisma } from "@/lib/db/prisma";
 import { readClientTimeline } from "@/lib/external/timeline-view";
 import { suggestPublishReason } from "@/lib/timeline/publish-diff";
 import type { ExternalTimelineData } from "@/lib/external/timeline-view-types";
+import { normalizePublishedTimeline } from "@/lib/external/snapshot-normalize";
 
 export async function GET(
   _req: NextRequest,
@@ -25,11 +26,12 @@ export async function GET(
     where: { projectId },
     select: { publishedSnapshot: true },
   });
-  const prev = (tl?.publishedSnapshot as unknown as ExternalTimelineData | null) ?? null;
+  const prev = tl?.publishedSnapshot ? (normalizePublishedTimeline(tl.publishedSnapshot) as unknown as ExternalTimelineData) : null;
 
   let suggestion = "";
   try {
-    const next = await readClientTimeline(projectId);
+    // Como lo congela «Publicar» (con el detalle confirmado): la frase describe lo que el cliente va a ver.
+    const next = await readClientTimeline(projectId, { comoAlPublicar: true });
     suggestion = suggestPublishReason(prev, next);
   } catch {
     // best-effort: sin sugerencia si la lectura falla (el modal abre con el textarea vacío).

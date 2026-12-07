@@ -24,8 +24,12 @@ import { canvasOf } from "@/lib/pieces/canvas-query";
 import { readClientTimeline } from "@/lib/external/timeline-view";
 import { cronogramaParaLaFila } from "@/lib/kickoff/datos-de-la-portada";
 
-/** Devuelve la fecha del snapshot, o null si el proyecto no tiene canvas de Kickoff. */
-export async function freezeKickoffSnapshot(projectId: string, porEmail: string | null = null): Promise<Date | null> {
+/** La foto que congelaría «Subir» ahora, SIN escribir nada. null si el proyecto no tiene canvas de Kickoff.
+ *  La usan el congelado (abajo) y la barra del kickoff, que compara esto contra la foto publicada para decir si hay
+ *  cambios sin subir (lib/canvas/kickoff-foto.ts, 7 dic 2026): una sola función arma lo que se compara y lo que se sube. */
+export async function armarFotoDelKickoff(
+  projectId: string,
+): Promise<{ canvasId: string; foto: { sections: unknown[]; procesos: unknown[]; portada: unknown } } | null> {
   const [project, canvas] = await Promise.all([
     prisma.project.findUnique({ where: { id: projectId }, select: { clientId: true } }),
     prisma.projectCanvas.findFirst({ where: { projectId, ...canvasOf("kickoff") }, select: { id: true } }),
@@ -35,7 +39,8 @@ export async function freezeKickoffSnapshot(projectId: string, porEmail: string 
   const [sections, procesos, cronograma] = await Promise.all([
     prisma.canvasSection.findMany({
       where: { canvasId: canvas.id },
-      orderBy: { order: "asc" },
+      // El id desempata: con el mismo `order` el orden lo decidía la base, y la barra veía cambios que nadie hizo.
+      orderBy: [{ order: "asc" }, { id: "asc" }],
       select: {
         id: true,
         key: true,
@@ -45,7 +50,7 @@ export async function freezeKickoffSnapshot(projectId: string, porEmail: string 
         order: true,
         blocks: {
           where: { status: "CONFIRMED" },
-          orderBy: { order: "asc" },
+          orderBy: [{ order: "asc" }, { id: "asc" }],
           select: { id: true, blockType: true, content: true, data: true },
         },
       },
@@ -54,16 +59,23 @@ export async function freezeKickoffSnapshot(projectId: string, porEmail: string 
     readClientTimeline(projectId),
   ]);
   const portada = cronogramaParaLaFila(cronograma);
+  return { canvasId: canvas.id, foto: { sections, procesos, portada } };
+}
+
+/** Devuelve la fecha del snapshot, o null si el proyecto no tiene canvas de Kickoff. */
+export async function freezeKickoffSnapshot(projectId: string, porEmail: string | null = null): Promise<Date | null> {
+  const armada = await armarFotoDelKickoff(projectId);
+  if (!armada) return null;
 
   const snapshotAt = new Date();
   await prisma.projectCanvas.update({
-    where: { id: canvas.id },
+    where: { id: armada.canvasId },
     data: {
-      publishedSnapshot: { sections, procesos, portada } as unknown as Prisma.InputJsonValue,
+      publishedSnapshot: armada.foto as unknown as Prisma.InputJsonValue,
       publishedSnapshotAt: snapshotAt,
     },
   });
   // El historial de versiones (21 nov): lo que se le acaba de subir al cliente. Nunca lanza.
-  await guardarVersionPublicada(canvas.id, porEmail);
+  await guardarVersionPublicada(armada.canvasId, porEmail);
   return snapshotAt;
 }

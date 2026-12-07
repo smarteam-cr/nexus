@@ -16,7 +16,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { guardAccessToProject, guardPublicacionDeProyecto } from "@/lib/auth/api-guards";
+import { guardAccessToProject, guardCapability, guardPublicacionDeProyecto } from "@/lib/auth/api-guards";
 import { prisma } from "@/lib/db/prisma";
 import { freezeBaseline } from "@/lib/timeline/baseline";
 import { readClientTimeline } from "@/lib/external/timeline-view";
@@ -61,7 +61,7 @@ export async function POST(
   // sino el cliente vería una superficie vacía con badge "publicado".
   const tl = await prisma.projectTimeline.findUnique({
     where: { projectId },
-    select: { id: true, anchorStartDate: true, _count: { select: { phases: true } } },
+    select: { id: true, anchorStartDate: true, detailConfirmedAt: true, _count: { select: { phases: true } } },
   });
   if (!tl || tl._count.phases === 0) {
     return NextResponse.json(
@@ -80,12 +80,22 @@ export async function POST(
     );
   }
 
+  /* Publicar = el cronograma COMPLETO: confirma el detalle (las tareas) junto con la foto. Lo hacían las pantallas
+     antes de llamar acá, y no todas: el panel «Acceso» confirmaba DESPUÉS de publicar y el kickoff no confirmaba, así
+     que la foto quedaba sin tareas aunque el cronograma las tuviera (7 dic 2026: Secure Title, Areya, Plastimex…).
+     Hacerlo acá deja un solo lugar y vuelve exacta la comparación de «¿el cliente ve la versión al día?», que mide
+     contra lo que congela este POST (lib/timeline/cambios-sin-publicar.ts).
+     Confirmar es de quien puede editar el cronograma: la misma vara que «Confirmar detalle» (guardTimelineEdit). Sin
+     ella, la foto sale como antes, sin las tareas sin confirmar. Se escribe con la foto, no antes: si armarla falla,
+     el detalle no queda confirmado. */
+  const confirmarAhora = !tl.detailConfirmedAt && !((await guardCapability("editTimeline")) instanceof NextResponse);
+
   // D.3 staging — preparar el SNAPSHOT client-safe ANTES de publicar: es lo ÚNICO que
   // verá el cliente (la lectura externa ya no cae a vivo). Si falla, NO publicamos
   // (fail-closed): mejor un error claro que publicar sin congelar y reabrir el leak.
   let snapshot: Awaited<ReturnType<typeof readClientTimeline>>;
   try {
-    snapshot = await readClientTimeline(projectId);
+    snapshot = await readClientTimeline(projectId, { comoAlPublicar: confirmarAhora });
   } catch (e) {
     console.error(
       "[publish-timeline] no se pudo preparar el snapshot (no se publica):",
@@ -116,7 +126,10 @@ export async function POST(
   // Orden: snapshot primero → publicado ⟹ snapshot existe siempre.
   await prisma.projectTimeline.update({
     where: { projectId },
-    data: { publishedSnapshot: snapshot as unknown as Prisma.InputJsonValue },
+    data: {
+      publishedSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+      ...(confirmarAhora ? { detailConfirmedAt: new Date() } : {}),
+    },
   });
   const updated = await prisma.project.update({
     where: { id: projectId },

@@ -89,7 +89,8 @@ Decisiones ya tomadas, con el porqué. Si vas a cambiar una, primero entendé po
   cronograma EMBEBIDO en el Kickoff NO los muestra (prop `TimelineSection.showProgress`).
   *Frescura:* **gated** — se refrescan al "Subir al cliente" (ahí se re-congela el
   `publishedSnapshot` vía `readClientTimeline`); el flujo de avance interno (`progress/apply`)
-  NO toca el snapshot. *SUSPENDED sigue oculto* (tarea descartada del plan). *No sensible:*
+  NO toca el snapshot (la barra del cronograma sí dice que quedó atrás: compara el contenido, ver «“Publicar” del cronograma por contenido», 2026-12-07).
+  *SUSPENDED sigue oculto* (tarea descartada del plan). *No sensible:*
   estado y responsable no lo son; `notes`/`source`/`needsValidation` de tarea siguen internos.
 - **Particularidades = desviaciones CURADAS con atribución (modelo `Particularidad`, NO
   `TimelineChange`).** *Por qué:* los gerentes del cliente veían el cronograma moverse pero no
@@ -161,7 +162,8 @@ Decisiones ya tomadas, con el porqué. Si vas a cambiar una, primero entendé po
   *Por qué:* `detailConfirmedAt` (gate que deja cruzar las tareas por semana) se seteaba SOLO como
   efecto secundario oculto de publicar; proyectos activos generaban el detalle y no lo confirmaban
   porque nunca publicaban. Ahora el CSE valida el detalle sin verse obligado a publicar (dos
-  decisiones distintas); "Subir" lo sigue confirmando como red de seguridad idempotente.
+  decisiones distintas); "Subir" lo sigue confirmando como red de seguridad idempotente: desde el 2026-12-07, en
+  la misma escritura que congela la foto y solo si quien publica tiene `editTimeline` (ver «“Publicar” del cronograma por contenido», 2026-12-07).
 
 ## Cobranza
 - **Frontera: Nexus = capa de CONTROL de cobros** ("¿a quién le toca cobrar y cómo va?"):
@@ -18486,8 +18488,8 @@ las pinta el mismo `TimelineLanding` → `TimelineSection`. Diseño: https://cla
   `lib/external/pagina-del-cliente.ts`): título (vacío = sin título), nombre de la cuenta, logo, bienvenida, y si se
   muestran las atrasadas, quién hace cada tarea y el resumen. *Por qué ahí:* un cronograma es de un proyecto o de un plan,
   así que la misma columna sirve a las dos páginas. **Se congela en la foto** (sale del chokepoint `readClientTimeline`):
-  cambiarla es un cambio sin publicar, como mover una fase (el plan lo compara en `hayCambiosSinPublicar`; el proyecto
-  marca `lastEditedByHuman`). Lo ausente es «como siempre»: una foto vieja y una nueva sin tocar son iguales.
+  cambiarla es un cambio sin publicar, como mover una fase (el plan y, desde el 2026-12-07, el proyecto comparan la foto
+  con `hayCambiosSinPublicar`). Lo ausente es «como siempre»: una foto vieja y una nueva sin tocar son iguales.
 - **Se edita sobre la página misma** (opción B de Elías): en el plan general y en el cronograma de cada proyecto, «Lo que
   ve el cliente» muestra la página tal como saldrá (el mismo chokepoint que la foto) y se escribe encima. La opción A (una
   ventana con campos al lado) se descartó.
@@ -18496,8 +18498,8 @@ las pinta el mismo `TimelineLanding` → `TimelineSection`. Diseño: https://cla
 - **Lo que se guarda va en fila** (la vista de adentro manda la página entera, un guardado detrás del otro): dos cambios
   seguidos mandados a la vez podían llegar al revés y dejar guardado el viejo. La validación (zod) vive aparte
   (`pagina-del-cliente-schema.ts`): las pantallas no la cargan (C-24). En un proyecto, guardar lo mismo que ya estaba no
-  enciende «Subir al cliente»; un ida y vuelta (apagar y volver a prender) sí, porque su aviso es «editado después de
-  subir» y no compara la foto.
+  enciende «Subir al cliente», y un ida y vuelta (apagar y volver a prender) tampoco desde el 2026-12-07: la barra
+  compara la foto, no la fecha (ver «“Publicar” del cronograma por contenido», 2026-12-07).
 
 ## La parte de arriba del Diagnóstico de rendimiento: la misma información, ordenada por el trabajo (2026-11-27)
 
@@ -19384,3 +19386,48 @@ como están y conviven.
   si un documento trae scripts, `subir_documento` dice cuáles no corren y cómo pasarlos al kit («usa data-tab en lugar de
   tu script de pestañas»), para que el Claude de la persona lo arregle y lo vuelva a subir como versión nueva. Los
   scripts de una plantilla siguen corriendo por su huella, por si una los necesita.
+
+## «Publicar» del cronograma por contenido: el cliente ve la versión al día (2026-12-07)
+
+Un cliente recibió un cronograma viejo y en la pantalla no aparecía «Publicar» (captura de Cúprica, 7 dic). Medido ese día
+en producción con `scripts/cronogramas-sin-publicar.ts` (solo lectura): de 35 cronogramas publicados, 20 no eran lo que el
+cliente vería si se publicaba, y 7 escondían el botón. No se republicó ninguno: lo decide quien lleva la cuenta.
+
+- **Hay cambios sin publicar cuando lo que congelaría «Publicar» hoy se ve distinto de la foto publicada**
+  (`lib/timeline/cambios-sin-publicar.ts`), no cuando `lastEditedByHuman` es posterior a `timelinePublishedAt`. *Por qué:*
+  esa fecha la estampan pocos caminos. No la estampaban la casilla de estado de una tarea (también desde Tareas y el
+  portal), «Re-chequear avance», las particularidades (crear, editar, borrar, cerrar, resolver, aplicar el borrador,
+  convertir en tarea), confirmar el detalle, las tareas del plan general, reanclar al kickoff ni la creación desde
+  /analyze. Comparar el contenido cubre a todos, también a los que vengan. La fecha queda de respaldo mientras no llega la
+  respuesta del servidor.
+- **La foto y la comparación salen de la misma proyección** (`proyectarCronogramaParaElCliente` y sus `SELECT_*`,
+  `lib/external/cronograma-para-el-cliente.ts`): lo que cruza al cliente se decide en un solo lugar. La forma comparable
+  ignora lo que el cliente ve igual: el orden de las claves del JSONB, la hora del arranque (cuenta el día), el orden de
+  las tareas dentro de una misma semana (hay fotos congeladas con empates de `order`), una fase sin la lista de tareas
+  contra una con la lista vacía, el `estado` ausente de una particularidad vieja (es abierta) y los ids de las fases (un
+  Ctrl+Z recrea la fase con otro id; las particularidades se atan a su fase por la posición).
+- **La línea de estado se ve siempre arriba del cronograma**: «El cliente ve la versión al día.»; «El cliente ve una
+  versión de hace N días: hay cambios sin publicar.» con «Publicar» y una línea de qué cambió; o «Todavía no se publicó:
+  el cliente no ve este cronograma.» con «Publicar». La línea de qué cambió es `suggestPublishReason`, que desde este día
+  también nombra el estado, el responsable, la duración y el tipo de las tareas, el nombre, las semanas, las notas y las
+  sesiones de las fases, las particularidades actualizadas y el encabezado de la página.
+- **El servidor decide**: el GET del cronograma trae `publicacion`, el PUT del autoguardado también, y después de un
+  guardado que no pasa por el PUT (el estado de una tarea, una particularidad, la página) la pantalla relee
+  `GET /api/projects/[projectId]/timeline/publicacion` (con `guardAccessToProject`). Un contador descarta la respuesta que
+  llega después de una más nueva.
+- **«Más › Publicar ahora»**, para quien tiene `editTimeline`: espera el autoguardado en curso y publica, aunque la línea
+  diga «al día».
+- **Publicar confirma el detalle en la misma escritura que congela la foto** (`publish-timeline`, solo con `editTimeline`).
+  *Por qué:* el panel de Acceso confirmaba el detalle DESPUÉS de publicar y el kickoff no lo confirmaba: la foto salía sin
+  tareas aunque el cronograma las tuviera (Secure Title, Areya, Plastimex, Euro Stone). Confirmar antes, en otra
+  escritura, dejaba el detalle confirmado si la foto fallaba. La vista previa de la página del cliente lee igual
+  (`comoAlPublicar`).
+- **El kickoff usa la misma regla** (`kickoffSinSubir`, `lib/canvas/kickoff-foto.ts`): la foto publicada contra la que
+  congelaría «Subir» (`armarFotoDelKickoff`), vistas con la regla de la página del cliente (`kickoffParaElCliente`,
+  `lib/external/kickoff-para-el-cliente.ts`: sin lo oculto, sin la comparación de la prosa si su sección tiene
+  contenido). La fila de la portada cuenta solo si el cronograma no se ve dentro del kickoff, por día, y vacía es
+  ninguna. Sin foto, o si no se pudo armar la de hoy, vuelve a la regla de fechas. «El cronograma que ve el cliente quedó
+  atrás» también sale del contenido. Secciones, bloques y procesos se leen con desempate por `id`, para que dos lecturas
+  iguales den la misma foto.
+- *Lo que sigue por fecha:* el conector de Claude usa esta regla para el cronograma y el kickoff; los demás documentos
+  todavía dicen «cambios sin publicar» por la fecha de edición.

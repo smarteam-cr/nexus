@@ -23,6 +23,9 @@ import { modeloDisponible } from "@/lib/db/esquema";
 import { loadCanvasContext, loadTimelineContext, textoDeUnBloque } from "@/lib/canvas/load-canvas-context";
 import { serializeProcesosForPrompt } from "@/lib/canvas/read-procesos";
 import { canvasOf } from "@/lib/pieces/canvas-query";
+import { armarFotoDelKickoff } from "@/lib/canvas/kickoff-snapshot";
+import { kickoffSinSubir } from "@/lib/canvas/kickoff-foto";
+import { publicacionDelCronograma } from "@/lib/timeline/publicacion-server";
 import { normalizeKickoffSnapshot, normalizePublishedTimeline } from "@/lib/external/snapshot-normalize";
 import { hiddenKeysFrom } from "@/lib/business-cases/section-briefs";
 import { paginaDeLaFoto } from "@/lib/exploraciones/escala-publicada";
@@ -158,20 +161,39 @@ async function documentoDelProyecto(c: Cuenta, tipo: keyof typeof DEL_PROYECTO, 
   const seVeHoy = !!publicadoEl;
 
   if (tipo === "cronograma") {
-    if (version === "borrador") return { proyecto: p, texto: await loadTimelineContext(p.id), estado: { publicadoEl } };
-    if (!seVeHoy) return { proyecto: p, texto: "", estado: { publicadoEl } };
+    /* ¿El cliente ve la versión al día? Por el CONTENIDO, con la misma regla que la línea de arriba del cronograma
+       (lib/timeline/cambios-sin-publicar.ts, 7 dic 2026): así Claude y la pantalla dicen lo mismo. */
+    const pub = seVeHoy ? await publicacionDelCronograma(p.id).catch(() => null) : null;
+    const estadoCrono = { publicadoEl, ...(pub?.estado === "desactualizado" ? { cambiosSinPublicar: true } : {}) };
+    if (version === "borrador") return { proyecto: p, texto: await loadTimelineContext(p.id), estado: estadoCrono };
+    if (!seVeHoy) return { proyecto: p, texto: "", estado: estadoCrono };
     const tl = await prisma.projectTimeline.findUnique({ where: { projectId: p.id }, select: { publishedSnapshot: true } });
-    return { proyecto: p, texto: textoDelCronogramaPublicado(tl?.publishedSnapshot ?? null), estado: { publicadoEl } };
+    return { proyecto: p, texto: textoDelCronogramaPublicado(tl?.publishedSnapshot ?? null), estado: estadoCrono };
   }
 
   const canvas = await prisma.projectCanvas.findFirst({
     where: { projectId: p.id, ...canvasOf(slug) },
     select: { id: true, sections: true, publishedSnapshot: true, publishedSnapshotAt: true, estadoDocumento: true, versionDocumento: true, contentUpdatedAt: true },
   });
+  let cambiosSinPublicar = !!(canvas?.publishedSnapshotAt && canvas.contentUpdatedAt && canvas.contentUpdatedAt > canvas.publishedSnapshotAt);
+  /* El kickoff, por el CONTENIDO, con la regla de su barra (lib/canvas/kickoff-foto.ts, 7 dic 2026): un proceso
+     validado en Procesos cambia lo que ve el cliente sin tocar `contentUpdatedAt`. Los demás documentos, por fecha. */
+  if (tipo === "kickoff" && canvas?.publishedSnapshot != null) {
+    const hoy = await armarFotoDelKickoff(p.id).catch(() => null);
+    const ocultas = proyecto?.hiddenKickoffKeys ?? [];
+    cambiosSinPublicar = kickoffSinSubir({
+      foto: canvas.publishedSnapshot,
+      hoy: hoy?.foto ?? null,
+      publicadoEn: canvas.publishedSnapshotAt,
+      editadoEn: canvas.contentUpdatedAt,
+      ocultas,
+      cronogramaALaVista: !!proyecto?.timelinePublishedAt && !ocultas.includes("cronograma"),
+    });
+  }
   const estado = {
     publicadoEl,
     ...(canvas?.estadoDocumento ? { conElCliente: canvas.estadoDocumento, version: canvas.versionDocumento } : {}),
-    ...(canvas?.publishedSnapshotAt && canvas.contentUpdatedAt && canvas.contentUpdatedAt > canvas.publishedSnapshotAt ? { cambiosSinPublicar: true } : {}),
+    ...(cambiosSinPublicar ? { cambiosSinPublicar: true } : {}),
   };
   if (version === "borrador") return { proyecto: p, texto: await loadCanvasContext(p.id, slug), estado };
   if (!esDelCliente(slug)) return interno;

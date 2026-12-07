@@ -44,6 +44,9 @@ const SUPERFICIE = [
   // Un rojo nuevo acá es un hallazgo real: se arregla, no se allowlistea.
   "lib/external/kickoff-view.ts",
   "lib/external/timeline-view.ts",
+  // 2026-12-07 — lo que cruza del cronograma se decide en esta proyección pura (la foto y la línea de arriba).
+  "lib/external/cronograma-para-el-cliente.ts",
+  "lib/external/kickoff-para-el-cliente.ts",
   "lib/external/desarrollo-view.ts",
   "lib/external/business-case-view.ts",
   // 2026-10-02 — Diagnóstico y Planificación ganaron enlace para el cliente.

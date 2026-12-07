@@ -218,7 +218,7 @@ export default function KickoffWorkspace({ projectId, canvasId }: { projectId: s
         publishing={k.publishing}
         savedMessage={
           `Cambios guardados${draftProcesos > 0 ? ` (${draftProcesos} ${draftProcesos === 1 ? "proceso sin confirmar" : "procesos sin confirmar"})` : ""} — el cliente todavía no los ve.` +
-          (k.cronogramaSinSubir ? " El cronograma cambió (fecha o fases) y se publica junto con el kickoff." : "") +
+          (k.cronogramaSinSubir ? " El cronograma que ve el cliente quedó atrás y se publica junto con el kickoff." : "") +
           (k.cronogramaSinPublicar ? " El cronograma todavía no está publicado: el cliente verá la portada con su fecha de arranque, pero no el cronograma." : "")
         }
       />

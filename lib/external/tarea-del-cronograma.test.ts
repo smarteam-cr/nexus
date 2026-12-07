@@ -31,10 +31,28 @@ describe("cruzaAlCliente", () => {
   it("vigía para el CI: el cronograma externo y la ruta del servicio siguen usando la regla", () => {
     // Las pruebas de integración son la prueba de verdad, pero el CI todavía no las corre. Este escaneo sí corre en cada
     // push: es frágil a propósito (un comentario lo engaña), solo avisa si alguien borra el filtro.
-    const vista = readFileSync(resolve(__dirname, "timeline-view.ts"), "utf8");
+    // Desde el 7 dic 2026 el filtro vive en la proyección pura que usan la foto y la línea «¿el cliente ve la versión
+    // al día?» (cronograma-para-el-cliente.ts); timeline-view.ts lee las filas con su select.
+    const vista = readFileSync(resolve(__dirname, "cronograma-para-el-cliente.ts"), "utf8");
+    const lectura = readFileSync(resolve(__dirname, "timeline-view.ts"), "utf8");
     const ruta = readFileSync(resolve(__dirname, "../servicios/ruta-del-servicio-server.ts"), "utf8");
     expect(vista).toMatch(/^\s*if \(!cruzaAlCliente\(t\)\) continue;/m);
-    expect(vista).toMatch(/needsValidation: true \}/);
+    expect(vista).toMatch(/SELECT_TAREA_PARA_EL_CLIENTE = \{[^}]*needsValidation: true,[^}]*\} as const;/);
+    expect(lectura).toMatch(/select: SELECT_TAREA_PARA_EL_CLIENTE/);
     expect(ruta).toMatch(/^\s*const fasesQueCruzan = fases\.map\(\(f\) => \(\{ \.\.\.f, tasks: f\.tasks\.filter\(cruzaAlCliente\) \}\)\);/m);
+  });
+
+  it("vigía: publicar congela la foto con las tareas y confirma el detalle en la MISMA escritura (7 dic 2026)", () => {
+    // El panel de Acceso confirmaba el detalle DESPUÉS de congelar y el kickoff no lo confirmaba: la foto salía sin
+    // tareas (Secure Title, Areya, Plastimex). La prueba de verdad es lib/timeline/publicacion.int.test.ts.
+    const publicar = readFileSync(
+      resolve(__dirname, "../../app/api/projects/[projectId]/publish-timeline/route.ts"),
+      "utf8",
+    );
+    expect(publicar).toMatch(/readClientTimeline\(projectId, \{ comoAlPublicar: confirmarAhora \}\)/);
+    expect(publicar).toMatch(
+      /publishedSnapshot: snapshot as unknown as Prisma\.InputJsonValue,\s*\.\.\.\(confirmarAhora \? \{ detailConfirmedAt: new Date\(\) \} : \{\}\),/,
+    );
+    expect(publicar).not.toMatch(/confirm-detail/);
   });
 });
