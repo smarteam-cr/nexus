@@ -5,6 +5,9 @@
  *
  * Fase 1: además, el 401 dice dónde están los metadatos del recurso (RFC 9728), que es lo que hace que Claude abra el
  * login, y un token de OAuth sin conexión no entra.
+ *
+ * Los atajos (2026-12-09): uno por plantilla HTML activa, la versión del protocolo que se negocia, y el completado de la
+ * cuenta, que sale solo de las cuentas que ve quien llama (sin las de Smarteam).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,10 +20,33 @@ vi.mock("@/lib/db/prisma", () => ({
     appUser: {
       findUnique: async () => ({ id: "u1", email: "cse@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm1", roleEnum: "CSE", deactivatedAt: null } }),
     },
+    // Una plantilla HTML activa con su versión vigente, y otra sin versión (no da atajo).
+    plantillaHtml: {
+      findMany: async () => [
+        { id: "p1", slug: "diseno-de-integracion", nombre: "Diseño de la integración", paraQue: "El mapa de una integración.", tipoArtefacto: "integration-design", versiones: [{ numero: 2, createdAt: new Date(), creadaPor: "csl@smarteamcr.com" }] },
+        { id: "p2", slug: "sin-version", nombre: "Sin versión", paraQue: "—", tipoArtefacto: "integration-design", versiones: [] },
+      ],
+    },
+    llamadaDelConector: { create: async () => ({}) },
+  },
+}));
+// Las cuentas que ve la persona de prueba: la regla real se prueba con filas en herramientas.int.test.ts
+// («⛔ el completado de la cuenta en los atajos»).
+vi.mock("@/lib/tareas/clientes", async (original) => ({
+  ...(await original<typeof import("@/lib/tareas/clientes")>()),
+  clientesQueVesParaTareas: async () => {
+    const porId = new Map([
+      ["c1", { id: "c1", nombre: "Cemaco", kind: "CLIENTE" }],
+      ["c2", { id: "c2", nombre: "Cemaco Ecuador", kind: "CLIENTE" }],
+      ["c3", { id: "c3", nombre: "Smarteam Cemaco interno", kind: "INTERNO" }],
+      ["c4", { id: "c4", nombre: "Wherex", kind: "PROSPECTO" }],
+    ]);
+    return { todos: false, ids: new Set(porId.keys()), porId };
   },
 }));
 
 import { GET, POST } from "@/app/api/mcp/route";
+import { LLAMADAS_A_LA_VEZ, TURNOS_DEL_CONECTOR } from "@/lib/conector-claude/topes-server";
 
 const TOKEN = "t".repeat(48);
 const LOCAL = "postgresql://postgres:postgres@localhost:5433/nexus_local";
@@ -123,5 +149,90 @@ describe("⛔ /api/mcp solo abre con el token de prueba y la base local", () => 
     ]);
     const escriben = new Set(["reuniones_al_contexto", "nota_en_la_cuenta", "generar_documento", "subir_documento"]);
     for (const h of herramientas) expect(h.annotations?.readOnlyHint, h.name).toBe(!escriben.has(h.name));
+  });
+});
+
+/* ── Los atajos (2026-12-09) ──────────────────────────────────────────────────────────────────────────────────────── */
+
+async function pedir(method: string, params: Record<string, unknown> = {}, version = "2025-06-18") {
+  const r = await POST(
+    new Request("http://localhost:3005/api/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": version, Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    }),
+  );
+  expect(r.status).toBe(200);
+  const texto = await r.text();
+  const datos = texto.includes("data:") ? texto.slice(texto.indexOf("data:") + 5).trim().split("\n")[0] : texto;
+  return (JSON.parse(datos) as { result: Record<string, unknown> }).result;
+}
+
+describe("los atajos: uno por plantilla HTML, y la cuenta se completa con las que ve quien llama", () => {
+  const conLaBaseLocal = () => {
+    vi.stubEnv("NEXUS_CONECTOR_TOKEN_DE_PRUEBA", TOKEN);
+    vi.stubEnv("NEXUS_CONECTOR_PERSONA_DE_PRUEBA", "cse@smarteamcr.com");
+    vi.stubEnv("DATABASE_URL", LOCAL);
+  };
+
+  it("al conectarse declara los atajos y el completado, con la versión del protocolo que pide Claude", async () => {
+    conLaBaseLocal();
+    for (const version of ["2025-06-18", "2025-11-25"]) {
+      const r = await pedir("initialize", { protocolVersion: version, capabilities: {}, clientInfo: { name: "prueba", version: "1" } }, version);
+      expect(r.protocolVersion).toBe(version);
+      expect(r.capabilities).toMatchObject({ prompts: {}, completions: {}, tools: {} });
+    }
+  });
+
+  it("lista un atajo por plantilla con versión vigente, con la cuenta obligatoria y las instrucciones opcionales", async () => {
+    conLaBaseLocal();
+    const r = (await pedir("prompts/list")) as { prompts: { name: string; title: string; description: string; arguments: { name: string; required?: boolean }[] }[] };
+    expect(r.prompts.map((p) => p.name)).toEqual(["plantilla-diseno-de-integracion"]);
+    expect(r.prompts[0]).toMatchObject({ title: "Plantilla: Diseño de la integración", description: "El mapa de una integración." });
+    expect(r.prompts[0].arguments.map((a) => [a.name, !!a.required])).toEqual([
+      ["cuenta", true],
+      ["instrucciones", false],
+    ]);
+  });
+
+  it("el atajo pone el pedido en Claude: trae la plantilla, ubica la cuenta y no sube sin permiso", async () => {
+    conLaBaseLocal();
+    const r = (await pedir("prompts/get", { name: "plantilla-diseno-de-integracion", arguments: { cuenta: "Cemaco" } })) as { messages: { role: string; content: { type: string; text: string } }[] };
+    expect(r.messages).toHaveLength(1);
+    expect(r.messages[0].role).toBe("user");
+    expect(r.messages[0].content.text).toContain('leer_plantilla (plantilla: "diseno-de-integracion")');
+    expect(r.messages[0].content.text).toContain("no lo subas a Nexus hasta que yo te lo diga");
+  });
+
+  it("⛔ el completado da solo las cuentas que ve quien llama, sin las de Smarteam", async () => {
+    conLaBaseLocal();
+    const r = (await pedir("completion/complete", { ref: { type: "ref/prompt", name: "plantilla-diseno-de-integracion" }, argument: { name: "cuenta", value: "cemaco" } })) as {
+      completion: { values: string[]; hasMore: boolean };
+    };
+    expect(r.completion.values).toEqual(["Cemaco", "Cemaco Ecuador"]);
+    expect(r.completion.hasMore).toBe(false);
+  });
+
+  it("con los turnos del conector ocupados, el completado no espera ni lee: vuelve sin sugerencias", async () => {
+    conLaBaseLocal();
+    const soltar = await Promise.all(Array.from({ length: LLAMADAS_A_LA_VEZ }, () => TURNOS_DEL_CONECTOR.tomar(0)));
+    try {
+      const r = (await pedir("completion/complete", { ref: { type: "ref/prompt", name: "plantilla-diseno-de-integracion" }, argument: { name: "cuenta", value: "cemaco" } })) as {
+        completion: { values: string[] };
+      };
+      expect(r.completion.values).toEqual([]);
+    } finally {
+      for (const s of soltar) s?.();
+    }
+  });
+
+  it("otro argumento, u otro atajo, no completa nada", async () => {
+    conLaBaseLocal();
+    const otroArgumento = (await pedir("completion/complete", { ref: { type: "ref/prompt", name: "plantilla-diseno-de-integracion" }, argument: { name: "instrucciones", value: "c" } })) as {
+      completion: { values: string[] };
+    };
+    expect(otroArgumento.completion.values).toEqual([]);
+    const otroAtajo = (await pedir("completion/complete", { ref: { type: "ref/prompt", name: "no-existe" }, argument: { name: "cuenta", value: "c" } })) as { completion: { values: string[] } };
+    expect(otroAtajo.completion.values).toEqual([]);
   });
 });

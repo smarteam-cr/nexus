@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ConfirmDialog, EmptyState, Table, type TableColumn } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
+import { PREFIJO_DEL_ATAJO } from "@/lib/conector-claude/atajos";
 
 export interface ConexionParaLaTabla {
   id: string;
@@ -39,7 +40,7 @@ const fecha = (iso: string | null) =>
 
 const RESULTADO: Record<string, string> = { ok: "Bien", no_existe: "«No existe»", error: "Error", tope: "Frenada por el tope", ocupado: "Nexus ocupado" };
 /** Las herramientas que guardan (lib/conector-claude/escrituras-server.ts): se marcan para distinguirlas de las lecturas. */
-const GUARDAN = new Set(["reuniones_al_contexto", "nota_en_la_cuenta", "generar_documento"]);
+const GUARDAN = new Set(["reuniones_al_contexto", "nota_en_la_cuenta", "generar_documento", "subir_documento"]);
 
 function estado(c: ConexionParaLaTabla): string {
   if (c.cortada) {
@@ -94,7 +95,7 @@ export default function ConexionesConClaude({ conexiones, lecturas, conPersona }
       width: "w-56",
       render: (l) => (
         <span className="text-xs text-fg">
-          {GUARDAN.has(l.herramienta) ? "Guardó · " : "Leyó · "}
+          {l.herramienta.startsWith(PREFIJO_DEL_ATAJO) ? "Usó el atajo · " : GUARDAN.has(l.herramienta) ? "Guardó · " : "Leyó · "}
           <span className="font-mono">{l.herramienta}</span>
         </span>
       ),

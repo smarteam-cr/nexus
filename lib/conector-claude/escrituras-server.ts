@@ -12,7 +12,9 @@
  *    `reescribir: true` antes de pisarlo.
  *  - `subir_documento` (piloto de plantillas HTML, 5 dic): el HTML que armó Claude con una plantilla de Nexus, como
  *    versión de un «Documento armado en Claude» del proyecto (lib/plantillas/documentos-server.ts). Sin IA de Nexus; no
- *    pisa nada (cada subida es una versión nueva) y no comparte con el cliente.
+ *    pisa nada (cada subida es una versión nueva) y no comparte con el cliente. Con `reuniones` (9 dic), las reuniones con
+ *    que lo armó («Armado con:»): quedan solo las de la cuenta; las demás no se guardan y la respuesta lo dice, sin
+ *    rechazar la subida.
  *
  * ⛔ Las reglas, iguales para las tres:
  *  - Una cuenta por llamada, verificada con `laCuenta`; el proyecto, de esa cuenta (si no, «No existe.»).
@@ -43,6 +45,7 @@ import { diferenciaEnPalabras } from "@/lib/plantillas/comparar";
 import { TOPE_DEL_HTML } from "@/lib/plantillas/revisar-html";
 import { TIPO_DOCUMENTO_DE_CLAUDE, tipoDeArtefacto } from "@/lib/artefactos/tipos";
 import { direccionesDeLaPantalla } from "./direcciones-server";
+import { TOPE_DE_REUNIONES_USADAS, armadoCon } from "./armado-con";
 
 export const AGENTE_DEL_CONECTOR = "conector-claude";
 
@@ -203,7 +206,7 @@ export const SUBIR_DOCUMENTO = definir({
   titulo: "Subir un documento armado aquí",
   escribe: true,
   descripcion:
-    "Sube a un proyecto el HTML que armaste con una plantilla de Nexus (la de leer_plantilla), completo y en una sola llamada. Nexus lo guarda como una versión de un documento del proyecto, lo compara con la plantilla y te dice qué cambió y qué dato falta. Sin documento crea uno nuevo; con documento (el id que devolvió la primera subida) le suma una versión: nunca borra ni pisa la anterior. No le llega al cliente: la versión que ve el cliente la elige una persona en Nexus. Nexus no acepta recursos externos (imágenes van dentro del HTML como data:, solo las letras de Google), iframes ni scripts externos. Tus scripts propios no corren: la interacción va con los atributos del kit de Nexus (pestañas con data-tab y data-panel, data-alternar, data-copiar; ver leer_plantilla), y si trae scripts la respuesta dice cómo pasarlos al kit. Antes de llamarla, dile a la persona a qué proyecto lo subes.",
+    "Sube a un proyecto el HTML que armaste con una plantilla de Nexus (la de leer_plantilla), completo y en una sola llamada. Nexus lo guarda como una versión de un documento del proyecto, lo compara con la plantilla y te dice qué cambió y qué dato falta. Sin documento crea uno nuevo; con documento (el id que devolvió la primera subida) le suma una versión: nunca borra ni pisa la anterior. En reuniones pasa los ids de las reuniones que usaste para armarlo: Nexus las muestra con el documento («Armado con:»). No le llega al cliente: la versión que ve el cliente la elige una persona en Nexus. Nexus no acepta recursos externos (imágenes van dentro del HTML como data:, solo las letras de Google), iframes ni scripts externos. Tus scripts propios no corren: la interacción va con los atributos del kit de Nexus (pestañas con data-tab y data-panel, data-alternar, data-copiar; ver leer_plantilla), y si trae scripts la respuesta dice cómo pasarlos al kit. Antes de llamarla, dile a la persona a qué proyecto lo subes.",
   entrada: z.object({
     cuenta: idDeCuenta,
     proyecto: idDeProyecto.optional().describe("El id del proyecto (si la cuenta tiene varios)."),
@@ -211,6 +214,11 @@ export const SUBIR_DOCUMENTO = definir({
     html: z.string().min(1).max(TOPE_DEL_HTML).describe("El documento entero, en HTML."),
     nombre: z.string().trim().max(120).optional().describe("El nombre del documento en Nexus (solo al crearlo). Sin él, el de la plantilla."),
     documento: z.string().trim().min(1).max(60).optional().describe("El id del documento al que le sumas una versión, como lo devolvió la primera subida."),
+    reuniones: z
+      .array(z.string().trim().min(1).max(200))
+      .max(TOPE_DE_REUNIONES_USADAS)
+      .optional()
+      .describe("Los ids de las reuniones que usaste para armarlo, como los da la herramienta reuniones."),
   }),
   async leer(ctx, e) {
     const c = await laCuenta(ctx, e.cuenta);
@@ -225,9 +233,23 @@ export const SUBIR_DOCUMENTO = definir({
     if (!(await can(ctx.persona, seccion, accion))) {
       return { ok: false, texto: `No tienes permiso para ${e.documento ? "sumar versiones a" : "crear"} este documento en Nexus (lo da la celda de generar «${tipoDeArtefacto(plantilla.plantilla.tipoArtefacto)?.nombre ?? plantilla.plantilla.nombre}»).` };
     }
+    /* ⛔ Las reuniones, de ESTA cuenta por la regla única (y que ocurrieron), como en reuniones_al_contexto; el escritor
+       vuelve a filtrar por la cuenta del proyecto. Las que no pasan no se guardan, pero la subida sigue. */
+    const pedidas = [...new Set(e.reuniones ?? [])];
+    const deEsta = pedidas.length
+      ? new Set((await prisma.firefliesSession.findMany({ where: { id: { in: pedidas }, ...deLaCuenta(c.id, ctx.ahora) }, select: { id: true } })).map((f) => f.id))
+      : new Set<string>();
     let subido;
     try {
-      subido = await subirDocumentoHtml({ projectId: p.id, plantilla, html: e.html, nombre: e.nombre, canvasId: e.documento, porEmail: ctx.persona.email });
+      subido = await subirDocumentoHtml({
+        projectId: p.id,
+        plantilla,
+        html: e.html,
+        nombre: e.nombre,
+        canvasId: e.documento,
+        reuniones: pedidas.filter((id) => deEsta.has(id)),
+        porEmail: ctx.persona.email,
+      });
     } catch (err) {
       if (err instanceof DocumentoRechazado) return { ok: false, texto: `Nexus no lo aceptó. ${err.problemas.join(" ")}` };
       throw err;
@@ -237,8 +259,10 @@ export const SUBIR_DOCUMENTO = definir({
       herramienta: "subir_documento",
       cuenta: c,
       projectId: p.id,
-      detalle: { canvasId: subido.canvasId, version: subido.numero, plantilla: plantilla.plantilla.slug, plantillaVersion: plantilla.version.numero, nuevo: subido.nuevo },
+      detalle: { canvasId: subido.canvasId, version: subido.numero, plantilla: plantilla.plantilla.slug, plantillaVersion: plantilla.version.numero, nuevo: subido.nuevo, reuniones: subido.reuniones.length },
     });
+    const guardadas = new Set(subido.reuniones);
+    const fuera = pedidas.filter((id) => !guardadas.has(id));
     const { emisor } = await direccionesDeLaPantalla();
     const diferencias = subido.comparacion.diferencias.map(diferenciaEnPalabras);
     return {
@@ -253,6 +277,7 @@ export const SUBIR_DOCUMENTO = definir({
         plantilla: { plantilla: plantilla.plantilla.slug, version: plantilla.version.numero },
         diferencias: diferencias.length ? diferencias : ["Tiene las mismas secciones que la plantilla."],
         faltan: subido.comparacion.faltan.map((f) => f.nombre),
+        ...(pedidas.length ? { armadoCon: armadoCon(subido.reuniones.length, fuera) } : {}),
         ...(subido.scriptsQueNoCorren
           ? {
               scriptsQueNoCorren: `${subido.scriptsQueNoCorren === 1 ? "Un script tuyo no corre" : `${subido.scriptsQueNoCorren} scripts tuyos no corren`} en Nexus: ahí solo corre el kit de interacciones de Nexus, que funciona por atributos.`,

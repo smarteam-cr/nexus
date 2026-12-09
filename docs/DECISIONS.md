@@ -19386,6 +19386,22 @@ como están y conviven.
   si un documento trae scripts, `subir_documento` dice cuáles no corren y cómo pasarlos al kit («usa data-tab en lugar de
   tu script de pestañas»), para que el Claude de la persona lo arregle y lo vuelva a subir como versión nueva. Los
   scripts de una plantilla siguen corriendo por su huella, por si una los necesita.
+- **Los atajos y «Armado con:»** (2026-12-09, decisión de Elías: la v1 del conector es armar el documento en Claude con
+  las plantillas de Nexus, y Claude decide qué reuniones usar). *Atajos:* un prompt de MCP por plantilla activa con una
+  versión vigente (`lib/conector-claude/atajos.ts`), llamado `plantilla-<slug>` y con el título «Plantilla: …», para que
+  quien escribe «plantilla» en Claude los vea juntos (Elías pidió «/plantilla» con una lista; si claude.ai los muestra con
+  «/» o en el «+» no lo dice su documentación y se comprueba después del deploy). Piden la cuenta y, si quiere, qué más.
+  El atajo no lee nada: pone el pedido (traer la plantilla, seguir sus instrucciones, no subir sin permiso). El
+  completado de la cuenta lo responde un manejador propio y no el `completable` del SDK, porque ese no sabe quién llama:
+  sale de `cuentasQueVe`, la misma lista de `buscar_cuenta`, y nunca de otra. Claude lo pide casi por letra, así que
+  pasa por los turnos del conector como las herramientas: sin turno en 1,5 s, vuelve sin sugerencias. Se declaran siempre
+  (aunque no haya plantillas), porque la conexión negocia sus capacidades al empezar. *Reuniones:* `subir_documento` recibe `reuniones`
+  (los ids de `reuniones`) y se guardan por versión en `ReunionDelDocumentoHtml` (pivote, ARCHITECTURE §2.5), solo las de
+  la cuenta del proyecto, por la regla única de pertenencia (invariante 1): la herramienta filtra como
+  `reuniones_al_contexto` (de la cuenta, que ya ocurrieron) y el escritor vuelve a filtrar por la cuenta del proyecto. Las
+  demás no se guardan y la respuesta da sus ids sin decir de quién son; la subida no se rechaza por eso. Al mostrar
+  («Armado con:», en el documento) se filtra otra vez: una reunión que después pasó a otra cuenta deja de aparecer. Se
+  ven las primeras 8 y el resto se despliega. Sin la tabla, el documento se abre igual, sin «Armado con:».
 
 ## «Publicar» del cronograma por contenido: el cliente ve la versión al día (2026-12-07)
 

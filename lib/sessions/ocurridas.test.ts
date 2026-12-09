@@ -342,6 +342,18 @@ const CENSO: Record<string, { clase: Clase; motivo: string; indirecto?: true }> 
     motivo: "INV61 (K5, 2026-10-27): mira de qué empresa es la reunión de cada sesión de una exploración. Un control, no le habla a un modelo.",
   },
   "lib/invariantes/google.ts": { clase: "plomeria", motivo: "INV53: cuenta reuniones de 3 a 25 días sin revisar su conferencia. Es un control, no le habla a un modelo." },
+  "lib/conector-claude/escrituras-server.ts": {
+    clase: "plomeria",
+    motivo:
+      "subir_documento («Armado con:», 2026-12-09): valida los ids de las reuniones que Claude dice haber usado, por `deLaCuenta` " +
+      "(la regla única, ya ocurridas y no canceladas sin texto), para guardarlos con el documento. No le describe reuniones a un modelo.",
+  },
+  "lib/plantillas/documentos-server.ts": {
+    clase: "plomeria",
+    motivo:
+      "«Armado con:» (2026-12-09): de los ids que ya filtró el conector, deja solo los de la cuenta del proyecto (whereBelongsToClient) " +
+      "antes de guardarlos. Hidrata ids ya elegidos; no elige reuniones ni las manda a un modelo.",
+  },
   "lib/clients/unidades-server.ts": {
     clase: "plomeria",
     motivo:

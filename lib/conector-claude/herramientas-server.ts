@@ -35,6 +35,7 @@ import { buscarEnReunionesDe } from "@/lib/busqueda/buscar-server";
 import { ubicarLaCita } from "@/lib/chat-de-nexus/respuesta";
 import { proyectoNavegableWhere } from "@/lib/projects/scope";
 import { can } from "@/lib/auth/permissions/engine";
+import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import { TAMANO_DE_PARTE, TIPO, definir, dia, idDeCuenta, laCuenta, noExiste, sinTildes } from "./base-server";
 
 export { NO_EXISTE, TAMANO_DE_PARTE, type Herramienta, type Resultado } from "./base-server";
@@ -51,6 +52,19 @@ const TEXTO: Record<ClaseDeTexto, string> = { transcripcion: "transcripción", s
  */
 export const deLaCuenta = (clientId: string, ahora: Date) => ({ ...whereBelongsToClient(clientId), date: { lte: ahora }, AND: [NO_ES_CANCELADA_SIN_TEXTO] });
 
+/**
+ * ⛔ Las cuentas que esta persona ve (la misma regla que `requireAccessToClient`, sin las empresas de Smarteam), ordenadas
+ * por nombre y, con texto, solo las que lo tienen en el nombre. La usan `buscar_cuenta` y el completado de `cuenta` en
+ * los atajos (app/api/mcp/route.ts): nunca otra lista.
+ */
+export async function cuentasQueVe(ctx: ContextoDeNexus, texto?: string | null) {
+  const todas = [...(await ctx.extras.clientes()).porId.values()]
+    .filter((c) => c.kind !== "INTERNO")
+    .sort((a, b) => sinTildes(a.nombre).localeCompare(sinTildes(b.nombre), "es"));
+  const q = sinTildes(texto ?? "");
+  return q ? todas.filter((c) => sinTildes(c.nombre).includes(q)) : todas;
+}
+
 export const BUSCAR_CUENTA = definir({
   nombre: "buscar_cuenta",
   titulo: "Buscar una cuenta",
@@ -61,11 +75,7 @@ export const BUSCAR_CUENTA = definir({
     saltar: z.number().int().min(0).max(5000).optional().describe("Cuántas saltar, para ver las siguientes (0, 20, 40…)."),
   }),
   async leer(ctx, e) {
-    const todas = [...(await ctx.extras.clientes()).porId.values()]
-      .filter((c) => c.kind !== "INTERNO")
-      .sort((a, b) => sinTildes(a.nombre).localeCompare(sinTildes(b.nombre), "es"));
-    const q = sinTildes(e.texto ?? "");
-    const halladas = q ? todas.filter((c) => sinTildes(c.nombre).includes(q)) : todas;
+    const halladas = await cuentasQueVe(ctx, e.texto);
     const saltar = e.saltar ?? 0;
     const primeras = halladas.slice(saltar, saltar + TOPE_DE_CUENTAS);
     const proyectos = primeras.length

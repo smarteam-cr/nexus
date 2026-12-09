@@ -53,3 +53,4 @@ preguntar entre medio (pregunta solo si la cuenta o el proyecto son ambiguos):
 ## Al terminar
 Súbelo con `subir_documento` al proyecto del cliente, pasando el id de esta plantilla. Nexus te devuelve lo que cambió
 frente a la plantilla y si falta algún dato obligatorio: si falta, complétalo y vuelve a subirlo.
+Al subir, pasa en `reuniones` los ids de las reuniones que usaste (los que da la herramienta `reuniones`).

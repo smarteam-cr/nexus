@@ -1,8 +1,8 @@
 /**
  * GET  /api/projects/[projectId]/artefactos/[canvasId]/html?version=N — un DOCUMENTO ARMADO EN CLAUDE (piloto de
  *      plantillas HTML, 5 dic; DECISIONS «Plantillas HTML del conector»): la versión pedida (la última sin `version`) lista
- *      para el marco aislado, con sus versiones, la plantilla de la que partió, lo que cambió frente a ella y cuál ve el
- *      cliente.
+ *      para el marco aislado, con sus versiones, la plantilla de la que partió, lo que cambió frente a ella, cuál ve el
+ *      cliente y con qué reuniones se armó («Armado con:», solo las de la cuenta del proyecto).
  * POST /api/projects/[projectId]/artefactos/[canvasId]/html  { numero } — «Mostrar esta versión al cliente»: desde ese
  *      momento el enlace muestra esa (lo que sube Claude no le llega solo).
  *
@@ -47,6 +47,7 @@ export async function GET(req: NextRequest, { params }: { params: Params }) {
       diferencias: d.comparacion?.diferencias.map((x) => ({ tipo: x.tipo, texto: diferenciaEnPalabras(x) })) ?? null,
       faltan: d.comparacion?.faltan.map((f) => f.nombre) ?? null,
       versiones: d.versiones.map((v) => ({ numero: v.numero, en: v.en.toISOString(), por: v.por, bytes: v.bytes })),
+      reuniones: d.reuniones.map((r) => ({ id: r.id, titulo: r.titulo, en: r.en.toISOString() })),
     });
   } catch (e) {
     if (esquemaDesactualizado(e)) return faltaElSql();

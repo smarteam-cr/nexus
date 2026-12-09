@@ -18,6 +18,7 @@ import { DOCUMENTO, TIPOS_DE_DOCUMENTO } from "./documentos-server";
 import { NEGOCIOS_Y_PERSONAS, PREVENTA, TAREAS } from "./cuenta-server";
 import { HERRAMIENTAS_DEL_CONECTOR } from "./registro-server";
 import { personaDelConector } from "./persona-server";
+import { completarCuenta } from "./atajos-server";
 
 const CS = pipelineByKey("customer-success").hubspotPipelineId;
 const DIA = 86_400_000;
@@ -368,5 +369,28 @@ describe("⛔ quién puede usar el conector", () => {
     await prisma.appUser.create({ data: { authUserId: `auth-${++serie}`, email: "persona@cliente.test", kind: "EXTERNAL", clientId: cliente.id } });
     expect(await personaDelConector({ email: "persona@cliente.test" })).toBeNull();
     expect(await personaDelConector({ email: "nadie@smarteamcr.com" })).toBeNull();
+  });
+});
+
+/* ── El completado de la cuenta en los atajos (2026-12-09) ──────────────────────────────────────────────────────────── */
+
+describe("⛔ el completado de la cuenta en los atajos", () => {
+  it("da solo las cuentas que ve quien llama: la propia sí; la ajena y las de Smarteam, no", async () => {
+    const { ctx, cse } = await mundo();
+    await cuentaConProyecto("Propia de Smarteam", "INTERNO", cse.email);
+    const r = await completarCuenta(ctx, "propia");
+    expect(r.values).toEqual(["Propia"]);
+    // Con algo que también está en el nombre de la ajena, la ajena tampoco aparece.
+    const todas = await completarCuenta(ctx, "a");
+    expect(todas.values).toContain("Propia");
+    expect(todas.values).not.toContain("Ajena");
+    expect(todas.values).not.toContain("Propia de Smarteam");
+  });
+
+  it("es la misma lista que buscar_cuenta", async () => {
+    const { ctx } = await mundo();
+    const busca = await BUSCAR_CUENTA.leer(ctx, { texto: "a" });
+    const nombres = busca.ok ? (busca.datos.cuentas as { nombre: string }[]).map((c) => c.nombre) : [];
+    expect((await completarCuenta(ctx, "a")).values).toEqual(nombres);
   });
 });

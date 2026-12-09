@@ -33,10 +33,10 @@ import { prisma } from "@/lib/db/prisma";
 import { pipelineByKey } from "@/lib/projects/kind";
 import { contextoDeOperacion } from "@/lib/operaciones/contexto-server";
 import { GENERAR_DOCUMENTO_DESDE_CLAUDE, NOTA_EN_LA_CUENTA, REUNIONES_AL_CONTEXTO, SUBIR_DOCUMENTO } from "./escrituras-server";
-import { subirVersionDePlantilla } from "@/lib/plantillas/plantillas-server";
+import { subirVersionDePlantilla, versionVigente } from "@/lib/plantillas/plantillas-server";
 import { compartirArtefacto } from "@/lib/artefactos/compartir-server";
 import { artefactoParaElToken } from "@/lib/external/artefacto-view";
-import { documentoDelProyecto, marcoParaElCliente, mostrarAlCliente } from "@/lib/plantillas/documentos-server";
+import { documentoDelProyecto, documentoParaVer, marcoParaElCliente, mostrarAlCliente, subirDocumentoHtml } from "@/lib/plantillas/documentos-server";
 import { NO_EXISTE } from "./base-server";
 
 const CS = pipelineByKey("customer-success").hubspotPipelineId;
@@ -330,5 +330,70 @@ describe("subir_documento", () => {
     // Un canvas del proyecto que no es un documento armado en Claude tampoco.
     const otro = await prisma.projectCanvas.create({ data: { projectId: propia.proyecto, name: "Plan", titulo: "Plan", tipoArtefacto: "adoption-plan" } });
     expect(await documentoDelProyecto(propia.proyecto, otro.id)).toBeNull();
+  });
+});
+
+/* ── «Armado con:»: las reuniones que usó Claude (2026-12-09) ───────────────────────────────────────────────────────── */
+
+describe("subir_documento con reuniones", () => {
+  const usadas = (canvasId: string) =>
+    prisma.reunionDelDocumentoHtml.findMany({ where: { documentoHtml: { canvasId } }, orderBy: { sessionId: "asc" }, select: { sessionId: true, documentoHtml: { select: { numero: true } } } });
+
+  it("⛔ guarda solo las de la cuenta; una de otra cuenta o que no existe queda fuera, lo dice, y el documento sí se sube", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    const plantilla = await conPlantilla();
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO, reuniones: [propia.reunion, ajena.reunion, "no-existe", propia.reunion] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.datos.armadoCon).toEqual({
+      reunionesGuardadas: 1,
+      reunionesFuera: [ajena.reunion, "no-existe"],
+      nota: "2 reuniones no quedaron en «Armado con:» porque no son de esta cuenta, no existen o todavía no ocurrieron. El documento sí se subió.",
+    });
+    // Nunca dice de quién es la ajena ni su título.
+    expect(JSON.stringify(r.datos)).not.toContain("Ajena");
+    const id = r.datos.documento as string;
+    expect(await usadas(id)).toEqual([{ sessionId: propia.reunion, documentoHtml: { numero: 1 } }]);
+    expect(await prisma.reunionDelDocumentoHtml.count({ where: { sessionId: ajena.reunion } })).toBe(0);
+  });
+
+  it("⛔ una reunión de la cuenta que todavía no ocurrió no queda (Claude no pudo haberla leído)", async () => {
+    const { ctx, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const futura = await prisma.firefliesSession.create({ data: { id: `reunion-${++serie}`, title: "Propia | Próxima", date: new Date(Date.now() + 2 * DIA), participants: [], resolvedClientId: propia.id } });
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO, reuniones: [futura.id] });
+    expect(r).toMatchObject({ ok: true, datos: { armadoCon: { reunionesGuardadas: 0, reunionesFuera: [futura.id] } } });
+    expect(r.ok && r.datos.armadoCon).toMatchObject({ nota: "Una reunión no quedó en «Armado con:» porque no es de esta cuenta, no existe o todavía no ocurrió. El documento sí se subió." });
+  });
+
+  it("⛔ el escritor filtra por su cuenta aunque no lo llame la herramienta: la reunión ajena no se guarda", async () => {
+    const { cse, propia, ajena } = await mundo();
+    const plantilla = (await versionVigente(await conPlantilla()))!;
+    const subido = await subirDocumentoHtml({ projectId: propia.proyecto, plantilla, html: DOCUMENTO, reuniones: [ajena.reunion, propia.reunion, "no-existe"], porEmail: cse.email });
+    expect(subido?.reuniones).toEqual([propia.reunion]);
+    expect(await prisma.reunionDelDocumentoHtml.count({ where: { sessionId: ajena.reunion } })).toBe(0);
+    expect(await prisma.reunionDelDocumentoHtml.count({ where: { sessionId: propia.reunion } })).toBe(1);
+  });
+
+  it("quedan por versión, y la vista las da con título y fecha; sin reuniones, nada", async () => {
+    const { ctx, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO, reuniones: [propia.reunion] });
+    const id = r.ok ? (r.datos.documento as string) : "";
+    const r2 = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO.replace("Glosario", "Glosario y siglas"), documento: id });
+    expect(r2.ok && r2.datos.armadoCon).toBeFalsy();
+    const v1 = await documentoParaVer(id, 1);
+    expect(v1?.reuniones).toEqual([{ id: propia.reunion, titulo: "Propia | Seguimiento", en: expect.any(Date) }]);
+    expect((await documentoParaVer(id, 2))?.reuniones).toEqual([]);
+  });
+
+  it("⛔ al mostrar se vuelve a filtrar: una reunión que después pasó a otra cuenta deja de aparecer", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    const plantilla = await conPlantilla();
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO, reuniones: [propia.reunion] });
+    const id = r.ok ? (r.datos.documento as string) : "";
+    expect((await documentoParaVer(id))?.reuniones.map((x) => x.id)).toEqual([propia.reunion]);
+    await prisma.firefliesSession.update({ where: { id: propia.reunion }, data: { resolvedClientId: ajena.id } });
+    expect((await documentoParaVer(id))?.reuniones).toEqual([]);
   });
 });

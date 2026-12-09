@@ -3,8 +3,8 @@
 /**
  * components/plantillas/DocumentoDeClaude.tsx — un DOCUMENTO ARMADO EN CLAUDE abierto en el proyecto (piloto de plantillas
  * HTML, 5 dic; DECISIONS «Plantillas HTML del conector»). Se lee, no se edita: lo cambia el Claude de la persona subiendo
- * otra versión. Arriba, de qué plantilla partió, qué cambió frente a ella y el dato que falta; abajo, el documento en su
- * marco aislado (el mismo que ve el cliente por el enlace).
+ * otra versión. Arriba, de qué plantilla partió, qué cambió frente a ella, el dato que falta y con qué reuniones se armó
+ * («Armado con:», si Claude las dijo); abajo, el documento en su marco aislado (el mismo que ve el cliente por el enlace).
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -14,6 +14,9 @@ import { SkeletonPanel, SkeletonText } from "@/components/ui/Skeleton";
 import { Selector } from "@/components/ui/Selector";
 import MarcoAislado from "@/components/plantillas/MarcoAislado";
 import { fechaCorta } from "@/lib/plantillas/fechas";
+
+/** «Armado con:» muestra estas y pliega el resto (Claude puede decir hasta 200). */
+const REUNIONES_A_LA_VISTA = 8;
 
 interface Respuesta {
   numero: number;
@@ -28,6 +31,8 @@ interface Respuesta {
   diferencias: Array<{ tipo: string; texto: string }> | null;
   faltan: string[] | null;
   versiones: Array<{ numero: number; en: string; por: string; bytes: number }>;
+  /** Las reuniones con que se armó esta versión (solo las de la cuenta); [] si Claude no dijo ninguna. */
+  reuniones?: Array<{ id: string; titulo: string; en: string }>;
 }
 
 const quien = (email: string) => email.split("@")[0];
@@ -39,6 +44,7 @@ export default function DocumentoDeClaude({ projectId, canvasId }: { projectId: 
   const [cargando, setCargando] = useState(true);
   const [mostrando, setMostrando] = useState(false);
   const [vuelta, setVuelta] = useState(0);
+  const [todasLasReuniones, setTodasLasReuniones] = useState(false);
   const url = `/api/projects/${projectId}/artefactos/${canvasId}/html`;
 
   useEffect(() => {
@@ -97,6 +103,7 @@ export default function DocumentoDeClaude({ projectId, canvasId }: { projectId: 
   const esta = datos.versiones.find((v) => v.numero === datos.numero) ?? ultima;
   const diferencias = datos.diferencias ?? [];
   const faltan = datos.faltan ?? [];
+  const reuniones = datos.reuniones ?? [];
   const loQueVeElCliente = !datos.compartido
     ? "Todavía no se comparte con el cliente."
     : datos.alCliente
@@ -178,6 +185,26 @@ export default function DocumentoDeClaude({ projectId, canvasId }: { projectId: 
               </ul>
             ) : (
               <p className="text-sm text-fg-secondary">Tiene las mismas secciones que la plantilla.</p>
+            )}
+          </div>
+        )}
+        {reuniones.length > 0 && (
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-fg">Armado con:</h2>
+            <ul className="space-y-0.5 text-sm text-fg-secondary">
+              {(todasLasReuniones ? reuniones : reuniones.slice(0, REUNIONES_A_LA_VISTA)).map((r) => (
+                <li key={r.id}>
+                  <Link href={`/sessions/${r.id}`} className="text-brand hover:underline">
+                    {r.titulo || "Reunión sin título"}
+                  </Link>{" "}
+                  <span className="text-xs text-fg-muted">· {fechaCorta(r.en)}</span>
+                </li>
+              ))}
+            </ul>
+            {reuniones.length > REUNIONES_A_LA_VISTA && (
+              <Button size="sm" variant="ghost" onClick={() => setTodasLasReuniones((v) => !v)}>
+                {todasLasReuniones ? "Ver menos" : `Ver las ${reuniones.length} reuniones`}
+              </Button>
             )}
           </div>
         )}

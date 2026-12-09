@@ -19,9 +19,13 @@
  * cada versión nueva espera a que alguien la elija en Nexus («Mostrar esta versión al cliente»).
  * ⛔ Al MOSTRAR se vuelve a pasar la revisión de lo mínimo seguro (./revisar-html.ts): una regla nueva alcanza también a lo
  * ya guardado, y un HTML que no la pasa no se pinta.
+ * ⛔ «Armado con:» (2026-12-09): las reuniones que Claude dice haber usado quedan por versión (`ReunionDelDocumentoHtml`),
+ * SOLO las de la cuenta del proyecto, por la regla única de pertenencia (`whereBelongsToClient`, invariante 1). Al
+ * mostrarlas se vuelve a filtrar igual: una reunión que después pasó a otra cuenta deja de aparecer.
  */
 import "server-only";
 import { prisma } from "@/lib/db/prisma";
+import { esquemaDesactualizado } from "@/lib/db/esquema";
 import type { Prisma } from "@prisma/client";
 import { TIPO_DOCUMENTO_DE_CLAUDE } from "@/lib/artefactos/tipos";
 import { nombreGuardableDeUnaCopia, tituloLimpio } from "@/lib/artefactos/copias";
@@ -32,6 +36,7 @@ import { revisarHtml } from "./revisar-html";
 import { htmlParaElMarco, scriptsDelHtml } from "./aislado";
 import { comoPasarAlKit } from "./kit";
 import type { VersionVigente } from "./plantillas-server";
+import { whereBelongsToClient } from "@/lib/sessions/project-sources";
 
 export const SQL_DE_LOS_DOCUMENTOS = "scripts/sql/2026-12-05-documentos-html.sql";
 
@@ -57,6 +62,22 @@ export interface DocumentoSubido {
   /** La versión que ve el cliente por el enlace (null si nunca se eligió una) y si el enlace está abierto. */
   alCliente: number | null;
   compartido: boolean;
+  /** Los ids de las reuniones que quedaron en «Armado con:» (las pedidas que son de la cuenta del proyecto). */
+  reuniones: string[];
+}
+
+/**
+ * ⛔ De las reuniones pedidas, las que son de la cuenta del proyecto, por la regla única de pertenencia (invariante 1). Las
+ * demás (de otra cuenta, o ids que no existen) no se guardan. [] si no pidió ninguna.
+ */
+async function reunionesDeLaCuentaDelProyecto(projectId: string, ids: readonly string[]): Promise<string[]> {
+  const pedidas = [...new Set(ids)];
+  if (!pedidas.length) return [];
+  const p = await prisma.project.findUnique({ where: { id: projectId }, select: { clientId: true } });
+  if (!p) return [];
+  const filas = await prisma.firefliesSession.findMany({ where: { id: { in: pedidas }, ...whereBelongsToClient(p.clientId) }, select: { id: true } });
+  const deLaCuenta = new Set(filas.map((f) => f.id));
+  return pedidas.filter((id) => deLaCuenta.has(id));
 }
 
 /**
@@ -96,7 +117,8 @@ function nombreLibre(base: string, usados: readonly string[]): string {
 
 /**
  * Sube una versión. Sin `canvasId` crea el documento (en construcción, último del riel); con él, le suma la versión
- * siguiente. null si `canvasId` no es un documento armado en Claude vivo de ese proyecto.
+ * siguiente. null si `canvasId` no es un documento armado en Claude vivo de ese proyecto. `reuniones`: los ids de las
+ * reuniones con que se armó; quedan solo las de la cuenta del proyecto (`DocumentoSubido.reuniones` dice cuáles).
  */
 export async function subirDocumentoHtml(o: {
   projectId: string;
@@ -104,6 +126,7 @@ export async function subirDocumentoHtml(o: {
   html: string;
   nombre?: string | null;
   canvasId?: string | null;
+  reuniones?: readonly string[];
   porEmail: string;
 }): Promise<DocumentoSubido | null> {
   const revision = revisarHtml(o.html);
@@ -119,6 +142,7 @@ export async function subirDocumentoHtml(o: {
     doc = { id: c.id, nombre: c.titulo ?? c.name };
     terminado = !!c.terminadoEn;
   }
+  const reuniones = await reunionesDeLaCuentaDelProyecto(o.projectId, o.reuniones ?? []);
 
   for (let intento = 0; intento < 3; intento++) {
     try {
@@ -158,9 +182,10 @@ export async function subirDocumentoHtml(o: {
             bytes: revision.bytes,
             comparacion: comparacion as unknown as Prisma.InputJsonValue,
             subidoPor: o.porEmail,
+            ...(reuniones.length ? { reuniones: { create: reuniones.map((sessionId) => ({ sessionId })) } } : {}),
           },
         });
-        return { canvasId, nombre, numero, nuevo: !doc, comparacion, scriptsQueNoCorren, comoPasarAlKit: comoPasarAlKit(textosQueNoCorren), terminado };
+        return { canvasId, nombre, numero, nuevo: !doc, comparacion, scriptsQueNoCorren, comoPasarAlKit: comoPasarAlKit(textosQueNoCorren), terminado, reuniones };
       });
       return { ...subido, ...(await loQueVeElCliente(subido.canvasId)) };
     } catch (e) {
@@ -179,6 +204,13 @@ export interface VersionDelDocumento {
   bytes: number;
 }
 
+/** Una reunión de «Armado con:», para nombrarla y enlazarla en Nexus. */
+export interface ReunionUsada {
+  id: string;
+  titulo: string;
+  en: Date;
+}
+
 export interface DocumentoParaVer {
   numero: number;
   /** null si el HTML ya no pasa la revisión de lo mínimo seguro: no se pinta (`bloqueado` dice por qué). */
@@ -192,6 +224,8 @@ export interface DocumentoParaVer {
   plantilla: { slug: string; nombre: string; version: number } | null;
   comparacion: Comparacion | null;
   versiones: VersionDelDocumento[];
+  /** «Armado con:»: las reuniones con que se armó esta versión, de la más vieja a la más nueva ([] si no dijo ninguna). */
+  reuniones: ReunionUsada[];
 }
 
 /** La comparación guardada, o rehecha si se guardó con otra forma de comparar (o no se guardó). */
@@ -216,14 +250,31 @@ export async function documentoParaVer(canvasId: string, numero?: number | null)
   const v = await prisma.documentoHtml.findUnique({
     where: { canvasId_numero: { canvasId, numero: elegido } },
     select: {
+      id: true,
       numero: true,
       html: true,
       comparacion: true,
       plantillaVersion: { select: { numero: true, html: true, plantilla: { select: { slug: true, nombre: true } } } },
+      canvas: { select: { project: { select: { clientId: true } } } },
     },
   });
   if (!v) return null;
   const pv = v.plantillaVersion;
+  const clientId = v.canvas.project?.clientId ?? null;
+  // ⛔ Otra vez por la regla única: una reunión que ya no es de la cuenta del proyecto no se nombra acá.
+  // Sin la tabla (falta scripts/sql/2026-12-09-reuniones-del-documento-html.sql) el documento se ve igual, sin «Armado con:».
+  const usadas = clientId
+    ? await prisma.reunionDelDocumentoHtml
+        .findMany({
+          where: { documentoHtmlId: v.id, session: whereBelongsToClient(clientId) },
+          orderBy: { session: { date: "asc" } },
+          select: { session: { select: { id: true, title: true, date: true } } },
+        })
+        .catch((e: unknown) => {
+          if (esquemaDesactualizado(e)) return [];
+          throw e;
+        })
+    : [];
   const marco = htmlParaElMarco(v.html, { scriptsPermitidos: pv ? scriptsDelHtml(pv.html) : [] });
   const revision = revisarHtml(v.html);
   return {
@@ -235,6 +286,7 @@ export async function documentoParaVer(canvasId: string, numero?: number | null)
     plantilla: pv ? { slug: pv.plantilla.slug, nombre: pv.plantilla.nombre, version: pv.numero } : null,
     comparacion: laComparacion(v.comparacion, v.html, pv?.html ?? null),
     versiones: versiones.map((x) => ({ numero: x.numero, en: x.createdAt, por: x.subidoPor, bytes: x.bytes })),
+    reuniones: usadas.map((u) => ({ id: u.session.id, titulo: u.session.title, en: u.session.date })),
   };
 }
 
