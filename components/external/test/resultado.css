@@ -476,6 +476,49 @@
 .dr .rd-editor-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .dr .rd-editor-botones .rd-btn { padding: 7px 12px; font-size: 12.5px; }
 .dr .rd-editor-nota { font-size: 12px; color: var(--v3-apagado); }
+/* 9 dic: la parte vino de una propuesta de Nexus que nadie validó (solo en la pantalla interna; la foto del cliente no la
+   lleva). Una marca suave: el texto de la tarjeta sigue mandando. */
+.dr .rd-propuesto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--v3-azul);
+  border-radius: 6px;
+  background: var(--v3-fondo);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--v3-secundario);
+}
+.dr .rd-propuesto p {
+  margin: 0;
+}
+.dr .rd-propuesto-marca {
+  font-weight: 600;
+  color: var(--v3-marca);
+}
+.dr .rd-propuesto-cita {
+  font-style: italic;
+  color: var(--v3-apagado);
+}
+.dr .rd-propuesto button {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--v3-marca);
+  cursor: pointer;
+}
+.dr .rd-propuesto button:hover {
+  text-decoration: underline;
+}
+.dr .rd-propuesto button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .dr .rd-tip-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 8px; border-top: 1px dashed var(--v3-borde-fuerte); font-size: 12px; color: var(--v3-apagado); }
 .dr .rd-tip-pie button { font: inherit; font-weight: 600; color: var(--v3-marca); background: none; border: 0; padding: 0; cursor: pointer; }
 .dr .rd-tip-pie button:hover { text-decoration: underline; }

@@ -14,7 +14,8 @@
  * el test) sale como nivel; la hipótesis del agente que el vendedor usó sale como nivel «por explorar» (`porExplorar`),
  * con su marca en el radar, en las barras y en «Por dónde empezar» si sale de ella. Hasta el 8 nov una hipótesis no llegaba nunca al cliente y la página decía «En medición» casi siempre; Elías
  * pidió que lo que no tiene evidencia directa salga como hipótesis por explorar. Lo que el agente sugiere y nadie usó NO
- * sale: el vendedor valida antes de que el cliente lo vea.
+ * sale: el vendedor valida antes de que el cliente lo vea. Desde el 9 dic lo valida «Publicar» (`publicarLaEscala`): la
+ * página que se revisa adentro lo dibuja con su marca (`escalaAlPublicar`), y la foto se saca de acá, ya validado.
  * ⛔ Del lienzo solo se lee el nivel: ni las citas, ni los porqués, ni la fuente salen de acá. Lo único escrito que sale
  * es lo que una persona escribió PARA el cliente en La escala interna editable (8 nov): el texto de la tarjeta de una
  * dimensión (`textosDelRadar`, solo en el nivel para el que se escribió). El contexto de un área (`contextoDeLaEscala`)

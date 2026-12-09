@@ -1379,6 +1379,16 @@ export interface QuienCambia {
   en: string;
 }
 
+/**
+ * Con qué niveles se firma lo escrito a mano (la descripción de un área, una pieza del Resumen). Desde el 9 dic el
+ * diagnóstico que se ve y se publica lleva lo que propuso Nexus (lo-propuesto-en-el-diagnostico.ts): firmar con lo validado
+ * solo dejaba «viejo» un texto recién escrito en un área con algo propuesto. Lo da el servidor (`aplicarCambios`); sin él,
+ * lo confirmado.
+ */
+export interface ComoFirmar {
+  firmarCon?: (estado: EstadoDeExploracion) => Readonly<Record<string, EstimadoGuardado>>;
+}
+
 interface LugarDeLaEscala {
   edicion: string | null;
   perfilCierre: Cierre | null;
@@ -1675,7 +1685,7 @@ function quitarCaso(estado: EstadoDeExploracion, useCaseId: string, descartar: b
   };
 }
 
-function aplicarUna(estado: EstadoDeExploracion, op: Operacion, validez: Validez, validador: Validador, quien: QuienCambia): ResultadoDeOperaciones {
+function aplicarUna(estado: EstadoDeExploracion, op: Operacion, validez: Validez, validador: Validador, quien: QuienCambia, o: ComoFirmar): ResultadoDeOperaciones {
   const c = estado.contenido;
   switch (op.op) {
     case "casilla": {
@@ -1843,7 +1853,7 @@ function aplicarUna(estado: EstadoDeExploracion, op: Operacion, validez: Validez
       const { [op.areaId]: _antes, ...otras } = c.descripcionesDeLaEscala ?? {};
       void _antes;
       const descripciones: Record<string, DescripcionGuardada> = texto
-        ? { ...otras, [op.areaId]: { texto, origen: "mano", firma: firmaDelArea(c.chequeo, op.areaId, { ...estado, escalaVersion: validez.escalaVersion }), at: quien.en, por: quien.por } }
+        ? { ...otras, [op.areaId]: { texto, origen: "mano", firma: firmaDelArea(o.firmarCon?.(estado) ?? c.chequeo, op.areaId, { ...estado, escalaVersion: validez.escalaVersion }), at: quien.en, por: quien.por } }
         : otras;
       const { descripcionesDeLaEscala: _fuera, ...sin } = c;
       void _fuera;
@@ -1871,8 +1881,9 @@ function aplicarUna(estado: EstadoDeExploracion, op: Operacion, validez: Validez
     }
     case "resumenDeLaEscala": {
       if (!c.resumenDeLaEscala) return { ok: false, error: "Esta escala todavía no tiene Resumen: ármalo primero." };
+      const paraFirmar = o.firmarCon?.(estado) ?? c.chequeo;
       const r = editarElResumen(c.resumenDeLaEscala, op.clave, op.texto, {
-        firmaDe: (a) => firmaDelArea(c.chequeo, a, { ...estado, escalaVersion: validez.escalaVersion }),
+        firmaDe: (a) => firmaDelArea(paraFirmar, a, { ...estado, escalaVersion: validez.escalaVersion }),
         areas: validez.areas,
         en: quien.en,
         campos: op.campos,
@@ -2151,10 +2162,11 @@ export function aplicarOperaciones(
   validador: Validador,
   /** Queda en cada sugerencia usada (K12). Sin él: nadie, ahora. */
   quien: QuienCambia = { por: null, en: new Date().toISOString() },
+  o: ComoFirmar = {},
 ): ResultadoDeOperaciones {
   let actual = estado;
   for (const op of ops) {
-    const r = aplicarUna(actual, op, validez, validador, quien);
+    const r = aplicarUna(actual, op, validez, validador, quien, o);
     if (!r.ok) return r;
     actual = r.estado;
   }

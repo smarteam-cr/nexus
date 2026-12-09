@@ -40,6 +40,8 @@ export function useCorrida() {
    * leen una por corrida). `hubspotId`: para resumir una de HubSpot ya leída. Si el agente ya trabaja, una lectura de
    * Meet espera en su cola (2026-11-17). Devuelve si el agente arrancó con este pedido (no si quedó en cola, ni si falló).
    * `proyectoDeContexto` (con «posicionar», 24 nov): en la preventa de un cliente, el proyecto que se lee como contexto.
+   * `luegoElDiagnostico` (con «posicionar», 9 dic): «Generar con Nexus» en un clic; al terminar bien, el servidor escribe el
+   * diagnóstico (agente.ts).
    */
   const lanzar = useCallback(
     async (
@@ -52,6 +54,7 @@ export function useCorrida() {
         revisar?: boolean;
         instruccion?: string | null;
         proyectoDeContexto?: string | null;
+        luegoElDiagnostico?: boolean | "siPropone";
       } = {},
     ): Promise<boolean> => {
       s.ponerLanzando(true);
@@ -69,6 +72,7 @@ export function useCorrida() {
             // «Editar con IA» de la guía (décima vuelta): un texto la rehace con él; null, sin la de antes.
             ...(opciones.instruccion !== undefined ? { instruccion: opciones.instruccion } : {}),
             ...(opciones.proyectoDeContexto ? { proyectoDeContexto: opciones.proyectoDeContexto } : {}),
+            ...(opciones.luegoElDiagnostico ? { luegoElDiagnostico: opciones.luegoElDiagnostico } : {}),
           }),
         });
         const data = (await res.json().catch(() => ({}))) as { error?: string; yaCorria?: boolean; encolada?: boolean };

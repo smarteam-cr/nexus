@@ -32,6 +32,11 @@ export interface CorridaEnCurso {
   cola?: string[];
   /** La cola no pudo seguir (el arranque de la siguiente falló): se avisa una vez y las sesiones se piden de nuevo a mano. */
   colaError?: string | null;
+  /**
+   * Una ubicación de «Generar con Nexus» (9 dic): al terminar bien, el servidor escribe el diagnóstico. La pantalla sigue
+   * esperando hasta que ese segundo paso termina. Opcional: un servidor viejo no la manda.
+   */
+  luegoElDiagnostico?: boolean;
 }
 
 /** Lo que ven las piezas. Cambia de objeto con cada cambio (lo pide `useSyncExternalStore`). */
@@ -76,6 +81,11 @@ export const hayColaPendiente = (c: CorridaEnCurso) => c.estado !== "RUNNING" &&
 export function avisoAlTerminar(c: CorridaEnCurso): string {
   if (c.modo === "guia") return c.nadaNuevo ? "Nexus no armó la guía: en la Preparación dejó lo que necesita saber." : "La guía de la próxima reunión está lista.";
   // «Actualizar escala» no lee reuniones nuevas: sin nada del cliente, no ubica nada (escala única, 2026-10-28).
+  // «Generar con Nexus» (9 dic): el diagnóstico se escribe después; el aviso del final es el suyo.
+  if (c.modo === "posicionar" && c.luegoElDiagnostico)
+    return c.propuestos
+      ? `Nexus propuso ${c.propuestos === 1 ? "un nivel" : `${c.propuestos} niveles`}: ahora escribe el diagnóstico.`
+      : "Nexus no encontró niveles nuevos: ahora escribe el diagnóstico con lo que hay.";
   if (c.modo === "posicionar" && c.nadaNuevo) return "No hay nada que haya dicho o hecho el cliente para respaldar un nivel: la escala queda como está.";
   if (c.modo === "posicionar")
     return c.propuestos

@@ -161,6 +161,7 @@ import { fuentesParaPosicionar, type LoQueLeePosicionar } from "./posicionar-fue
 import { MAX_LO_QUE_SABES } from "./lo-que-sabes";
 import { SENTINEL_SERVICE_TYPE } from "@/lib/projects/kind";
 import { loConfirmadoParaLosCasos } from "./lo-que-confirmo-el-equipo-server";
+import { seEscribeElDiagnostico, type LuegoElDiagnostico } from "./luego-el-diagnostico";
 import {
   bloquearFila,
   chequeoDe,
@@ -263,6 +264,12 @@ interface OpcionesDeLaCorrida {
    */
   proyectoDeContexto?: string | null;
   /**
+   * Para «posicionar» (9 dic, «Generar con Nexus» en un clic): al terminar bien, escribe el Diagnóstico de rendimiento
+   * con lo validado y lo que acaba de proponer (resumen-de-la-escala-server.ts). Queda en los filtros de la corrida: la
+   * pantalla sabe que viene el segundo paso y lo espera.
+   */
+  luegoElDiagnostico?: boolean | "siPropone";
+  /**
    * Para «casos» (2026-11-08): «Regenerar». El agente vuelve a armar los casos ya elegidos con la biblioteca de
    * actividades, y las sugerencias de casos de antes (sin armar) quedan aparte para «Deshacer».
    */
@@ -361,7 +368,7 @@ export async function lanzarCorrida(exploracionId: string, modo: ModoDelAgente, 
           opts.releer && !opts.completa ? "Preventa: resumir las reuniones ya leídas" : ((delProyecto ? ETIQUETA_DEL_PROYECTO[modo] : null) ?? ETIQUETA[modo]),
         currentPhase: "Empezando…",
         triggeredByEmail: opts.triggeredByEmail,
-        filters: { exploracionId, modo, ...(sesionDeLaCorrida ? { sesionId: sesionDeLaCorrida } : {}), ...(cola.length ? { cola } : {}), ...(opts.automatica ? { automatica: true } : {}), ...(opts.releer && !opts.completa ? { soloResumen: true } : {}), ...(modo === "guia" && opts.instruccion !== undefined ? { instruccion: opts.instruccion } : {}), ...(modo === "posicionar" ? { ventaId: opts.ventaId ?? null, ...(opts.proyectoDeContexto ? { proyectoDeContexto: opts.proyectoDeContexto } : {}) } : {}) } as Prisma.InputJsonValue,
+        filters: { exploracionId, modo, ...(sesionDeLaCorrida ? { sesionId: sesionDeLaCorrida } : {}), ...(cola.length ? { cola } : {}), ...(opts.automatica ? { automatica: true } : {}), ...(opts.releer && !opts.completa ? { soloResumen: true } : {}), ...(modo === "guia" && opts.instruccion !== undefined ? { instruccion: opts.instruccion } : {}), ...(modo === "posicionar" ? { ventaId: opts.ventaId ?? null, ...(opts.proyectoDeContexto ? { proyectoDeContexto: opts.proyectoDeContexto } : {}), ...(opts.luegoElDiagnostico ? { luegoElDiagnostico: opts.luegoElDiagnostico } : {}) } : {}) } as Prisma.InputJsonValue,
       },
       select: { id: true },
     });
@@ -372,9 +379,43 @@ export async function lanzarCorrida(exploracionId: string, modo: ModoDelAgente, 
     void correr(r.runId, exploracionId, modo, opts)
       .catch((e) => console.error("[exploraciones/agente] la corrida falló fuera de su try", e))
       // Bien o mal, la que espera en la cola arranca: una lectura que falla no deja trabadas a las demás.
-      .finally(() => void seguirLaCola(r.runId, exploracionId).catch((e) => console.error("[exploraciones/agente] la cola de lectura no siguió", e)));
+      .finally(() => {
+        void seguirLaCola(r.runId, exploracionId).catch((e) => console.error("[exploraciones/agente] la cola de lectura no siguió", e));
+        if (modo === "posicionar" && opts.luegoElDiagnostico)
+          void escribirElDiagnosticoDespues(r.runId, exploracionId, opts.triggeredByEmail, opts.luegoElDiagnostico).catch((e) =>
+            console.error("[exploraciones/agente] el diagnóstico no se escribió después de ubicar", e),
+          );
+      });
   }
   return { ok: true, ...r };
+}
+
+/**
+ * El segundo paso de «Generar con Nexus» (9 dic): con la ubicación terminada BIEN, escribe el Diagnóstico de rendimiento
+ * (el Resumen) con lo validado y lo que acaba de proponer. Si ubicar falló, no se escribe con lo de antes: la pantalla dice
+ * por qué no se ubicó. Si el Resumen no puede arrancar (sin reuniones con texto, sin nadie de la empresa…), queda una
+ * corrida del Resumen con el motivo, que la pantalla muestra como cualquier otra que falló. Si ya hay uno escribiéndose (la
+ * cuenta regresiva de una nota), se deja ese. Import dinámico: el Resumen importa este módulo.
+ */
+/** Cuántos niveles propuso una corrida que terminó, según su salida (`{ propuestos }`); null si no se sabe. */
+function propuestosDe(output: string | null): number | null {
+  try {
+    const p = (JSON.parse(output ?? "{}") as { propuestos?: unknown }).propuestos;
+    return typeof p === "number" ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+async function escribirElDiagnosticoDespues(runId: string, exploracionId: string, email: string | null, pedido: LuegoElDiagnostico) {
+  const run = await prisma.agentRun.findUnique({ where: { id: runId }, select: { status: true, output: true } });
+  if (run?.status !== "DONE") return;
+  // «Actualizar» con todo al día (`siPropone`): sin nada nuevo propuesto, el diagnóstico de antes sigue siendo el mismo.
+  if (!seEscribeElDiagnostico(pedido, { estado: run.status, propuestos: propuestosDe(run.output) })) return;
+  const { lanzarElResumenDeLaEscala, anotarQueNoSeEscribio } = await import("./resumen-de-la-escala-server");
+  const r = await lanzarElResumenDeLaEscala({ exploracionId, email });
+  if (r.ok) return r.seguir();
+  if (!r.corrida) await anotarQueNoSeEscribio({ exploracionId, email, error: r.error, despuesDe: runId });
 }
 
 /**

@@ -16270,6 +16270,8 @@ mano se perdía sin aviso en tres caminos.
   «Publicar». *Por qué:* la primera versión volvía a publicar en segundo plano cuando el agente terminaba la descripción, y
   al renovar un enlace eso publicaba el borrador a medio editar (la revisión del 16 nov lo cazó). La descripción que el
   agente escribe al crear el acceso le llega al cliente cuando alguien publica; mientras, ve la de respaldo.
+  *Enmienda (9 dic):* publicar también APRUEBA: valida de una vez lo que propuso Nexus y está en el diagnóstico, y saca la
+  foto de lo validado. Ver «El Diagnóstico de rendimiento es un solo proceso» (9 dic).
 - **Revocar no borra la foto:** un enlace nuevo abre la última versión publicada, y el panel de «Acceso» dice de cuándo
   es y si hay cambios sin publicar. Para retirar algo que el cliente ya vio hay que publicar la corrección.
 - **Sin equipos también se publica, si había foto:** es la forma de quitarle la página al cliente sin revocar el enlace
@@ -18432,16 +18434,18 @@ y que le toca validarlo. La pantalla dice qué falta validar y marca solo lo que
   diagnóstico», el detalle de una parte, la escala guardada de la ficha y los avisos. El trazo del radar (lleno: lo dijo
   el cliente; punteado: lo dedujo Nexus) sigue siendo la diferencia entre evidencia e hipótesis, y no cambió nada de lo que
   leen la propuesta y el handoff (`chequeoConfirmado`). Los identificadores, los datos guardados y los prompts no cambian.
-- **Arriba de todo** (`PasoEscala › ArribaDelDiagnostico`): «Faltan 4 de 12 por validar» o «✓ Validado por Marco · 26 nov»;
-  «Validar (N)» como lo principal (recorre lo propuesto una por una: `ValidarLaEscala.tsx`; validar, otro nivel,
-  descartar, saltar; sin recorrido guiado); «Usar todas», secundaria. El riel dice «Diagnóstico de rendimiento · 4» (title
-  «4 partes por validar») o ✓ en verde. Se fue la franja «El agente sugiere… Nada se confirma solo».
-- **Un solo botón de la IA, «Actualizar con Nexus»** (`queHaceActualizar`, con su prueba), en lugar de «Ubicar con las
+- **Arriba de todo** (`PasoEscala › ArribaDelDiagnostico`): desde el 9 dic, «8 de 12 partes propuestas por Nexus · se
+  validan al publicar» (antes, «Faltan 4 de 12 por validar») o «✓ Validado por Marco · 26 nov»; «Validar (N)» (recorre lo
+  propuesto una por una: `ValidarLaEscala.tsx`; validar, otro nivel, descartar, saltar; sin recorrido guiado) y «Usar
+  todas», las dos secundarias desde el 9 dic: lo principal es generar, y publicar valida. El riel dice «Diagnóstico de
+  rendimiento · 4» (title «4 partes propuestas por Nexus») o ✓ en verde. Se fue la franja «El agente sugiere… Nada se
+  confirma solo».
+- **Un solo botón de la IA, «Actualizar con Nexus»** («Generar con Nexus» sin diagnóstico), en lugar de «Ubicar con las
   reuniones» / «Volver a ubicar» / «Actualizar» / «Actualizar escala» / «Armar el Resumen con IA» / «Rehacer con IA» del
-  Resumen. Hace cumplir el orden que antes se pedía por escrito: si hay algo que la escala no leyó, ubica; con algo por
-  validar, no rehace el Resumen (contaría los niveles de antes) y no se destaca; sin nada por validar, arma el Resumen que
-  falta o rehace el que quedó atrás (la escala cambió, formato viejo, notas que no leyó, corrida detenida). Nada se confirma
-  ni se publica solo. En la cuenta, el panel del agente se queda con su proyecto y su venta de contexto y registra cómo se
+  Resumen. Desde el 9 dic (`queHaceGenerar`, con su prueba; antes `queHaceActualizar`) un clic lee lo nuevo y escribe el
+  diagnóstico con lo validado y lo propuesto; sin nada nuevo que leer, solo lo escribe otra vez si quedó atrás (la escala
+  cambió, formato viejo, notas que no leyó, corrida detenida). Ya no espera a que nadie valide: ver «El Diagnóstico de
+  rendimiento es un solo proceso» (9 dic). Nada se confirma ni se publica solo. En la cuenta, el panel del agente se queda con su proyecto y su venta de contexto y registra cómo se
   lanza (`useRegistrarUbicarDeLaCuenta`). Se quedan: «✨ Mejorar con IA», el chat «Nexus», «Responder con Nexus» (una sola
   etiqueta, ya no «Sumar algo con Nexus»), «Volver a mirar» del aviso y el «Rehacer con IA» de la DESCRIPCIÓN de cada área
   (es otra pieza, con su confirmación si la escribió el equipo).
@@ -18519,10 +18523,10 @@ descartó: «no me hace mucho sentido»).
 - **Con diagnóstico**: una línea de estado («✓ Niveles validados por …», «N sin dato: respóndelas para afinar el resultado ↓»
   —baja a «Para completar el diagnóstico» y la marca un momento—, cuándo se ubicó y el contexto) y, si hay algo que hacer,
   una franja con el porqué y «Actualizar con Nexus» al lado: amarilla si el diagnóstico quedó atrás (los niveles se
-  movieron, se validó después, llegaron respuestas, el formato del 9 nov, se detuvo), azul si hay algo que la escala no
-  leyó. Sin nada que hacer, el botón va al final de la línea, sin destacarse. Si quedó atrás pero antes hay algo por
-  validar, la franja amarilla se ve igual, sin botón («Valida lo que falta y después actualízalo.»): la revisión vio que
-  si no, nadie se enteraba y «Publicar» seguía a la vista. Las reglas, puras: `franjaDeArriba` y
+  movieron, llegaron respuestas, el formato del 9 nov, se detuvo), azul si hay algo que la escala no leyó. Sin nada que
+  hacer, el botón va al final de la línea, sin destacarse. Desde el 9 dic la franja lleva SIEMPRE el botón (un clic lee y
+  escribe) y validar ya no deja atrás el diagnóstico: se fueron «se validó después» y «Valida lo que falta y después
+  actualízalo.». Mientras Nexus trabaja, en lugar de la franja, sus dos pasos. Las reglas, puras: `franjaDeArriba` y
   `porQueQuedoAtras` (lib/exploraciones/validar-la-escala.ts, con su prueba). El aviso «La escala cambió desde este
   resumen» y el de respuestas nuevas de la página se fueron: lo dice la franja.
 - **«Publicar»** sale de la fila de «Acceso» y va en su propia franja, solo con cambios sin publicar (como «Subir al
@@ -18916,8 +18920,8 @@ entran al Resumen: lee la transcripción de toda sesión agregada; el ✓ no dec
 - **Los 27 renglones «+ Quiénes son o qué hacen»** eran de la pantalla, no de los datos: «+ Quiénes son o qué hacen» y
   «+ Lo que ya funciona» de un equipo vacío eran hermanos con la misma clave de React (`nuevo-0`), y en cada puesta al día
   React sumaba una copia. La clave lleva la lista (`claveDelAgregar`). Lo ya guardado no se toca.
-- **Para Cúprica en producción:** nada se limpió. Con el deploy, «Generar con Nexus» (o «Actualizar con Nexus» cuando no
-  quede nada por validar) lo arma completo: el simulacro con la IA (sin guardar, 0,42 USD) devolvió el negocio, quién es
+- **Para Cúprica en producción:** nada se limpió. Con el deploy, «Generar con Nexus» (o «Actualizar con Nexus»; desde el 9
+  dic sin esperar a que se valide nada) lo arma completo: el simulacro con la IA (sin guardar, 0,42 USD) devolvió el negocio, quién es
   quién, el recorrido, Ventas entera y 5 puntos clave, con 12 descartes en vez de 37.
 
 ## El diagnóstico de Customer Success sale bien a la primera: el desafío afirma, el enfoque siempre está, los objetivos son indicadores y vuelve la escala (2026-12-03)
@@ -19004,10 +19008,10 @@ Eran dos lectores de la misma pieza con dos reglas. Afecta a 161 de los 169 clie
 - **Guardas:** `resumen-de-la-cuenta.int.test.ts` (qué lee, y que una «elegida» de otra empresa no entra) y
   `resumen-de-la-cuenta.test.ts` (que la rama esté en su lugar: la cuenta lee la empresa, la preventa sus sesiones).
 - **Nada bloquea** (4 dic, más tarde, Elías al aprobar que salga): «Actualizar con Nexus» ya no exige validar las partes
-  antes de armar o rehacer el Resumen, en la ficha y en la preventa (`queHaceActualizar`). Lo que nadie validó no entra
-  al Resumen (lee los niveles validados) y arriba del diagnóstico se dice «Se generó con N partes sin validar: …» con sus
-  nombres (`avisoDePartesSinValidar`). Nada se valida solo. Reemplaza lo que decía este punto: «el Resumen sigue pidiendo
-  que no quede nada por validar».
+  antes de armar o rehacer el Resumen, en la ficha y en la preventa. Reemplaza lo que decía este punto: «el Resumen sigue
+  pidiendo que no quede nada por validar». *Corregido el 9 dic:* lo de entonces («lo que nadie validó no entra al Resumen»
+  y el aviso «Se generó con N partes sin validar», `avisoDePartesSinValidar`) se fue. Lo propuesto entra al diagnóstico con
+  su marca y se valida al publicar: «El Diagnóstico de rendimiento es un solo proceso» (9 dic).
 - **Comprobado sin IA** con `scripts/simular-resumen-de-la-escala.ts` (solo lectura) el 4 dic: Cemaco · Costa Rica pasa
   de 0 a 7 reuniones leídas y RC Inmobiliaria de 0 a 7.
 
@@ -19447,3 +19451,70 @@ cliente vería si se publicaba, y 7 escondían el botón. No se republicó ningu
   iguales den la misma foto.
 - *Lo que sigue por fecha:* el conector de Claude usa esta regla para el cronograma y el kickoff; los demás documentos
   todavía dicen «cambios sin publicar» por la fecha de edición.
+
+
+## El Diagnóstico de rendimiento es un solo proceso: se genera con todo, se revisa el entregable y publicar lo aprueba (2026-12-09, TEC · TAE)
+
+**Contexto.** Elías, 9 dic, probando TEC · TAE: «hay que generar con toda la información y aprobar el entregable final, no
+validar adentro primero». El flujo pedía tres clics en orden: «Actualizar con Nexus» ubicaba; después había que validar
+parte por parte («Validar (N)», lo principal); recién entonces otro clic armaba el Resumen, que leía SOLO lo validado (4
+dic: «Se generó con N partes sin validar… No entran al diagnóstico hasta que las valides»). Resultado: un diagnóstico a
+medias que no se podía revisar como entregable, y una validación parte por parte hecha sin ver cómo quedaba el texto.
+**Reemplaza la regla «lo que nadie validó no entra»** (26 nov y 4 dic; esas secciones dicen hasta cuándo valió).
+
+- **Un clic genera** (`queHaceGenerar`, lib/exploraciones/validar-la-escala.ts, con su prueba): «Generar con Nexus» (sin
+  diagnóstico) o «Actualizar con Nexus» lee lo nuevo, propone los niveles y escribe el diagnóstico. El servidor encadena
+  los dos pasos (`luegoElDiagnostico` en la corrida «posicionar», lib/exploraciones/agente.ts): si la ubicación termina
+  bien, lanza el Resumen a nombre de quien la pidió; la pantalla no tiene que estar abierta. Sin nada nuevo que leer,
+  si el diagnóstico solo quedó atrás, lo escribe sin gastar una lectura. Vale en la preventa (`useUbicarLaEscala`) y en la
+  ficha (POST `/api/clients/[id]/escala`, `luegoElDiagnostico`). El segundo paso pide el mismo permiso que el primero
+  (los dos son «write» de la exploración).
+- **Las fases a la vista** (`ProgresoDeGenerar`, lógica pura en lib/exploraciones/generar-el-diagnostico.ts, con su
+  prueba): arriba del diagnóstico, «1. Lee lo nuevo y propone los niveles» y «2. Escribe el diagnóstico», cada uno con su
+  fase real, y lo que lleva de unos 4 minutos. Reemplaza al aviso «Nexus está armando el Resumen» de la página (se mudó,
+  no se fue). La espera entre los dos pasos (la ubicación terminó y el Resumen todavía no aparece) también se ve: sin
+  ella el botón se habilitaba unos segundos y parecía que había terminado. Si la ubicación falla, no se escribe; si el
+  Resumen no arranca, queda una corrida en ERROR con su motivo (`anotarQueNoSeEscribio`), que muestra el aviso de la
+  página como cualquier fallo.
+- **Lo propuesto entra al diagnóstico** (lib/exploraciones/lo-propuesto-en-el-diagnostico.ts, con su prueba): en cada
+  parte, el nivel que dibuja el mapa (lo validado, salvo que lo propuesto pese más: la regla del radar de «Comparar
+  áreas»). Se calcula con la MISMA operación con que después se valida (`usarVarias`), en memoria y sin la marca de
+  quién, en un solo lugar (`diagnosticoConLoPropuesto`, servidor.ts) que leen el Resumen, la descripción de cada área, la
+  página interna y «Publicar». Lo propuesto debajo de lo validado con el mismo peso no entra: se ve lo validado y la
+  sugerencia queda «por revisar». **Las partes sin una pista del cliente siguen sin nivel**: no hay propuesta que entre
+  («Preventa: sin una pista del cliente, no hay diagnóstico», 7 oct, sin cambios).
+- **Adentro, la marca**: la tarjeta de cada parte que vino de una propuesta dice «Propuesto por Nexus · se valida al
+  publicar», con su cita («Reunión del 3 dic: «…»») o su porqué, y «Validar ahora». Arriba, «8 de 12 partes propuestas por
+  Nexus · se validan al publicar» y cuáles son. «Validar (N)» y «Usar todas» siguen, en secundario, para revisarlas una
+  por una antes. La marca es de la página interna (`PaginaParaElCse.propuestas`): la página pública no la tiene.
+- **Publicar es aprobar** (`publicarLaEscala`, lib/exploraciones/acceso-a-la-escala.ts): valida de una vez lo propuesto que
+  está en el diagnóstico (con quién y cuándo) y recién después saca la foto, de lo validado. El cliente ve exactamente lo
+  que se revisó; la marca y lo no publicado nunca le llegan, y lo publicado sigue siendo una foto congelada. La franja de
+  «Publicar» dice «Publicar valida las N partes que propuso Nexus» y el pedido manda esas mismas (`validar`): si Nexus
+  propuso algo más o la exploración cambió entretanto (`sinCambiosDesde`), 409 sin tocar nada, y la pantalla vuelve a
+  mirar. Todo lo que puede impedir la publicación (sin acceso, sin titular, otra foto de por medio) se mira ANTES de
+  validar: no se valida para una publicación que no ocurre. Crear el primer acceso publica y valida igual, si es lo que
+  el panel mostró; si no, crea el enlace sin publicar. Sin acceso, una línea dice que crearlo lo publica.
+- **Por qué validar al publicar y no al generar:** la validación con nombre (26 nov) dice quién responde por un nivel ante
+  el cliente, y ese momento es publicar. Generar no valida nada: si nadie publica, todo sigue propuesto y se puede
+  descartar o cambiar.
+- **Validar lo que el Resumen ya leyó no lo deja atrás:** la firma de cada área (`firmaDelArea`) no mira quién validó, y el
+  Resumen se escribió con esos mismos niveles. Se fue `validadoDespues` («Se validaron niveles después de generarlo»).
+- **Lo que salió de la revisión del mismo día** (con su prueba cada uno):
+  - **Publicar valida solo lo de los equipos que ve el cliente** (`escalaAlPublicar`, escala-para-el-cliente-server.ts): lo
+    propuesto de un equipo que no sale en la página sigue propuesto. Antes, sin equipos elegidos o con uno oculto, se
+    validaba lo que el cliente no iba a ver, y «sin publicar» se encendía por equipos ocultos.
+  - **La lista que manda la pantalla se compara siempre**, también cuando hoy no queda nada propuesto (otra pestaña lo
+    validó o lo descartó): 409, porque la página ya no es la que se revisó.
+  - **Lo escrito a mano se firma con lo que el diagnóstico tiene**: el «por qué» de cada área y el Resumen editados a mano
+    se firmaban con lo validado solo, y quedaban «atrasados» apenas se guardaban (`ComoFirmar.firmarCon` en
+    `aplicarOperaciones`, contenido.ts; la descripción guardada igual).
+  - **Una sola regla para «entra al diagnóstico»** (`entraPorLoPropuesto`, validar-la-escala.ts): la usan la línea de arriba,
+    la frase de cada área, lo que nombra arriba, «Qué sigue» de la ficha y la lista de «Publicar». Lo que no entra se
+    llama «por revisar» en todos lados (antes la frase de cada área lo llamaba «propuesta por Nexus»).
+  - **«Actualizar» con todo al día no paga un diagnóstico igual** (`luegoElDiagnostico: "siPropone"`,
+    lib/exploraciones/luego-el-diagnostico.ts): vuelve a leer y escribe el diagnóstico otra vez solo si la lectura propone
+    algo.
+  - **La publicación inicial de los enlaces de antes del 16 nov** (scripts/publicar-escalas-compartidas.ts) publica lo
+    validado, como antes, sin validar nada (`soloLoValidado`).
+- **Sin SQL**: todo vive en el Json de la exploración y en las corridas (`AgentRun.filters.luegoElDiagnostico`).

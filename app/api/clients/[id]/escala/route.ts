@@ -19,6 +19,8 @@
  *              (la exploración de «Información del cliente», que se crea si no existe). Lo dispara una persona, por
  *              cliente: nunca corre solo ni para todos. `proyectoId` (con `cuenta`, escala única): un proyecto de la
  *              empresa cuyo handoff, cuestionarios, cronograma y memoria se leen como contexto; lo propuesto queda en la cuenta.
+ *              `luegoElDiagnostico` (9 dic, «Generar con Nexus»; solo con `cuenta` o `preventa:`): al terminar bien, el
+ *              servidor escribe el diagnóstico con lo validado y lo propuesto, que se valida al publicar.
  *          { accion: "guardar", exploracionId, nota?, momento?, ventaId? } — guarda esta versión (origen «manual»),
  *              con su venta y su momento («al vender», «al arrancar» u «hoy»).
  *          Usar lo propuesto y corregir la edición o el perfil van por el PATCH de la exploración
@@ -77,7 +79,14 @@ const Cuerpo = z.discriminatedUnion("accion", [
     momento: z.enum(MOMENTOS_DE_LA_VERSION).optional(),
     ventaId: Id.nullable().optional(),
   }),
-  z.object({ accion: z.literal("actualizar"), objetivo: z.string().min(1).max(80), ventaId: Id.nullable().optional(), proyectoId: Id.nullable().optional() }),
+  z.object({
+    accion: z.literal("actualizar"),
+    objetivo: z.string().min(1).max(80),
+    ventaId: Id.nullable().optional(),
+    proyectoId: Id.nullable().optional(),
+    /** 9 dic («Generar con Nexus»): al terminar bien, escribe el diagnóstico. Solo la cuenta y la preventa lo tienen. */
+    luegoElDiagnostico: z.boolean().optional(),
+  }),
   z.object({ accion: z.literal("abrir") }),
 ]);
 
@@ -150,7 +159,17 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
         exploracionId = r.id;
       }
       if (v.venta) objetivo += `, vendida en «${v.venta.nombre}» (ganada el ${v.venta.fechaCierre})`;
-      const corrida = await lanzarCorrida(exploracionId, "posicionar", { triggeredByEmail: email, ventaId: v.venta?.id ?? null, objetivo, proyectoDeContexto });
+      /* El diagnóstico (el Resumen) existe en la cuenta y en la preventa: la exploración de un proyecto no se comparte. Su
+         ruta pide `guardDeLaExploracion(id, "write")`, la misma vara que acá (la preventa, o la celda de generar la
+         exploración para la de la cuenta). */
+      const conDiagnostico = !!c.luegoElDiagnostico && (c.objetivo === CLAVE_DE_LA_CUENTA || c.objetivo.startsWith("preventa:"));
+      const corrida = await lanzarCorrida(exploracionId, "posicionar", {
+        triggeredByEmail: email,
+        ventaId: v.venta?.id ?? null,
+        objetivo,
+        proyectoDeContexto,
+        ...(conDiagnostico ? { luegoElDiagnostico: true } : {}),
+      });
       if (!corrida.ok) return NextResponse.json({ error: corrida.error }, { status: corrida.status });
       return NextResponse.json({ exploracionId, runId: corrida.runId, yaCorria: corrida.yaCorria }, { status: 202 });
     }

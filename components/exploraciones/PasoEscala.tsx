@@ -6,11 +6,12 @@
  * Tercera vuelta (2026-11-08, Elías con Centauro Solutions): «lo importante es que el vendedor VEA la escala, con los
  * nodos y el puntaje, exactamente como se ve en el diagnóstico de rendimiento». En este orden (el del 26 nov, Elías: «la
  * pantalla interna no tiene que explicarse»; quien la abre sabe que Nexus la precargó y que le toca validarla):
- *   1. Arriba de todo, qué falta validar («Faltan 4 de 12 por validar» o «✓ Validado por Marco · 26 nov»), «Validar (N)»
- *      (lo principal: lo propuesto una por una), «Usar todas» y el único botón de la IA, «Actualizar con Nexus»
- *      (`ArribaDelDiagnostico`). Debajo, en la preventa, la LÍNEA de cómo se ubicó la escala, sin botón
- *      (`LineaDeLaUbicacion`). Reemplaza a la franja «El agente sugiere… por explorar… Nada se confirma solo».
- *      Después, «Como lo ve el cliente» / «Comparar áreas» y, a la derecha, «Publicar» y «Acceso».
+ *   1. Arriba de todo, el único botón de la IA, «Generar con Nexus» / «Actualizar con Nexus» (9 dic: un clic lee lo nuevo,
+ *      propone los niveles y escribe el diagnóstico con todo; mientras trabaja, sus dos pasos a la vista), cuánto propuso
+ *      Nexus («8 de 12 partes propuestas por Nexus · se validan al publicar» o «✓ Validado por Marco · 26 nov»), y
+ *      «Validar (N)» y «Usar todas» para revisarlo una por una antes, si alguien quiere (`ArribaDelDiagnostico`). Debajo,
+ *      en la preventa, la LÍNEA de cómo se ubicó la escala (`LineaDeLaUbicacion`). Después, «Como lo ve el cliente» /
+ *      «Comparar áreas» y, a la derecha, «Publicar» (que valida lo propuesto) y «Acceso».
  *   2. (Hasta el 26 nov: la franja de lo que sugiere el agente, con «Revisar una por una» y «Pasar las N al mapa».)
  *   3. La página (sin el título «Dónde está hoy» desde el 24 nov, ni la frase de lo explorado ni el objetivo: Elías,
  *      «demasiada información»). Un solo vocabulario para cada parte (lib/exploraciones/validar-la-escala.ts): lo que
@@ -47,7 +48,7 @@
  * qué equipos ve (AccesoALaEscala.tsx).
  */
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { Alert, Button, Segmentado, Selector, useToast } from "@/components/ui";
+import { Alert, Button, Segmentado, Selector, Spinner, useToast } from "@/components/ui";
 import { PUNTO_DE_NIVEL } from "@/components/escala/niveles";
 import RadarDeUnaEmpresa from "@/components/escala/RadarDeUnaEmpresa";
 import {
@@ -72,10 +73,12 @@ import { fraseDelFreno, ordenParaExplorar, partesParaExplorar } from "@/lib/expl
 import { abrirNexusEnLaPreventa } from "@/lib/exploraciones/abrir-nexus";
 import { lasNotasNuevas, leidoHasta, respuestaDe, ultimaUbicacion } from "@/lib/exploraciones/completar-el-diagnostico";
 import { cuantoLleva } from "@/lib/exploraciones/corrida-del-resumen";
+import { avisoAlTerminarElDiagnostico, MINUTOS_DE_GENERAR, PASOS_DE_GENERAR, type EnQueVa } from "@/lib/exploraciones/generar-el-diagnostico";
 import { diaCorto } from "@/lib/exploraciones/fechas";
 import { chequeoDelMapa, loQueLaFrena, type PosicionEnElMapa } from "@/lib/exploraciones/mapa";
 import { cortadasQueSeLeenEnteras, lineaDeLaEscala, marcasQueCambiaron, type LineaDeLaEscala } from "@/lib/exploraciones/linea-de-la-escala";
 import {
+  alClienteSegun,
   cuentaDeLaValidacion,
   enlaceDeLoSinDato,
   estadoDeLaParte,
@@ -83,13 +86,12 @@ import {
   fraseDeLaValidacion,
   lineaDeLaValidacion,
   paraValidar,
+  partesPropuestasPorNexus,
   partesQueCuentan,
   porQueQuedoAtras,
-  queHaceActualizar,
+  queHaceGenerar,
   rotuloDeLaParte,
   validacionDelArea,
-  validadoDespues,
-  avisoDePartesSinValidar,
 } from "@/lib/exploraciones/validar-la-escala";
 import { useMe } from "@/hooks/useMe";
 import AccesoALaEscala from "./AccesoALaEscala";
@@ -103,6 +105,7 @@ import { piezaDelDestino } from "./piezas";
 import { BotonUsarTodas } from "./Propuestas";
 import ValidarLaEscala from "./ValidarLaEscala";
 import { useResumenEnCurso } from "./useResumenEnCurso";
+import { useEnQueVaGenerar } from "./useGenerarElDiagnostico";
 import { useResumenEnLaPagina } from "./useResumenEnLaPagina";
 import PreparacionParaEngagement from "./PreparacionParaEngagement";
 import { QueVaPrimero } from "./QueVaPrimero";
@@ -240,29 +243,29 @@ export const RegistrarUbicarDeLaCuenta = createContext<((u: UbicarDeLaCuenta | n
 type LineaQueMira = { estado: LineaDeLaEscala["estado"]; boton: { fuerte: boolean }; texto?: string };
 
 /**
- * «Actualizar con Nexus» (26 nov, Elías: un solo botón de la IA). Reemplaza a «Ubicar con las reuniones» / «Volver a
- * ubicar» / «Actualizar» (la línea de la ubicación), «Actualizar escala» (el agente de la cuenta), y «Armar el Resumen con
- * IA» / «Rehacer con IA» / «Volver a ubicar» del Resumen. Qué hace lo decide `queHaceActualizar`: ubica si hay algo que
- * la escala no leyó; con algo por validar no rehace el Resumen; sin nada por validar, arma o rehace el Resumen si quedó
- * atrás. Sin Resumen y listo para armarlo dice «Generar con Nexus» (27 nov). Nada se confirma ni se publica solo.
- * Devuelve también por qué quedó atrás (`motivo`): la franja amarilla lo dice al lado del botón.
+ * «Generar con Nexus» / «Actualizar con Nexus» (26 nov, Elías: un solo botón de la IA; 9 dic: un solo proceso). Reemplaza
+ * a «Ubicar con las reuniones» / «Volver a ubicar» / «Actualizar» (la línea de la ubicación), «Actualizar escala» (el agente
+ * de la cuenta), y «Armar el Resumen con IA» / «Rehacer con IA» / «Volver a ubicar» del Resumen. Qué hace lo decide
+ * `queHaceGenerar`: con algo nuevo que leer, lee y escribe en un clic (el servidor encadena los dos pasos); si solo quedó
+ * atrás, lo escribe otra vez. Lo propuesto entra con su marca y se valida al publicar; nada se publica solo. Devuelve
+ * también por qué quedó atrás (`motivo`) y en qué va mientras trabaja (`enQueVa`).
  */
 function useActualizarConNexus({
   linea,
   ubicar,
-  porValidar,
-  validadas,
+  conAlgo,
 }: {
   linea: LineaQueMira;
   /** null: en la cuenta, mientras el agente no registró cómo se lanza (no hay botón). */
-  ubicar: { ubicar: () => unknown; lanzando: boolean; corriendo: boolean } | null;
-  porValidar: number;
-  validadas: number;
+  ubicar: { ubicar: (o?: { soloSiPropone?: boolean }) => unknown; lanzando: boolean; corriendo: boolean } | null;
+  /** El diagnóstico tiene algo (validado o propuesto). */
+  conAlgo: boolean;
 }) {
   const { exp, puedeEditar, lugar } = useLienzo();
   const toast = useToast();
   const resumen = useResumenEnCurso(exp.id);
   const enLaPagina = useResumenEnLaPagina(exp.id);
+  const enQueVa = useEnQueVaGenerar();
   const guardado = exp.estado.contenido.resumenDeLaEscala;
   // Las notas que el Resumen no leyó (las mismas del aviso de arriba del Resumen): rehacerlo las lee.
   const laQueLoArmo = resumen.terminada && resumen.terminada.id === guardado?.agentRunId ? { estado: "DONE", empezo: resumen.terminada.empezo } : null;
@@ -275,28 +278,27 @@ function useActualizarConNexus({
         enLaPreventa: lugar === "preventa",
       }).delResumen.total
     : 0;
-  /* La página trae la firma del servidor, pero solo cuando está a la vista: lo validado después de armar el Resumen
-     también lo deja atrás (desde «Comparar áreas», la página no se vuelve a pedir). */
+  /* La página trae la firma del servidor (con lo propuesto adentro, 9 dic), pero solo cuando está a la vista. Validar lo
+     propuesto ya no deja atrás el diagnóstico: se escribió con eso mismo. */
   const atrasos = {
     escalaCambio: enLaPagina.escalaCambio,
     formatoViejo: enLaPagina.formatoViejo,
     notas: notasDelResumen,
-    validadoDespues: validadoDespues(exp.estado.contenido.chequeo, guardado?.at ?? null),
   };
-  const atrasado = atrasos.escalaCambio || atrasos.formatoViejo || atrasos.notas > 0 || atrasos.validadoDespues;
-  const que = queHaceActualizar({
+  const atrasado = atrasos.escalaCambio || atrasos.formatoViejo || atrasos.notas > 0;
+  const que = queHaceGenerar({
     linea,
-    porValidar,
-    validadas,
-    resumen: { hay: !!guardado?.at, corriendo: resumen.corriendo, detenida: !!resumen.corrida?.detenida, atrasado },
+    conAlgo,
+    resumen: { hay: !!guardado?.at, corriendo: resumen.corriendo || !!enQueVa, detenida: !!resumen.corrida?.detenida, atrasado },
   });
   const motivo = porQueQuedoAtras({ detenida: !!resumen.corrida?.detenida, ...atrasos, lineaAtrasada: linea.estado === "resumenAtrasado" ? (linea.texto ?? null) : null });
   /* Por qué no arrancó la última vez que se pidió (3 dic, Cúprica): queda a la vista arriba del diagnóstico. Era un toast
      que se iba en segundos, y «Nexus no reconoce a nadie de la empresa…» dice qué hacer. Se va con la X, al volver a
-     pedirlo, mientras corre uno y cuando el Resumen cambió desde entonces (lo rehízo una nota, otra pestaña o el chat). */
+     pedirlo, mientras corre uno y cuando el Resumen cambió desde entonces (lo rehízo una nota, otra pestaña o el chat).
+     Cuando lo escribe el servidor después de leer (9 dic), el motivo queda en su corrida y lo dice el aviso del Resumen. */
   const [fallo, setFallo] = useState<{ error: string; resumenEn: string | null } | null>(null);
   const noArranco = fallo && !resumen.corriendo && fallo.resumenEn === (guardado?.at ?? null) ? fallo.error : null;
-  const armarElResumen = async () => {
+  const escribir = async () => {
     setFallo(null);
     const r = await resumen.armar();
     if (!r.ok) {
@@ -305,13 +307,13 @@ function useActualizarConNexus({
       return;
     }
     const n = r.corrida.descartados.length;
-    toast.success(
-      `Listo en ${cuantoLleva(r.corrida.empezo, Date.parse(r.corrida.termino ?? new Date().toISOString()))}.${n ? ` ${n === 1 ? "Una cosa no pasó" : `${n} cosas no pasaron`} la verificación: está en el Historial.` : ""}`,
-    );
+    const listo = avisoAlTerminarElDiagnostico(r.corrida, cuantoLleva(r.corrida.empezo, Date.parse(r.corrida.termino ?? new Date().toISOString())));
+    toast.success(`${listo.texto}${n ? ` ${n === 1 ? "Una cosa no pasó" : `${n} cosas no pasaron`} la verificación: está en el Historial.` : ""}`);
     // Ya estaba corriendo otra (otra pestaña, otra persona): lo que se sumó después de que empezó no entró.
-    if (r.ajena) toast.info("Ya se estaba rehaciendo cuando lo pediste: si sumaste algo después, vuelve a pedirlo.");
+    if (r.ajena) toast.info("Ya se estaba escribiendo cuando lo pediste: si sumaste algo después, vuelve a pedirlo.");
   };
   const esperando = que.accion === "esperar" || !!ubicar?.lanzando || resumen.lanzando;
+  const hayResumen = !!guardado?.at;
   const boton =
     puedeEditar && ubicar ? (
       <Button
@@ -319,16 +321,74 @@ function useActualizarConNexus({
         variant={que.fuerte ? "primary" : "secondary"}
         loading={esperando}
         // Otro trabajo del agente en esta preventa (leer una reunión, la guía): espera a que termine.
-        disabled={esperando || (que.accion === "ubicar" && ubicar.corriendo)}
+        disabled={esperando || (que.ubicar && ubicar.corriendo)}
         title={que.queHace}
-        onClick={() => void (que.accion === "resumen" ? armarElResumen() : ubicar.ubicar())}
+        onClick={() => {
+          setFallo(null);
+          void (que.ubicar ? ubicar.ubicar(que.soloSiPropone ? { soloSiPropone: true } : {}) : escribir());
+        }}
       >
-        {esperando ? "Nexus está actualizando…" : !guardado?.at && que.accion === "resumen" ? "Generar con Nexus" : "Actualizar con Nexus"}
+        {esperando ? (hayResumen ? "Nexus está actualizando…" : "Nexus está generando…") : hayResumen ? "Actualizar con Nexus" : "Generar con Nexus"}
       </Button>
     ) : null;
-  // Quedó atrás aunque lo que sigue no sea rehacerlo (hay algo por validar): la franja lo dice igual (revisión del 27 nov).
-  const quedoAtras = !!guardado?.at && (atrasado || !!resumen.corrida?.detenida || linea.estado === "resumenAtrasado");
-  return { que, hayResumen: !!guardado?.at, quedoAtras, motivo, boton, noArranco, cerrarNoArranco: () => setFallo(null) };
+  const quedoAtras = hayResumen && (atrasado || !!resumen.corrida?.detenida || linea.estado === "resumenAtrasado");
+  return { que, hayResumen, quedoAtras, motivo, boton, enQueVa, noArranco, cerrarNoArranco: () => setFallo(null) };
+}
+
+/**
+ * Mientras «Generar con Nexus» trabaja (9 dic): sus pasos, el que va con su fase real y cuánto lleva de unos
+ * `MINUTOS_DE_GENERAR`. Reemplaza al aviso «Nexus está armando el Resumen» de arriba del Resumen: un solo lugar, a la
+ * vista en las dos vistas de la escala.
+ */
+function ProgresoDeGenerar({ enQueVa, hayResumen }: { enQueVa: EnQueVa; hayResumen: boolean }) {
+  const ahora = useAhora(true);
+  const actual = enQueVa.pasos.indexOf(enQueVa.actual) + 1;
+  return (
+    <div role="status" className="flex flex-col gap-1.5 rounded-[10px] border border-info-line bg-info-surface px-3.5 py-2.5 text-[13px] text-fg">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
+        <Spinner size="xs" />
+        Nexus está {enQueVa.pasos.length === 2 ? "generando" : enQueVa.actual === "leer" ? "leyendo lo nuevo para" : "escribiendo"} el diagnóstico
+        {/* El reloj no se anuncia: el lector de pantalla lo leería cada segundo. */}
+        {enQueVa.desde && (
+          <span className="font-normal tabular-nums text-fg-secondary" aria-hidden="true">
+            · lleva {cuantoLleva(enQueVa.desde, ahora)} de unos {MINUTOS_DE_GENERAR} minutos
+          </span>
+        )}
+      </p>
+      <ol className="flex flex-col gap-0.5 pl-1">
+        {enQueVa.pasos.map((paso, i) => {
+          const texto = PASOS_DE_GENERAR[paso];
+          const n = i + 1;
+          const hecho = n < actual;
+          const ahoraVa = n === actual;
+          return (
+            <li key={texto} className={cn("flex flex-wrap items-baseline gap-x-1.5", hecho ? "text-fg-muted" : ahoraVa ? "text-fg" : "text-fg-muted")}>
+              <span aria-hidden="true" className={cn("w-4 text-center", hecho && "text-success-ink")}>
+                {hecho ? "✓" : `${n}.`}
+              </span>
+              <span className={cn(ahoraVa && "font-medium")}>{texto}</span>
+              {ahoraVa && <span className="text-xs text-fg-secondary">— {enQueVa.fase}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-xs text-fg-secondary">
+        Puedes seguir trabajando: si sales y vuelves, lo sigues viendo aquí.{hayResumen ? " Lo escrito a mano se queda." : ""} El cliente no ve nada hasta
+        que publiques.
+      </p>
+    </div>
+  );
+}
+
+/** El reloj de lo que lleva: un tic por segundo, solo mientras se muestra. */
+function useAhora(activo: boolean): number {
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    if (!activo) return;
+    const t = window.setInterval(() => setAhora(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [activo]);
+  return ahora;
 }
 
 /** Lo que falta validar, para la línea de estado y «Validar (N)». */
@@ -338,19 +398,24 @@ function useLoQueFaltaValidar() {
   const partes = partesQueCuentan(escala.areas, exp.estado.areas, mapa.posiciones);
   const deLaPieza = revisables.filter((it) => piezaDelDestino(it.destino) === "escala");
   const items = paraValidar({ partes, posiciones: mapa.posiciones, revisablesDeLaEscala: deLaPieza });
-  const cuenta = cuentaDeLaValidacion({ partes, posiciones: mapa.posiciones, confirmado: exp.estado.contenido.chequeo, pendientes: deLaPieza });
-  // 4 dic (Elías: «nada bloquea»): el diagnóstico se genera igual; arriba se nombran las partes que quedaron sin validar.
-  const sinValidar = avisoDePartesSinValidar(escala.areas, partes, mapa.posiciones);
-  return { items, cuenta, linea: lineaDeLaValidacion(cuenta, me?.email ?? null), sinValidar };
+  // «Publicar» valida solo lo de los equipos que ve el cliente: la línea de arriba cuenta y nombra con la misma regla.
+  const alCliente = alClienteSegun(exp.estado.contenido.areasAlCliente);
+  const cuenta = cuentaDeLaValidacion({ partes, posiciones: mapa.posiciones, confirmado: exp.estado.contenido.chequeo, pendientes: deLaPieza, alCliente });
+  /* 9 dic (Elías: «se genera con todo y se aprueba el entregable»): lo propuesto ya está en el diagnóstico; arriba se nombra
+     qué partes son, porque «Publicar» las valida. Hasta el 9 dic decía que no entraban hasta validarlas. */
+  const propuestas = partesPropuestasPorNexus(escala.areas, partes.filter(alCliente), mapa.posiciones);
+  return { items, cuenta, linea: lineaDeLaValidacion(cuenta, me?.email ?? null), propuestas };
 }
 
 /**
  * ARRIBA DEL DIAGNÓSTICO. 26 nov: qué falta validar, «Validar (N)» y un solo «Actualizar con Nexus». 27 nov (Elías: «la
  * misma información, mejor ordenada»; diseño «Cabecera del Diagnóstico de rendimiento», v2):
  *   · sin Resumen, un recuadro «Falta generar el diagnóstico» con el botón («Generar con Nexus») y el estado adentro;
- *   · con Resumen, una línea de estado (lo validado, «N sin dato: respóndelas…» que baja a «Para completar el
- *     diagnóstico», cuándo se ubicó y el contexto) y, si hay algo que hacer, una franja con el porqué y el botón al lado
- *     (`franjaDeArriba`); si no, el botón va al final de la línea, sin destacarse.
+ *   · con Resumen, una línea de estado (cuánto propuso Nexus y se valida al publicar, o lo validado; «N sin dato:
+ *     respóndelas…» que baja a «Para completar el diagnóstico», cuándo se ubicó y el contexto) y, si hay algo que hacer,
+ *     una franja con el porqué y el botón al lado (`franjaDeArriba`); si no, el botón va al final de la línea.
+ * 9 dic: mientras Nexus genera, sus pasos en lugar de la franja (`ProgresoDeGenerar`), y «Validar (N)» deja de ser el
+ * botón principal: el principal es generar; revisar parte por parte sigue a mano, en secundario.
  */
 function ArribaDelDiagnostico({ deLaCuenta }: { deLaCuenta: UbicarDeLaCuenta | null }) {
   const { lugar } = useLienzo();
@@ -360,7 +425,7 @@ function ArribaDelDiagnostico({ deLaCuenta }: { deLaCuenta: UbicarDeLaCuenta | n
 function ArribaEnLaPreventa() {
   const u = useLineaDeLaUbicacion();
   const f = useLoQueFaltaValidar();
-  const act = useActualizarConNexus({ linea: u.linea, ubicar: { ubicar: u.ubicar, lanzando: u.lanzando, corriendo: u.corriendo }, porValidar: f.items.length, validadas: f.cuenta.validadas });
+  const act = useActualizarConNexus({ linea: u.linea, ubicar: { ubicar: u.ubicar, lanzando: u.lanzando, corriendo: u.corriendo }, conAlgo: f.cuenta.conAlgo > 0 });
   return <EstadoDelDiagnostico f={f} act={act} linea={u.linea} contexto={<SelectorDelContexto u={u} />} />;
 }
 
@@ -376,7 +441,7 @@ function ArribaEnLaCuenta({ deLaCuenta }: { deLaCuenta: UbicarDeLaCuenta | null 
     : nunca
       ? { estado: "sinUbicar", boton: { fuerte: true }, texto: "Nexus todavía no leyó lo que sabe de la cuenta." }
       : { estado: "alDia", boton: { fuerte: false } };
-  const act = useActualizarConNexus({ linea, ubicar: deLaCuenta, porValidar: f.items.length, validadas: f.cuenta.validadas });
+  const act = useActualizarConNexus({ linea, ubicar: deLaCuenta, conAlgo: f.cuenta.conAlgo > 0 });
   return <EstadoDelDiagnostico f={f} act={act} linea={null} textoDeLoNuevo={linea.texto} contexto={null} />;
 }
 
@@ -397,9 +462,9 @@ function EstadoDelDiagnostico({
 }) {
   const { puedeEditar } = useLienzo();
   const [validando, setValidando] = useState(false);
-  const franja = franjaDeArriba({ hayResumen: act.hayResumen, accion: act.que.accion, fuerte: act.que.fuerte, atrasado: act.quedoAtras });
-  // En la franja amarilla el botón va solo cuando lo que sigue es rehacer el Resumen; si no, en la línea de estado.
-  const botonEnLaFranja = franja === "nuevo" || (franja === "atras" && act.que.accion === "resumen");
+  const franja = franjaDeArriba({ hayResumen: act.hayResumen, accion: act.que.accion, ubicar: act.que.ubicar, fuerte: act.que.fuerte, atrasado: act.quedoAtras });
+  // 9 dic: con una franja, el botón va en ella (un clic lee y escribe: ya no hay que validar antes).
+  const botonEnLaFranja = franja === "nuevo" || franja === "atras";
   const sinDato = enlaceDeLoSinDato(f.cuenta.sinDato);
   const validacion = (
     <span role="status" className={cn("font-semibold", f.linea?.completa ? "text-success-ink" : "text-fg")}>
@@ -411,10 +476,11 @@ function EstadoDelDiagnostico({
       {sinDato} ↓
     </button>
   ) : null;
+  // 9 dic: revisar parte por parte sigue a mano, pero ya no es el paso previo (el principal es generar; publicar valida).
   const validar = (
     <>
       {puedeEditar && f.items.length > 0 && (
-        <Button size="sm" variant="primary" onClick={() => setValidando(true)}>
+        <Button size="sm" variant="secondary" onClick={() => setValidando(true)}>
           Validar ({f.items.length})
         </Button>
       )}
@@ -427,6 +493,7 @@ function EstadoDelDiagnostico({
       {act.noArranco}
     </Alert>
   ) : null;
+  const progreso = act.enQueVa ? <ProgresoDeGenerar enQueVa={act.enQueVa} hayResumen={act.hayResumen} /> : null;
 
   if (franja === "sinDiagnostico")
     return (
@@ -434,7 +501,13 @@ function EstadoDelDiagnostico({
         <div className="flex flex-col gap-1">
           <h3 className="text-[15px] font-semibold text-fg">Falta generar el diagnóstico</h3>
           <p className="text-[13px] leading-[1.45] text-fg-secondary">
-            {[linea?.texto, "Mientras no exista, el cliente no ve esta pestaña: su enlace abre en la página de un equipo."].filter(Boolean).join(" ")}
+            {[
+              linea?.texto,
+              "Un clic lee lo nuevo, propone los niveles y escribe el diagnóstico con todo; lo revisas aquí y lo apruebas al publicar.",
+              "Mientras no exista, el cliente no ve esta pestaña: su enlace abre en la página de un equipo.",
+            ]
+              .filter(Boolean)
+              .join(" ")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-xs">
@@ -444,6 +517,7 @@ function EstadoDelDiagnostico({
           {validacion}
           {enlace}
         </div>
+        {progreso}
         {noArranco}
         {drawer}
       </section>
@@ -455,9 +529,10 @@ function EstadoDelDiagnostico({
   const ubicacion = linea ? (enLaFranja ? null : linea.texto) : franja === "nuevo" ? null : (textoDeLoNuevo ?? null);
   return (
     <section aria-label="Cómo va el diagnóstico" className="flex flex-col gap-2.5">
-      {f.sinValidar && (
-        <p role="status" className="rounded-lg bg-warn-surface px-3 py-2 text-[13px] leading-[1.45] text-warn-ink">
-          {f.sinValidar}
+      {/* 9 dic: era un aviso amarillo («No entran al diagnóstico hasta que las valides»); ahora están adentro, con su marca. */}
+      {f.propuestas && (
+        <p role="status" className="rounded-lg bg-surface-muted px-3 py-2 text-[13px] leading-[1.45] text-fg-secondary">
+          {f.propuestas}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -477,14 +552,14 @@ function EstadoDelDiagnostico({
           {!botonEnLaFranja && act.boton}
         </div>
       </div>
+      {progreso}
       {noArranco}
       {franja === "atras" && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[10px] border border-warn-line bg-warn-surface px-3.5 py-2.5">
           <p className="text-[13px] text-warn-ink">
             <span className="font-semibold">El diagnóstico quedó atrás.</span> {act.motivo}
-            {!botonEnLaFranja && (f.items.length > 0 ? " Valida lo que falta y después actualízalo." : " Primero Nexus tiene que leer lo nuevo.")}
           </p>
-          {botonEnLaFranja && act.boton}
+          {act.boton}
         </div>
       )}
       {franja === "nuevo" && (

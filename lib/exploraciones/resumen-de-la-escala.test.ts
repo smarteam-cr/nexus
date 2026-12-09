@@ -972,7 +972,9 @@ describe("9 · lo que pidió Elías al probarla (9 nov)", () => {
     expect(resumen).toContain("descartados={descartados}");
     expect(fs.readFileSync(path.join(RAIZ, "components/exploraciones/HistorialDelResumen.tsx"), "utf8")).toContain("no pasó la verificación (");
     const aviso = pagina.slice(pagina.indexOf("function AvisoDelResumen("), pagina.indexOf("export default function PaginaDeLaEscala"));
-    for (const control of ["La última vez que se pidió, no se pudo", "Nexus está armando el Resumen"]) expect(aviso, control).toContain(control);
+    for (const control of ["La última vez que se pidió, no se pudo"]) expect(aviso, control).toContain(control);
+    // 9 dic: en qué va mientras lo escribe lo dice el progreso de «Generar con Nexus», arriba del diagnóstico.
+    expect(fs.readFileSync(path.join(RAIZ, "components/exploraciones/PasoEscala.tsx"), "utf8")).toContain("<ProgresoDeGenerar");
     expect(resumen).not.toMatch(/rs-barra|rd-btn/);
   });
 

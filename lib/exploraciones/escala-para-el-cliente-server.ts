@@ -26,9 +26,10 @@ import { SENTINEL_SERVICE_TYPE } from "@/lib/projects/kind";
 import { areasDeLaPagina, logoQueSeSirve, partesConAlgoVisto, partesDeLaPagina, resultadosDeLaEscala } from "./escala-para-el-cliente";
 import { perdidaDeLaEscala } from "./perdida-de-la-escala";
 import { resumenParaLaPagina, type ResumenDeLaPagina, type ResumenGuardado } from "./resumen-de-la-escala";
-import type { EstadoDeExploracion } from "./contenido";
+import type { EstadoDeExploracion, ItemPropuesto } from "./contenido";
 import type { EscalaDelLienzo } from "./escala-del-lienzo";
-import { escalaDeLaExploracion, escalaParaExplorar, estadoDesdeFila, leerExploracion } from "./servidor";
+import { marcasDeLoPropuesto, type MarcaDeLaPropuesta } from "./lo-propuesto-en-el-diagnostico";
+import { diagnosticoConLoPropuesto, escalaDeLaExploracion, escalaParaExplorar, estadoDesdeFila, leerExploracion } from "./servidor";
 import { ultimaMedicionDe } from "./versiones-de-la-escala";
 
 export interface EscalaParaElCliente {
@@ -58,9 +59,14 @@ export interface EscalaParaElCliente {
   textos: Record<string, string>;
 }
 
-/** La página como la ve la pantalla interna: todas las áreas, y cuáles ve el cliente. */
+/**
+ * La página como la ve la pantalla interna: todas las áreas, y cuáles ve el cliente. Con lo que propuso Nexus adentro
+ * (9 dic): `propuestas` dice qué parte lo trae, para la marca «Propuesto por Nexus». Nada de esto llega al cliente: su
+ * página es la foto que se publica (y publicar valida lo propuesto antes de sacarla).
+ */
 export interface PaginaParaElCse extends EscalaParaElCliente {
   alCliente: string[];
+  propuestas: Record<string, MarcaDeLaPropuesta>;
 }
 
 type Areas = (lienzo: EscalaDelLienzo, estado: EstadoDeExploracion) => readonly string[];
@@ -104,18 +110,34 @@ export { paginaDeLaFoto } from "./escala-publicada";
 /** El cálculo de la página, uno solo para las dos puertas. null: no hay exploración, empresa o proyecto que cuadre. */
 async function armarLaPagina(
   exploracionId: string,
-  o: { publica: boolean; areas?: Areas; resumen?: ResumenGuardado | null; textosDelResumen?: Readonly<Record<string, string>> },
+  o: {
+    publica: boolean;
+    areas?: Areas;
+    resumen?: ResumenGuardado | null;
+    textosDelResumen?: Readonly<Record<string, string>>;
+    /**
+     * Con lo que propuso Nexus como si se hubiera usado (9 dic, ./lo-propuesto-en-el-diagnostico.ts): la pantalla interna
+     * y lo que quedaría al publicar. La página pública va sin esto: su foto se saca después de validar.
+     */
+    conLoPropuesto?: boolean;
+    /** Con `conLoPropuesto`: solo lo propuesto de estas partes (las de los equipos que ve el cliente, al publicar). */
+    soloDe?: ReadonlySet<string>;
+  },
 ): Promise<{
   pagina: EscalaParaElCliente;
   lienzo: EscalaDelLienzo | null;
   estado: EstadoDeExploracion;
+  /** Lo propuesto que trae la página (vacío sin `conLoPropuesto`). */
+  propuestas: ItemPropuesto[];
+  /** Cómo estaba la fila cuando se leyó (su `updatedAt`): publicar valida solo si sigue igual. */
+  leida: Date;
 } | null> {
   const c = await contenedorDeLaPagina(exploracionId, o.publica);
   if (!c) return null;
   const { fila, cliente } = c;
   const deLaFila = estadoDesdeFila(fila);
   // `o.resumen`: la vista previa de una versión del historial (21 nov), armada con la misma página.
-  const estado: EstadoDeExploracion =
+  const guardado: EstadoDeExploracion =
     o.resumen !== undefined ? { ...deLaFila, contenido: { ...deLaFila.contenido, resumenDeLaEscala: o.resumen ?? undefined } } : deLaFila;
   const vacio: EscalaParaElCliente = {
     empresa: cliente.name,
@@ -131,15 +153,18 @@ async function armarLaPagina(
     resumen: resumenParaLaPagina(null, [], {}, {}, { conCitas: false }),
     // Una versión del historial guarda los textos fijos del Resumen (23 nov): la vista previa los usa en lugar de los de hoy.
     textos: o.textosDelResumen
-      ? { ...Object.fromEntries(Object.entries(estado.contenido.textosDeLaPagina ?? {}).filter(([k]) => !k.startsWith("resumen."))), ...o.textosDelResumen }
-      : (estado.contenido.textosDeLaPagina ?? {}),
+      ? { ...Object.fromEntries(Object.entries(guardado.contenido.textosDeLaPagina ?? {}).filter(([k]) => !k.startsWith("resumen."))), ...o.textosDelResumen }
+      : (guardado.contenido.textosDeLaPagina ?? {}),
   };
   const general = await escalaParaExplorar();
-  if (general.estado !== "ok") return { pagina: vacio, lienzo: null, estado };
+  if (general.estado !== "ok") return { pagina: vacio, lienzo: null, estado: guardado, propuestas: [], leida: fila.updatedAt };
+  const { estado, propuestas } = o.conLoPropuesto
+    ? diagnosticoConLoPropuesto(general.general, guardado, o.soloDe ? { soloDe: o.soloDe } : {})
+    : { estado: guardado, propuestas: [] };
   const escala = aplicarEdicion(general.general, estado.edicion);
   const lienzo = escalaDeLaExploracion(general.general, estado);
   const deLasAreas = resultadosDeLaEscala(escala, lienzo, estado, o.areas?.(lienzo, estado));
-  if (!deLasAreas.length) return { pagina: vacio, lienzo, estado };
+  if (!deLasAreas.length) return { pagina: vacio, lienzo, estado, propuestas, leida: fila.updatedAt };
   const resultados = deLasAreas.map((x) => x.resultado);
   // El Resumen va con las áreas que VE el cliente, también en la pantalla interna (que trae todas para editarlas).
   const alCliente = new Set(o.publica ? resultados.map((r) => r.areaId) : areasDeLaPagina(lienzo, estado));
@@ -148,6 +173,8 @@ async function armarLaPagina(
   return {
     lienzo,
     estado,
+    propuestas,
+    leida: fila.updatedAt,
     pagina: {
       ...vacio,
       fecha: medida.toISOString(),
@@ -174,6 +201,24 @@ export async function escalaParaElCliente(exploracionId: string): Promise<Escala
 }
 
 /**
+ * La página que quedaría al publicar (9 dic): la del cliente, armada con lo que propuso Nexus como si ya estuviera
+ * validado, y la lista de lo que publicar valida. La lee «Publicar» (./acceso-a-la-escala.ts) para decir qué cambia y
+ * cuántas partes valida; al cliente nunca le llega esta: publicar valida primero y saca la foto con `escalaParaElCliente`.
+ * ⛔ Publicar valida SOLO lo propuesto de los equipos que salen en esta página: lo de un equipo que el cliente no ve (o
+ * todo, al publicar sin equipos para retirarle la página) sigue propuesto. Nadie lo revisó como el cliente lo vería.
+ */
+export async function escalaAlPublicar(exploracionId: string): Promise<{ pagina: EscalaParaElCliente; propuestas: ItemPropuesto[]; leida: Date } | null> {
+  const r = await armarLaPagina(exploracionId, { publica: true, conLoPropuesto: true });
+  if (!r) return null;
+  const enLaPagina = new Set(r.pagina.resultados.flatMap((x) => x.dimensiones.map((d) => d.id)));
+  const fuera = (it: ItemPropuesto) => it.destino.tipo !== "nivel" || !enLaPagina.has(it.destino.dimensionId);
+  if (!r.propuestas.some(fuera)) return { pagina: r.pagina, propuestas: r.propuestas, leida: r.leida };
+  // Algo propuesto es de un equipo que no sale: la página que va a quedar se arma sin eso (lo de afuera no se valida).
+  const s = await armarLaPagina(exploracionId, { publica: true, conLoPropuesto: true, soloDe: enLaPagina });
+  return s ? { pagina: s.pagina, propuestas: s.propuestas.filter((it) => !fuera(it)), leida: s.leida } : null;
+}
+
+/**
  * La misma página para la pantalla interna: todas las áreas de la escala, y cuáles ve el cliente. Sin guardia propia.
  * `resumen`: otro Resumen en lugar del de hoy (la vista previa de una versión del historial, 21 nov).
  */
@@ -183,6 +228,7 @@ export async function paginaParaElCse(
 ): Promise<PaginaParaElCse | null> {
   const r = await armarLaPagina(exploracionId, {
     publica: false,
+    conLoPropuesto: true,
     areas: (lienzo) => lienzo.areas.map((a) => a.id),
     ...(o.resumen !== undefined ? { resumen: o.resumen } : {}),
     ...(o.textosDelResumen ? { textosDelResumen: o.textosDelResumen } : {}),
@@ -191,5 +237,6 @@ export async function paginaParaElCse(
   return {
     ...r.pagina,
     alCliente: r.lienzo ? areasDeLaPagina(r.lienzo, r.estado) : [],
+    propuestas: marcasDeLoPropuesto(r.propuestas),
   };
 }

@@ -50,7 +50,8 @@ async function main() {
     console.log(`  · ${nombre}: ${pagina.resultados.length} equipo(s), ${visto}.`);
     if (!APPLY) continue;
     // Solo si sigue sin foto: si alguien publicó mientras corría, manda lo suyo.
-    if (await publicarLaEscala(a.exploracionId, QUIEN, { siSigue: null })) publicadas++;
+    // Sin lo propuesto (9 dic: publicar lo valida): lo mismo que el cliente veía, sin validar nada.
+    if (await publicarLaEscala(a.exploracionId, QUIEN, { siSigue: null, soloLoValidado: true })) publicadas++;
   }
   if (APPLY) console.log(`Publicadas: ${publicadas}.`);
 }

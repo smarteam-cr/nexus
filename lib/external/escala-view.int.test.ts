@@ -18,9 +18,9 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { SENTINEL_SERVICE_TYPE } from "@/lib/projects/kind";
 import { crearAcceso, estadoDelAcceso, publicarLaEscala, revocarAcceso } from "@/lib/exploraciones/acceso-a-la-escala";
-import { aplicarOperaciones, type Validez } from "@/lib/exploraciones/contenido";
+import { aplicarOperaciones, fusionarPropuestas, idDelItem, type ItemPropuesto, type Validez } from "@/lib/exploraciones/contenido";
 import { paginaParaElCse, type EscalaParaElCliente } from "@/lib/exploraciones/escala-para-el-cliente-server";
-import { VALIDADOR_ESTRICTO } from "@/lib/exploraciones/esquemas";
+import { leerPropuesta, VALIDADOR_ESTRICTO } from "@/lib/exploraciones/esquemas";
 import { estadoDesdeFila } from "@/lib/exploraciones/servidor";
 import { escalaParaElToken as delToken } from "./escala-view";
 
@@ -121,6 +121,96 @@ describe("el enlace de La escala", () => {
     expect(despues!.textos).toEqual({ "fijo.pie": "PIE NUEVO" });
     expect(despues!.resultados[0].dimensiones.find((d) => d.id === "1.1")?.nivel).toBe("F");
     expect(await estadoDelAcceso(id)).toMatchObject({ sinPublicar: false, publicadaPor: "luis@smarteam.test" });
+  });
+
+  it("«Publicar» valida lo que propuso Nexus, exactamente lo revisado, y la foto sale sin la marca (9 dic)", async () => {
+    const { id } = await preventa("Empresa V (test)", { "1.1": { nivel: "I", fuente: "reunion" } });
+    const destino = { tipo: "nivel" as const, dimensionId: "1.2" };
+    const valor = { nivel: "D", fuente: "reunion", porQue: "PORQUE DE LA PROPUESTA" };
+    const propuesto: ItemPropuesto = {
+      id: idDelItem(destino, valor),
+      destino,
+      valor,
+      fuentes: [{ id: "S1", etiqueta: "Reunión del 3 dic", cita: "CITA DE LA PROPUESTA" }],
+      corridaId: "run-1",
+      en: new Date().toISOString(),
+    };
+    const fila = await prisma.exploracionDeVenta.findUniqueOrThrow({ where: { id } });
+    await prisma.exploracionDeVenta.update({
+      where: { id },
+      data: { propuesta: fusionarPropuestas(estadoDesdeFila(fila), [propuesto]) as unknown as Prisma.InputJsonValue },
+    });
+
+    // Adentro se revisa con lo propuesto y su marca; el estado dice qué valida «Publicar».
+    const adentro = await paginaParaElCse(id);
+    expect(adentro!.resultados[0].dimensiones.find((d) => d.id === "1.2")).toMatchObject({ preguntada: true, nivel: "D" });
+    expect(adentro!.propuestas["1.2"]).toBeTruthy();
+    expect((await estadoDelAcceso(id)).validaAlPublicar).toEqual([propuesto.id]);
+
+    // Crear el acceso con otra lista que la de hoy: hay enlace, pero no se publica ni se valida nada.
+    const creado = await crearAcceso(id, "ana@smarteam.test", { validar: [] });
+    expect(creado).toMatchObject({ estado: "activo", publicadaEn: null, sinPublicar: true, validaAlPublicar: [propuesto.id] });
+    const sinTocar = await prisma.exploracionDeVenta.findUniqueOrThrow({ where: { id } });
+    expect((sinTocar.contenido as { chequeo: Record<string, unknown> }).chequeo["1.2"]).toBeUndefined();
+
+    // Publicar con una lista distinta: 409 y nada cambia.
+    await expect(publicarLaEscala(id, "luis@smarteam.test", { validar: ["otra"] })).rejects.toMatchObject({ status: 409 });
+    expect((await prisma.exploracionDeVenta.findUniqueOrThrow({ where: { id } })).updatedAt).toEqual(sinTocar.updatedAt);
+
+    // Con lo que la pantalla mostró: valida con quién, saca la foto y el cliente ve lo revisado, sin nada de adentro.
+    expect(await publicarLaEscala(id, "luis@smarteam.test", { validar: [propuesto.id] })).toBe(true);
+    const despues = await prisma.exploracionDeVenta.findUniqueOrThrow({ where: { id } });
+    const chequeo = (despues.contenido as { chequeo: Record<string, { nivel: string; validada?: { por: string } }> }).chequeo;
+    expect(chequeo["1.2"]).toMatchObject({ nivel: "D", validada: { por: "luis@smarteam.test" } });
+    expect(leerPropuesta(despues.propuesta).items).toHaveLength(0);
+    const d = await escalaParaElToken(tokenDe(creado.enlace));
+    expect(d!.resultados[0].dimensiones.find((x) => x.id === "1.2")).toMatchObject({ preguntada: true, nivel: "D" });
+    expect(JSON.stringify(d)).not.toMatch(/Propuesto por Nexus|CITA DE LA PROPUESTA|PORQUE DE LA PROPUESTA|"propuestas"/);
+    expect(await estadoDelAcceso(id)).toMatchObject({ sinPublicar: false, validaAlPublicar: [], publicadaPor: "luis@smarteam.test" });
+  });
+
+  it("⛔ crear el primer acceso con la lista de la pantalla publica y valida; nada se valida si no se publica, ni lo de un equipo que el cliente no ve (revisión del 9 dic)", async () => {
+    const { id } = await preventa("Empresa W (test)", { "1.1": { nivel: "I", fuente: "reunion" } });
+    const propuesta = (dimensionId: string): ItemPropuesto => {
+      const destino = { tipo: "nivel" as const, dimensionId };
+      const valor = { nivel: "D", fuente: "reunion" };
+      return { id: idDelItem(destino, valor), destino, valor, fuentes: [{ id: "S1", etiqueta: "Reunión", cita: "CITA" }], corridaId: "run-1", en: new Date().toISOString() };
+    };
+    // 1.2 es del equipo que ve el cliente; 2.1, de uno que no está en la página.
+    const enLaPagina = propuesta("1.2");
+    const fuera = propuesta("2.1");
+    const fila = await prisma.exploracionDeVenta.findUniqueOrThrow({ where: { id } });
+    await prisma.exploracionDeVenta.update({
+      where: { id },
+      data: { propuesta: fusionarPropuestas(estadoDesdeFila(fila), [enLaPagina, fuera]) as unknown as Prisma.InputJsonValue },
+    });
+    const chequeoDe = async () => (await prisma.exploracionDeVenta.findUniqueOrThrow({ where: { id } })).contenido as { chequeo: Record<string, { validada?: { por: string } }> };
+
+    // Lo que publicar valida es solo lo del equipo que sale en la página.
+    expect((await estadoDelAcceso(id)).validaAlPublicar).toEqual([enLaPagina.id]);
+
+    // Sin acceso no hay publicación: 409 y nada validado.
+    await expect(publicarLaEscala(id, "luis@smarteam.test", { validar: [enLaPagina.id] })).rejects.toMatchObject({ status: 409 });
+    expect((await chequeoDe()).chequeo["1.2"]).toBeUndefined();
+
+    // Crear el acceso con la lista que mostró la pantalla: publica y valida eso, y nada más.
+    const creado = await crearAcceso(id, "ana@smarteam.test", { validar: [enLaPagina.id] });
+    expect(creado).toMatchObject({ estado: "activo", sinPublicar: false, publicadaPor: "ana@smarteam.test", validaAlPublicar: [] });
+    const { chequeo } = await chequeoDe();
+    expect(chequeo["1.2"]).toMatchObject({ validada: { por: "ana@smarteam.test" } });
+    expect(chequeo["2.1"]).toBeUndefined();
+    expect(leerPropuesta((await prisma.exploracionDeVenta.findUniqueOrThrow({ where: { id } })).propuesta).items.map((it) => it.id)).toEqual([fuera.id]);
+    expect((await escalaParaElToken(tokenDe(creado.enlace)))!.areas.map((a) => a.id)).toEqual(["1"]);
+
+    // La pantalla vieja todavía dice que valida 1.2 (otra pestaña ya lo hizo): 409, no publica otra cosa.
+    await expect(publicarLaEscala(id, "luis@smarteam.test", { validar: [enLaPagina.id] })).rejects.toMatchObject({ status: 409 });
+
+    // Con otra foto que la esperada no se publica ni se valida.
+    const otra = propuesta("1.3");
+    const f2 = await prisma.exploracionDeVenta.findUniqueOrThrow({ where: { id } });
+    await prisma.exploracionDeVenta.update({ where: { id }, data: { propuesta: fusionarPropuestas(estadoDesdeFila(f2), [otra]) as unknown as Prisma.InputJsonValue } });
+    expect(await publicarLaEscala(id, "luis@smarteam.test", { siSigue: new Date("2020-01-01"), validar: [otra.id] })).toBe(false);
+    expect((await chequeoDe()).chequeo["1.3"]).toBeUndefined();
   });
 
   it("un enlace sin foto (de antes del 16 nov) dice que no está lista; una foto de otro formato, también", async () => {

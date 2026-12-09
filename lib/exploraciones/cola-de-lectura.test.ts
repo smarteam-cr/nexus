@@ -143,7 +143,8 @@ describe("⛔ las piezas de la cola que ninguna prueba de lógica pura vigila", 
   });
 
   it("al terminar cada corrida, bien o mal, arranca la siguiente de la cola, a nombre de quien la pidió", () => {
-    expect(agente).toMatch(/\.finally\(\(\) => void seguirLaCola\(r\.runId, exploracionId\)/);
+    // 9 dic: el mismo `finally` encadena el diagnóstico después de una ubicación de «Generar con Nexus».
+    expect(agente).toMatch(/\.finally\(\(\) => \{\s*void seguirLaCola\(r\.runId, exploracionId\)/);
     const toma = agente.slice(agente.indexOf("async function seguirLaCola"));
     expect(toma).toMatch(/siguienteDeLaCola\(tomada, new Set\(\[\.\.\.leidas\.sesiones, \.\.\.\(leidas\.soloNotas \?\? \[\]\)\]\)\)/);
     expect(toma).toMatch(/lanzarCorrida\(exploracionId, "leer", \{ \.\.\.aNombreDe\(pedido\.primera\)/);

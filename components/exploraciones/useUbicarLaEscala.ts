@@ -6,6 +6,9 @@
  * (PaginaDeLaEscala › `AvisoDelResumen`). Los dos lanzan el MISMO pedido: el modo «posicionar» y, en la preventa de un
  * cliente, el proyecto de contexto elegido en «Con el contexto de».
  *
+ * 9 dic: «Ubicar» es el primer paso de «Generar con Nexus»: al terminar bien, el servidor escribe el diagnóstico con todo
+ * (`luegoElDiagnostico`). Un solo proceso, desde donde se lance.
+ *
  * La elección vive en lib/exploraciones/contexto-de-ubicar.ts (un almacén por exploración, con su prueba): el botón de
  * arriba usa la que se eligió abajo. Antes era un estado de la línea.
  */
@@ -27,7 +30,9 @@ export function useUbicarLaEscala() {
   const elegido = useSyncExternalStore(suscribirseAlContexto, () => contextoElegido(exp.id), sinElegir);
   const contexto = contextoParaUbicar(elegido, proyectos);
   const elegir = (id: string | null) => elegirElContexto(exp.id, id);
-  const ubicar = () => lanzar("posicionar", conLoQueYaSabemos ? { proyectoDeContexto: contexto } : {});
+  // `soloSiPropone`: «Actualizar» con todo al día; el diagnóstico se escribe otra vez solo si la lectura propone algo.
+  const ubicar = (o: { soloSiPropone?: boolean } = {}) =>
+    lanzar("posicionar", { ...(conLoQueYaSabemos ? { proyectoDeContexto: contexto } : {}), luegoElDiagnostico: o.soloSiPropone ? "siPropone" : true });
   return {
     conLoQueYaSabemos,
     proyectos,

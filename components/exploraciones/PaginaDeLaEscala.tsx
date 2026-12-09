@@ -41,10 +41,13 @@
  * Arriba de la página, fuera de ella: la línea del área (si la ve el cliente, cuánto tiene, sumarla o sacarla) y el
  * «Contexto para la descripción», que lee el agente de la descripción y NO ve el cliente (`contextoDeLaEscala`).
  * Todo se guarda en la exploración; la página se vuelve a pedir cuando cambia su versión. Lo que propone el agente y nadie
- * usó NO se dibuja: el cliente no lo ve. Para eso están la franja de sugerencias y la vista «Comparar áreas».
+ * validó SÍ se dibuja desde el 9 dic (Elías: «se genera con todo y se aprueba el entregable»): es el diagnóstico que se va a
+ * publicar, y cada parte que vino de una propuesta lleva en su tarjeta la marca «Propuesto por Nexus» con su cita y
+ * «Validar ahora» (`pagina.propuestas`, lo-propuesto-en-el-diagnostico.ts). La marca es de esta pantalla: no va en la
+ * foto que ve el cliente, y «Publicar» valida esas partes antes de sacarla.
  */
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, ConfirmDialog, Drawer, Field, Skeleton, Spinner, Textarea, useToast } from "@/components/ui";
+import { Alert, Button, ConfirmDialog, Drawer, Field, Skeleton, Textarea, useToast } from "@/components/ui";
 import ArrastreDelRadar from "@/components/escala/ArrastreDelRadar";
 import { PESTANA_DEL_RESUMEN } from "@/components/external/test/ArribaDeLaEscala";
 import ResultadoDelTestVista, { type EdicionDeLaPagina, type EdicionDeUnTextoFijo } from "@/components/external/test/ResultadoDelTestVista";
@@ -67,7 +70,7 @@ import { avisarQueLaEscalaCambio } from "./escala-al-dia";
 import { useFalloCerrado, useResumenEnCurso } from "./useResumenEnCurso";
 import { useUbicarLaEscala } from "./useUbicarLaEscala";
 import { avisarDelResumenEnLaPagina } from "./useResumenEnLaPagina";
-import { cuantoLleva, MINUTOS_SIN_LATIDO, queDiceElAviso, type AvisoDelResumen as AvisoDelResumenEnPantalla } from "@/lib/exploraciones/corrida-del-resumen";
+import { MINUTOS_SIN_LATIDO, queDiceElAviso, type AvisoDelResumen as AvisoDelResumenEnPantalla } from "@/lib/exploraciones/corrida-del-resumen";
 import { lasNotasNuevas, leidoHasta, tituloDeLasNuevas } from "@/lib/exploraciones/completar-el-diagnostico";
 import { DetalleDeDimension, useMarcarNivel } from "./DetalleDeLaDimension";
 import { abrirNexusEnLaPreventa, EVENTO_LA_ESCALA_CAMBIO_CON_NEXUS } from "@/lib/exploraciones/abrir-nexus";
@@ -282,23 +285,12 @@ function TextoFijo({ o, guardar }: { o: EdicionDeUnTextoFijo; guardar: (clave: s
   );
 }
 
-/** El reloj de lo que lleva la corrida: un tic por segundo, solo mientras corre. */
-function useAhora(activo: boolean): number {
-  const [ahora, setAhora] = useState(() => Date.now());
-  useEffect(() => {
-    if (!activo) return;
-    const t = window.setInterval(() => setAhora(Date.now()), 1000);
-    return () => window.clearInterval(t);
-  }, [activo]);
-  return ahora;
-}
-
 /**
  * Arriba del Resumen, lo que hay que hacer con él (24 nov, Elías con TEC · AE). Qué dice lo decide `queDiceElAviso`
- * (lib/exploraciones/corrida-del-resumen.ts, con su prueba); acá solo se pinta: «Falta armar el Resumen»; mientras Nexus
- * lo arma, en qué va (la fase REAL) y cuánto lleva; si no se sabe en qué va o la corrida no late; si falló, por qué; con
- * notas que el Resumen (o «Ubicar») no leyó, eso. Desde el 26 nov no trae botones de la IA: el único es «Actualizar con
- * Nexus», arriba del diagnóstico (PasoEscala › `ArribaDelDiagnostico`), que ubica, arma o rehace según toque.
+ * (lib/exploraciones/corrida-del-resumen.ts, con su prueba); acá solo se pinta: si no se sabe en qué va o la corrida no
+ * late; si falló, por qué; con notas que el Resumen (o «Ubicar») no leyó, eso. Desde el 26 nov no trae botones de la IA: el
+ * único es «Generar con Nexus» / «Actualizar con Nexus», arriba del diagnóstico (PasoEscala › `ArribaDelDiagnostico`). En
+ * qué va mientras lo escribe (la fase real y cuánto lleva) se mudó ahí el 9 dic, con los dos pasos de generar.
  */
 function AvisoDelResumen({
   aviso,
@@ -314,27 +306,13 @@ function AvisoDelResumen({
   /** Corre «Ubicar» (la corrida `posicionar`). */
   ubicando: boolean;
 }) {
-  const ahora = useAhora(aviso?.tipo === "corriendo");
   if (!aviso) return null;
-  /* Sin botones de la IA (26 nov): armar, rehacer y volver a ubicar los hace «Actualizar con Nexus», arriba del
-     diagnóstico, en el orden que corresponde (validar-la-escala.ts › `queHaceActualizar`). El aviso solo dice qué pasa. */
+  /* Sin botones de la IA (26 nov): leer y escribir los hace «Generar con Nexus», arriba del diagnóstico
+     (validar-la-escala.ts › `queHaceGenerar`). El aviso solo dice qué pasa. */
   switch (aviso.tipo) {
     case "corriendo":
-      return (
-        <Alert variant="info" title={hayResumen ? "Nexus está rehaciendo el Resumen" : "Nexus está armando el Resumen"}>
-          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Spinner size="xs" />
-            <span>{aviso.fase}</span>
-            {/* El reloj no se anuncia: el lector de pantalla lo leería cada segundo. Se anuncia la fase. */}
-            {aviso.desde && (
-              <span className="tabular-nums" aria-hidden="true">
-                · lleva {cuantoLleva(aviso.desde, ahora)}
-              </span>
-            )}
-          </span>
-          <span className="mt-0.5 block text-xs">Tarda unos 3 minutos. Puedes seguir trabajando: si sales y vuelves, lo sigues viendo aquí.{hayResumen ? " Lo escrito a mano se queda." : ""}</span>
-        </Alert>
-      );
+      // 9 dic: en qué va lo dice el progreso de arriba del diagnóstico (PasoEscala › `ProgresoDeGenerar`), en las dos vistas.
+      return null;
     case "sin-saber":
       return (
         <Alert variant="warning" title="No pudimos saber en qué va el Resumen" action={<Button size="sm" variant="secondary" onClick={onMirar}>Volver a mirar</Button>}>
@@ -794,13 +772,38 @@ export default function PaginaDeLaEscala() {
     nivelesEnVivo,
     pieDeLaTarjeta: (id) => {
       const d = r.dimensiones.find((x) => x.id === id);
+      // 9 dic: la parte vino de una propuesta que nadie validó. Solo adentro: la foto del cliente no la lleva.
+      const propuesta = pagina.propuestas?.[id];
       return (
-        <div className="rd-tip-pie">
-          <span>{d && textoVigenteDelRadar(textos, d) ? "Texto de tu equipo · " : ""}Solo lo ves tú:</span>
-          <button type="button" onClick={() => setAbierta(id)}>
-            Ver lo interno
-          </button>
-        </div>
+        <>
+          {propuesta && (
+            <div className="rd-propuesto">
+              <p>
+                <span className="rd-propuesto-marca">Propuesto por Nexus</span>
+                {/* Publicar valida solo lo de los equipos que ve el cliente (escalaAlPublicar). */}
+                {pagina.alCliente.includes(r.areaId) ? " · se valida al publicar" : " · el cliente no ve este equipo: publicar no lo valida"}
+              </p>
+              {propuesta.cita ? (
+                <p className="rd-propuesto-cita">
+                  {propuesta.cita.etiqueta}: «{propuesta.cita.cita}»
+                </p>
+              ) : propuesta.porQue ? (
+                <p className="rd-propuesto-cita">{propuesta.porQue}</p>
+              ) : null}
+              {puedeEditar && (
+                <button type="button" disabled={guardando} onClick={() => void cambiar([{ op: "usar", itemId: propuesta.itemId }])}>
+                  Validar ahora
+                </button>
+              )}
+            </div>
+          )}
+          <div className="rd-tip-pie">
+            <span>{d && textoVigenteDelRadar(textos, d) ? "Texto de tu equipo · " : ""}Solo lo ves tú:</span>
+            <button type="button" onClick={() => setAbierta(id)}>
+              Ver lo interno
+            </button>
+          </div>
+        </>
       );
     },
     ayudaDelRadar: puedeEditar

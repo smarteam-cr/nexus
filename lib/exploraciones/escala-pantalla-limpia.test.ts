@@ -87,9 +87,10 @@ describe("2 · arriba, una sola línea", () => {
     /* Desde el 24 nov, en la preventa de un cliente, con el proyecto de contexto («Ubicar con lo que ya sabemos»). Desde el
        25 nov el pedido vive en `useUbicarLaEscala`: lo comparten la línea y el aviso de arriba del Resumen. */
     const ubicar = fs.readFileSync(path.join(process.cwd(), "components", "exploraciones", "useUbicarLaEscala.ts"), "utf8").replace(/\r\n/g, "\n");
-    expect(ubicar).toContain('lanzar("posicionar", conLoQueYaSabemos ? { proyectoDeContexto: contexto } : {})');
-    // Desde el 26 nov el botón es «Actualizar con Nexus», arriba (validar-la-escala.test.ts): ubica o rehace el Resumen.
-    expect(paso).toContain('onClick={() => void (que.accion === "resumen" ? armarElResumen() : ubicar.ubicar())}');
+    // 9 dic: ubicar es el primer paso de «Generar con Nexus»; el servidor escribe el diagnóstico al terminar.
+    expect(ubicar).toContain('lanzar("posicionar", { ...(conLoQueYaSabemos ? { proyectoDeContexto: contexto } : {}), luegoElDiagnostico: o.soloSiPropone ? "siPropone" : true })');
+    // Desde el 26 nov el botón es uno, arriba (validar-la-escala.test.ts): lee y escribe, o solo escribe.
+    expect(paso).toContain("void (que.ubicar ? ubicar.ubicar(que.soloSiPropone ? { soloSiPropone: true } : {}) : escribir());");
     // La línea, sin botón, en el estado de arriba y solo en la preventa (27 nov, escala-sin-resumen.test.ts).
     expect(paso).toContain("linea={u.linea}");
     // Solo «Ubicar» cambia la frase a «ubicando»; otro trabajo del agente solo hace esperar al botón.
