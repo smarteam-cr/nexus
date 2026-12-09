@@ -14,6 +14,8 @@
  *   descarta si no es de esta empresa (`proyectoDeContextoDeLaEmpresa`). Como lee las reuniones y el proyecto de la cuenta,
  *   en la preventa de un cliente pide además acceso a la empresa (`guardAccessToClient`, la regla del chat del 21 nov: el
  *   permiso de preventa no da las reuniones del cliente).
+ *   `luegoElDiagnostico` (con «posicionar», 9 dic, «Generar con Nexus»): si la ubicación termina bien, el servidor
+ *   escribe el diagnóstico (el Resumen) con lo validado y lo propuesto, a nombre de quien la pidió.
  *   Pide `ventas.write` (gasta IA).
  *
  * GET /api/sales/exploraciones/[id]/agente
@@ -34,6 +36,7 @@ import { MAX_INSTRUCCION_DE_LA_GUIA } from "@/lib/exploraciones/guia";
 import { leerExploracion } from "@/lib/exploraciones/servidor";
 import { colaDeLaCorrida, MAX_EN_LA_COLA, partirElPedido } from "@/lib/exploraciones/cola-de-lectura";
 import type { CorridaEnCurso } from "@/lib/exploraciones/seguimiento-de-corrida";
+import { leerLuegoElDiagnostico, seEscribeElDiagnostico } from "@/lib/exploraciones/luego-el-diagnostico";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -54,6 +57,9 @@ const Cuerpo = z.object({
   instruccion: z.string().trim().min(1).max(MAX_INSTRUCCION_DE_LA_GUIA).nullable().optional(),
   /** Con «posicionar» (24 nov): el proyecto de la empresa que se lee como contexto. */
   proyectoDeContexto: z.string().min(1).max(64).nullable().optional(),
+  /** Con «posicionar» (9 dic, «Generar con Nexus»): al terminar bien, escribe el diagnóstico (el Resumen). */
+  // `siPropone` (revisión del 9 dic): «Actualizar» con todo al día; solo escribe si la lectura propone algo.
+  luegoElDiagnostico: z.union([z.boolean(), z.literal("siPropone")]).optional(),
 });
 
 export async function POST(req: NextRequest, { params }: Ctx) {
@@ -70,7 +76,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const cuerpo = Cuerpo.safeParse(raw);
   if (!cuerpo.success) return cuerpoInvalido(cuerpo.error);
 
-  const { modo, sesionId, sesionIds, hubspotId, posicionar, regenerar, revisar, instruccion, proyectoDeContexto } = cuerpo.data;
+  const { modo, sesionId, sesionIds, hubspotId, posicionar, regenerar, revisar, instruccion, proyectoDeContexto, luegoElDiagnostico } = cuerpo.data;
   if (modo === "posicionar") {
     const lectura = await leerExploracion(id);
     if (lectura.estado === "ok" && !lectura.fila.projectId && partirDeLoQueYaSabemos(lectura.fila.client.kind)) {
@@ -89,6 +95,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     ...(modo === "casos" && revisar ? { revisar: true } : {}),
     ...(modo === "guia" && instruccion !== undefined ? { instruccion } : {}),
     ...(modo === "posicionar" && proyectoDeContexto ? { proyectoDeContexto } : {}),
+    // El Resumen pide el mismo permiso que esta ruta (`guardDeLaExploracion(id, "write")`): encadenarlo no da nada más.
+    ...(modo === "posicionar" && luegoElDiagnostico ? { luegoElDiagnostico } : {}),
     // Una reunión de HubSpot ya leída se vuelve a leer entera: propone y reemplaza lo que dijo de ella.
     ...(modo === "leer" && hubspotId ? { releer: { sesiones: [], hubspot: [hubspotId], documentos: [] }, completa: true } : {}),
   });
@@ -110,6 +118,7 @@ function comoLaVeLaPantalla(r: FilaDeLaCorrida): CorridaEnCurso {
   const sesionId = leida.sesionId;
   const cola = leida.cola.map((x) => x.id);
   const colaError = typeof (r.filters as { colaError?: unknown } | null)?.colaError === "string" ? (r.filters as { colaError: string }).colaError : null;
+  const pedido = leerLuegoElDiagnostico((r.filters as { luegoElDiagnostico?: unknown } | null)?.luegoElDiagnostico);
 
   // Murió con un reinicio y nadie escribió su final: se informa como lo que es, y los botones vuelven.
   if (r.status === "RUNNING" && estaColgada(r)) {
@@ -127,6 +136,7 @@ function comoLaVeLaPantalla(r: FilaDeLaCorrida): CorridaEnCurso {
       sesionId,
       cola,
       colaError,
+      ...(pedido ? { luegoElDiagnostico: true } : {}),
     };
   }
 
@@ -138,6 +148,9 @@ function comoLaVeLaPantalla(r: FilaDeLaCorrida): CorridaEnCurso {
       /* sin resumen */
     }
   }
+  const propuestos = typeof salida.propuestos === "number" ? salida.propuestos : null;
+  // La pantalla espera el segundo paso solo si va a correr (con `siPropone`, si la lectura propuso algo).
+  const luegoElDiagnostico = seEscribeElDiagnostico(pedido, { estado: r.status, propuestos });
   return {
     id: r.id,
     modo,
@@ -146,12 +159,13 @@ function comoLaVeLaPantalla(r: FilaDeLaCorrida): CorridaEnCurso {
     fase: r.currentPhase,
     empezo: r.createdAt.toISOString(),
     termino: r.status === "DONE" || r.status === "ERROR" ? r.updatedAt.toISOString() : null,
-    propuestos: typeof salida.propuestos === "number" ? salida.propuestos : null,
+    propuestos,
     nadaNuevo: salida.nadaNuevo === true,
     error: r.status === "ERROR" ? parseRunError(r.output) : null,
     sesionId,
     cola,
     colaError,
+    ...(luegoElDiagnostico ? { luegoElDiagnostico } : {}),
   };
 }
 

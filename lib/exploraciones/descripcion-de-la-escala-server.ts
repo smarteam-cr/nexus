@@ -44,10 +44,11 @@ import {
   type DescripcionGuardada,
 } from "./descripcion-de-la-escala";
 import { resultadosDeLaEscala, type ResultadoDeUnArea } from "./escala-para-el-cliente";
+import type { EstadoDeExploracion } from "./contenido";
 import { leerContenido } from "./esquemas";
 import { bloqueDeInstrucciones } from "./notas-de-sesion";
 import { minutasRecientes } from "./minutas-de-la-preventa";
-import { bloquearFila, escalaDeLaExploracion, escalaParaExplorar, estadoDesdeFila, leerExploracion, type FilaDeExploracion } from "./servidor";
+import { bloquearFila, diagnosticoConLoPropuesto, escalaDeLaExploracion, escalaParaExplorar, estadoDesdeFila, leerExploracion, type FilaDeExploracion } from "./servidor";
 
 /** Lo que ve la pantalla interna de cada área de la página: su nombre, si tiene nivel y la descripción que sale. */
 export interface DescripcionDeUnArea {
@@ -68,9 +69,15 @@ export type ResultadoDeLaDescripcion =
     }
   | { ok: false; status: number; error: string };
 
-type Lectura = { ok: true; fila: FilaDeExploracion; deLasAreas: ResultadoDeUnArea[]; escala: Escala } | { ok: false; status: number; error: string };
+type Lectura =
+  | { ok: true; fila: FilaDeExploracion; deLasAreas: ResultadoDeUnArea[]; escala: Escala; general: Escala; estado: EstadoDeExploracion }
+  | { ok: false; status: number; error: string };
 
-/** La exploración y lo que sale hoy en su escala al cliente. Mismas puertas que `escalaParaElCliente`. */
+/**
+ * La exploración y lo que sale en su escala al cliente al publicar. Mismas puertas que `escalaParaElCliente`. Con lo que
+ * propuso Nexus como si se hubiera usado (9 dic, ./lo-propuesto-en-el-diagnostico.ts): la descripción se escribe para el
+ * diagnóstico que se revisa, y publicar lo valida tal cual (la firma no mira quién validó, así que sigue vigente).
+ */
 async function leer(exploracionId: string): Promise<Lectura> {
   const lectura = await leerExploracion(exploracionId);
   if (lectura.estado !== "ok") return { ok: false, status: lectura.estado === "no-existe" ? 404 : 503, error: "Esa exploración no existe." };
@@ -81,10 +88,10 @@ async function leer(exploracionId: string): Promise<Lectura> {
   }
   const vig = await escalaParaExplorar();
   if (vig.estado !== "ok") return { ok: false, status: 503, error: "La escala no está publicada en Nexus." };
-  const estado = estadoDesdeFila(fila);
+  const { estado } = diagnosticoConLoPropuesto(vig.general, estadoDesdeFila(fila));
   const escala = aplicarEdicion(vig.general, estado.edicion);
   const lienzo = escalaDeLaExploracion(vig.general, estado);
-  return { ok: true, fila, escala, deLasAreas: resultadosDeLaEscala(escala, lienzo, estado) };
+  return { ok: true, fila, escala, general: vig.general, estado, deLasAreas: resultadosDeLaEscala(escala, lienzo, estado) };
 }
 
 const comoArea = (x: ResultadoDeUnArea): DescripcionDeUnArea => ({
@@ -106,8 +113,12 @@ const entornoDe = (f: Pick<FilaDeExploracion, "edicion" | "perfilCierre" | "perf
  * Lo que lee el agente para las áreas `aEscribir`, las reglas con que se valida lo que devuelve y la firma de cada área.
  * Exportado para el simulacro (scripts/simular-descripcion-de-la-escala.ts), que no guarda nada.
  */
-export async function loQueLeeElAgente(fila: FilaDeExploracion, escala: Escala, aEscribir: readonly ResultadoDeUnArea[], visibles: readonly ResultadoDeUnArea[] = aEscribir) {
-  const estado = estadoDesdeFila(fila);
+export async function loQueLeeElAgente(
+  l: { fila: FilaDeExploracion; escala: Escala; estado: EstadoDeExploracion },
+  aEscribir: readonly ResultadoDeUnArea[],
+  visibles: readonly ResultadoDeUnArea[] = aEscribir,
+) {
+  const { fila, escala, estado } = l;
   // Los equipos que el cliente no ve: lo del Resumen que los nombra no le llega al agente (revisión del 20 nov).
   const vistas = new Set(visibles.map((x) => x.resultado.areaId));
   const areasFuera = escala.areas.filter((a) => !vistas.has(a.id)).map((a) => a.nombre);
@@ -184,7 +195,7 @@ export async function generarDescripcionesDeLaEscala(o: {
   }
   const alEmpezar = Object.fromEntries(aEscribir.map((x) => [x.resultado.areaId, x.descripcion.guardada?.at ?? null]));
 
-  const { ctx, reglas, firmas } = await loQueLeeElAgente(fila, escala, aEscribir, l.deLasAreas);
+  const { ctx, reglas, firmas } = await loQueLeeElAgente(l, aEscribir, l.deLasAreas);
 
   // Trazabilidad (ARCHITECTURE §6 regla 5). Sin `exploracionId` en los filtros a propósito: no es una corrida del lienzo.
   const run = await prisma.agentRun.create({
@@ -207,7 +218,7 @@ export async function generarDescripcionesDeLaEscala(o: {
     const nuevas: Record<string, DescripcionGuardada> = Object.fromEntries(
       Object.entries(escrito.validas).map(([a, texto]) => [a, { texto, origen: "agente" as const, firma: firmas[a], at: ahora, por: o.email }]),
     );
-    const saltadas = Object.keys(nuevas).length ? await guardar(o.exploracionId, escala, { nuevas, alEmpezar, soloFaltantes: !!o.soloFaltantes }) : [];
+    const saltadas = Object.keys(nuevas).length ? await guardar(o.exploracionId, l.general, escala, { nuevas, alEmpezar, soloFaltantes: !!o.soloFaltantes }) : [];
     const descartadas = [...Object.entries(escrito.descartadas).map(([areaId, motivos]) => ({ areaId, motivos })), ...saltadas];
     await prisma.agentRun.update({
       where: { id: run.id },
@@ -230,6 +241,7 @@ export async function generarDescripcionesDeLaEscala(o: {
  */
 async function guardar(
   exploracionId: string,
+  general: Escala,
   escala: Pick<Escala, "version">,
   o: { nuevas: Record<string, DescripcionGuardada>; alEmpezar: Record<string, string | null>; soloFaltantes: boolean },
 ): Promise<{ areaId: string; motivos: string[] }[]> {
@@ -237,13 +249,15 @@ async function guardar(
     await bloquearFila(tx, exploracionId);
     const f = await tx.exploracionDeVenta.findUnique({
       where: { id: exploracionId },
-      select: { contenido: true, archivadaEn: true, edicion: true, perfilCierre: true, perfilDespues: true },
+      select: { contenido: true, propuesta: true, areas: true, archivadaEn: true, edicion: true, perfilCierre: true, perfilDespues: true, responsableEmail: true },
     });
     if (!f || f.archivadaEn) return [];
     const c = leerContenido(f.contenido);
     const antes = c.descripcionesDeLaEscala ?? {};
     const entorno = entornoDe(f as Pick<FilaDeExploracion, "edicion" | "perfilCierre" | "perfilDespues">, escala);
-    const { guardar: quedan, saltadas } = cualesSeGuardan({ ...o, ahora: antes, firmaDeHoy: (a) => firmaDelArea(c.chequeo, a, entorno) });
+    // Los niveles de hoy, con lo propuesto (9 dic): los mismos con que se escribió y con que la página la compara.
+    const deHoy = diagnosticoConLoPropuesto(general, estadoDesdeFila(f)).estado.contenido.chequeo;
+    const { guardar: quedan, saltadas } = cualesSeGuardan({ ...o, ahora: antes, firmaDeHoy: (a) => firmaDelArea(deHoy, a, entorno) });
     if (!Object.keys(quedan).length) return saltadas;
     const crudo = f.contenido && typeof f.contenido === "object" && !Array.isArray(f.contenido) ? (f.contenido as Record<string, unknown>) : {};
     await tx.exploracionDeVenta.update({

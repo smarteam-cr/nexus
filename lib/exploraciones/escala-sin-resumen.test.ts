@@ -111,8 +111,11 @@ describe("2 · arriba del Resumen: «Falta armar el Resumen» y en qué va", () 
     // Lo decide `lasNotasNuevas` (con su prueba): solo en la preventa, y desde lo que leyó el Resumen que hay.
     expect(pagina).toMatch(/lasNotasNuevas\(\{[\s\S]{0,300}resumenDesde: res\.at \? leidoHasta\(res\.at, laQueLoArmo\) : null,\s*enLaPreventa: lugar === "preventa",/);
     for (const tipo of ["corriendo", "sin-saber", "detenida", "falta", "fallo", "nuevas"]) expect(aviso, tipo).toContain(`case "${tipo}":`);
-    // El reloj no se anuncia cada segundo (el Alert es una región viva): solo la fase.
-    expect(aviso).toMatch(/<span className="tabular-nums" aria-hidden="true">\s*· lleva \{cuantoLleva\(aviso\.desde, ahora\)\}/);
+    // 9 dic: en qué va mientras escribe lo dice el progreso de arriba del diagnóstico (PasoEscala › `ProgresoDeGenerar`),
+    // con los dos pasos de «Generar con Nexus»; el aviso ya no lo repite. El reloj no se anuncia cada segundo: solo la fase.
+    expect(aviso).toMatch(/case "corriendo":\s*return null;/);
+    const progreso = codigo("components/exploraciones/PasoEscala.tsx");
+    expect(progreso).toMatch(/aria-hidden="true">\s*· lleva \{cuantoLleva\(enQueVa\.desde, ahora\)\} de unos \{MINUTOS_DE_GENERAR\} minutos/);
     expect(aviso).toContain("Volver a mirar");
     expect(aviso).toContain('title="La última vez que se pidió, no se pudo"');
     expect(aviso).toContain("{aviso.fallo}");
@@ -124,11 +127,11 @@ describe("2 · arriba del Resumen: «Falta armar el Resumen» y en qué va", () 
     expect(aviso.match(/<Button/g)).toHaveLength(1);
     expect(aviso).toContain('<Button size="sm" variant="secondary" onClick={onMirar}>Volver a mirar</Button>');
     for (const t of ["Rehacer con IA", "Volver a ubicar", "Armar el Resumen con IA", "avisoConBoton"]) expect(resumen, t).not.toContain(t);
-    // El que queda: «Actualizar con Nexus» (PasoEscala), que decide `queHaceActualizar` (con su prueba).
+    // El que queda: «Generar con Nexus» / «Actualizar con Nexus» (PasoEscala), que decide `queHaceGenerar` (con su prueba).
     const paso = codigo("components/exploraciones/PasoEscala.tsx");
-    expect(paso).toContain("const que = queHaceActualizar({");
-    // Sin Resumen y listo para armarlo dice «Generar con Nexus» (27 nov).
-    expect(paso).toContain('{esperando ? "Nexus está actualizando…" : !guardado?.at && que.accion === "resumen" ? "Generar con Nexus" : "Actualizar con Nexus"}');
+    expect(paso).toContain("const que = queHaceGenerar({");
+    // Sin diagnóstico dice «Generar con Nexus»; con uno, «Actualizar con Nexus» (9 dic: un clic lee y escribe).
+    expect(paso).toContain('{esperando ? (hayResumen ? "Nexus está actualizando…" : "Nexus está generando…") : hayResumen ? "Actualizar con Nexus" : "Generar con Nexus"}');
   });
 
   it("el fallo cerrado no vuelve al cambiar de vista ni al recargar (se recuerda en este navegador, por exploración)", () => {

@@ -49,7 +49,7 @@ async function main() {
     }
     if (!process.argv.includes("--llamar")) continue;
     const aEscribir = l.deLasAreas.filter((x) => x.resultado.preguntadas > 0);
-    const { ctx, reglas } = await loQueLeeElAgente(l.fila, l.escala, aEscribir);
+    const { ctx, reglas } = await loQueLeeElAgente(l, aEscribir);
     const t0 = Date.now();
     // El mismo reintento que la app (`escribirConUnReintento`), sin el medidor: esta conexión no escribe.
     const escrito = await escribirConUnReintento(ctx, reglas, (pedido) => getAnthropic().messages.create(pedido));

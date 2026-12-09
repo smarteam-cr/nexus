@@ -17,7 +17,7 @@ import type { Cierre, Despues, Escala } from "@/lib/escala/documento/tipos";
 import { esquemaDesactualizado, modeloDisponible } from "@/lib/db/esquema";
 import { prisma } from "@/lib/db/prisma";
 import { cuantasParaRevisar, listaParaProponer, queSigue, type PuntoDeCalidad } from "./calidad";
-import { aplicarOperaciones, cambioLoConfirmado, operacionesDeLaPantalla, type EstadoDeExploracion, type Operacion, type Validez } from "./contenido";
+import { aplicarOperaciones, cambioLoConfirmado, operacionesDeLaPantalla, type EstadoDeExploracion, type ItemPropuesto, type Operacion, type Validez } from "./contenido";
 import { leerContenido, leerPropuesta, VALIDADOR_ESTRICTO } from "./esquemas";
 import { escalaParaElLienzo, idsDeLaEscala, type EscalaDelLienzo } from "./escala-del-lienzo";
 import type { DocumentoDeLaLista } from "./documentos";
@@ -25,6 +25,7 @@ import { proximaReunion, type ReunionDeLaExploracion } from "./guia";
 import { hoyEnCostaRica } from "./fechas";
 import type { ReunionSinLeer } from "./lectura";
 import { chequeoConfirmado } from "./mapa";
+import { conLoPropuesto, loPropuestoQueEntra } from "./lo-propuesto-en-el-diagnostico";
 import { leerLoLeido, type LoLeidoDeHubspot } from "./lo-leido";
 import { bloqueParaLaPropuesta, casosElegidosParaLaPropuesta, fuentesDeLosCasos, posicionDesdeElChequeo } from "./para-la-propuesta";
 import { actividadesDelElegidoServidor, queHacemosDelCaso } from "@/lib/casos-de-uso/armado-server";
@@ -102,6 +103,25 @@ export async function escalaParaExplorar(): Promise<EscalaParaExplorar> {
 
 export function escalaDeLaExploracion(general: Escala, estado: EstadoDeExploracion): EscalaDelLienzo {
   return escalaParaElLienzo(general, estado.edicion, { cierre: estado.perfilCierre, despues: estado.perfilDespues });
+}
+
+/**
+ * El diagnóstico con lo propuesto (9 dic, ./lo-propuesto-en-el-diagnostico.ts): el estado con lo que propuso Nexus como si
+ * se hubiera usado, con la validación estricta del servidor (la misma que usa publicar), y la lista de esas propuestas. Lo
+ * leen la página interna, el Resumen, la descripción de cada área y «Publicar»; la página pública no.
+ */
+export function diagnosticoConLoPropuesto(
+  general: Escala,
+  estado: EstadoDeExploracion,
+  /** `soloDe`: solo lo propuesto de estas partes (al publicar, las de los equipos que ve el cliente). */
+  o: { soloDe?: ReadonlySet<string> } = {},
+): { estado: EstadoDeExploracion; propuestas: ItemPropuesto[] } {
+  const lienzo = escalaDeLaExploracion(general, estado);
+  const validez = validezPara(general, lienzo);
+  const todas = loPropuestoQueEntra(estado, lienzo.areas, validez);
+  const elegidas = o.soloDe ? todas.filter((it) => it.destino.tipo === "nivel" && o.soloDe!.has(it.destino.dimensionId)) : todas;
+  const r = conLoPropuesto(estado, elegidas, validez, VALIDADOR_ESTRICTO);
+  return { estado: r.estado, propuestas: r.usadas };
 }
 
 /** El chequeo de lo confirmado con evidencia (mapa.ts › `chequeoConfirmado`). */
@@ -292,10 +312,15 @@ export async function aplicarCambios(
     // algunos criterios, y la pantalla cambia la edición sola, en un pedido aparte.
     const deLaPantalla = o.eventosDeConfianza ? ({ ok: true, ops: [...operaciones] } as const) : operacionesDeLaPantalla(antes, operaciones, { quienPide: o.quienPide });
     if (!deLaPantalla.ok) return { estado: "invalido", error: deLaPantalla.error } as const;
-    const r = aplicarOperaciones(antes, deLaPantalla.ops, validezPara(general, escalaDeLaExploracion(general, antes)), VALIDADOR_ESTRICTO, {
-      por: o.quienPide ?? null,
-      en: new Date().toISOString(),
-    });
+    const r = aplicarOperaciones(
+      antes,
+      deLaPantalla.ops,
+      validezPara(general, escalaDeLaExploracion(general, antes)),
+      VALIDADOR_ESTRICTO,
+      { por: o.quienPide ?? null, en: new Date().toISOString() },
+      // Lo escrito a mano se firma con el diagnóstico que se ve (con lo propuesto), el mismo con que la página lo compara.
+      { firmarCon: (e) => diagnosticoConLoPropuesto(general, e).estado.contenido.chequeo },
+    );
     if (!r.ok) return { estado: "invalido", error: r.error } as const;
 
     const confirmado = cambioLoConfirmado(antes, r.estado);

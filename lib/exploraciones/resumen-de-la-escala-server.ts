@@ -101,7 +101,7 @@ import {
   type ReunionParaElResumen,
   type SesionHecha,
 } from "./resumen-de-la-escala";
-import { bloquearFila, escalaDeLaExploracion, escalaParaExplorar, estadoDesdeFila, leerExploracion, type FilaDeExploracion } from "./servidor";
+import { bloquearFila, diagnosticoConLoPropuesto, escalaDeLaExploracion, escalaParaExplorar, estadoDesdeFila, leerExploracion, type FilaDeExploracion } from "./servidor";
 
 /** Cuántas reuniones lee como mucho (las más recientes de las sesiones) y cuánto texto entre todas. */
 const MAX_REUNIONES = 8;
@@ -126,7 +126,11 @@ type Lectura =
   | { ok: true; fila: FilaDeExploracion; escala: Escala; estado: EstadoDeExploracion; deLasAreas: ResultadoDeUnArea[] }
   | { ok: false; status: number; error: string };
 
-/** La exploración y las áreas que ve el cliente. Mismas puertas que la descripción: la de un proyecto no se comparte. */
+/**
+ * La exploración y las áreas que ve el cliente. Mismas puertas que la descripción: la de un proyecto no se comparte. Con lo
+ * que propuso Nexus como si se hubiera usado (9 dic, ./lo-propuesto-en-el-diagnostico.ts): el Resumen se escribe con todo
+ * lo que hay, y publicar valida eso mismo (la firma no mira quién validó, así que el Resumen no queda atrás al publicar).
+ */
 async function leer(exploracionId: string): Promise<Lectura> {
   const lectura = await leerExploracion(exploracionId);
   if (lectura.estado !== "ok") return { ok: false, status: lectura.estado === "no-existe" ? 404 : 503, error: "Esa exploración no existe." };
@@ -137,7 +141,7 @@ async function leer(exploracionId: string): Promise<Lectura> {
   }
   const vig = await escalaParaExplorar();
   if (vig.estado !== "ok") return { ok: false, status: 503, error: "La escala no está publicada en Nexus." };
-  const estado = estadoDesdeFila(fila);
+  const { estado } = diagnosticoConLoPropuesto(vig.general, estadoDesdeFila(fila));
   const escala = aplicarEdicion(vig.general, estado.edicion);
   const lienzo = escalaDeLaExploracion(vig.general, estado);
   return { ok: true, fila, escala, estado, deLasAreas: resultadosDeLaEscala(escala, lienzo, estado, areasDeLaPagina(lienzo, estado)) };
@@ -629,6 +633,29 @@ export async function lanzarElResumenDeLaEscala(o: {
         .then(() => undefined)
         .catch((e) => console.error("[exploraciones/resumen-de-la-escala] la corrida en segundo plano falló", e)),
   };
+}
+
+/**
+ * Cuando «Generar con Nexus» ubicó bien y el Resumen no pudo arrancar (9 dic: sin reuniones con texto, sin nadie de la
+ * empresa, sin equipos en la página…): queda una corrida del Resumen terminada con ese motivo, para que la pantalla diga
+ * por qué no se escribió el diagnóstico (es la que sigue, como a cualquier otra). No gasta IA. `despuesDe`: la ubicación.
+ */
+export async function anotarQueNoSeEscribio(o: { exploracionId: string; email: string | null; error: string; despuesDe: string }): Promise<void> {
+  const fila = await prisma.exploracionDeVenta.findUnique({ where: { id: o.exploracionId }, select: { clientId: true, projectId: true } });
+  if (!fila) return;
+  await prisma.agentRun.create({
+    data: {
+      agentSlug: AGENTE_DE_LA_EXPLORACION,
+      clientId: fila.clientId,
+      projectId: fila.projectId,
+      status: "ERROR",
+      stepLabel: "Diagnóstico de rendimiento: el Resumen para el cliente",
+      currentPhase: null,
+      triggeredByEmail: o.email,
+      filters: { exploracion: o.exploracionId, modo: MODO_DEL_RESUMEN, despuesDeUbicar: o.despuesDe } as Prisma.InputJsonValue,
+      output: JSON.stringify({ error: o.error }),
+    },
+  });
 }
 
 /** La parte que gasta IA: escribe, verifica y guarda. Toda falla queda en la corrida (ERROR con su motivo). */

@@ -39,6 +39,7 @@ import { caminoDeCrecimiento } from "@/lib/casos-de-uso/camino";
 import type { EscalaDeLaCuenta as LaEscalaDeLaCuenta } from "@/lib/exploraciones/escala-de-la-cuenta";
 import type { EscalaDeLaEmpresa } from "@/lib/exploraciones/escala-de-la-empresa";
 import { diaYHora } from "@/lib/exploraciones/fechas";
+import { entraPorLoPropuesto } from "@/lib/exploraciones/validar-la-escala";
 import {
   anteriorDeLaMismaVara,
   anteriorDeSuEscala,
@@ -195,11 +196,12 @@ function AgenteDeLaCuenta({ clientId, datos }: { clientId: string; datos: Ok }) 
       const r = await fetch(`/api/clients/${clientId}/escala`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accion: "actualizar", objetivo: "cuenta", ventaId: venta, proyectoId }),
+        // 9 dic: un clic lee y escribe el diagnóstico (el servidor encadena el segundo paso).
+        body: JSON.stringify({ accion: "actualizar", objetivo: "cuenta", ventaId: venta, proyectoId, luegoElDiagnostico: true }),
       });
       const j = (await r.json().catch(() => null)) as { error?: string; yaCorria?: boolean } | null;
       if (!r.ok) throw new Error(j?.error ?? "No se pudo lanzar el agente.");
-      toast.info(j?.yaCorria ? "El agente ya estaba ubicando esta escala: cuando termine, lo propuesto aparece arriba." : "El agente está leyendo todo lo que Nexus sabe de la cuenta…");
+      toast.info(j?.yaCorria ? "Nexus ya estaba leyendo esta cuenta: cuando termine, lo propuesto aparece en el diagnóstico." : "Nexus está leyendo lo nuevo de la cuenta; después escribe el diagnóstico.");
       void seguir();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo lanzar el agente.");
@@ -528,19 +530,24 @@ function AlDiaConLaEscala({ alCambiar }: { alCambiar: () => void }) {
 function QueSigueDeLaCuenta({ slot, accion }: { slot: HTMLElement | null; accion: React.ReactNode }) {
   const { pendientes, mapa, exp } = useLienzo();
   if (!slot) return null;
-  const propuestos = pendientes.filter((it) => it.destino.tipo === "nivel").length;
+  // 9 dic: las partes que lo propuesto dibuja (en el diagnóstico, se validan al publicar) y lo demás, por revisar.
+  const enElDiagnostico = Object.values(mapa.posiciones).filter((p) => entraPorLoPropuesto(p)).length;
+  const porRevisar = Math.max(0, pendientes.filter((it) => it.destino.tipo === "nivel").length - enElDiagnostico);
   const enJuego = mapa.chequeo.areas.filter((a) => exp.estado.areas.includes(a.id));
   const sinNivel = enJuego.filter((a) => a.faltan.length > 0).map((a) => a.nombre);
   const hipotesis = Object.values(mapa.posiciones).some((p) => p.clase === "hipotesis");
-  const texto = propuestos
-    ? `Nexus propuso ${propuestos === 1 ? "un nivel" : `${propuestos} niveles`}: valídalos en la escala.`
-    : !Object.keys(exp.estado.contenido.chequeo).length
-      ? "La empresa todavía no está ubicada: toca «Actualizar con Nexus»."
-      : sinNivel.length
-        ? `Faltan dimensiones sin nivel en ${sinNivel.join(" y ")}.`
-        : hipotesis
-          ? "Hay niveles que dedujo Nexus: confírmalos con el cliente en la Exploración del proyecto."
-          : null;
+  const texto = enElDiagnostico
+    ? // 9 dic: lo propuesto ya está en el diagnóstico, con su marca; «Publicar» lo valida.
+      `Nexus propuso ${enElDiagnostico === 1 ? "un nivel" : `${enElDiagnostico} niveles`}: ya ${enElDiagnostico === 1 ? "está" : "están"} en el diagnóstico. Revísalo y publícalo cuando esté bien.`
+    : porRevisar
+      ? `Nexus sugiere ${porRevisar === 1 ? "un cambio" : `${porRevisar} cambios`} sobre lo validado: revísalo con «Validar».`
+      : !Object.keys(exp.estado.contenido.chequeo).length
+        ? "La empresa todavía no está ubicada: toca «Generar con Nexus»."
+        : sinNivel.length
+          ? `Faltan dimensiones sin nivel en ${sinNivel.join(" y ")}.`
+          : hipotesis
+            ? "Hay niveles que dedujo Nexus: confírmalos con el cliente en la Exploración del proyecto."
+            : null;
   if (!texto) return null;
   return createPortal(<QueSigue accion={accion}>{texto}</QueSigue>, slot);
 }

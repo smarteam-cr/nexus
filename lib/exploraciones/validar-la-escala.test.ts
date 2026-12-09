@@ -1,5 +1,6 @@
 /**
- * Qué falta validar del Diagnóstico de rendimiento, quién lo validó y qué hace «Actualizar con Nexus» (26 nov).
+ * Qué propuso Nexus en el Diagnóstico de rendimiento, quién lo validó y qué hace «Generar con Nexus» (26 nov; 9 dic: lo
+ * propuesto entra al diagnóstico y se valida al publicar, un clic lee y escribe).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -28,11 +29,11 @@ import {
   nombreDeQuienValido,
   paraValidar,
   partesQueCuentan,
+  partesPropuestasPorNexus,
   porQueQuedoAtras,
-  queHaceActualizar,
+  queHaceGenerar,
+  alClienteSegun,
   validacionDelArea,
-  validadoDespues,
-  avisoDePartesSinValidar,
 } from "./validar-la-escala";
 
 const VALIDEZ: Validez = {
@@ -126,19 +127,31 @@ describe("qué falta validar", () => {
     expect(ids).toEqual(["1.2", "1.3", "area"]);
   });
 
-  it("«Faltan 2 de 3 por validar · 1 cambio más», y el riel dice 3 con su porqué", () => {
+  it("9 dic: «2 de 3 partes propuestas por Nexus · se validan al publicar · 1 por revisar», y el riel dice 3 con su porqué", () => {
     const { cuenta } = pantalla(e);
-    expect(cuenta).toMatchObject({ porValidar: 2, validadas: 1, sinDato: 0, conAlgo: 3, otras: 1 });
-    expect(lineaDeLaValidacion(cuenta)).toEqual({ texto: "Faltan 2 de 3 por validar · 1 cambio más", completa: false });
-    expect(marcaDelRiel(cuenta)).toEqual({ corto: "3", largo: "2 partes y 1 cambio por validar", estado: "pendiente" });
+    expect(cuenta).toMatchObject({ porValidar: 2, alPublicar: 2, validadas: 1, sinDato: 0, conAlgo: 3, otras: 1 });
+    expect(lineaDeLaValidacion(cuenta)).toEqual({ texto: "2 de 3 partes propuestas por Nexus · se validan al publicar · 1 por revisar", completa: false });
+    expect(marcaDelRiel(cuenta)).toEqual({ corto: "3", largo: "2 partes propuestas por Nexus y 1 cambio por revisar", estado: "pendiente" });
   });
 
-  it("con todas las partes validadas y solo otro cambio, «Falta validar 1 cambio» (sin un «más» que sobra)", () => {
+  it("lo nuevo debajo de lo validado (que no pesa más) no entra al diagnóstico: queda por revisar, publicar no lo toca", () => {
+    const debajo = estado({
+      contenido: { ...contenidoVacio(), chequeo: { "1.1": { nivel: "F", fuente: "reunion", validada: MARCO } } },
+      propuesta: fusionarPropuestas(estado(), [nivel("1.1", { nivel: "I", fuente: "reunion" }), nivel("1.2", { nivel: "D", fuente: "reunion" })]),
+    });
+    const { cuenta, posiciones } = pantalla(debajo);
+    expect(posiciones["1.1"]).toMatchObject({ origen: "confirmado" });
+    expect(cuenta).toMatchObject({ porValidar: 2, alPublicar: 1 });
+    expect(lineaDeLaValidacion(cuenta)?.texto).toBe("1 de 2 partes propuestas por Nexus · se validan al publicar · 1 por revisar");
+  });
+
+  it("con todas las partes validadas y solo otro cambio, «Falta revisar 1 cambio que propuso Nexus»", () => {
     const solo = estado({
       contenido: { ...contenidoVacio(), chequeo: { "1.1": { nivel: "F", fuente: "reunion" }, "1.2": { nivel: "F", fuente: "reunion" }, "1.3": { nivel: "F", fuente: "reunion" } } },
       propuesta: fusionarPropuestas(estado(), [item({ tipo: "area", areaId: "2" }, { enJuego: true, razon: "Paga Service Hub" })]),
     });
-    expect(lineaDeLaValidacion(pantalla(solo).cuenta)?.texto).toBe("Falta validar 1 cambio");
+    expect(lineaDeLaValidacion(pantalla(solo).cuenta)?.texto).toBe("Falta revisar 1 cambio que propuso Nexus");
+    expect(marcaDelRiel(pantalla(solo).cuenta).largo).toBe("1 cambio por revisar");
   });
 
   it("sin nada propuesto ni validado no hay línea, y el riel queda vacío", () => {
@@ -186,14 +199,6 @@ describe("quién validó", () => {
     expect(copiado.ok && copiado.estado.contenido.chequeo["1.1"].validada).toEqual(allá);
   });
 
-  it("validar después de armar el Resumen lo deja atrás", () => {
-    const c = { "1.1": { validada: MARCO } };
-    expect(validadoDespues(c, "2026-11-25T00:00:00.000Z")).toBe(true);
-    expect(validadoDespues(c, "2026-11-27T00:00:00.000Z")).toBe(false);
-    expect(validadoDespues(c, null)).toBe(false);
-    expect(validadoDespues({ "1.1": {} }, "2026-11-25T00:00:00.000Z")).toBe(false);
-  });
-
   it("la marca sobrevive a leer lo guardado", () => {
     const c = leerContenido({ chequeo: { "1.1": { nivel: "F", fuente: "reunion", validada: MARCO } } });
     expect(c.chequeo["1.1"].validada).toEqual(MARCO);
@@ -224,95 +229,138 @@ describe("quién validó", () => {
 });
 
 describe("la cuenta de cada área", () => {
-  it("«1 validada · 1 por validar · 1 sin dato»; con `de`, «1 de 3 validadas»", () => {
+  it("«1 validada · 1 propuesta por Nexus · 1 sin dato»; con `de`, «1 de 3 validadas»", () => {
     const e = estado({
       contenido: { ...contenidoVacio(), chequeo: { "1.1": { nivel: "F", fuente: "reunion" } } },
       propuesta: fusionarPropuestas(estado(), [nivel("1.2", { nivel: "I", fuente: "hipotesis" })]),
     });
     const c = validacionDelArea(AREAS[0].dimensiones, pantalla(e).posiciones);
-    expect(c).toEqual({ validadas: 1, porValidar: 1, sinDato: 1 });
-    expect(fraseDeLaValidacion(c)).toBe("1 validada · 1 por validar · 1 sin dato");
-    expect(fraseDeLaValidacion(c, 3)).toBe("1 de 3 validadas · 1 por validar · 1 sin dato");
+    expect(c).toEqual({ validadas: 1, porValidar: 1, porRevisar: 0, sinDato: 1 });
+    expect(fraseDeLaValidacion(c)).toBe("1 validada · 1 propuesta por Nexus · 1 sin dato");
+    expect(fraseDeLaValidacion(c, 3)).toBe("1 de 3 validadas · 1 propuesta por Nexus · 1 sin dato");
+    expect(fraseDeLaValidacion({ validadas: 2, porValidar: 3, sinDato: 0 })).toBe("2 validadas · 3 propuestas por Nexus");
+  });
+
+  it("lo nuevo debajo de lo validado es «por revisar», como en la línea de arriba: publicar no lo valida (revisión del 9 dic)", () => {
+    const e = estado({
+      contenido: { ...contenidoVacio(), chequeo: { "1.1": { nivel: "F", fuente: "reunion" } } },
+      propuesta: fusionarPropuestas(estado(), [nivel("1.1", { nivel: "E", fuente: "reunion" }), nivel("1.2", { nivel: "I", fuente: "reunion" })]),
+    });
+    const c = validacionDelArea(AREAS[0].dimensiones, pantalla(e).posiciones);
+    expect(c).toEqual({ validadas: 0, porValidar: 1, porRevisar: 1, sinDato: 1 });
+    expect(fraseDeLaValidacion(c)).toBe("0 validadas · 1 propuesta por Nexus · 1 por revisar · 1 sin dato");
   });
 });
 
-describe("«Actualizar con Nexus»: ubica lo nuevo primero y arma el Resumen aunque falte validar (4 dic)", () => {
+describe("«Generar con Nexus»: un clic lee lo nuevo y escribe el diagnóstico (9 dic)", () => {
   const alDia = { estado: "alDia" as const, boton: { fuerte: false } };
   const resumen = { hay: true, corriendo: false, detenida: false, atrasado: false };
 
-  it("una cuenta con niveles copiados de la preventa, nunca ubicada y sin Resumen: ubica primero, no arma el Resumen", () => {
-    expect(queHaceActualizar({ linea: { estado: "sinUbicar", boton: { fuerte: true } }, porValidar: 0, validadas: 8, resumen: { ...resumen, hay: false } })).toMatchObject({
-      accion: "ubicar",
+  it("una cuenta con niveles copiados de la preventa, nunca leída y sin diagnóstico: lee y escribe en el mismo clic", () => {
+    expect(queHaceGenerar({ linea: { estado: "sinUbicar", boton: { fuerte: true } }, conAlgo: true, resumen: { ...resumen, hay: false } })).toMatchObject({
+      accion: "generar",
+      ubicar: true,
       fuerte: true,
     });
   });
 
-  it("con Nexus trabajando, espera", () => {
-    expect(queHaceActualizar({ linea: { estado: "ubicando", boton: { fuerte: false } }, porValidar: 0, validadas: 3, resumen }).accion).toBe("esperar");
-    expect(queHaceActualizar({ linea: alDia, porValidar: 0, validadas: 3, resumen: { ...resumen, corriendo: true } }).accion).toBe("esperar");
+  it("con Nexus leyendo o escribiendo, espera", () => {
+    expect(queHaceGenerar({ linea: { estado: "ubicando", boton: { fuerte: false } }, conAlgo: true, resumen }).accion).toBe("esperar");
+    expect(queHaceGenerar({ linea: alDia, conAlgo: true, resumen: { ...resumen, corriendo: true } }).accion).toBe("esperar");
   });
 
-  it("con algo que la escala no leyó, ubica primero (aunque el Resumen esté atrasado)", () => {
-    const que = queHaceActualizar({ linea: { estado: "nuevas", boton: { fuerte: true } }, porValidar: 0, validadas: 3, resumen: { ...resumen, atrasado: true } });
-    expect(que).toMatchObject({ accion: "ubicar", fuerte: true });
-    // Una reunión que cambió de clase también se vuelve a ubicar antes del Resumen.
-    expect(queHaceActualizar({ linea: { estado: "resumenAtrasado", boton: { fuerte: true } }, porValidar: 0, validadas: 3, resumen }).accion).toBe("ubicar");
+  it("con algo que la escala no leyó, lee y escribe (aunque el diagnóstico esté atrasado)", () => {
+    expect(queHaceGenerar({ linea: { estado: "nuevas", boton: { fuerte: true } }, conAlgo: true, resumen: { ...resumen, atrasado: true } })).toMatchObject({ ubicar: true, fuerte: true });
+    // Una reunión que cambió de clase también se vuelve a leer.
+    expect(queHaceGenerar({ linea: { estado: "resumenAtrasado", boton: { fuerte: true } }, conAlgo: true, resumen }).ubicar).toBe(true);
   });
 
-  it("⛔ nada bloquea (4 dic): con algo por validar arma o rehace el Resumen igual; lo nuevo por leer no se destaca", () => {
-    expect(queHaceActualizar({ linea: alDia, porValidar: 2, validadas: 3, resumen: { ...resumen, atrasado: true } })).toMatchObject({ accion: "resumen", fuerte: true });
-    expect(queHaceActualizar({ linea: alDia, porValidar: 2, validadas: 0, resumen: { ...resumen, hay: false } })).toMatchObject({ accion: "resumen", queHace: "Arma el Resumen" });
-    expect(queHaceActualizar({ linea: { estado: "nuevas", boton: { fuerte: true } }, porValidar: 2, validadas: 3, resumen }).fuerte).toBe(false);
+  it("⛔ nada espera a que alguien valide: lo que hace no mira lo propuesto (no hay `porValidar` que pasarle)", () => {
+    const que = queHaceGenerar({ linea: { estado: "nuevas", boton: { fuerte: true } }, conAlgo: true, resumen });
+    // Antes del 9 dic, con algo por validar, lo nuevo por leer no se destacaba.
+    expect(que).toMatchObject({ accion: "generar", ubicar: true, fuerte: true });
   });
 
-  it("sin nada por validar: arma el Resumen que falta, o rehace el que quedó atrás", () => {
-    expect(queHaceActualizar({ linea: alDia, porValidar: 0, validadas: 3, resumen: { ...resumen, hay: false } })).toMatchObject({ accion: "resumen", fuerte: true, queHace: "Arma el Resumen" });
-    expect(queHaceActualizar({ linea: alDia, porValidar: 0, validadas: 3, resumen: { ...resumen, atrasado: true } })).toMatchObject({ accion: "resumen", queHace: "Rehace el Resumen" });
-    expect(queHaceActualizar({ linea: { estado: "resumenAtrasado", boton: { fuerte: false } }, porValidar: 0, validadas: 3, resumen }).accion).toBe("resumen");
-    expect(queHaceActualizar({ linea: alDia, porValidar: 0, validadas: 3, resumen: { ...resumen, detenida: true } }).accion).toBe("resumen");
+  it("sin nada nuevo que leer: escribe el diagnóstico que falta, o el que quedó atrás, sin gastar una lectura", () => {
+    expect(queHaceGenerar({ linea: alDia, conAlgo: true, resumen: { ...resumen, hay: false } })).toMatchObject({ ubicar: false, fuerte: true, queHace: "Escribe el diagnóstico con lo que hay" });
+    expect(queHaceGenerar({ linea: alDia, conAlgo: true, resumen: { ...resumen, atrasado: true } })).toMatchObject({ ubicar: false, queHace: "Vuelve a escribir el diagnóstico con lo que hay" });
+    expect(queHaceGenerar({ linea: { estado: "resumenAtrasado", boton: { fuerte: false } }, conAlgo: true, resumen }).ubicar).toBe(false);
+    expect(queHaceGenerar({ linea: alDia, conAlgo: true, resumen: { ...resumen, detenida: true } })).toMatchObject({ accion: "generar", ubicar: false });
   });
 
-  it("sin nada validado no arma un Resumen vacío; al día, vuelve a ubicar sin destacarse", () => {
-    expect(queHaceActualizar({ linea: alDia, porValidar: 0, validadas: 0, resumen: { ...resumen, hay: false } }).accion).toBe("ubicar");
-    expect(queHaceActualizar({ linea: alDia, porValidar: 0, validadas: 3, resumen })).toMatchObject({ accion: "ubicar", fuerte: false });
+  it("sin nada en la escala no escribe un diagnóstico vacío: lee primero; al día, vuelve a leer y escribir sin destacarse", () => {
+    expect(queHaceGenerar({ linea: alDia, conAlgo: false, resumen: { ...resumen, hay: false } })).toMatchObject({ ubicar: true, fuerte: true });
+    // Todo al día (revisión del 9 dic): vuelve a leer, y escribe otra vez solo si la lectura propone algo.
+    expect(queHaceGenerar({ linea: alDia, conAlgo: true, resumen })).toMatchObject({ accion: "generar", ubicar: true, fuerte: false, soloSiPropone: true });
+    expect(queHaceGenerar({ linea: alDia, conAlgo: false, resumen: { ...resumen, hay: false } }).soloSiPropone).toBeUndefined();
   });
 });
 
-describe("arriba del diagnóstico (27 nov: la misma información, mejor ordenada)", () => {
-  it("sin Resumen, siempre el recuadro de «Falta generar el diagnóstico», haga lo que haga el botón", () => {
-    expect(franjaDeArriba({ hayResumen: false, accion: "resumen", fuerte: true, atrasado: false })).toBe("sinDiagnostico");
-    expect(franjaDeArriba({ hayResumen: false, accion: "ubicar", fuerte: false, atrasado: true })).toBe("sinDiagnostico");
-    expect(franjaDeArriba({ hayResumen: false, accion: "esperar", fuerte: false, atrasado: false })).toBe("sinDiagnostico");
+describe("arriba del diagnóstico (27 nov: la misma información, mejor ordenada; 9 dic: el botón siempre en la franja)", () => {
+  it("sin diagnóstico, siempre el recuadro de «Falta generar el diagnóstico», haga lo que haga el botón", () => {
+    expect(franjaDeArriba({ hayResumen: false, accion: "generar", ubicar: false, fuerte: true, atrasado: false })).toBe("sinDiagnostico");
+    expect(franjaDeArriba({ hayResumen: false, accion: "generar", ubicar: true, fuerte: false, atrasado: true })).toBe("sinDiagnostico");
+    expect(franjaDeArriba({ hayResumen: false, accion: "esperar", ubicar: false, fuerte: false, atrasado: false })).toBe("sinDiagnostico");
   });
-  it("con Resumen: rehacerlo es la franja amarilla; lo nuevo sin nada por validar, la otra; lo demás, nada", () => {
-    expect(franjaDeArriba({ hayResumen: true, accion: "resumen", fuerte: true, atrasado: true })).toBe("atras");
-    expect(franjaDeArriba({ hayResumen: true, accion: "ubicar", fuerte: true, atrasado: false })).toBe("nuevo");
-    expect(franjaDeArriba({ hayResumen: true, accion: "ubicar", fuerte: false, atrasado: false })).toBeNull();
-    expect(franjaDeArriba({ hayResumen: true, accion: "esperar", fuerte: false, atrasado: false })).toBeNull();
+  it("con diagnóstico: lo nuevo por leer es una franja, quedar atrás la amarilla; trabajando o al día, nada", () => {
+    expect(franjaDeArriba({ hayResumen: true, accion: "generar", ubicar: false, fuerte: true, atrasado: true })).toBe("atras");
+    expect(franjaDeArriba({ hayResumen: true, accion: "generar", ubicar: true, fuerte: true, atrasado: false })).toBe("nuevo");
+    expect(franjaDeArriba({ hayResumen: true, accion: "generar", ubicar: true, fuerte: false, atrasado: false })).toBeNull();
+    // Mientras Nexus trabaja lo dice su progreso, no una franja.
+    expect(franjaDeArriba({ hayResumen: true, accion: "esperar", ubicar: false, fuerte: false, atrasado: true })).toBeNull();
   });
-  it("⛔ con algo por validar y el Resumen atrás, la franja amarilla ofrece rehacerlo (4 dic: nada bloquea)", () => {
-    const que = queHaceActualizar({ linea: { estado: "alDia", boton: { fuerte: false } }, porValidar: 3, validadas: 5, resumen: { hay: true, corriendo: false, detenida: false, atrasado: true } });
-    expect(que).toMatchObject({ accion: "resumen", fuerte: true });
+  it("⛔ con lo propuesto sin validar y el diagnóstico atrás, la franja amarilla ofrece escribirlo otra vez", () => {
+    const que = queHaceGenerar({ linea: { estado: "alDia", boton: { fuerte: false } }, conAlgo: true, resumen: { hay: true, corriendo: false, detenida: false, atrasado: true } });
+    expect(que).toMatchObject({ accion: "generar", ubicar: false, fuerte: true });
     expect(franjaDeArriba({ hayResumen: true, ...que, atrasado: true })).toBe("atras");
   });
 
-  it("el aviso nombra las partes sin validar, y no aparece si no queda ninguna", () => {
+  it("lo propuesto de un equipo que el cliente no ve no se cuenta como «se valida al publicar» (revisión del 9 dic)", () => {
+    expect(alClienteSegun(undefined)("2.1")).toBe(true);
+    expect(alClienteSegun(["1"])("1.2")).toBe(true);
+    expect(alClienteSegun(["1"])("2.1")).toBe(false);
+    expect(alClienteSegun(["1"])("12.1")).toBe(false);
+    const posiciones = {
+      "1.2": { origen: "propuesto" as const, pendiente: nivel("1.2", { nivel: "I", fuente: "reunion" }) },
+      "2.1": { origen: "propuesto" as const, pendiente: nivel("2.1", { nivel: "I", fuente: "reunion" }) },
+    } as unknown as Parameters<typeof cuentaDeLaValidacion>[0]["posiciones"];
+    const base = { partes: ["1.2", "2.1"], posiciones, confirmado: {}, pendientes: [] };
+    expect(cuentaDeLaValidacion(base).alPublicar).toBe(2);
+    expect(cuentaDeLaValidacion({ ...base, alCliente: alClienteSegun(["1"]) })).toMatchObject({ porValidar: 2, alPublicar: 1 });
+  });
+
+  it("con muchas, nombra las primeras y dice cuántas más (después de generar es lo normal)", () => {
+    const dims = Array.from({ length: 6 }, (_, i) => ({ id: `9.${i + 1}`, nombre: `Parte ${i + 1}`, aplica: true }));
+    const posiciones = Object.fromEntries(dims.map((d) => [d.id, { origen: "propuesto" as const, pendiente: nivel(d.id, { nivel: "I", fuente: "reunion" }) }]));
+    expect(partesPropuestasPorNexus([{ nombre: "Ventas", dimensiones: dims }], dims.map((d) => d.id), posiciones)).toBe(
+      "Propuestas por Nexus, ya en el diagnóstico: Ventas › Parte 1, Ventas › Parte 2, Ventas › Parte 3 y 3 más. Se validan al publicar.",
+    );
+  });
+
+  it("nombra las partes que propuso Nexus y ya están en el diagnóstico (se validan al publicar); sin ninguna, nada", () => {
     const areas = [
       { nombre: "Ventas", dimensiones: [{ id: "v1", nombre: "Seguimiento", aplica: true }, { id: "v2", nombre: "Pronóstico", aplica: true }, { id: "v3", nombre: "No aplica", aplica: false }] },
-      { nombre: "Servicio", dimensiones: [{ id: "s1", nombre: "Tickets", aplica: true }] },
+      { nombre: "Servicio", dimensiones: [{ id: "s1", nombre: "Tickets", aplica: true }, { id: "s2", nombre: "Encuestas", aplica: true }] },
     ];
-    const posiciones = { v1: { origen: "propuesto" }, v2: { origen: "confirmado" }, v3: { origen: "propuesto" }, s1: { origen: "confirmado", porRevisar: true } } as unknown as Parameters<typeof avisoDePartesSinValidar>[2];
-    expect(avisoDePartesSinValidar(areas, ["v1", "v2", "v3", "s1"], posiciones)).toBe(
-      "Se generó con 2 partes sin validar: Ventas › Seguimiento, Servicio › Tickets. No entran al diagnóstico hasta que las valides; nada se valida solo.",
+    const pendiente = { id: "x" };
+    const posiciones = {
+      v1: { origen: "propuesto", pendiente },
+      v2: { origen: "confirmado" },
+      v3: { origen: "propuesto", pendiente },
+      // Lo validado con algo nuevo debajo: se ve lo validado, no es de lo que publicar valida.
+      s1: { origen: "confirmado", pendiente, porRevisar: true },
+      s2: { origen: "propuesto", pendiente },
+    } as unknown as Parameters<typeof partesPropuestasPorNexus>[2];
+    expect(partesPropuestasPorNexus(areas, ["v1", "v2", "v3", "s1", "s2"], posiciones)).toBe(
+      "Propuestas por Nexus, ya en el diagnóstico: Ventas › Seguimiento, Servicio › Encuestas. Se validan al publicar.",
     );
-    expect(avisoDePartesSinValidar(areas, ["v2"], posiciones)).toBeNull();
-    expect(avisoDePartesSinValidar(areas, ["v1"], posiciones)).toMatch(/^Se generó con 1 parte sin validar: Ventas › Seguimiento\. No entra/);
+    expect(partesPropuestasPorNexus(areas, ["v2", "s1"], posiciones)).toBeNull();
+    expect(partesPropuestasPorNexus(areas, ["v1"], posiciones)).toBe("Propuesta por Nexus, ya en el diagnóstico: Ventas › Seguimiento. Se valida al publicar.");
   });
   it("el porqué de la franja amarilla, del más fuerte al más suave", () => {
-    const nada = { detenida: false, escalaCambio: false, validadoDespues: false, notas: 0, formatoViejo: false, lineaAtrasada: null };
+    const nada = { detenida: false, escalaCambio: false, notas: 0, formatoViejo: false, lineaAtrasada: null };
     expect(porQueQuedoAtras({ ...nada, detenida: true, escalaCambio: true })).toBe("Nexus se detuvo antes de terminar.");
     expect(porQueQuedoAtras({ ...nada, escalaCambio: true, notas: 2 })).toBe("Los niveles se movieron después de generarlo.");
-    expect(porQueQuedoAtras({ ...nada, validadoDespues: true })).toBe("Se validaron niveles después de generarlo.");
     expect(porQueQuedoAtras({ ...nada, notas: 1 })).toBe("Llegó una respuesta o nota que todavía no leyó.");
     expect(porQueQuedoAtras({ ...nada, notas: 3 })).toBe("Llegaron 3 respuestas o notas que todavía no leyó.");
     expect(porQueQuedoAtras({ ...nada, formatoViejo: true })).toMatch(/^Está en el formato del 9 nov/);

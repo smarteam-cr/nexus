@@ -21,6 +21,7 @@ import { BOTON_DE_HERRAMIENTA, BotonAzul, BotonBlanco, BotonEnlace } from "@/com
 import type { EstadoDelAcceso } from "@/lib/exploraciones/acceso-a-la-escala";
 import { areasParaElCliente, type AreaDeLaEscala } from "@/lib/exploraciones/equipos-de-la-escala";
 import { diaYHora } from "@/lib/exploraciones/fechas";
+import { queValidaAlPublicar } from "@/lib/exploraciones/lo-propuesto-en-el-diagnostico";
 import { useAreasDeLaEscala } from "./useAreasDeLaEscala";
 import { useLienzo } from "./contexto";
 import { avisarQueLaEscalaCambio, ESCALA_PUBLICADA } from "./escala-al-dia";
@@ -90,7 +91,7 @@ const PUNTO = { activo: "bg-success-ink", revocado: "bg-warn-ink" } as const;
 const NOMBRE_DEL_ESTADO = { activo: "activo", revocado: "revocado", "sin-generar": "sin generar" } as const;
 
 export default function AccesoALaEscala() {
-  const { exp, puedeEditar } = useLienzo();
+  const { exp, puedeEditar, recargar } = useLienzo();
   const toast = useToast();
   const [acceso, setAcceso] = useState<EstadoDelAcceso | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -99,8 +100,10 @@ export default function AccesoALaEscala() {
   const [revocando, setRevocando] = useState(false);
 
   const pedir = useCallback(
-    async (method: "GET" | "POST" | "DELETE") => {
-      const r = await fetch(`/api/sales/exploraciones/${exp.id}/acceso`, { method, cache: "no-store" });
+    async (method: "GET" | "POST" | "DELETE", validar?: string[]) => {
+      // Crear el acceso publica la primera vez, y valida lo propuesto que dice el panel (9 dic).
+      const cuerpo = method === "POST" && validar ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ validar }) } : {};
+      const r = await fetch(`/api/sales/exploraciones/${exp.id}/acceso`, { method, cache: "no-store", ...cuerpo });
       const j = (await r.json().catch(() => null)) as (EstadoDelAcceso & { error?: string }) | null;
       if (!r.ok || !j) throw new Error(j?.error ?? "No se pudo hacer el cambio.");
       return j;
@@ -131,9 +134,13 @@ export default function AccesoALaEscala() {
     setError(null);
     setRevocando(false);
     try {
-      setAcceso(await pedir(method));
+      const validar = method === "POST" ? (acceso?.validaAlPublicar ?? []) : undefined;
+      const j = await pedir(method, validar);
+      setAcceso(j);
       // «Publicar» aparece (o se va) con el enlace.
       avisarQueLaEscalaCambio();
+      // Publicó la primera vez y validó lo propuesto: el lienzo se pone al día.
+      if (validar?.length && j.publicadaEn && !acceso?.publicadaEn) void recargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo hacer el cambio.");
     } finally {
@@ -208,7 +215,16 @@ export default function AccesoALaEscala() {
           {acceso?.publicadaEn && !noAbre && <RespuestaDelCliente exploracionId={exp.id} puedeEditar={puedeEditar} />}
           {acceso && !acceso.enlace && puedeEditar && (
             <div className="flex items-center gap-2">
-              {estado === "revocado" && <p className="text-xs text-fg-muted">El enlace anterior ya no abre. El nuevo será otro.</p>}
+              {/* 9 dic: crear el enlace publica si nunca se publicó (también al renovar uno revocado), y publicar valida lo
+                  que propuso Nexus. Sin titular no se publica: ahí no se promete. */}
+              {(() => {
+                const publica =
+                  !acceso.publicadaEn && !acceso.noSePublica && acceso.validaAlPublicar?.length > 0
+                    ? `Crearlo publica esta versión. ${queValidaAlPublicar(acceso.validaAlPublicar.length) ?? ""}`
+                    : null;
+                const texto = [estado === "revocado" ? "El enlace anterior ya no abre. El nuevo será otro." : null, publica].filter(Boolean).join(" ");
+                return texto ? <p className="text-xs text-fg-muted">{texto}</p> : null;
+              })()}
               <BotonBlanco disabled={trabajando} onClick={() => void hacer("POST")}>
                 {estado === "revocado" ? "Crear un enlace nuevo" : "Crear el acceso"}
               </BotonBlanco>
