@@ -19537,12 +19537,54 @@ arreglo no la vuelva a meter) y en el «por qué» de cada nivel del agente que 
 **La revisión en el código** (`hablaDelProyecto`, resumen-de-la-escala.ts), como las de herramientas o nombres: una pieza que
 habla del proyecto se cae y se pide corregida con su motivo; si el arreglo no la salva, no sale (y la auditoría de antes de
 guardar la quita). Mira cada frase: «la implementación» (el sustantivo; «un proceso implementado» es del negocio); una
-capacitación, solo si se cuenta si se aplicó, se usa o sirvió; una integración o una conexión con un sistema, solo si falla o
-hay que rehacerla; el CRM o lo configurado, solo si no se usa o no funciona; «falta configurar», «mal configurada» o «nunca se
+capacitación, solo si se cuenta si se aplicó, se usa o sirvió; una integración o una conexión con un sistema, solo si falla,
+hay que rehacerla o quedó mal hecha, o si es el sujeto de la meta (ver abajo); el CRM o lo configurado, solo si no se usa o no funciona; «falta configurar», «mal configurada» o «nunca se
 conectó», siempre. Lo que una empresa cuenta de sus propios sistemas o de su gente pasa («la tienda no tiene integración con
 el ERP», «las promociones no se han aplicado en las tiendas», «los ingresos del CRM no reflejan lo pagado»), y si la empresa
 VENDE implementaciones o capacitaciones (según lo que vende ya verificado) esas dos palabras no cuentan; una integración o el
-CRM nunca se eximen. Las pruebas usan las piezas reales de TAE y frases con otras palabras.
+CRM nunca se eximen. Las pruebas usan las piezas reales de TAE y frases con otras palabras. Al rehacer TAE después del deploy
+(9 dic) se escapó «la conexión CAPI estuvo mal hecha» (`MAL_HECHO`). Ahora cae lo que quedó mal hecho, pero solo PEGADO al
+sistema que es el sujeto de la frase. Entre los dos solo pueden ir un «que», un relleno que no niega («también», «ya», «dos
+meses», «al inicio») y el verbo. El sistema puede ser:
+- la conexión, la integración o la sincronización con un sistema («la integración de HubSpot con el ERP», «la conexión entre
+  HubSpot y Meta»), CAPI o el conector;
+- la configuración o la instalación de uno;
+- el CRM, HubSpot, el píxel o la API de conversiones de Meta;
+- lo que se arma en HubSpot o el CRM («el pipeline de admisiones en HubSpot»).
+
+Detrás de «de», «en», «sin», «según» o «sobre» no cuenta («los datos de tu nuevo CRM»), ni detrás de un «que» con su verbo
+(«los números que arroja HubSpot»): ahí el sujeto es otra cosa. Detrás de «con», «por», «como» o «debido a» sí, porque así se
+escribe la causa («por una conexión CAPI mal hecha»), y una fecha delante no lo esconde («en marzo, HubSpot quedó mal
+armado»). Solos no cuentan: el pipeline (el embudo), la automatización (la de una planta), los workflows (los procesos), la
+API (la que vende la empresa), un sistema ni una plataforma.
+
+Las formas que caen:
+- «estuvo mal hecha», «estaba mal implementado», «ha estado mal armada», «configurada mal», «una conexión CAPI mal hecha»;
+- «no quedó bien», «no se hizo bien»;
+- «se implementó mal», «se había hecho mal»;
+- «quedó mal», «estaba mal» y «funcionó mal», si no sigue otro participio («el CRM quedó mal calificado» lo hizo la gente).
+
+«Está mal» y «funciona mal» solos no caen: lo que está mal suele ser el dato, que es la consecuencia, y «su API funciona
+mal» puede ser el producto de la empresa.
+
+Pegado tiene dos razones. «Mal» se dice de cualquier cosa y la coma no corta, porque la comparación la borra: tres revisiones
+del 9 dic tumbaban «Sin integración con el ERP, el inventario quedó mal». Y pegado deja pasar la negación: «la conexión CAPI no
+estuvo mal hecha», «el CRM nunca quedó mal».
+
+También cae la meta que tiene de sujeto a la conexión con un sistema o a CAPI: «conseguir que la conexión CAPI acumule data
+válida», o solo «que la conexión CAPI acumule data». El reto del negocio es lo que esa data le daría: «calibrar las campañas
+con las matrículas reales». No caen:
+- la integración con gente o con empresas («lograr que la integración con los colegios aliados traiga matrículas»);
+- «la meta» de ventas;
+- el CRM, una API, un sistema o una plataforma («lograr que el CRM refleje los pagos», «que la integración al sistema de salud
+  llegue a más pacientes»): pueden ser del negocio.
+
+Lo que se escapa, a propósito o sin resolver:
+- a propósito: «la integración quedó mal hecha» sin decir con qué (puede ser una fusión) y «la conexión quedó mal hecha» sin el
+  sistema (un operador de fibra);
+- sin resolver, por raras: «a causa de la conexión CAPI mal hecha», «el envío de eventos a Meta estuvo mal hecho» y la meta
+  dicha sobre la data («lograr que la data de la conexión CAPI sea suficiente»);
+- sin decidir: «su CRM fue mal implementado por otra agencia» cae aunque no es el proyecto de Smarteam.
 
 **Solo con reuniones de trabajo** (`paraMirarElProyecto`, revisión del 9 dic). Sin ellas no hay proyecto con Smarteam que
 contar: en la preventa de un prospecto, «tienen HubSpot pero está mal configurado» es un dolor de su negocio y no se toca. La

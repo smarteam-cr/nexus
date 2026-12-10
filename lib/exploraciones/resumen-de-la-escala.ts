@@ -893,6 +893,74 @@ export function lecturaNuestra(texto: string, citado: string): string | null {
 }
 
 /**
+ * Los sistemas que el proyecto conecta o configura: una sola lista para el tema integración, `MAL_HECHO` y la meta. «La meta»
+ * (de ventas) no es Meta. `sistema`, `plataforma` y la API solos son de uso general («el sistema de salud», «la API de los
+ * bancos»): cuentan con lo mal hecho, no en una meta.
+ */
+const NOMBRES_DE_SISTEMAS = String.raw`(?:crm|hubspot|capi|erp|pixel|formularios?|odoo|sap|salesforce|zoho|pipedrive|netsuite|(?<!\b(?:la|las|una|su|sus|tu|tus|cada|esa|esta|nuestra) )meta)`;
+const SISTEMAS = String.raw`(?:${NOMBRES_DE_SISTEMAS}|api|sistema|plataforma)`;
+
+/**
+ * La conexión, la integración o la sincronización CON UN SISTEMA («la conexión CAPI», «la integración con el sistema de
+ * matrícula», «la integración de HubSpot con el ERP», «la conexión entre HubSpot y Meta»), CAPI o el conector. «La
+ * integración con los colegios aliados» o «la sincronización con Admisiones» hablan de gente o de empresas. Sobre
+ * `paraComparar`.
+ */
+const conexionCon = (sistemas: string) =>
+  String.raw`(?:(?:conexion|integracion|sincronizacion)(?:es)?(?: \S+){0,2} ${sistemas}(?: de \S+)?(?: (?:con|y|a|al) (?:(?:el|la|los|las) )?${sistemas})?|capi|conector(?:es)?)`;
+const CONEXION = conexionCon(SISTEMAS);
+
+const DETERMINANTE = String.raw`(?:el|la|los|las|lo|tu|tus|su|sus|nuestr[oa]s?|un|una|est[ea]|es[ea])`;
+
+/**
+ * Un sistema como SUJETO de la frase: la conexión con un sistema, la configuración o la instalación de uno, el CRM, HubSpot,
+ * el píxel o la API de conversiones de Meta, o lo que se arma en HubSpot o el CRM («el pipeline de admisiones en HubSpot»).
+ * No cuenta detrás de «de», «en», «sin», «según» o «sobre», con su artículo y a lo más un «nuevo» («los datos de tu nuevo
+ * CRM»), ni detrás de un «que» con su verbo («los números que arroja HubSpot»): ahí el sujeto es otra cosa. Detrás de «con»,
+ * «por», «como» o «debido a» sí: así se escribe la causa («por una conexión CAPI mal hecha»). Una fecha delante no lo
+ * esconde («en marzo, HubSpot quedó mal armado»). Solos no cuentan: el pipeline (el embudo), la automatización (la de una
+ * planta), los workflows (los procesos) ni la API (la que vende la empresa).
+ */
+const SUJETO = String.raw`(?<!\b(?:de|del|en|sin|segun|sobre|desde|para|entre|tras|hacia|que (?!${DETERMINANTE} )\S+) (?:${DETERMINANTE} )?(?:(?:nuev|actual|propi|antigu|viej|mism|principal)\S* )?)(?<!\b(?:conexion|integracion|sincronizacion|configuracion|api)(?:es)? )(?:${CONEXION}|(?:configuracion|instalacion)(?:es)? (?:de|del) (?:${DETERMINANTE} )?${SISTEMAS}|(?:pipelines?|workflows?|automatizacion(?:es)?|propiedades|formularios?)(?: de \S+)? (?:de|del|en) (?:el )?(?:hubspot|crm)|api de conversiones(?: de meta)?|pixel(?:es)?(?: de meta)?|crm|hubspot)`;
+
+/** Lo que se dice de un sistema mal hecho: «mal hecha», «mal implementada», «mal mapeada», «configurada mal». */
+const MAL_PARTICIPIO = String.raw`(?:hech|implementad|armad|conectad|integrad|instalad|montad|configurad|disenad|parametrizad|plantead|definid|construid|ejecutad|mapead|programad|desarrollad|estructurad|sincronizad|vinculad|enlazad|setead)[oa]s?`;
+
+/** Las palabras de relleno que no niegan nada, entre el sistema, el verbo y el «mal»: «también», «ya», «dos meses». */
+const CUANTO = String.raw`(?:(?:cerca de|mas de|casi|unos|unas) )?(?:un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|varios|varias|algunos|algunas|\d+) (?:dias?|semanas?|mes(?:es)?|anos?)`;
+const RELLENO = String.raw`(?:(?:tambien|ya|siempre|todavia|aun|inicialmente|originalmente|en un inicio|al (?:inicio|principio)|desde el (?:inicio|principio|arranque)|(?:durante|por) ${CUANTO}|${CUANTO}) ){0,2}`;
+
+/** Quedó, estuvo o fue, en los tiempos con que se cuenta algo que pasó («estaba», «ha estado», «había quedado»). */
+const QUEDO = String.raw`(?:(?:ha|han|habia|habian) (?:estado|quedado)|quedo|quedaron|quedaba|quedaban|estuvo|estuvieron|estaba|estaban)`;
+
+/**
+ * QUEDÓ MAL HECHO (9 dic: al rehacer TAE se escapó «la conexión CAPI estuvo mal hecha»). Cae solo PEGADO al sistema que es
+ * el sujeto: entre los dos, solo un «que», relleno que no niega («también», «ya», «dos meses») y el verbo. «Mal» se dice de
+ * cualquier cosa (revisiones del 9 dic: «sin integración con el ERP, el inventario quedó mal» es del negocio, y la coma no
+ * corta: `paraComparar` la borra), y pegado deja pasar la negación («la conexión CAPI no estuvo mal hecha», «el CRM nunca
+ * quedó mal»). Las formas:
+ * - «estuvo mal hecha», «estaba mal implementado», «ha estado mal armada», «una conexión CAPI mal hecha», «configurada mal»;
+ * - «no quedó bien», «no estuvo bien hecha», «no se hizo bien»;
+ * - «quedó mal», «estaba mal» o «funcionó mal», si no sigue otro participio («el CRM quedó mal calificado»: lo hizo la
+ *   gente). «Está mal» o «funciona mal» solos, no: lo que está mal suele ser el dato, que es la consecuencia;
+ * - «se implementó mal», «se había hecho mal»;
+ * - la meta que tiene a la conexión de sujeto («conseguir que la conexión CAPI acumule data», «que la conexión CAPI acumule
+ *   data»): el reto del negocio es lo que esa data le daría («calibrar las campañas con las matrículas reales»). Con el CRM,
+ *   una API, un sistema o una plataforma, no («lograr que el CRM refleje los pagos», «que la integración al sistema de salud
+ *   llegue a más pacientes»): pueden ser del negocio.
+ */
+const MAL_HECHO = new RegExp(
+  [
+    String.raw`\b${SUJETO} (?:que )?${RELLENO}(?:(?:${QUEDO}|esta|estan|fue|fueron|era|eran|(?:ha|han|habia|habian) sido) ${RELLENO})?(?:mal ${MAL_PARTICIPIO}|${MAL_PARTICIPIO} mal)\b`,
+    String.raw`\b${SUJETO} (?:que )?${RELLENO}no ${RELLENO}(?:${QUEDO}|fue|fueron) bien\b`,
+    String.raw`\b${SUJETO} (?:que )?no se (?:hizo|hicieron|implemento|configuro|conecto|integro|armo|instalo|monto|construyo|diseno|parametrizo) bien\b`,
+    String.raw`\b${SUJETO} (?:que )?${RELLENO}(?:${QUEDO}|funciono|funcionaron|funcionaba|funcionaban) ${RELLENO}mal\b(?! \S{2,}(?:ad|id)[oa]s?\b)`,
+    String.raw`\b${SUJETO} (?:que )?${RELLENO}se (?:(?:ha|habia) )?(?:hizo|implemento|configuro|conecto|integro|armo|instalo|monto|construyo|diseno|parametrizo|hecho|implementado|configurado|conectado|integrado|armado|instalado|montado|construido|disenado|parametrizado) mal\b`,
+    String.raw`(?:^|\b(?:conseguir|lograr|asegurar|garantizar|hacer|buscar) )que (?:(?:la|el|las|los) )?(?:\S+ )?${conexionCon(NOMBRES_DE_SISTEMAS)}\b`,
+  ].join("|"),
+);
+
+/**
  * EL PROBLEMA ES DEL NEGOCIO, NUNCA DEL PROYECTO CON SMARTEAM (9 dic, TEC · TAE; la regla vive en
  * el-problema-es-del-negocio.ts). Cada tema del proyecto con lo que, en la MISMA frase, lo vuelve estado del proyecto (null:
  * siempre lo es). Con cuidado de no tumbar lo que la empresa cuenta de sus propios sistemas o de su gente: «La tienda no
@@ -914,7 +982,7 @@ const TEMAS_DEL_PROYECTO: readonly { tema: RegExp; estado: RegExp | null; exento
   // Una integración o una conexión con un sistema, cuando falla o hay que rehacerla («la integración no funciona», «la
   // conexión CAPI estuvo caída», «dejó de enviar datos a Meta»).
   {
-    tema: /\b(integracion(es)?|sincronizacion(es)?|conector(es)?|api|capi|conexion(es)?( \S+){0,2} (crm|hubspot|capi|api|meta|erp|pixel|sistema|plataforma|formularios?))\b/,
+    tema: new RegExp(String.raw`\b(?:integracion(?:es)?|sincronizacion(?:es)?|conector(?:es)?|api|capi|conexion(?:es)?(?: \S+){0,2} ${SISTEMAS})\b`),
     estado: /\b(no funciona\w*|no (esta|estan) funcionando|no ha funcionado|nunca ha funcionado|no sirven?|falla\w*|fallo|fallaron|caid[oa]s?|se cayo|se cae|se rompio|rot[oa]s?|mal configurad[oa]s?|no conecta\w*|no sincroniza\w*|dejo de \w+|restablec\w*|reparar|reparad[oa]s?|se reparo|arreglar|arreglad[oa]s?|se arreglo|nunca se conecto|no se conecto)\b/,
   },
   // El CRM y lo que se configuró en él, cuando no se usa o no funciona («Ventas todavía no usa el CRM», «los workflows de
@@ -923,6 +991,8 @@ const TEMAS_DEL_PROYECTO: readonly { tema: RegExp; estado: RegExp | null; exento
     tema: /\b(crm|hubspot|workflows?|automatizacion(es)?|lo configurado|lo que se configuro)\b/,
     estado: /\b(no (lo |la |los |las )?usan?|(todavia|aun) no (lo |la |los |las )?usan?|sin usar|no se usa\w*|no funciona\w*|no (esta|estan) funcionando|no ha funcionado|mal configurad[oa]s?)\b/,
   },
+  // Un sistema que quedó mal hecho, o la meta que lo tiene de sujeto (`MAL_HECHO`, 9 dic: TAE).
+  { tema: MAL_HECHO, estado: null },
   // La adopción de una herramienta.
   { tema: /\badopcion\b/, estado: /\b(crm|herramienta|sistema|plataforma|hubspot)\b/ },
 ];
