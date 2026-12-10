@@ -79,6 +79,7 @@ import { bloqueDeLasNotas, esNotaDelEquipo } from "./notas-del-equipo";
 import { cuentaConTusCifras, MAX_FACTORES, monedaDelFactor } from "./cuenta-con-tus-cifras";
 import { ROTULO_DE_LO_QUE_LO_CAUSA, ROTULO_DEL_RETO_PRINCIPAL } from "./rotulos-del-resumen";
 import { monedaDe, porMesDe, porMesDelPrimero } from "./perdida";
+import { EL_PROBLEMA_ES_DEL_NEGOCIO, NUNCA_EL_PROYECTO } from "./el-problema-es-del-negocio";
 export { enHoras, MAX_ETIQUETAS, MAX_LINEAS_DEL_MAPA, MAX_PARRAFOS_DE_LA_PORTADA, TOPE_A_MANO, TOPE_DE_LA_CIFRA, TOPE_DE_UN_NOMBRE, TOPE_DEL_TITULO_DEL_PUNTO, TOPE_DEL_TITULO_DEL_RECORRIDO };
 export type { AreaDelResumenDeLaPagina, CitaDelResumen, DatoRojoDeLaPagina, EstadoDeLaCifra, LoQueHicimos, PreguntaDelResumen, ResumenDeLaPagina, ReunionMalLeida, TipoDelNegocio };
 
@@ -442,6 +443,11 @@ export const MODELO_DEL_RESUMEN = "claude-sonnet-4-6";
 /**
  * Lo que puede escribir. El primer simulacro del 10 nov pedía hasta tres citas largas por pieza y se cortó a los 12 mil
  * (cuatro minutos): ahora una cita corta por pieza. Con margen, para no cortarse.
+ *
+ * 9 dic (medido en `LlmCall`, 45 corridas en 30 días): el primer pedido sale con 2.200 a 11.600 tokens en todas las cuentas
+ * menos TEC, donde llegaba al tope las cuatro veces (TEC · AE y TEC · TAE) y el reintento «escribe más corto» salía con 5.300
+ * a 7.600: unos 6 minutos y US$ 0,59 perdidos por corrida. El tope no se sube: el pedido dice desde el primer intento lo
+ * que decía el reintento (una línea por pieza, solo el JSON, sin el análisis de la regla 0 escrito).
  */
 export const MAX_TOKENS_DEL_RESUMEN = 16000;
 
@@ -456,11 +462,15 @@ Devuelves SOLO este JSON (P = {"texto":"…","citas":[C]}; C = {"reunion":"R1","
  "pendientes":[{"tipo":"sin-dato|hipotesis|contradiccion","area":"<id o null>","texto":"…","citas":[C]}],
  "puntos":[{"titulo":"…","texto":"…","area":"<id del equipo o null>","citas":[C]}]}
 
+ESCRIBE CORTO Y SOLO EL JSON: una línea por pieza, y nada antes ni después del JSON (ni el análisis de la regla 0, que haces sin escribirlo, ni explicaciones, ni markdown). Si se te alarga, deja fuera los candidatos de menos peso (los últimos puntos clave, el tercer o cuarto reto); nunca dejes el JSON a medias.
+
 LA REGLA DE TODO: cada afirmación sobre la empresa (su negocio, su organización, sus etapas, sus retos, sus cifras) lleva en «citas» lo que dijo alguien de la EMPRESA que la sostiene: una cita, o dos si la afirmación junta cosas dichas en turnos distintos. Cada cita es el pedazo más corto que la sostenga, de 6 a 25 palabras seguidas de UNA intervención (aunque la pieza sea de tres palabras, su cita no baja de 6), copiado palabra por palabra como está en la transcripción (con sus repeticiones y muletillas, y sus números en cifras o en letras, como aparezcan), con su reunión y su turno. Nunca pegues pedazos con «;», «…» o «...» ni saltes palabras: si necesitas dos pedazos, son dos citas. Dentro de cualquier texto del JSON nunca escribas comillas dobles ("): si lo dicho las trae, usa « ». Todo lo que escribas tiene que estar en tus citas: cada número, cada herramienta y cada detalle; si ninguna cita lo dice, sácalo de la frase. Si lo dijo alguien de Smarteam, solo vale si alguien de la empresa lo confirmó justo después («Exacto», «Sí, correcto»): cita entonces lo que dijo Smarteam. La única excepción son las CIFRAS (ver 3): una que dijo Smarteam y la empresa no corrigió entra «pendiente». Lo que no puedas citar, no lo escribas. Nada de lecturas nuestras presentadas como dichas por ellos: no califiques lo que contaron («evitable», «innecesario», «se podría automatizar», «recuperable») si ellos no lo dijeron así. La «guia» del equipo de Smarteam te orienta sobre qué buscar; no es evidencia: nada sale de ella sin una cita de la transcripción.
 
 LAS NOTAS DEL EQUIPO (N1, N2…, si te las damos): son lo que una persona del equipo de Smarteam CONFIRMÓ sobre la empresa y escribió en Nexus. Valen como evidencia y PESAN MÁS que las reuniones: si una nota y una reunión dicen cosas distintas (una cifra, quién decide, un problema que ya no aplica), escribe lo de la nota. Se citan como una reunión, con "reunion":"N1", su turno y lo escrito palabra por palabra. Las mismas reglas de siempre: solo lo que la nota dice, sin calcular ni concluir, y nunca el nombre de quien la escribió. No escribas que lo dijo el equipo: la página lo rotula sola. Una nota que es una tarea interna («llamar el lunes») o una opinión sin hecho no se usa.
 
-0 EL PROBLEMA PRINCIPAL Y EL PESO (antes de escribir nada). PRIMERO busca el dolor que CRUZA EQUIPOS: el que aparece en las reuniones de dos o más equipos, o en el paso de un equipo a otro (lo que uno entrega y el otro no recibe, lo que uno no sabe del otro, los clientes o los leads que se pierden entre los dos). Si existe, ESE es el problema principal: va en el titular y en el primer punto clave, con citas de reuniones DISTINTAS (una de cada equipo). Un dolor de un solo equipo, aunque se repita, no le gana a uno que cruza equipos. Solo si ningún dolor cruza equipos, el problema principal es el del tema que más pesó. Para el peso te damos cada sesión con su título y sus minutos: con eso y con lo que se dijo, decide cuáles son los TEMAS de la empresa (un área, un proceso, un problema) y ordénalos: cuánto tiempo y cuántas reuniones se le dedicaron, y cuánto lo señaló la empresa como urgente o crítico. Los puntos clave y la mayor parte de las cifras siguen ese orden, pero CADA EQUIPO con reunión propia tiene su espacio (ver 3). Un tema del que se habló de pasada no puede ocupar el titular. El título de una reunión solo te orienta: nunca lo copies ni lo cites.
+0 EL PROBLEMA PRINCIPAL Y EL PESO (antes de escribir nada, y sin escribirlo). PRIMERO busca el dolor que CRUZA EQUIPOS: el que aparece en las reuniones de dos o más equipos, o en el paso de un equipo a otro (lo que uno entrega y el otro no recibe, lo que uno no sabe del otro, los clientes o los leads que se pierden entre los dos). Si existe, ESE es el problema principal: va en el titular y en el primer punto clave, con citas de reuniones DISTINTAS (una de cada equipo). Un dolor de un solo equipo, aunque se repita, no le gana a uno que cruza equipos. Solo si ningún dolor cruza equipos, el problema principal es el del tema que más pesó. Para el peso te damos cada sesión con su título y sus minutos: con eso y con lo que se dijo, decide cuáles son los TEMAS de la empresa (un área, un proceso, un problema) y ordénalos: cuánto tiempo y cuántas reuniones se le dedicaron, y cuánto lo señaló la empresa como urgente o crítico. Los puntos clave y la mayor parte de las cifras siguen ese orden, pero CADA EQUIPO con reunión propia tiene su espacio (ver 3). Un tema del que se habló de pasada no puede ocupar el titular. El título de una reunión solo te orienta: nunca lo copies ni lo cites.
+
+${EL_PROBLEMA_ES_DEL_NEGOCIO}
 
 LO QUE NO VA: lo que la empresa ya resolvió o acordó cómo manejar (forma: «el sistema no tiene integración, pero exportamos a Excel y con eso basta»), y lo que no cambia el plan de trabajo. Antes de escribir un reto, un punto clave, una fricción o un pendiente, lee lo que se dijo DESPUÉS en esa misma reunión: si ahí se acordó cómo manejarlo (lo propuso la empresa o Smarteam y nadie lo objetó: un archivo que se exporta, un paso a mano que les sirve, «lo armamos con lo que es posible hoy»), ya está resuelto y no va. Si te queda la duda, no lo pongas.
 
@@ -550,7 +560,7 @@ export const COMO_SE_NOMBRA_UNA_DE_TRABAJO = "reunión de trabajo (lo que ya sab
  * sabemos»): valen, pero pesan menos que una sesión de diagnóstico, y nunca se presentan como exploración.
  */
 export const REGLA_DE_LAS_REUNIONES_DE_TRABAJO =
-  "Las reuniones marcadas «reunión de trabajo» son capacitaciones o revisiones de avance con Smarteam, no sesiones de diagnóstico: lo que la empresa contó ahí de cómo trabaja hoy vale como evidencia, pero pesa menos que lo que dijo en una sesión de diagnóstico (si se contradicen, vale la sesión de diagnóstico), y lo que Smarteam explicó o configuró en ellas no es un hallazgo de la empresa. Nunca las llames sesiones de exploración ni de diagnóstico.";
+  "Las reuniones marcadas «reunión de trabajo» son capacitaciones o revisiones de avance con Smarteam, no sesiones de diagnóstico: lo que la empresa contó ahí de cómo trabaja hoy vale como evidencia, pero pesa menos que lo que dijo en una sesión de diagnóstico (si se contradicen, vale la sesión de diagnóstico), y lo que Smarteam explicó o configuró en ellas no es un hallazgo de la empresa. Tampoco lo son el avance del proyecto, lo que se capacitó ni lo que todavía no se usa: de esas reuniones vale lo que la empresa contó de su negocio (lo que no puede hacer, lo que le cuesta). Nunca las llames sesiones de exploración ni de diagnóstico.";
 
 /**
  * Si una reunión no se pudo leer bien (18 nov): se le cortó un pedazo del medio, o la empresa dijo menos del 28 % de lo
@@ -880,6 +890,91 @@ export function lecturaNuestra(texto: string, citado: string): string | null {
   // La misma palabra, sin el plural: «evitable» o «evitables» en la cita; «podría» suelto no sostiene «podría evitarse».
   const raiz = m[0].replace(/(es|s)$/, "");
   return paraComparar(citado).includes(raiz) ? null : m[0];
+}
+
+/**
+ * EL PROBLEMA ES DEL NEGOCIO, NUNCA DEL PROYECTO CON SMARTEAM (9 dic, TEC · TAE; la regla vive en
+ * el-problema-es-del-negocio.ts). Cada tema del proyecto con lo que, en la MISMA frase, lo vuelve estado del proyecto (null:
+ * siempre lo es). Con cuidado de no tumbar lo que la empresa cuenta de sus propios sistemas o de su gente: «La tienda no
+ * tiene integración con el ERP», «Capacitar a cada asesor nuevo toma tres meses», «la conexión de fibra» (un operador) o
+ * «la adopción de mascotas» pasan. Sobre `paraComparar`. `exento`: si la empresa lo VENDE (implementaciones,
+ * capacitaciones), esa palabra es de su negocio; una integración o el CRM nunca lo son (revisión del 9 dic: «Plataforma de
+ * pagos con API» dejaba pasar «la integración con HubSpot falla»).
+ */
+const TEMAS_DEL_PROYECTO: readonly { tema: RegExp; estado: RegExp | null; exento?: true }[] = [
+  // «Desde que inició la implementación…»: la implementación es siempre el proyecto. Solo el sustantivo: «un proceso
+  // implementado» o «tienen SAP implementado» hablan del negocio.
+  { tema: /\bimplementacion(es)?\b/, estado: null, exento: true },
+  // Una capacitación, cuando se cuenta si se aplicó, se usa o sirvió («Las capacitaciones no se han aplicado en Ventas»).
+  {
+    tema: /\bcapacitacion(es)?\b|\blo capacitado\b|\b(lo que )?se (les )?capacito\b/,
+    estado: /\b(no se han?|no se aplica\w*|no (lo |la |los |las )?aplica\w*|sin aplicar|aplicad[oa]s?|adopta\w*|usad[oa]s?|usan?|usar|ponen? en practica|puest[oa]s? en practica|todavia no|aun no|impacto|efecto)\b/,
+    exento: true,
+  },
+  // Una integración o una conexión con un sistema, cuando falla o hay que rehacerla («la integración no funciona», «la
+  // conexión CAPI estuvo caída», «dejó de enviar datos a Meta»).
+  {
+    tema: /\b(integracion(es)?|sincronizacion(es)?|conector(es)?|api|capi|conexion(es)?( \S+){0,2} (crm|hubspot|capi|api|meta|erp|pixel|sistema|plataforma|formularios?))\b/,
+    estado: /\b(no funciona\w*|no (esta|estan) funcionando|no ha funcionado|nunca ha funcionado|no sirven?|falla\w*|fallo|fallaron|caid[oa]s?|se cayo|se cae|se rompio|rot[oa]s?|mal configurad[oa]s?|no conecta\w*|no sincroniza\w*|dejo de \w+|restablec\w*|reparar|reparad[oa]s?|se reparo|arreglar|arreglad[oa]s?|se arreglo|nunca se conecto|no se conecto)\b/,
+  },
+  // El CRM y lo que se configuró en él, cuando no se usa o no funciona («Ventas todavía no usa el CRM», «los workflows de
+  // HubSpot no funcionan»). Lo que el CRM muestra mal («los ingresos del CRM no reflejan lo pagado») es del negocio.
+  {
+    tema: /\b(crm|hubspot|workflows?|automatizacion(es)?|lo configurado|lo que se configuro)\b/,
+    estado: /\b(no (lo |la |los |las )?usan?|(todavia|aun) no (lo |la |los |las )?usan?|sin usar|no se usa\w*|no funciona\w*|no (esta|estan) funcionando|no ha funcionado|mal configurad[oa]s?)\b/,
+  },
+  // La adopción de una herramienta.
+  { tema: /\badopcion\b/, estado: /\b(crm|herramienta|sistema|plataforma|hubspot)\b/ },
+];
+
+/**
+ * Lo que es estado del proyecto cuelgue de lo que cuelgue («falta configurar», «nunca se conectó»). Sobre `paraComparar`.
+ * «No se ha aplicado» o «no se ha usado» solos no: «las promociones no se han aplicado en las tiendas» es del negocio; con
+ * una capacitación o el CRM los ve su tema.
+ */
+const ESTADO_DEL_PROYECTO =
+  /\bno se han? (implementado|configurado|conectado|integrado)\b|\b(falta|faltan|por) configurar\b|\bmal configurad[oa]s?\b|\bnunca se conecto\b|\bgo live\b|\bdesde (que (inicio|empezo|arranco|comenzo) (el proyecto|la implementacion)|el (inicio|arranque|comienzo) (del proyecto|de la implementacion))\b/;
+
+/** El motivo con que se cae (y se pide corregida) una pieza que habla del proyecto. Lo reconoce `ES_DE_FORMA`. */
+export const HABLA_DEL_PROYECTO = "habla del proyecto con Smarteam y no del negocio: escribe lo que le pasa o le cuesta a la empresa";
+
+/**
+ * Si el texto habla del proyecto con Smarteam y no del negocio, lo que lo delata («capacitaciones … no se han»); si no,
+ * null. `delNegocio`: lo que la empresa vende (`delNegocioDe`): si vende implementaciones o capacitaciones, esas palabras
+ * son de su negocio y no cuentan. null: no se mira (no hay reuniones de trabajo: `paraMirarElProyecto`).
+ */
+export function hablaDelProyecto(texto: string, delNegocio: string | null = ""): string | null {
+  if (delNegocio === null) return null;
+  const negocio = paraComparar(delNegocio);
+  for (const frase of texto.split(/[.;:!?]+/)) {
+    const f = paraComparar(frase);
+    if (!f) continue;
+    const estado = f.match(ESTADO_DEL_PROYECTO);
+    if (estado) return estado[0];
+    for (const t of TEMAS_DEL_PROYECTO) {
+      const m = f.match(t.tema);
+      if (!m || (t.exento && negocio && t.tema.test(negocio))) continue;
+      if (!t.estado) return m[0];
+      const e = f.match(t.estado);
+      if (e) return `${m[0]} … ${e[0]}`;
+    }
+  }
+  return null;
+}
+
+/** Lo que la empresa vende, como lo escribió el Resumen («vende», las etiquetas, cómo cobra): para `hablaDelProyecto`. */
+export function delNegocioDe(negocio: unknown): string {
+  const n = objeto(negocio);
+  return (["vende", "etiquetas", "ingresos"] as const).flatMap((k) => arreglo(n[k]).map((p) => cadena(objeto(p).texto))).join(". ");
+}
+
+/**
+ * Con qué se mira «habla del proyecto» (`hablaDelProyecto`): lo que la empresa vende si hay alguna reunión de trabajo, null
+ * si no hay ninguna. Sin reuniones de trabajo no hay proyecto con Smarteam que contar (revisión del 9 dic): en la preventa
+ * de un prospecto, «tienen HubSpot pero está mal configurado» es un dolor de su negocio.
+ */
+export function paraMirarElProyecto(reuniones: readonly ReunionParaElResumen[], negocio: unknown): string | null {
+  return reuniones.some((r) => !esNotaDelEquipo(r) && r.deTrabajo) ? delNegocioDe(negocio) : null;
 }
 
 /**
@@ -1373,18 +1468,26 @@ type Reglas = ReglasDelResumen & {
   firmas: Readonly<Record<string, string>>;
   /** Lo dicho por la empresa en todas las reuniones (las herramientas): `leerElResumen` lo calcula una vez. */
   dicho?: string;
+  /**
+   * Con qué se mira «habla del proyecto» (`paraMirarElProyecto`): lo que la empresa vende, o null sin reuniones de trabajo.
+   * `leerElResumen` lo saca del negocio que pasó la verificación; sin él (las pruebas), se mira sin excepción.
+   */
+  delNegocio?: string | null;
 };
 
 /**
  * Lo que tiene una cifra contra sus citas, con la misma vara en la lectura, en el arreglo y en la auditoría: números que la
  * cita no dice, herramientas que la empresa no nombró, una conclusión, una lectura nuestra, números de otro dicho y un total
- * colado. Vacío = pasa.
+ * colado; y que no hable del proyecto con Smarteam (9 dic: «meses con la conexión caída»). Vacío = pasa. `delNegocio`: lo que
+ * la empresa vende (`hablaDelProyecto`).
  */
 export function problemasDeLaCifra(
   d: { cifra: string; texto: string; nota: string | null; citas: readonly CitaDelResumen[] },
   dicho: string,
   reuniones: readonly ReunionParaElResumen[] = [],
+  delNegocio: string | null = "",
 ): string[] {
+  const proyecto = hablaDelProyecto(`${d.texto}. ${d.nota ?? ""}`, delNegocio);
   const lo = d.citas.map((c) => c.texto).join(" ");
   const todo = `${d.cifra} ${d.texto} ${d.nota ?? ""}`;
   // Los años valen si son de una reunión o los dijo la empresa; los números chicos, no: en una cifra cada número cuenta.
@@ -1396,6 +1499,7 @@ export function problemasDeLaCifra(
   const total = TOTAL.test(paraComparar(d.texto)) && cifrasDeMas(d.texto, d.cifra).length > 0;
   const comoNumero = (xs: string[]) => xs.map((x) => x.replace(/·$/, "").replace("·", " ")).join(", ");
   return [
+    ...(proyecto ? [`${HABLA_DEL_PROYECTO} («${proyecto}»): di la magnitud de lo que le pasa al negocio, o quítala`] : []),
     ...(conclusion ? [`saca una conclusión que la cita no dice («${conclusion}»): quítala`] : []),
     ...(lectura ? [`califica con una lectura nuestra («${lectura}»): di solo lo que dijeron`] : []),
     ...(otro.length ? [`junta números de otro dicho (${comoNumero(otro)}): una cifra es un solo dato, deja solo los de su cita`] : []),
@@ -1990,6 +2094,10 @@ function conSuCita(
   }
   const texto = t.texto;
   const todo = [texto, ...extras].join(" ");
+  // Lo que habla del proyecto con Smarteam se pide corregido ANTES que todo (9 dic, TEC · TAE): el arreglo escribe la
+  // consecuencia en el negocio con las mismas citas, y lo que todavía hable del proyecto ya no sale.
+  const proyecto = hablaDelProyecto([texto, ...extras].join(". "), o.delNegocio);
+  if (proyecto) return caer(`${HABLA_DEL_PROYECTO} («${proyecto}»)`, texto);
   // Los números chicos valen de la vecindad de las citas del AGENTE, no de una cita encontrada para otro número (revisión
   // del 24 nov, segunda vuelta): la vecindad de la nueva habla de otra cosa.
   const vecindad = loDeSusReuniones(vecinosDe ?? citas, ctx.reuniones);
@@ -2052,7 +2160,28 @@ function sinCitaPropia(v: unknown, tope: number, o: Reglas, todoLoDicho: string,
     descartados.push(`${donde} nombra herramientas que la empresa no nombró (${herramientas.join(", ")})`);
     return null;
   }
+  // Un «por qué», un pendiente o una pregunta tampoco hablan del proyecto con Smarteam (9 dic). Sin cita, no hay arreglo.
+  const proyecto = hablaDelProyecto(t.texto, o.delNegocio);
+  if (proyecto) {
+    descartados.push(`${donde} ${HABLA_DEL_PROYECTO} («${proyecto}»)`);
+    return null;
+  }
   return t.texto;
+}
+
+/**
+ * Lo que la empresa vende para `hablaDelProyecto`, de lo que escribió el agente y pasó su verificación (revisión del 9 dic:
+ * un «Cursos de capacitación ejecutiva» sin cita ya no exime «no aplica lo capacitado»). Null sin reuniones de trabajo.
+ */
+function loQueVendeVerificado(negocio: unknown, ctx: ContextoDelResumen, o: Reglas): string | null {
+  const crudo = paraMirarElProyecto(ctx.reuniones, negocio);
+  if (crudo === null) return null;
+  const n = objeto(negocio);
+  const conLoCrudo = { ...o, delNegocio: crudo };
+  return (["vende", "etiquetas", "ingresos"] as const)
+    .flatMap((k) => arreglo(n[k]).map((v) => conSuCita(v, ctx, conLoCrudo, [], "")?.texto ?? ""))
+    .filter(Boolean)
+    .join(". ");
 }
 
 /**
@@ -2063,7 +2192,9 @@ export function leerElResumen(respuesta: Pick<Anthropic.Messages.Message, "conte
   const crudo = o.parse(respuesta.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
   const descartados: string[] = [];
   const todoLoDicho = dichoPorLaEmpresa(ctx.reuniones);
-  o = { ...o, dicho: todoLoDicho };
+  // Lo que vende, de lo que escribió el agente y pasó su verificación: si vende implementaciones o capacitaciones, esas
+  // palabras son de su negocio. Sin reuniones de trabajo no se mira (`paraMirarElProyecto`).
+  o = { ...o, dicho: todoLoDicho, delNegocio: loQueVendeVerificado(crudo.negocio, ctx, { ...o, dicho: todoLoDicho }) };
   // Lo que no lleva cita propia: sus números los dijo la empresa misma, no un cálculo de Smarteam que confirmó.
   const dichoPorElla = ctx.reuniones.map((r) => r.turnos.filter((t) => esDelCliente(r, t.hablante)).map((t) => t.texto).join("\n")).join("\n");
   const piezasPorArreglar: PiezaPorArreglar[] = [];
@@ -2227,7 +2358,7 @@ export function leerElResumen(respuesta: Pick<Anthropic.Messages.Message, "conte
       }
       const sobran = cifrasDeMas(todo, citado, { anios: aniosDe(ctx.reuniones, todoLoDicho) });
       const problemas = [
-        ...problemasDeLaCifra({ ...crudas, citas }, todoLoDicho, ctx.reuniones),
+        ...problemasDeLaCifra({ ...crudas, citas }, todoLoDicho, ctx.reuniones, o.delNegocio),
         ...revisadas.filter(([, r]) => deForma(r)).map(([que, r]) => `${que} ${!r.ok ? r.motivo : ""}`),
       ];
       if (ES_UNA_DEFINICION.test(paraComparar(`${crudas.cifra} ${crudas.texto}`))) {
@@ -2375,7 +2506,7 @@ export function leerElResumen(respuesta: Pick<Anthropic.Messages.Message, "conte
 // «nombra a una persona» también es de forma (21 nov, Tecnosagot: la tesis decía «Diego» y el titular se perdía): se pide
 // corregida con su rol, y la corregida se vuelve a verificar con la misma vara.
 // «comercial» también (24 nov): se pide corregido con el nombre del equipo de la escala.
-const ES_DE_FORMA = /demasiado largo|habla de «|numeros|números|herramientas|lectura nuestra|conclusi|voseo|nombra a una persona|comercial/;
+const ES_DE_FORMA = /demasiado largo|habla de «|habla del proyecto|numeros|números|herramientas|lectura nuestra|conclusi|voseo|nombra a una persona|comercial/;
 
 /**
  * Una etapa del recorrido, con su cita: el nombre, la fricción y el texto pasan las reglas y lo que dicen está en lo citado.
@@ -2438,9 +2569,11 @@ export function traspasoVerificado(v: unknown, de: string, ctx: ContextoDelResum
   return { de, a: a.texto, texto: p.texto, cifra: conCifra ? cifra : null, rotulo: conCifra && rotulo?.ok ? rotulo.texto : null, citas: p.citas.slice(0, 3) };
 }
 
-const REGLAS_DE_LAS_ETAPAS = `Corriges etapas del recorrido de un cliente para una página que Smarteam le presenta a una empresa. Cada una se descartó por un problema de forma, que te digo en «problema»: dice algo que sus citas no dicen (un precio, una tarifa, un número, una herramienta), es demasiado larga, nombra a una persona (cámbiala por su rol: «la gerencia», «quien lleva cobranza»; nunca un nombre) o dice «comercial» (nombra el equipo como en la escala: «Ventas»).
+const REGLAS_DE_LAS_ETAPAS = `Corriges etapas del recorrido de un cliente para una página que Smarteam le presenta a una empresa. Cada una se descartó por un problema de forma, que te digo en «problema»: dice algo que sus citas no dicen (un precio, una tarifa, un número, una herramienta), es demasiado larga, nombra a una persona (cámbiala por su rol: «la gerencia», «quien lleva cobranza»; nunca un nombre), dice «comercial» (nombra el equipo como en la escala: «Ventas») o habla del proyecto con Smarteam y no del negocio.
 
 Reescribe «etapa» (hasta 5 palabras), «texto» (qué pasa ahí hoy, hasta 6 palabras, sin «tu» ni «tus») y «friccion» (lo que se traba, o null) usando SOLO lo que dicen sus «citas». Quita lo que las citas no digan; no lo reemplaces por otra palabra que lo insinúe. Si con las citas no se puede decir qué pasa en la etapa, omítela.
+
+${NUNCA_EL_PROYECTO}
 
 Devuelves SOLO este JSON: {"etapas":[{"i":<el número de la etapa>,"etapa":"…","texto":"…","friccion":"… o null"}]}`;
 
@@ -2524,13 +2657,15 @@ function conElAvisoDelRecorrido(guardados: readonly string[], recorrido: readonl
 
 // ── El arreglo de las piezas de las listas (12 nov) ─────────────────────────────
 
-const REGLAS_DE_LAS_PIEZAS = `Corriges frases para una página que Smarteam le presenta a una empresa. Cada una se descartó por un problema de forma, que te digo en «problema»: dice algo que sus citas no dicen (un número, una herramienta, una conclusión, una calificación nuestra), o es demasiado larga.
+const REGLAS_DE_LAS_PIEZAS = `Corriges frases para una página que Smarteam le presenta a una empresa. Cada una se descartó por un problema de forma, que te digo en «problema»: dice algo que sus citas no dicen (un número, una herramienta, una conclusión, una calificación nuestra), es demasiado larga, o habla del proyecto con Smarteam y no del negocio.
 
 Reescribe «texto» con la forma que te doy en «forma», usando SOLO lo que dicen sus «citas». Si nombra a una persona, cámbiala por su rol («la gerencia», «quien lleva cobranza»); nunca un nombre, salvo que «forma» diga que van nombres. Si dice «comercial», nombra el equipo como en la escala («Ventas»). Sin «tu» ni «tus» salvo que «forma» lo pida; nunca voseo. Quita lo que las citas no digan; no lo reemplaces por otra palabra que lo insinúe («la mitad», «el doble», «un tercio» también son números: van solo si una cita los dice). Lo que queda no puede cambiar de sentido: si quitas un número de una excepción o de un límite («salvo los 300 de WhatsApp», «en 2 de las 5 tiendas»), conserva la excepción o el límite sin el número, y no dejes un «eso» o un «los» que remita a lo que quitaste. Si con las citas no se puede decir nada, omítela.
 
 Si una cita se ve cortada («anda entre 15 lits» por «1.500 leads»), no copies su número: quita el número.
 
 Si la pieza trae «titulo» (un punto clave), el problema puede estar en él: reescríbelo también, de 3 a 8 palabras, sin «tu», con la misma vara (cada número, en sus citas), y devuélvelo en «titulo»; si el título está bien, devuélvelo igual.
+
+${NUNCA_EL_PROYECTO}
 
 Devuelves SOLO este JSON: {"piezas":[{"i":<el número de la pieza>,"texto":"…","titulo":"… (solo si la pieza trae «titulo»)"}]}`;
 
@@ -2814,6 +2949,8 @@ const REGLAS_DE_LA_ETAPA_QUE_FALTA = `Completas el recorrido de un cliente para 
 
 Si en esa reunión la empresa contó cómo pasa HOY un cliente (o un prospecto) por ese equipo, devuelve esa etapa: «etapa» (hasta 5 palabras), «quien» (el equipo), «texto» (hasta 6 palabras, sin «tu» ni «tus»), «friccion» (lo que se traba, o null), «antesDe» (el nombre exacto de la etapa del recorrido que va justo después, o null si va al final) y «citas» (1 o 2: lo dicho por alguien de la empresa, de 6 a 25 palabras seguidas de UNA intervención, copiado palabra por palabra, con su reunión y su turno; nunca pegues pedazos con «;» o «…»). Todo lo que escribas tiene que estar en tus citas. Si la reunión no describe una etapa del recorrido de un cliente, no la inventes: devuelve una lista vacía.
 
+${NUNCA_EL_PROYECTO}
+
 Devuelves SOLO este JSON: {"etapas":[{"etapa":"…","quien":"…","texto":"…","friccion":"… o null","antesDe":"… o null","citas":[{"reunion":"R1","turno":12,"texto":"…"}]}]}`;
 
 /** El pedido de la etapa de un equipo que tuvo reunión y no quedó en el recorrido: solo su reunión y el recorrido de hoy. */
@@ -2855,9 +2992,11 @@ export function conLaEtapaQueFalta(
 
 // ── El arreglo de las cifras ────────────────────────────────────────────────────
 
-const REGLAS_DEL_ARREGLO = `Corriges cifras para una página que Smarteam le presenta a una empresa. Cada una se descartó por un problema de forma, que te digo en «problemas»: un texto más largo que su tope, un número que NO está en lo que la empresa dijo (sus «citas»): una resta, una suma, un porcentaje calculado o un número de otra parte; o una conclusión que las citas no dicen (quítala).
+const REGLAS_DEL_ARREGLO = `Corriges cifras para una página que Smarteam le presenta a una empresa. Cada una se descartó por un problema de forma, que te digo en «problemas»: un texto más largo que su tope, un número que NO está en lo que la empresa dijo (sus «citas»): una resta, una suma, un porcentaje calculado o un número de otra parte; una conclusión que las citas no dicen (quítala); o un rótulo que habla del proyecto con Smarteam y no del negocio.
 
 Reescribe «cifra» (solo el número, hasta 12 caracteres: «40», «120–150», «3,5 %»), «texto» (su rótulo, de 2 a 6 palabras, sin verbo y sin «tu» ni «tus»: «leads al mes») y «nota» (el período, la base y los supuestos, hablándole a la empresa, o null) usando SOLO los números que aparecen en sus citas, tal como aparecen. No restes, no sumes, no calcules porcentajes, no redondees. Lo que quites no lo reemplaces por una palabra que lo insinúe («la mitad», «el doble»): la frase tiene que seguir siendo cierta. Si el rótulo o la nota dicen de qué parte es la cifra («excluye los 300 de WhatsApp», «en 2 de las 5 tiendas», «solo los de correo»), conserva eso sin el número que la cita no dice: sin eso, una parte pasaría por el total. Si una transcripción se ve cortada («anda entre 15 lits» por «1.500 leads»), no la copies: omite la cifra. Si con esos números no se puede decir la magnitud, omítela.
+
+${NUNCA_EL_PROYECTO}
 
 Devuelves SOLO este JSON: {"cifras":[{"i":<el número de la cifra>,"cifra":"…","texto":"…","nota":"… o null"}]}`;
 
@@ -2871,7 +3010,7 @@ export function pedidoDelArreglo(xs: readonly DatoPorArreglar[]): Anthropic.Mess
 export function leerElArreglo(
   respuesta: Pick<Anthropic.Messages.Message, "content">,
   xs: readonly DatoPorArreglar[],
-  o: ReglasDelResumen & { parse: (texto: string) => Record<string, unknown>; dicho?: string; reuniones?: readonly ReunionParaElResumen[] },
+  o: ReglasDelResumen & { parse: (texto: string) => Record<string, unknown>; dicho?: string; delNegocio?: string | null; reuniones?: readonly ReunionParaElResumen[] },
 ): { cifras: (Omit<CifraDelResumen, "id"> & { operativa: string })[]; descartados: string[] } {
   const crudo = o.parse(respuesta.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
   const cifras: (Omit<CifraDelResumen, "id"> & { operativa: string })[] = [];
@@ -2897,7 +3036,7 @@ export function leerElArreglo(
       descartados.push(`cifra corregida «${cifra.texto}»: cambia la magnitud de «${de.cifra}» (la transcripción puede estar cortada)`);
       continue;
     }
-    const motivos = problemasDeLaCifra({ cifra: cifra.texto, texto: texto.texto, nota: nota?.ok ? nota.texto : null, citas: de.citas }, o.dicho ?? "", o.reuniones);
+    const motivos = problemasDeLaCifra({ cifra: cifra.texto, texto: texto.texto, nota: nota?.ok ? nota.texto : null, citas: de.citas }, o.dicho ?? "", o.reuniones, o.delNegocio);
     if (motivos.length) {
       // 12 nov: decía «sigue con números… ()» con la lista vacía cuando el motivo era otro. Ahora dice cuál.
       descartados.push(`cifra corregida «${cifra.texto}»: ${motivos.join("; ")}`);
@@ -2994,6 +3133,8 @@ Devuelve lo que le falta, solo con lo que dijo alguien de la EMPRESA en estas re
 - «retos» (los que falten para llegar a 2): los problemas que lo causan, de 5 a 10 palabras, empezando con un verbo en infinitivo y sin «tu», concretos de ESTA empresa; no solo cómo mide: también lo que contó de su trabajo y de lo que le duele. Si lo que contó es de OTRO equipo (forma: Marketing cuenta que Ventas no le avisa qué pasó con los leads), es un reto del traspaso: pon en «traspaso» el id de ese otro equipo.
 - «dimension»: el id de la parte de la escala que explica el reto, o null.
 Cada uno con 1 o 2 citas: lo dicho por alguien de la empresa, de 6 a 25 palabras seguidas de UNA intervención, copiado palabra por palabra, con su reunión y su turno; nunca pegues pedazos con «;» o «…». Todo lo que escribas tiene que estar en tus citas. No repitas lo que ya tiene. Nada de lo que la empresa ya resolvió o acordó cómo manejar. Los equipos se nombran como en los datos; nunca «comercial». Nunca el nombre de una persona (su rol). Si la reunión no da para más, devuelve listas vacías: no inventes.
+
+${NUNCA_EL_PROYECTO}
 
 Devuelves SOLO este JSON: {"frena":[{"texto":"…","citas":[{"reunion":"R1","turno":12,"texto":"…"}]}],"retos":[{"texto":"…","dimension":"<id o null>","traspaso":"<id o null>","citas":[{"reunion":"R1","turno":12,"texto":"…"}]}]}`;
 
@@ -4095,6 +4236,7 @@ export function juntarConLoEditado(
     }
     const negocio: Partial<Record<TipoDelNegocio, PiezaDelResumen[]>> = {};
     const seQuedaronDeAntes: TipoDelNegocio[] = [];
+    const sinLaDeAntes: TipoDelNegocio[] = [];
     for (const tipo of TIPOS_DEL_NEGOCIO) {
       const ps = PARTES_ENTERAS.includes(tipo) && laTocoUnaPersona(antes, tipo)
         ? [...(antes.negocio?.[tipo] ?? [])]
@@ -4103,10 +4245,15 @@ export function juntarConLoEditado(
       /* Una pieza obligatoria (el titular) que la corrida nueva no pudo escribir —la verificación la descartó: nombraba a
          una persona, era larga— se queda como estaba, con sus citas (21 nov: Tecnosagot y Polaris quedaron sin titular y
          el cliente lo habría visto al publicar). Si la quitó una persona, no vuelve: eso es suyo. */
-      const deAntes = (antes.negocio?.[tipo] ?? []).filter((p) => !reuniones || sigueEnLasReuniones(p, reuniones));
-      if (!conTope.length && PIEZAS_OBLIGATORIAS.includes(tipo) && deAntes.length && !laTocoUnaPersona(antes, tipo)) {
-        conTope = deAntes.slice(0, maxDelNegocio(tipo));
-        seQuedaronDeAntes.push(tipo);
+      const enLasReuniones = (antes.negocio?.[tipo] ?? []).filter((p) => !reuniones || sigueEnLasReuniones(p, reuniones));
+      // Tampoco vuelve la que habla del proyecto con Smarteam (revisión del 9 dic: el titular de TAE): queda vacía y se avisa.
+      const delNegocio = reuniones ? paraMirarElProyecto(reuniones, antes.negocio) : null;
+      const deAntes = enLasReuniones.filter((p) => !hablaDelProyecto(p.texto, delNegocio));
+      if (!conTope.length && PIEZAS_OBLIGATORIAS.includes(tipo) && !laTocoUnaPersona(antes, tipo)) {
+        if (deAntes.length) {
+          conTope = deAntes.slice(0, maxDelNegocio(tipo));
+          seQuedaronDeAntes.push(tipo);
+        } else if (enLasReuniones.length) sinLaDeAntes.push(tipo);
       }
       if (conTope.length) negocio[tipo] = conTope;
     }
@@ -4121,8 +4268,14 @@ export function juntarConLoEditado(
       // El título que escribió (o vació) una persona se queda.
       ...(antes.tituloDelRecorrido?.mano ? { tituloDelRecorrido: antes.tituloDelRecorrido } : {}),
       // Adentro se avisa que el titular es el de antes: el nuevo no pasó la verificación.
-      ...(seQuedaronDeAntes.length
-        ? { avisos: [...(nuevo.avisos ?? []), ...seQuedaronDeAntes.map((t) => `${avisoDeLaDeAntes(t)} y quedó la de antes. Revísala o escríbela de nuevo.`)] }
+      ...(seQuedaronDeAntes.length || sinLaDeAntes.length
+        ? {
+            avisos: [
+              ...(nuevo.avisos ?? []),
+              ...seQuedaronDeAntes.map((t) => `${avisoDeLaDeAntes(t)} y quedó la de antes. Revísala o escríbela de nuevo.`),
+              ...sinLaDeAntes.map((t) => `${avisoDeLaDeAntes(t)} y la de antes habla del proyecto con Smarteam. Escríbela antes de publicar.`),
+            ],
+          }
         : {}),
       operativas,
       pendientes: junto(pendientesViejos, (nuevo.pendientes ?? []).filter((p) => !pareceQuitada("falta", p, quitados))).slice(0, MAX_POR_LISTA),
@@ -4169,6 +4322,19 @@ export function juntarConLoEditado(
 type Respuesta = Pick<Anthropic.Messages.Message, "content" | "usage"> & { stop_reason?: Anthropic.Messages.Message["stop_reason"] };
 
 /**
+ * Lo que se le dice al reintento. El de la respuesta larga lo reconoce el servidor para que la pantalla diga por qué
+ * escribe otra vez (9 dic: decía «no se pudo leer» también cuando salió demasiado larga).
+ */
+export const AVISO_DE_LA_RESPUESTA_LARGA = "⚠ Tu respuesta anterior se cortó por larga: escribe más corto (una línea por pieza) y devuelve SOLO el JSON pedido.";
+const AVISO_DE_LA_RESPUESTA_ILEGIBLE = "⚠ Tu respuesta anterior no se pudo leer: devuelve SOLO el JSON pedido, con por lo menos un área operativa en «areas».";
+
+/** ¿Este pedido es el reintento por una respuesta que salió demasiado larga? (el aviso va al final, `pedidoDelResumen`) */
+export function esElReintentoPorLargo(p: Pick<Anthropic.Messages.MessageCreateParamsNonStreaming, "messages">): boolean {
+  const c = p.messages.at(-1)?.content;
+  return typeof c === "string" && c.endsWith(AVISO_DE_LA_RESPUESTA_LARGA);
+}
+
+/**
  * Pide el Resumen y lee lo que vuelve. Si no se pudo leer (ninguna área) o se cortó por largo, una vez más. Las cifras que
  * se cayeron por un número de más se piden corregidas, con sus citas (`pedidoDelArreglo`). `cortado`: el último intento
  * todavía vino cortado o sin ninguna área, y NO se guarda (revisión del 9 nov: un Resumen vacío pisaba al anterior).
@@ -4188,15 +4354,13 @@ export async function escribirElResumen(
   usos.push(r.usage);
   let e = leerElResumen(r, ctx, reglas);
   if (mal(r, e)) {
-    const aviso =
-      r.stop_reason === "max_tokens"
-        ? "⚠ Tu respuesta anterior se cortó por larga: escribe más corto (una línea por pieza) y devuelve SOLO el JSON pedido."
-        : "⚠ Tu respuesta anterior no se pudo leer: devuelve SOLO el JSON pedido, con por lo menos un área operativa en «areas».";
-    r = await pedir(pedidoDelResumen(ctx, aviso));
+    r = await pedir(pedidoDelResumen(ctx, r.stop_reason === "max_tokens" ? AVISO_DE_LA_RESPUESTA_LARGA : AVISO_DE_LA_RESPUESTA_ILEGIBLE));
     usos.push(r.usage);
     e = leerElResumen(r, ctx, reglas);
   }
   const cortado = mal(r, e);
+  // Los arreglos miran lo que vende con lo que quedó del negocio (`hablaDelProyecto`), como la lectura.
+  reglas.delNegocio = paraMirarElProyecto(ctx.reuniones, e.negocio);
   // Las cifras que se cayeron por un número de más (una resta, un porcentaje) se piden corregidas, con sus citas: la
   // cifra que más le importa a Marco no se pierde por cómo la escribió el modelo (Centauro: «11» por 25 − 14).
   if (!cortado && e.porArreglar.length) {
@@ -4524,11 +4688,15 @@ type ParaRevisar = Pick<ResumenGuardado, "negocio" | "recorrido" | "operativas" 
 function revisarLasPiezas(g: ParaRevisar, reuniones: readonly ReunionParaElResumen[]): (ProblemaDeVeracidad & { lugar: LugarDeLaPieza })[] {
   const out: (ProblemaDeVeracidad & { lugar: LugarDeLaPieza })[] = [];
   const dicho = dichoPorLaEmpresa(reuniones);
+  const delNegocio = paraMirarElProyecto(reuniones, g.negocio);
   let lugar: LugarDeLaPieza = { tipo: "etapa", id: "" };
   const mal = (donde: string, problema: string) => out.push({ donde, problema, lugar });
   const citasValidas = revisarLasCitas(reuniones, mal);
-  const pieza = (donde: string, texto: string, citas: readonly CitaDelResumen[], extras = "", mano = false) => {
+  // `partes`: el título y el texto de un punto o de una etapa van aparte, como en la lectura (cada frase se mira sola).
+  const pieza = (donde: string, partes: string | readonly string[], citas: readonly CitaDelResumen[], extras = "", mano = false) => {
     if (!citas.length || mano) return;
+    const frases = typeof partes === "string" ? [partes] : partes;
+    const texto = frases.join(" ");
     citasValidas(donde, citas);
     const lo = citas.map((c) => c.texto).join(" ");
     const todo = `${texto} ${extras}`;
@@ -4540,6 +4708,9 @@ function revisarLasPiezas(g: ParaRevisar, reuniones: readonly ReunionParaElResum
     if (l) mal(donde, `una lectura nuestra que no dijeron («${l}»)`);
     const c = concluyeDeMas(todo, lo);
     if (c) mal(donde, `una conclusión que la cita no dice («${c}»)`);
+    // Lo que el arreglo no pudo llevar al negocio no le llega al cliente (9 dic).
+    const pr = hablaDelProyecto([...frases, extras].join(". "), delNegocio);
+    if (pr) mal(donde, `${HABLA_DEL_PROYECTO} («${pr}»)`);
     if (/\bprovisional|\bhipotesis\b/.test(paraComparar(todo))) mal(donde, "dice «provisional» o «hipótesis»");
     const voseo = voseoDelResumen(todo);
     if (voseo.length) mal(donde, `está en voseo (${voseo.join(", ")})`);
@@ -4551,7 +4722,7 @@ function revisarLasPiezas(g: ParaRevisar, reuniones: readonly ReunionParaElResum
     }
   for (const e of g.recorrido ?? []) {
     lugar = { tipo: "etapa", id: e.id };
-    pieza(`Recorrido · ${e.nombre}`, `${e.nombre} ${e.texto}`, e.citas, e.friccion ?? "", e.mano);
+    pieza(`Recorrido · ${e.nombre}`, [e.nombre, e.texto], e.citas, e.friccion ?? "", e.mano);
     // El traspaso (24 nov), aparte: si no pasa, se quita solo él.
     if (e.traspaso) {
       lugar = { tipo: "traspaso", id: e.id };
@@ -4574,7 +4745,7 @@ function revisarLasPiezas(g: ParaRevisar, reuniones: readonly ReunionParaElResum
       lugar = { tipo: "cifra", operativa: op.id, id: c.id };
       const donde = `${op.nombre} · cifra «${c.cifra}»`;
       citasValidas(donde, c.citas);
-      for (const problema of c.cuenta ? problemasDelCalculado(c) : problemasDeLaCifra(c, dicho, reuniones)) mal(donde, problema);
+      for (const problema of c.cuenta ? problemasDelCalculado(c) : problemasDeLaCifra(c, dicho, reuniones, delNegocio)) mal(donde, problema);
       if (voseoDelResumen(`${c.cifra} ${c.texto} ${c.nota ?? ""}`).length) mal(donde, "está en voseo");
       if (/\bprovisional|\bhipotesis\b/.test(paraComparar(`${c.texto} ${c.nota ?? ""}`))) mal(donde, "dice «provisional» o «hipótesis»");
       const e = estadoDeLaCifra({ estado: c.estado, cifra: c.cifra, nota: c.nota, citas: c.citas, mano: c.mano, confirmada: c.confirmada, cuenta: c.cuenta });
@@ -4584,7 +4755,7 @@ function revisarLasPiezas(g: ParaRevisar, reuniones: readonly ReunionParaElResum
   }
   for (const p of g.puntos ?? []) {
     lugar = { tipo: "punto", id: p.id };
-    pieza(`Punto clave · ${p.titulo}`, `${p.titulo} ${p.texto}`, p.citas, "", p.mano);
+    pieza(`Punto clave · ${p.titulo}`, [p.titulo, p.texto], p.citas, "", p.mano);
   }
   for (const p of g.pendientes ?? []) {
     if (p.mano) continue;
@@ -4592,6 +4763,8 @@ function revisarLasPiezas(g: ParaRevisar, reuniones: readonly ReunionParaElResum
     const t = paraComparar(p.texto);
     if (/\bprovisional|\bhipotesis\b/.test(t)) mal(`Pendiente «${p.texto.slice(0, 40)}…»`, "dice «provisional» o «hipótesis»");
     if (COCINA.test(t)) mal(`Pendiente «${p.texto.slice(0, 40)}…»`, "cuenta cómo se armó una cifra");
+    const pr = hablaDelProyecto(p.texto, delNegocio);
+    if (pr) mal(`Pendiente «${p.texto.slice(0, 40)}…»`, `${HABLA_DEL_PROYECTO} («${pr}»)`);
     if (voseoDelResumen(p.texto).length) mal(`Pendiente «${p.texto.slice(0, 40)}…»`, "está en voseo");
   }
   return out;

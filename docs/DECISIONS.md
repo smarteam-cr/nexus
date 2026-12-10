@@ -19518,3 +19518,45 @@ medias que no se podía revisar como entregable, y una validación parte por par
   - **La publicación inicial de los enlaces de antes del 16 nov** (scripts/publicar-escalas-compartidas.ts) publica lo
     validado, como antes, sin validar nada (`soloLoValidado`).
 - **Sin SQL**: todo vive en el Json de la exploración y en las corridas (`AgentRun.filters.luegoElDiagnostico`).
+
+## El diagnóstico habla del problema del negocio, nunca del proyecto, y se pide corto desde el primer intento (2026-12-09, TEC · TAE)
+
+**Lo que pasó.** El diagnóstico de TEC · TAE (sin publicar) salió con el titular «El pipeline se lleva como siempre. Las
+capacitaciones no se han aplicado en Ventas.», un reto «…porque la integración no funciona», un punto clave «Desde que
+inició la implementación…» y otro «La conexión CAPI estuvo caída dos meses». Las ocho reuniones de TAE eran de trabajo
+(seguimientos de la implementación) y nada le impedía al Resumen presentar el avance del proyecto como el problema del
+cliente. Elías: eso «nos pone a nosotros en una mala posición»; el diagnóstico plasma siempre el problema del cliente.
+
+**La regla** (`lib/exploraciones/el-problema-es-del-negocio.ts`, sin imports): toda pieza que ve el cliente dice lo que la
+empresa no puede hacer o lo que le cuesta (vender, medir, matricular, cobrar, decidir con datos), nunca el estado de la
+implementación (lo capacitado, la adopción, el avance, lo que falta configurar, una integración o una conexión que falla).
+Un dolor de una reunión de trabajo se escribe por su consecuencia en el negocio, la que dijo la empresa. Va junto a la regla
+0 del pedido del Resumen, en la de las reuniones de trabajo, en los cinco pedidos que corrigen o completan piezas (que un
+arreglo no la vuelva a meter) y en el «por qué» de cada nivel del agente que ubica.
+
+**La revisión en el código** (`hablaDelProyecto`, resumen-de-la-escala.ts), como las de herramientas o nombres: una pieza que
+habla del proyecto se cae y se pide corregida con su motivo; si el arreglo no la salva, no sale (y la auditoría de antes de
+guardar la quita). Mira cada frase: «la implementación» (el sustantivo; «un proceso implementado» es del negocio); una
+capacitación, solo si se cuenta si se aplicó, se usa o sirvió; una integración o una conexión con un sistema, solo si falla o
+hay que rehacerla; el CRM o lo configurado, solo si no se usa o no funciona; «falta configurar», «mal configurada» o «nunca se
+conectó», siempre. Lo que una empresa cuenta de sus propios sistemas o de su gente pasa («la tienda no tiene integración con
+el ERP», «las promociones no se han aplicado en las tiendas», «los ingresos del CRM no reflejan lo pagado»), y si la empresa
+VENDE implementaciones o capacitaciones (según lo que vende ya verificado) esas dos palabras no cuentan; una integración o el
+CRM nunca se eximen. Las pruebas usan las piezas reales de TAE y frases con otras palabras.
+
+**Solo con reuniones de trabajo** (`paraMirarElProyecto`, revisión del 9 dic). Sin ellas no hay proyecto con Smarteam que
+contar: en la preventa de un prospecto, «tienen HubSpot pero está mal configurado» es un dolor de su negocio y no se toca. La
+regla del pedido sí va siempre: escribir la consecuencia en el negocio es mejor en cualquier diagnóstico.
+
+**El titular de antes** (21 nov: si el nuevo no pasa, vuelve el guardado) tampoco vuelve si habla del proyecto: queda vacío
+y el aviso pide escribirlo antes de publicar. Era el camino por el que el titular de TAE podía volver al rehacer.
+
+**Pedirlo corto desde el primer intento.** En TEC el primer pedido del Resumen llegaba al tope de 16.000 tokens las cuatro
+veces y el reintento («escribe más corto…») salía con 5.300 a 7.600: unos 6 minutos y US$ 0,59 de más por corrida. En las
+demás cuentas, el primero sale con 2.200 a 11.600 (`LlmCall`, 45 corridas en 30 días). El tope no se sube: el pedido dice
+desde el principio lo que decía el reintento (una línea por pieza, solo el JSON, la regla 0 sin escribir el análisis). Si
+igual se corta, la pantalla lo dice como es: «La primera versión salió demasiado larga: Nexus la está escribiendo más
+corta…» (antes, «no se pudo leer»). La espera de «Generar con Nexus» pasa a unos 5 minutos: leer tarda de 2 a 3,3 min y el
+Resumen sin cortarse, de 1,5 a 4,3. El simulacro de TAE con el pedido nuevo (sin guardar, US$ 0,48): el primer pedido salió
+con 5.312 tokens en 105 s, sin reintento (en producción, el 9 dic: 16.000 tokens en 5,9 min más el reintento), y ninguna pieza
+cayó por hablar del proyecto. TEC · AE no se simuló.

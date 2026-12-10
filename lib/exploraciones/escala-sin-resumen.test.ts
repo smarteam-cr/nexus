@@ -250,7 +250,7 @@ describe("6 · armar el Resumen no se cuelga", () => {
     const servidor = codigo("lib/exploraciones/resumen-de-la-escala-server.ts");
     expect(servidor).toContain("if (texto === faseActual && Date.now() - escritaEn < LATIDO_MINIMO_MS) return;");
     const pedir = servidor.slice(servidor.indexOf("const pedir = (pedido"), servidor.indexOf("const corrida = await escribirElResumen(le, pedir);"));
-    expect(pedir).toContain("fase(principal ? (faseActual ?? FASES_DEL_RESUMEN.escribiendo) : FASES_DEL_RESUMEN.revisando);");
+    expect(pedir).toContain("fase(principal ? (vez > 1 ? otraVez : (faseActual ?? FASES_DEL_RESUMEN.escribiendo)) : FASES_DEL_RESUMEN.revisando);");
     expect(pedir.indexOf("fase(principal")).toBeLessThan(pedir.indexOf("llamarConTope("));
   });
 

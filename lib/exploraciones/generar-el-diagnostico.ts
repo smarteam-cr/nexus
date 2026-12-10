@@ -18,8 +18,12 @@ export const PASOS_DE_GENERAR = {
   escribir: "Escribe el diagnóstico",
 } as const;
 
-/** Lo que tarda todo, más o menos: lo dice el progreso (ubicar ~1 min, el Resumen de 2 a 3,5 min). */
-export const MINUTOS_DE_GENERAR = 4;
+/**
+ * Lo que tarda todo, más o menos: lo dice el progreso. Medido el 9 dic en producción (30 días): leer y proponer los niveles
+ * tarda de 2 a 3,3 min (la mitad, menos de 2,5) y el Resumen sin cortarse, de 1,5 a 4,3 min (la mitad, menos de 2,5): unos 5
+ * en total. Con 4, una corrida normal ya pasaba lo que decía la pantalla.
+ */
+export const MINUTOS_DE_GENERAR = 5;
 
 type Ubicacion = Pick<CorridaEnCurso, "id" | "modo" | "estado" | "fase" | "empezo" | "termino" | "luegoElDiagnostico">;
 type Escritura = Pick<CorridaDelResumen, "id" | "estado" | "fase" | "empezo"> & { detenida?: true };

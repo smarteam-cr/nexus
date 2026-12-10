@@ -93,6 +93,7 @@ import {
   resumenParaLaPagina,
   repartirElTope,
   reunionesQueLee,
+  esElReintentoPorLargo,
   type AreaParaElResumen,
   type ContextoDelResumen,
   type ResumenDeLaPagina,
@@ -681,11 +682,14 @@ async function escribirYGuardar(prep: ResumenPreparado): Promise<ResultadoDelRes
   const pedir = (pedido: Anthropic.Messages.MessageCreateParamsNonStreaming) => {
     const principal = pedido.max_tokens === MAX_TOKENS_DEL_RESUMEN;
     const vez = principal ? ++principales : 0;
+    // El reintento dice por qué escribe otra vez (9 dic: «no se pudo leer» también cuando salió demasiado larga), desde
+    // que empieza: la primera respuesta ya terminó.
+    const otraVez = esElReintentoPorLargo(pedido) ? FASES_DEL_RESUMEN.escribiendoMasCorto : FASES_DEL_RESUMEN.escribiendoOtraVez;
     // Cada llamada late al empezar (la principal, con la fase que ya tiene; un arreglo, con «Revisando…»).
-    fase(principal ? (faseActual ?? FASES_DEL_RESUMEN.escribiendo) : FASES_DEL_RESUMEN.revisando);
+    fase(principal ? (vez > 1 ? otraVez : (faseActual ?? FASES_DEL_RESUMEN.escribiendo)) : FASES_DEL_RESUMEN.revisando);
     return conContextoDeIA(ia, () =>
       llamarConTope(() => getAnthropic().messages.stream(pedido, { maxRetries: 1 }), principal ? TOPES_DEL_RESUMEN.principal : TOPES_DEL_RESUMEN.arreglo, {
-        alPrimeraSenal: principal ? () => fase(vez > 1 ? FASES_DEL_RESUMEN.escribiendoOtraVez : FASES_DEL_RESUMEN.escribiendo) : undefined,
+        alPrimeraSenal: principal ? () => fase(vez > 1 ? otraVez : FASES_DEL_RESUMEN.escribiendo) : undefined,
         alReintentar: () => fase(FASES_DEL_RESUMEN.otraVez),
       }),
     );
