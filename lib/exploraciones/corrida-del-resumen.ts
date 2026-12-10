@@ -55,6 +55,8 @@ export const FASES_DEL_RESUMEN = {
     `Leyendo ${reuniones === 1 ? "1 reunión" : `${reuniones} reuniones`}${notas ? ` y ${notas === 1 ? "1 nota del equipo" : `${notas} notas del equipo`}` : ""}…`,
   escribiendo: "Escribiendo el Resumen…",
   escribiendoOtraVez: "La primera respuesta no se pudo leer: escribiéndolo otra vez…",
+  /** El reintento por largo (9 dic, TEC): la primera versión pasó el tope de salida y se pide más corta. */
+  escribiendoMasCorto: "La primera versión salió demasiado larga: Nexus la está escribiendo más corta…",
   revisando: "Revisando las cifras, las citas y lo que ya se resolvió…",
   otraVez: "La IA no respondía: probando otra vez…",
   guardando: "Guardando el Resumen…",

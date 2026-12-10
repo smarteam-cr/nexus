@@ -86,6 +86,7 @@ import { VALIDADOR_ESTRICTO } from "./esquemas";
 import { diaConAnio, diaYHora } from "./fechas";
 import { bloqueDeInstrucciones } from "./notas-de-sesion";
 import { esNotaEnUbicar, GANA_LA_NOTA, ROTULO_DE_LA_NOTA } from "./notas-del-equipo";
+import { EL_PORQUE_HABLA_DEL_NEGOCIO } from "./el-problema-es-del-negocio";
 // De forma-de-la-respuesta.ts y NO de completar-el-diagnostico.ts: con ese import el build de producción se cae (25 nov).
 import { equiposDeLasRespuestas, prefijoDeLaRespuesta } from "./forma-de-la-respuesta";
 import { EQUIPOS, type ClaveDeEquipo } from "./equipos";
@@ -518,7 +519,7 @@ export function herramienta(ctx: ContextoDelPedido): Anthropic.Messages.Tool {
   if (dims.length) {
     const porQue = {
       type: "string",
-      description: "Por qué ese nivel, en una o dos frases llanas que el vendedor pueda leer y decir. Sin identificadores de la escala.",
+      description: `Por qué ese nivel, en una o dos frases llanas que el vendedor pueda leer y decir. Sin identificadores de la escala. ${EL_PORQUE_HABLA_DEL_NEGOCIO}`,
     };
     properties.niveles =
       ctx.modo === "preparar"
