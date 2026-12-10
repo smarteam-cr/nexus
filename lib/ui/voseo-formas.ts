@@ -66,6 +66,9 @@ export const NO_SON_VOSEO: ReadonlySet<string> = new Set([
   "congele", "revela", "señala", "iguala", "cancela", "asimila", "vigila", "necesite", "habilite", "interprete",
   // …y el imperativo del tuteo, igual a la tercera persona («comprime la cuenta», el brief de los dolores, 2026-12-02)
   "comprime",
+  // El pretérito sin tilde de una regex que compara sin acentos («se instaló mal», `MAL_HECHO` en
+  // lib/exploraciones/resumen-de-la-escala.ts, 2026-12-09); sin tilde también es la primera persona («instalo»)
+  "instalo",
   // Inglés del código (propiedades de HubSpot, parámetros, métodos de Odoo, nombres de archivo)
   "create", "update", "delete", "generate", "regenerate", "template", "private", "profile", "rotate", "translate",
   "estimate", "estate", "rationale", "realtime", "datetime", "filename", "website", "iframe", "infinite", "polite",
@@ -79,6 +82,8 @@ export const NO_SON_VOSEO: ReadonlySet<string> = new Set([
   "popstate",
   // Nombres de herramientas (los alias del cruce de gastos con Mercury, lib/finanzas/gastos-mercury.ts)
   "gsuite", "googlegsuite",
+  // …y un ERP de la lista de sistemas de `MAL_HECHO` (lib/exploraciones/resumen-de-la-escala.ts, 2026-12-09)
+  "netsuite",
   "quirinale",
 ]);
 

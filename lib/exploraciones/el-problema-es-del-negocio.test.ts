@@ -82,6 +82,147 @@ const DEL_NEGOCIO: readonly string[] = [
   "La capacitación aplica solo a los asesores nuevos",
 ];
 
+/**
+ * Lo que se escapó al rehacer TAE después del deploy (9 dic, corrida cmxgy8gmh000i07p27q93f1l9): el punto 4 y «Lo que lo
+ * causa» de Marketing, tal cual.
+ */
+const SE_ESCAPO_EN_TAE: readonly [string, string][] = [
+  ["el punto clave 4", "Durante cerca de dos meses la conexión CAPI estuvo mal hecha; Meta no contó con datos suficientes en ese período."],
+  // La meta tiene a la conexión de sujeto: el reto del negocio es lo que esa data le daría («calibrar las campañas»).
+  ["«Lo que lo causa» de Marketing", "Conseguir que la conexión CAPI acumule suficiente data válida para calibrar Meta"],
+];
+
+/** Las otras formas de «quedó mal hecho», pegadas a una conexión con un sistema, al CRM o a lo que se arma en él: caen. */
+const MAL_HECHO_DEL_PROYECTO: readonly string[] = [
+  "La integración con el sistema de matrícula quedó mal",
+  "La sincronización con el ERP no quedó bien",
+  "La conexión con el CRM está mal implementada",
+  "El pipeline de HubSpot quedó mal armado",
+  "Los workflows de HubSpot están hechos mal",
+  "Los workflows de HubSpot estuvieron mal dos meses",
+  "Lograr que la integración con HubSpot envíe los pagos parciales",
+  // La IA puede reformular la meta de TAE con una palabra en medio.
+  "Conseguir que la nueva conexión CAPI acumule data",
+  // El mismo hecho de TAE dicho de otra forma (revisión del 9 dic).
+  "En marzo, la conexión CAPI estuvo mal hecha",
+  "La conexión CAPI funcionó mal durante dos meses",
+  "La conexión CAPI se implementó mal",
+  "La conexión CAPI quedó mal diseñada",
+  "La conexión CAPI no estuvo bien hecha",
+  "La conexión CAPI quedó mal cada semana",
+  "Una conexión CAPI mal hecha dejó a Meta sin datos",
+  "Los workflows de HubSpot quedaron mal diseñados",
+  "El CRM quedó mal armado",
+  // Tercera revisión del 9 dic. Otros tiempos: la IA suele contar en imperfecto lo que reescribe.
+  "Durante dos meses la conexión CAPI estaba mal hecha",
+  "HubSpot estaba mal implementado",
+  "La conexión CAPI quedaba mal",
+  "La conexión CAPI ha estado mal hecha",
+  "La conexión CAPI había quedado mal hecha",
+  "La conexión CAPI se había hecho mal",
+  "La conexión CAPI no se hizo bien",
+  // La causa, como se escribe «Lo que lo causa».
+  "Como la conexión CAPI estuvo mal hecha, Meta no contó con datos suficientes",
+  "Por una conexión CAPI mal hecha, Meta pasó dos meses sin datos",
+  "Con la conexión CAPI mal hecha, Meta no tuvo datos durante dos meses",
+  "Debido a la conexión CAPI mal hecha, Meta no tuvo datos",
+  "La conexión CAPI, que estuvo mal hecha, dejó a Meta sin datos",
+  // Relleno que no niega, y una fecha delante.
+  "La conexión CAPI también estuvo mal hecha",
+  "La conexión CAPI ya estaba mal hecha",
+  "La conexión CAPI estuvo dos meses mal hecha",
+  "La conexión CAPI, durante dos meses, estuvo mal hecha",
+  "En marzo, HubSpot quedó mal armado",
+  "Al inicio, HubSpot quedó mal implementado",
+  // Cómo se nombra una integración.
+  "La integración de HubSpot con el ERP quedó mal hecha",
+  "La conexión entre HubSpot y Meta estuvo mal hecha",
+  "La integración con Odoo quedó mal hecha",
+  "El píxel de Meta quedó mal instalado",
+  "La API de conversiones de Meta estuvo mal hecha",
+  "La configuración de la CAPI estuvo mal hecha",
+  "La conexión de los formularios con HubSpot quedó mal hecha",
+  "El pipeline de admisiones en HubSpot quedó mal armado",
+  "La conexión CAPI quedó mal mapeada",
+  // La meta de TAE sin el verbo de logro o sin el artículo.
+  "Que la conexión CAPI acumule suficiente data válida para calibrar Meta",
+  "Lograr que CAPI acumule data válida",
+];
+
+/** «Mal hecho» o «lograr que» sin una integración ni el CRM, o la consecuencia en el negocio: pasan. */
+const MAL_HECHO_DEL_NEGOCIO: readonly string[] = [
+  "Meta sin datos suficientes para calibrar",
+  "Calibrar las campañas de Meta con las matrículas reales",
+  "Los pedidos mal hechos se devuelven a bodega",
+  "Las cotizaciones quedan mal hechas y hay que rehacerlas",
+  "El inventario quedó mal contado tras el cierre",
+  "Lograr que la conexión con los clientes mejore después de la venta",
+  "Conseguir que cada asesor registre sus llamadas",
+  "Los datos del CRM están mal: los ingresos no cuadran con lo pagado",
+  // Las de la revisión del 9 dic: el «mal» es de otra cosa de la frase, el sistema no es el sujeto, o la integración es de gente.
+  "La tienda no tiene integración con el ERP, así que el inventario está mal todas las semanas",
+  "Sin integración con el ERP, el inventario quedó mal contado tras el cierre",
+  "Los clientes dicen que la API está mal documentada",
+  "Los datos del CRM están mal porque la API del banco no reporta los pagos parciales",
+  "Los datos del CRM quedaron mal tras la importación que hizo el área de TI",
+  "La conexión CAPI no estuvo mal",
+  "La sincronización entre Ventas y Admisiones está mal y se pierden matrículas",
+  "La integración de las dos sedes quedó mal planteada tras la fusión",
+  "Lograr que la integración entre Ventas y Marketing sea fluida",
+  "Hacer que la integración de los nuevos asesores dure menos de un mes",
+  "Las oportunidades en el CRM quedaron mal calificadas por los asesores",
+  "Muchos leads quedaron mal asignados en HubSpot y nadie los llamó",
+  "Las campañas quedaron mal armadas, y el CRM muestra 11 matrículas cuando hay 85",
+  "Los asesores dejan las oportunidades en HubSpot mal hechas",
+  "La automatización de la planta quedó mal calibrada",
+  "Los reportes de HubSpot no quedaron bien para la junta",
+  "Lograr que el CRM refleje los pagos",
+  "Conseguir que la API de pagos responda en menos de un segundo",
+  // Segunda revisión del 9 dic. El sistema queda cerca pero no es el sujeto (la coma no corta: `paraComparar` la borra).
+  "Sin integración con el ERP, el inventario quedó mal todas las semanas",
+  "Sin CRM, el seguimiento quedó mal",
+  "Sin HubSpot, el seguimiento quedó mal hecho",
+  "Como no tenían CRM, los reportes quedaron mal hechos",
+  "Según HubSpot, las matrículas estuvieron mal en octubre",
+  "Según el CRM, las ventas quedaron mal",
+  // «Tu CRM»: el Resumen le habla al cliente de tú.
+  "Los datos de tu CRM quedaron mal tras la importación",
+  "Los datos del nuevo CRM quedaron mal",
+  "Los datos de la conexión CAPI quedaron mal",
+  // El pipeline de ventas es el embudo; la automatización de una planta es de la empresa.
+  "El pipeline de ventas estuvo mal todo el trimestre",
+  "La automatización de la planta quedó mal y la línea se detuvo dos días",
+  // Negar el problema no lo afirma.
+  "La conexión CAPI no estuvo mal hecha, el problema fue el presupuesto",
+  "El CRM nunca quedó mal",
+  "El CRM jamás estuvo mal",
+  // La integración o la sincronización con gente o con empresas.
+  "La sincronización con Admisiones quedó mal",
+  "La integración con los colegios aliados estuvo mal hecha",
+  "Lograr que la integración con los colegios aliados traiga más matrículas",
+  "Garantizar que la integración con la empresa adquirida no afecte a los clientes",
+  "Asegurar que la sincronización con Admisiones no pierda matrículas",
+  // Un operador de fibra: la conexión es su negocio.
+  "La conexión de fibra quedó mal hecha en tres barrios",
+  // Tercera revisión del 9 dic. Lo que el sistema muestra es el dato, la consecuencia.
+  "Los números que arroja HubSpot estuvieron mal todo el trimestre",
+  "Las cifras que reporta el CRM estuvieron mal dos meses",
+  "Lo que muestra el CRM quedó mal en octubre",
+  "Los datos que envía la conexión CAPI quedaron mal",
+  // Lo que hizo la gente en el sistema.
+  "El CRM quedó mal calificado por los asesores",
+  "HubSpot quedó mal llenado por Ventas",
+  // «La meta» de ventas, un sistema de salud, una plataforma o una API que no son nuestros.
+  "Lograr que la conexión entre la meta y la comisión motive a los asesores",
+  "La conexión con la meta de ventas quedó mal planteada",
+  "Lograr que la integración al sistema de salud llegue a más pacientes",
+  "Garantizar que la integración con la plataforma de Mercado Libre venda más",
+  "Lograr que la integración con la API de los bancos reduzca el tiempo de aprobación",
+  "Su API funciona mal en horas pico",
+  "Los workflows quedaron mal definidos tras la reorganización",
+  "Dicen que el inventario quedó mal tras el cierre",
+];
+
 /** El mismo problema dicho con otras palabras (no salen de la corrida de TAE): también cae. */
 const DEL_PROYECTO_CON_OTRAS_PALABRAS: readonly string[] = [
   "La integración con el sistema de matrícula no está funcionando",
@@ -108,6 +249,23 @@ describe("hablaDelProyecto: lo que cuenta el estado de la implementación no le 
 
   it.each(DEL_PROYECTO_CON_OTRAS_PALABRAS.map((t) => [t]))("cae «%s»", (texto) => {
     expect(hablaDelProyecto(texto)).not.toBeNull();
+  });
+
+  it.each(SE_ESCAPO_EN_TAE)("cae %s que se escapó al rehacer TAE", (_, texto) => {
+    expect(hablaDelProyecto(texto)).not.toBeNull();
+  });
+
+  it.each(MAL_HECHO_DEL_PROYECTO.map((t) => [t]))("cae «%s»", (texto) => {
+    expect(hablaDelProyecto(texto)).not.toBeNull();
+  });
+
+  it.each(MAL_HECHO_DEL_NEGOCIO.map((t) => [t]))("no cae «%s»", (texto) => {
+    expect(hablaDelProyecto(texto)).toBeNull();
+  });
+
+  it("el punto 4 cae por su texto y no por su título, como lo mira la lectura (título y texto como frases aparte)", () => {
+    expect(hablaDelProyecto("Meta sin datos suficientes para calibrar")).toBeNull();
+    expect(hablaDelProyecto(SE_ESCAPO_EN_TAE[0][1])).toBe("conexion capi estuvo mal hecha");
   });
 
   it("dice qué la delata, para el motivo que lee quien corrige", () => {
