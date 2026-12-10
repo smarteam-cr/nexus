@@ -42,17 +42,26 @@ export function huellaDelScript(texto: string): string {
   return `'sha256-${createHash("sha256").update(normalizado(texto), "utf8").digest("base64")}'`;
 }
 
-/** El texto de cada `<script>` escrito adentro (sin `src`; los externos se rechazan al subir), tal cual. */
-export function scriptsDelHtml(html: string): string[] {
-  const out: string[] = [];
-  let actual: string | null = null;
+/** La marca con que `conElKit` escribe el kit en un documento (no da permiso de nada: el kit corre por su huella). */
+const MARCA_DEL_KIT = "data-kit-de-nexus";
+
+interface ScriptDelHtml {
+  texto: string;
+  /** Lleva la marca del kit (`<script data-kit-de-nexus>`), sea o no el kit tal cual. */
+  marcadoComoKit: boolean;
+}
+
+/** Cada `<script>` escrito adentro (sin `src`; los externos se rechazan al subir), tal cual, con su marca. */
+function leerScripts(html: string): ScriptDelHtml[] {
+  const out: ScriptDelHtml[] = [];
+  let actual: ScriptDelHtml | null = null;
   const p = new Parser(
     {
       onopentag(name, a) {
-        if (name === "script" && !a.src) actual = "";
+        if (name === "script" && !a.src) actual = { texto: "", marcadoComoKit: MARCA_DEL_KIT in a };
       },
       ontext(t) {
-        if (actual !== null) actual += t;
+        if (actual !== null) actual.texto += t;
       },
       onclosetag(name) {
         if (name === "script" && actual !== null) {
@@ -66,6 +75,44 @@ export function scriptsDelHtml(html: string): string[] {
   p.write(html);
   p.end();
   return out;
+}
+
+/** El texto de cada `<script>` escrito adentro (sin `src`; los externos se rechazan al subir), tal cual. */
+export function scriptsDelHtml(html: string): string[] {
+  return leerScripts(html).map((s) => s.texto);
+}
+
+/**
+ * El HTML con el kit de interacciones escrito adentro (antes del último `</body>`, o al final), como lo entrega
+ * `leer_plantilla`: así el documento funciona igual fuera de Nexus (la vista previa de Claude no tiene quien lo inyecte).
+ * Si ya lo trae, igual. En Nexus el kit copiado se reconoce por su huella: no cuenta como script propio y corre una vez
+ * (./kit.ts).
+ */
+export function conElKit(html: string): string {
+  const kit = huellaDelScript(KIT_DE_INTERACCIONES);
+  if (scriptsDelHtml(html).some((s) => huellaDelScript(s) === kit)) return html;
+  const etiqueta = `<script ${MARCA_DEL_KIT}>${KIT_DE_INTERACCIONES}</script>`;
+  const i = cierreDelBody(html);
+  return i >= 0 ? html.slice(0, i) + etiqueta + html.slice(i) : html + etiqueta;
+}
+
+/**
+ * Dónde empieza el último `</body>` de verdad, -1 si no tiene. Con el lector y no buscando el texto: un «</body» dentro de un
+ * script o un comentario no es el cierre, y pasar a minúsculas corre las posiciones (la «İ» se vuelve dos letras).
+ */
+function cierreDelBody(html: string): number {
+  let i = -1;
+  const p: Parser = new Parser(
+    {
+      onclosetag(name, implicito) {
+        if (name === "body" && !implicito) i = p.startIndex;
+      },
+    },
+    { lowerCaseTags: true },
+  );
+  p.write(html);
+  p.end();
+  return i;
 }
 
 /** La CSP del HTML subido, con las huellas de los scripts que pueden correr. Sin `sandbox` ni `frame-ancestors` (en un `<meta>` no valen). */
@@ -105,6 +152,13 @@ export interface MarcoListo {
   scriptsQueNoCorren: number;
   /** Su texto, para decirle a Claude cómo pasarlos al kit (./kit.ts › comoPasarAlKit). */
   textosQueNoCorren: string[];
+  /**
+   * Trae un script marcado como el kit que NO es el kit tal cual (Claude le cambió algo, o es de antes de un cambio del kit).
+   * En Nexus no corre, como todo script que no es el kit ni de la plantilla; no se cuenta como script propio (el kit
+   * inyectado anda igual) y a Claude se le dice que la próxima vez lo deje exacto, sin pedirle otra subida ni que lo quite
+   * (sin él, su vista previa queda sin pestañas).
+   */
+  kitCambiado: boolean;
 }
 
 /**
@@ -112,12 +166,15 @@ export interface MarcoListo {
  * en `scriptsPermitidos` (los de la plantilla); con `todosSusScripts` (la página de la misma plantilla), todos los suyos.
  */
 export function htmlParaElMarco(html: string, o: { scriptsPermitidos?: readonly string[]; todosSusScripts?: boolean } = {}): MarcoListo {
-  const propios = scriptsDelHtml(html);
+  const scripts = leerScripts(html);
+  const propios = scripts.map((s) => s.texto);
   const permitidas = new Set((o.todosSusScripts ? propios : (o.scriptsPermitidos ?? [])).map(huellaDelScript));
   const kit = huellaDelScript(KIT_DE_INTERACCIONES);
-  const textosQueNoCorren = propios.filter((s) => !permitidas.has(huellaDelScript(s)) && huellaDelScript(s) !== kit);
+  const noCorren = scripts.filter((s) => !permitidas.has(huellaDelScript(s.texto)) && huellaDelScript(s.texto) !== kit);
+  const textosQueNoCorren = noCorren.filter((s) => !s.marcadoComoKit).map((s) => s.texto);
+  const kitCambiado = noCorren.some((s) => s.marcadoComoKit);
   const csp = cspDelHtmlSubido([huellaDelScript(KIT_DE_INTERACCIONES), ...permitidas]);
   const i = inicioDelDocumento(html);
   const etiquetas = `<meta http-equiv="Content-Security-Policy" content="${csp}"><script>${KIT_DE_INTERACCIONES}</script>`;
-  return { srcDoc: html.slice(0, i) + etiquetas + html.slice(i), scriptsQueNoCorren: textosQueNoCorren.length, textosQueNoCorren };
+  return { srcDoc: html.slice(0, i) + etiquetas + html.slice(i), scriptsQueNoCorren: textosQueNoCorren.length, textosQueNoCorren, kitCambiado };
 }

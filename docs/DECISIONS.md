@@ -19336,6 +19336,10 @@ como están y conviven.
   reenviar el mismo HTML y no ofrece el motor (el HTML ya está armado). Una sola regla por pregunta: «es esta HTML»
   (`pideLaHtml`, la de `plantillas`), «qué plantilla del motor es» (`plantillaDelMotor`, la de `generar_documento`) y
   «dónde se crea» (`dondeSeCrea`) (2026-12-09: Claude pidió `diseno-integracion` y la conversación murió ahí).
+  Antes de traer una plantilla sin una cuenta nombrada, Claude pregunta «¿La quieres ver como ejemplo, o la llenamos para
+  un cliente? ¿Para cuál?» (`ANTES_DE_TRAERLA`, pedido de Elías del 9 dic): va donde lo lee antes de llamar a
+  `leer_plantilla` (lo que devuelve `plantillas` y la descripción de `leer_plantilla`). Con la cuenta nombrada, como en el
+  atajo, no pregunta.
 - **Lo mínimo seguro, al subir** (`lib/plantillas/revisar-html.ts`): se RECHAZA con un mensaje que dice qué arreglar, nunca
   se reescribe a escondidas. Tope de 2 MB; nada de `<script src>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta
   refresh>`; `<link>` y `@import` solo a las letras de Google; ninguna imagen ni recurso externo (`src`, `srcset`,
@@ -19400,6 +19404,19 @@ como están y conviven.
   si un documento trae scripts, `subir_documento` dice cuáles no corren y cómo pasarlos al kit («usa data-tab en lugar de
   tu script de pestañas»), para que el Claude de la persona lo arregle y lo vuelva a subir como versión nueva. Los
   scripts de una plantilla siguen corriendo por su huella, por si una los necesita.
+  *El kit también fuera de Nexus* (2026-12-09, prueba de Elías: en la vista previa de Claude las pestañas no andaban,
+  porque ahí nadie inyecta el kit y un `#integra` en ese marco no navega): `leer_plantilla` entrega TODA plantilla con el
+  kit escrito adentro, al final (`conElKit`, `<script data-kit-de-nexus>`), y le pide a Claude dejarlo tal cual. Así no
+  hace falta una versión nueva de ninguna plantilla. Al subir, el kit copiado se reconoce por su huella: no cuenta como
+  script propio (la regla de que un script propio no corre sigue igual). En Nexus, el enlace del cliente incluido, corre
+  UNA vez: el que inyecta Nexus va primero y marca la ventana, y la copia no hace nada (dos veces, un `data-alternar` se
+  prendía y apagaba en el mismo clic); la marca tiene que ser `true`, porque un elemento con `id="kitDeNexus"` también
+  aparece en la ventana. Si Claude le cambia algo al kit, su huella ya no es la del kit y no corre (la marca
+  `data-kit-de-nexus` no da permiso de nada); no se cuenta como script propio, y como el documento anda igual en Nexus,
+  `subir_documento` no pide otra subida (sumaría una versión igual): le dice que la próxima vez lo deje exacto, y nunca
+  que lo quite (sin él, su vista previa vuelve a quedar sin pestañas; la guía para quitar scripts propios lo deja
+  aparte). Lo mismo con una copia de antes de un cambio del kit. El kit entra en el `</body>` de verdad, ubicado con el lector de HTML: uno dentro de un script o un comentario
+  no cuenta.
 - **Los atajos y «Armado con:»** (2026-12-09, decisión de Elías: la v1 del conector es armar el documento en Claude con
   las plantillas de Nexus, y Claude decide qué reuniones usar). *Atajos:* un prompt de MCP por plantilla activa con una
   versión vigente (`lib/conector-claude/atajos.ts`), llamado `plantilla-<slug>` y con el título «Plantilla: …», para que
