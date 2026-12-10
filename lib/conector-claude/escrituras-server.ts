@@ -286,6 +286,15 @@ export const SUBIR_DOCUMENTO = definir({
               comoArreglarlo: subido.comoPasarAlKit,
             }
           : {}),
+        // El kit copiado con algún cambio: en Nexus no corre, pero el documento anda igual (corre el que pone Nexus), así que
+        // no se pide otra subida, que solo sumaría una versión igual. Tampoco quitarlo: sin él, la vista previa de Claude
+        // vuelve a quedar sin pestañas.
+        ...(subido.kitCambiado
+          ? {
+              kitCambiado:
+                "El script del kit de Nexus (<script data-kit-de-nexus>) no es el de Nexus tal cual. En Nexus ese no corre, pero el documento anda igual: Nexus pone el suyo. No hace falta volver a subirlo por esto. La próxima vez, vuelve a llamar a leer_plantilla y deja el kit exacto como viene (va al final del HTML, y puede venir partido entre dos partes).",
+            }
+          : {}),
         guardado: `${subido.nuevo ? "Quedó como un documento nuevo" : `Quedó como la versión ${subido.numero}`} en «${p.nombre}», ${subido.terminado ? "marcado como terminado" : "en construcción"}. ${
           subido.compartido && subido.alCliente
             ? `El cliente sigue viendo la versión ${subido.alCliente} por su enlace: esta le llega solo cuando alguien la elige en Nexus («Mostrar esta versión al cliente»).`

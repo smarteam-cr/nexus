@@ -17,9 +17,17 @@
  *   · ⛔ todo enlace que SALE del documento se cancela (en la fase de captura, antes que nadie): un enlace invisible
  *     sobre toda la página se llevaría en su dirección el texto del documento con el primer clic (revisión del 5 dic).
  * Nada usa la red. El texto del script cambia solo a propósito: su huella es la que permite la CSP.
+ *
+ * Fuera de Nexus (la vista previa de Claude) no hay quien lo inyecte: por eso `leer_plantilla` entrega la plantilla con el
+ * kit escrito adentro (./aislado.ts › `conElKit`), y el documento subido lo trae. En Nexus corre UNA vez: el que inyecta
+ * Nexus va primero y marca la ventana; la copia del documento ve la marca y no hace nada (corriendo dos veces, un
+ * `data-alternar` se prendería y apagaría en el mismo clic). La marca tiene que ser `true`: un elemento con `id="kitDeNexus"`
+ * también aparece en la ventana (y en Nexus el inyectado corre antes de que exista ninguno). 9 dic: en la vista previa de
+ * Claude las pestañas no andaban.
  */
 
 export const KIT_DE_INTERACCIONES = `(function(){
+if(window.kitDeNexus===true)return;window.kitDeNexus=true;
 var d=document;
 function limpio(n){return String(n||"").split('"').join("").split(String.fromCharCode(92)).join("");}
 function ancla(){try{return decodeURIComponent((location.hash||"").slice(1));}catch(e){return "";}}
@@ -76,6 +84,9 @@ if(d.readyState==="loading")d.addEventListener("DOMContentLoaded",arrancar);else
 export const COMO_USAR_EL_KIT = {
   regla:
     "No escribas scripts propios: en Nexus no corren (ni un onclick=). La interacción la da el kit de Nexus por atributos: pestañas con data-tab y data-panel (agrupadas por data-tabs si hay varias), mostrar y ocultar con data-alternar=\"id\", copiar con data-copiar-de=\"id\" (copia el texto visible de ese elemento); los plegables, con <details>. Los enlaces a otra página no abren.",
+  // La plantilla llega con el kit escrito adentro (./aislado.ts › conElKit): sin él, las pestañas no andan en la vista previa.
+  script:
+    "El HTML trae al final el script del kit de Nexus (<script data-kit-de-nexus>): déjalo tal cual, sin cambiarle nada, y súbelo con él. Con él las pestañas funcionan en tu vista previa igual que en Nexus, y Nexus lo reconoce: no cuenta como un script tuyo.",
   ejemplo:
     '<nav><a href="#negocio" data-tab="negocio">Para el negocio</a> <a href="#integra" data-tab="integra">Para quien integra</a></nav>\n<section data-panel="negocio">…</section>\n<section data-panel="integra" hidden>…</section>',
 } as const;
@@ -104,6 +115,7 @@ export function comoPasarAlKit(scripts: readonly string[]): string[] {
     }
     if (!algo) out.add("Lo que hace tu script no lo cubre el kit: quítalo, o resuélvelo con HTML y CSS (<details>, :target).");
   }
-  if (out.size) out.add("Quita los <script> propios y vuelve a subirlo con documento (el mismo id): queda como una versión nueva.");
+  // El del kit de Nexus se queda: sin él, la vista previa de Claude vuelve a quedar sin pestañas (9 dic).
+  if (out.size) out.add("Quita los <script> propios (deja tal cual el del kit de Nexus, <script data-kit-de-nexus>) y vuelve a subirlo con documento (el mismo id): queda como una versión nueva.");
   return [...out];
 }

@@ -57,6 +57,8 @@ export interface DocumentoSubido {
   scriptsQueNoCorren: number;
   /** Cómo pasar al kit de interacciones lo que hacían esos scripts (vacío si corren todos). */
   comoPasarAlKit: string[];
+  /** Trae el kit marcado pero cambiado (./aislado.ts › kitCambiado): no corre, y a Claude se le pide copiarlo tal cual. */
+  kitCambiado: boolean;
   /** Si el documento está marcado como terminado. */
   terminado: boolean;
   /** La versión que ve el cliente por el enlace (null si nunca se eligió una) y si el enlace está abierto. */
@@ -132,7 +134,7 @@ export async function subirDocumentoHtml(o: {
   const revision = revisarHtml(o.html);
   if (!revision.ok) throw new DocumentoRechazado(revision.problemas);
   const comparacion = compararConLaPlantilla(o.plantilla.estructura, leerEstructura(o.html));
-  const { scriptsQueNoCorren, textosQueNoCorren } = htmlParaElMarco(o.html, { scriptsPermitidos: scriptsDelHtml(o.plantilla.version.html) });
+  const { scriptsQueNoCorren, textosQueNoCorren, kitCambiado } = htmlParaElMarco(o.html, { scriptsPermitidos: scriptsDelHtml(o.plantilla.version.html) });
 
   let doc: { id: string; nombre: string } | null = null;
   let terminado = false;
@@ -185,7 +187,7 @@ export async function subirDocumentoHtml(o: {
             ...(reuniones.length ? { reuniones: { create: reuniones.map((sessionId) => ({ sessionId })) } } : {}),
           },
         });
-        return { canvasId, nombre, numero, nuevo: !doc, comparacion, scriptsQueNoCorren, comoPasarAlKit: comoPasarAlKit(textosQueNoCorren), terminado, reuniones };
+        return { canvasId, nombre, numero, nuevo: !doc, comparacion, scriptsQueNoCorren, comoPasarAlKit: comoPasarAlKit(textosQueNoCorren), kitCambiado, terminado, reuniones };
       });
       return { ...subido, ...(await loQueVeElCliente(subido.canvasId)) };
     } catch (e) {

@@ -38,6 +38,9 @@ import { compartirArtefacto } from "@/lib/artefactos/compartir-server";
 import { artefactoParaElToken } from "@/lib/external/artefacto-view";
 import { documentoDelProyecto, documentoParaVer, marcoParaElCliente, mostrarAlCliente, subirDocumentoHtml } from "@/lib/plantillas/documentos-server";
 import { NO_EXISTE } from "./base-server";
+import { LEER_PLANTILLA } from "./plantillas-server";
+import { conElKit, huellaDelScript } from "@/lib/plantillas/aislado";
+import { KIT_DE_INTERACCIONES } from "@/lib/plantillas/kit";
 
 const CS = pipelineByKey("customer-success").hubspotPipelineId;
 const DIA = 86_400_000;
@@ -270,6 +273,46 @@ describe("subir_documento", () => {
     expect(limpio.ok && limpio.datos.comoArreglarlo).toBeUndefined();
   });
 
+  it("lo armado con lo que entrega leer_plantilla (el kit adentro) sube sin «script que no corre» y corre una vez en Nexus", async () => {
+    const { ctx, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    // Lo que entrega leer_plantilla trae el kit; Claude lo llena y lo sube tal cual.
+    const leida = await LEER_PLANTILLA.leer(ctx, { plantilla });
+    expect(leida.ok && String(leida.datos.html)).toContain(`<script data-kit-de-nexus>${KIT_DE_INTERACCIONES}</script>`);
+    const armado = conElKit(DOCUMENTO.replace("<script>alert(1)</script>", ""));
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: armado });
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.datos.scriptsQueNoCorren).toBeUndefined();
+    // En Nexus: el que inyecta Nexus va primero (justo después de la CSP, antes de todo el documento) y la copia del
+    // documento queda donde Claude la dejó; el kit corre una vez (lib/plantillas/kit.ts).
+    const visto = await documentoParaVer(r.ok ? (r.datos.documento as string) : "");
+    expect(visto?.scriptsQueNoCorren).toBe(0);
+    const srcDoc = visto?.srcDoc ?? "";
+    expect(srcDoc.split(KIT_DE_INTERACCIONES).length - 1).toBe(2);
+    const inyectado = srcDoc.indexOf(`<script>${KIT_DE_INTERACCIONES}</script>`);
+    expect(inyectado).toBeGreaterThan(srcDoc.indexOf(huellaDelScript(KIT_DE_INTERACCIONES)));
+    expect(inyectado).toBeLessThan(srcDoc.indexOf("<section"));
+    expect(inyectado).toBeLessThan(srcDoc.indexOf(`<script data-kit-de-nexus>${KIT_DE_INTERACCIONES}</script>`));
+    // El enlace del cliente arma el mismo marco: el de Nexus primero, la copia después.
+    const id = r.ok ? (r.datos.documento as string) : "";
+    expect(await mostrarAlCliente(id, 1, null)).toBe(true);
+    const delCliente = (await marcoParaElCliente(id)) ?? "";
+    expect(delCliente.indexOf(`<script>${KIT_DE_INTERACCIONES}</script>`)).toBeGreaterThan(-1);
+    expect(delCliente.indexOf(`<script>${KIT_DE_INTERACCIONES}</script>`)).toBeLessThan(delCliente.indexOf(`<script data-kit-de-nexus>${KIT_DE_INTERACCIONES}</script>`));
+  });
+
+  it("si Claude le cambia algo al kit, no cuenta como script suyo y se le dice que la próxima vez lo deje exacto (sin otra subida ni quitarlo)", async () => {
+    const { ctx, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    const cambiado = conElKit(DOCUMENTO.replace("<script>alert(1)</script>", "")).replace("var d=document;", "var d = document;");
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: cambiado });
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.datos.scriptsQueNoCorren).toBeUndefined();
+    // En Nexus anda igual (corre el de Nexus): no se pide otra subida, que solo sumaría una versión igual.
+    expect(r.ok && String(r.datos.kitCambiado)).toContain("No hace falta volver a subirlo");
+    expect(r.ok && String(r.datos.kitCambiado)).toContain("leer_plantilla");
+  });
+
   it("con la cuenta propia, una plantilla mal nombrada no es «No existe.»: dice cuál va y no guarda nada", async () => {
     const { ctx, propia } = await mundo();
     const plantilla = await conPlantilla();
@@ -284,6 +327,8 @@ describe("subir_documento", () => {
     // Claude ya tiene el HTML: se le pide reenviarlo con el slug, no traer la plantilla ni generar otro con el motor.
     expect(delMotor).toContain(`subir_documento con el mismo HTML y plantilla: "${plantilla}"`);
     expect(delMotor).not.toContain("generar_documento");
+    // Al subir ya se decidió para qué era: no se le recuerda preguntar.
+    expect(delMotor).not.toContain("¿La quieres ver como ejemplo");
     const otra = await texto("no-hay-tal");
     expect(otra).not.toBe("No existe.");
     expect(otra).toContain(`"${plantilla}"`);

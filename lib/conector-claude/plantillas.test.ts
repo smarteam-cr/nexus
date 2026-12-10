@@ -38,7 +38,8 @@ import { seccionesDeUnaCopia, templateDelTipo } from "@/lib/artefactos/catalogo"
 import { entregableDe } from "@/lib/entregables/registro";
 import { templateDeLaPlantilla } from "@/lib/entregables/plantillas";
 import { buscarPlantillas, plantillaParaGenerar, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
-import { LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
+import { ANTES_DE_TRAERLA, LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
+import { KIT_DE_INTERACCIONES } from "@/lib/plantillas/kit";
 
 describe("⛔ sale de «+ Nuevo artefacto», no de una lista aparte", () => {
   it("los mismos tipos, en el mismo orden, con las mismas plantillas (y después las del documento de siempre que esa lista no trae)", () => {
@@ -207,6 +208,22 @@ describe("la herramienta", () => {
   });
 });
 
+describe("antes de traer una plantilla, Claude pregunta para qué (9 dic)", () => {
+  const ctx = {} as Parameters<typeof PLANTILLAS.leer>[0];
+
+  it("lo lee donde decide traerla: la lista, la búsqueda por nombre, la de Elías y la descripción de leer_plantilla", async () => {
+    expect(ANTES_DE_TRAERLA).toContain("¿La quieres ver como ejemplo, o la llenamos para un cliente? ¿Para cuál?");
+    expect(ANTES_DE_TRAERLA).toContain("Si ya nombró la cuenta, no preguntes.");
+    const lista = await PLANTILLAS.leer(ctx, {});
+    expect(lista.ok && (lista.datos.plantillasHtml as { comoSeUsa: string }[])[0].comoSeUsa).toContain(ANTES_DE_TRAERLA);
+    const porNombre = await PLANTILLAS.leer(ctx, { nombre: "diseño de la integración" });
+    expect(porNombre.ok && String(porNombre.datos.nota)).toContain(ANTES_DE_TRAERLA);
+    const deElias = await PLANTILLAS.leer(ctx, { nombre: "tráeme el template para diagnóstico de integraciones" });
+    expect(deElias.ok && String(deElias.datos.comoSeCrea)).toContain(ANTES_DE_TRAERLA);
+    expect(LEER_PLANTILLA.descripcion).toContain(ANTES_DE_TRAERLA);
+  });
+});
+
 describe("leer_plantilla", () => {
   const ctx = {} as Parameters<typeof LEER_PLANTILLA.leer>[0];
 
@@ -224,12 +241,19 @@ describe("leer_plantilla", () => {
     expect(String(r.datos.siguiente)).toContain("parte 2");
   });
 
-  it("las siguientes, solo su pedazo; la última no pide otra; juntas dan el HTML entero", async () => {
+  it("las siguientes, solo su pedazo; la última no pide otra; juntas dan el HTML entero, con el kit de Nexus al final", async () => {
     const partes = await Promise.all([1, 2, 3].map((parte) => LEER_PLANTILLA.leer(ctx, { plantilla: "diseno-de-integracion", parte })));
     const datos = partes.map((p) => (p.ok ? p.datos : {}));
     expect(datos[1].instrucciones).toBeUndefined();
     expect(datos[2].siguiente).toBeUndefined();
-    expect(datos.map((d) => d.html).join("")).toBe("a".repeat(20_000) + "b".repeat(20_000) + "c".repeat(5));
+    // 9 dic: sin el kit adentro, las pestañas no andaban en la vista previa de Claude (ahí nadie lo inyecta).
+    expect(datos.map((d) => d.html).join("")).toBe("a".repeat(20_000) + "b".repeat(20_000) + "c".repeat(5) + `<script data-kit-de-nexus>${KIT_DE_INTERACCIONES}</script>`);
+  });
+
+  it("le dice a Claude que el script del kit va tal cual", async () => {
+    const r = await LEER_PLANTILLA.leer(ctx, { plantilla: "diseno-de-integracion" });
+    expect(r.ok && String((r.datos.interacciones as { script: string }).script)).toContain("déjalo tal cual");
+    expect(LEER_PLANTILLA.descripcion).toContain("script del kit de Nexus");
   });
 
   it("una parte que no existe lo dice", async () => {
@@ -249,6 +273,8 @@ describe("leer_plantilla", () => {
       expect(await guia(pedida)).toContain('leer_plantilla (plantilla: "diseno-de-integracion")');
     }
     expect(await guia("integration-design")).toContain("motor de Nexus");
+    // Claude está por traerla: la guía le recuerda preguntar para qué.
+    expect(await guia("diseno-integracion")).toContain(ANTES_DE_TRAERLA.replace(/\.$/, ""));
   });
 
   it("una plantilla o un tipo del motor sin HTML dice cómo se crea, y que se genera desde Claude si es así", async () => {
