@@ -194,6 +194,9 @@ describe("subir_documento", () => {
     const plantilla = await conPlantilla();
     expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: ajena.id, plantilla, html: DOCUMENTO })).toEqual(noExiste);
     expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, proyecto: ajena.proyecto, plantilla, html: DOCUMENTO })).toEqual(noExiste);
+    // Con la plantilla mal nombrada, igual: la guía de la plantilla llega solo después de comprobar la cuenta y el proyecto.
+    expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: ajena.id, plantilla: "diseno-integracion", html: DOCUMENTO })).toEqual(noExiste);
+    expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, proyecto: ajena.proyecto, plantilla: "no-hay-tal", html: DOCUMENTO })).toEqual(noExiste);
     expect(await prisma.documentoHtml.count()).toBe(0);
     expect(await corridas(ajena.id)).toEqual([]);
   });
@@ -267,9 +270,24 @@ describe("subir_documento", () => {
     expect(limpio.ok && limpio.datos.comoArreglarlo).toBeUndefined();
   });
 
-  it("una plantilla que no existe responde «No existe.»", async () => {
+  it("con la cuenta propia, una plantilla mal nombrada no es «No existe.»: dice cuál va y no guarda nada", async () => {
     const { ctx, propia } = await mundo();
-    expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla: "no-hay-tal", html: DOCUMENTO })).toEqual(noExiste);
+    const plantilla = await conPlantilla();
+    const texto = async (pedida: string) => {
+      const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla: pedida, html: DOCUMENTO });
+      expect(r.ok).toBe(false);
+      return r.ok ? "" : r.texto;
+    };
+    // 9 dic: el id del motor («diseno-integracion») en vez del slug de la HTML del mismo tipo.
+    const delMotor = await texto("diseno-integracion");
+    expect(delMotor).toContain("En plantilla va el slug");
+    // Claude ya tiene el HTML: se le pide reenviarlo con el slug, no traer la plantilla ni generar otro con el motor.
+    expect(delMotor).toContain(`subir_documento con el mismo HTML y plantilla: "${plantilla}"`);
+    expect(delMotor).not.toContain("generar_documento");
+    const otra = await texto("no-hay-tal");
+    expect(otra).not.toBe("No existe.");
+    expect(otra).toContain(`"${plantilla}"`);
+    expect(await prisma.documentoHtml.count()).toBe(0);
   });
 
   it("⛔ el enlace del cliente sirve la versión ELEGIDA en el marco aislado: la CSP primero, solo el script de la plantilla", async () => {

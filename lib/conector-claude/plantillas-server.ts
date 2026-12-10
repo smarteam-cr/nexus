@@ -9,8 +9,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { buscarPlantillas, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
-import { definir, noExiste, partesQueTiene, unaParte } from "./base-server";
+import { buscarPlantillas, dondeSeCrea, plantillaDelMotor, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
+import { definir, partesQueTiene, unaParte } from "./base-server";
 import { listarPlantillasHtml, versionVigente } from "@/lib/plantillas/plantillas-server";
 import { sinTildes } from "@/lib/plantillas/estructura";
 import { COMO_USAR_EL_KIT } from "@/lib/plantillas/kit";
@@ -24,16 +24,69 @@ async function plantillasHtml() {
       plantilla: p.slug,
       nombre: p.nombre,
       paraQue: p.paraQue,
+      // El tipo de documento del motor del que es (el mismo `idDelTipo` de las plantillas del motor).
+      idDelTipo: p.tipoArtefacto,
       version: p.vigente!.numero,
       comoSeUsa: `Tráela con leer_plantilla (plantilla: "${p.slug}"), llénala con el contexto de la cuenta y súbela al proyecto con subir_documento.`,
     }));
 }
 
-/** ¿El nombre pedido apunta a una plantilla HTML? Todas sus palabras (de 4 letras o más) están en su nombre o su slug. */
+/**
+ * ¿El nombre pedido apunta a una plantilla HTML? Todas sus palabras (de 4 letras o más) están en su nombre o su slug. LA regla:
+ * la usan `plantillas` y `leer_plantilla`, para que a la misma palabra («integraciones») nombren la misma plantilla.
+ */
 function pideLaHtml(nombre: string, p: { plantilla: string; nombre: string }): boolean {
   const donde = sinTildes(`${p.nombre} ${p.plantilla.replace(/-/g, " ")}`);
   const palabras = sinTildes(nombre).split(/[^a-z0-9ñ]+/).filter((w) => w.length >= 4 && !["plantilla", "template", "documento"].includes(w));
   return palabras.length > 0 && palabras.every((w) => donde.includes(w.replace(/es$|s$/, "")));
+}
+
+type PlantillaHtmlParaClaude = Awaited<ReturnType<typeof plantillasHtml>>[number];
+
+/** Cómo se trae una plantilla HTML, dicho igual en `plantillas` y en `leer_plantilla`. */
+const traela = (p: PlantillaHtmlParaClaude) => `tráela con leer_plantilla (plantilla: "${p.plantilla}")`;
+
+/** Al subir, Claude ya tiene el HTML armado: no se le manda a traer la plantilla otra vez, sino a reenviar con el slug. */
+const reenvialo = (p: PlantillaHtmlParaClaude) => `vuelve a llamar subir_documento con el mismo HTML y plantilla: "${p.plantilla}"`;
+
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Lo que se responde cuando lo pedido no es el slug de una plantilla HTML vigente (`leer_plantilla`, y `subir_documento`
+ * con la cuenta y el proyecto ya comprobados). Nunca «No existe.»: esa es la respuesta de una cuenta ajena o que no está, y
+ * aquí no se lee ninguna (2026-12-09: Claude pidió el `idDeLaPlantilla` del motor, «diseno-integracion», y la conversación
+ * murió ahí). Dice qué es lo pedido, dónde se crea, y siempre qué plantillas HTML hay.
+ */
+export async function guiaSinPlantilla(pedida: string, para: "leer" | "subir" = "leer"): Promise<string> {
+  const html = await plantillasHtml();
+  const usala = para === "subir" ? reenvialo : traela;
+  const lista = (ps: PlantillaHtmlParaClaude[]) => ps.map((p) => `"${p.plantilla}" («${p.nombre}»)`).join(", ");
+  const lasQueHay = html.length ? `Las plantillas HTML que hay: ${lista(html)}.` : "Todavía no hay ninguna plantilla HTML.";
+  // Cuando se nombra una, las demás también (si hay más de una, Claude se entera de todas).
+  const yLasOtras = (p: PlantillaHtmlParaClaude) => {
+    const otras = html.filter((x) => x.plantilla !== p.plantilla);
+    return otras.length ? ` Las otras plantillas HTML: ${lista(otras)}.` : "";
+  };
+  // 1. Una HTML nombrada de otra forma (sin tildes, otros guiones, sin el «de», el id del motor que se le parece): la misma
+  //    regla con que `plantillas` la encuentra por su nombre.
+  const parecida = html.find((p) => pideLaHtml(pedida, p));
+  if (parecida) return `No hay una plantilla HTML «${pedida}»: la que se parece es «${parecida.nombre}», ${usala(parecida)}.${yLasOtras(parecida)}`;
+  // 2. Una plantilla o un tipo del motor de Nexus, por su id o su nombre (la misma búsqueda que generar_documento).
+  const delMotor = plantillaDelMotor(pedida);
+  if (delMotor) {
+    const { tipo, plantilla } = delMotor;
+    const cual = plantilla ? `«${pedida}» es la plantilla «${plantilla.nombre}» de ${tipo.nombre} en el motor de Nexus` : `«${pedida}» es el tipo de documento ${tipo.nombre} del motor de Nexus`;
+    const suHtml = html.find((p) => p.idDelTipo === tipo.tipo);
+    if (suHtml) {
+      const enElMotor = para === "leer" ? ` Con el motor, ${dondeSeCrea(tipo.tipo, plantilla?.id ?? null)}.` : "";
+      return `${cual}, no una plantilla HTML. La plantilla HTML de ese tipo es «${suHtml.nombre}»: ${usala(suHtml)}.${enElMotor}${yLasOtras(suHtml)}`;
+    }
+    // Al subir no se ofrece el motor: generar_documento es otra corrida, de la IA de Nexus, y el HTML ya está armado.
+    if (para === "subir") return `${cual}, no una plantilla HTML: subir_documento solo sube lo armado con una de ellas. ${lasQueHay}`;
+    return `${cual}, no una plantilla HTML, y su tipo no tiene una para armarlo aquí. Con el motor, ${dondeSeCrea(tipo.tipo, plantilla?.id ?? null)}. ${lasQueHay}`;
+  }
+  if (para === "subir") return `No hay una plantilla HTML «${pedida}». ${lasQueHay}`;
+  return `No hay una plantilla HTML «${pedida}». ${lasQueHay} Los demás documentos se crean con el motor de Nexus: la herramienta plantillas dice cuáles hay y cómo se crea cada uno.`;
 }
 
 /** Cuántas plantillas parecidas se devuelven; solo la más parecida lleva sus secciones (cada una pesa miles de caracteres). */
@@ -60,6 +113,9 @@ export const PLANTILLAS = definir({
     const halladas = buscarPlantillas(e.nombre).slice(0, PARECIDAS);
     if (!halladas.length) return { ok: true, datos: { buscado: e.nombre, plantillas: [], nota: "No hay una plantilla con ese nombre. Estas son las que hay.", ...conHtml, tipos } };
     const porTipo = new Map(tipos.map((t) => [t.tipo, t]));
+    // La HTML del tipo de la más parecida («diagnóstico de integraciones» es el Diseño de la integración): sin ella, Claude
+    // pedía a leer_plantilla el id del motor (2026-12-09).
+    const htmlDelTipo = html.filter((p) => p.idDelTipo === halladas[0].tipo);
     const plantillas = halladas.map((h, i) => {
       const t = porTipo.get(h.tipo)!;
       const p = t.plantillas.find((x) => x.id === h.plantilla)!;
@@ -77,10 +133,15 @@ export const PLANTILLAS = definir({
         ...(i === 0 ? { secciones: seccionesDeLaPlantilla(t.tipo, p.id) } : {}),
       };
     });
-    const comoSeCrea = plantillas[0].seGeneraDesdeClaude
-      ? "Se genera desde Claude con generar_documento, pasando el nombre de la plantilla."
-      : "Esta plantilla todavía no se genera desde Claude: se crea en Nexus, en el proyecto › «+ Nuevo artefacto».";
-    return { ok: true, datos: { buscado: e.nombre, plantillas, comoSeCrea, nota: "Las secciones van solo en la más parecida: para ver las de otra, pídela por su nombre." } };
+    // Dónde se crea, con la misma regla que leer_plantilla y generar_documento (`dondeSeCrea`).
+    const enNexus = `${mayuscula(dondeSeCrea(halladas[0].tipo, halladas[0].plantilla))}.`;
+    // Con una HTML, lo del motor va como la otra forma, nombrada como tal: «esta plantilla no se genera desde Claude» pegado
+    // a la HTML se leía como que el documento no se arma aquí (revisión del 9 dic).
+    const comoSeCrea = htmlDelTipo.length
+      ? `Para armarlo aquí, en Claude, usa la plantilla HTML «${htmlDelTipo[0].nombre}»: ${traela(htmlDelTipo[0])}. La lista «plantillas» es la del motor de Nexus, y su idDeLaPlantilla no sirve en leer_plantilla. Si la persona prefiere que lo arme el motor de Nexus con «${plantillas[0].plantilla}», ${dondeSeCrea(halladas[0].tipo, halladas[0].plantilla)}.`
+      : enNexus;
+    const nota = "Las secciones van solo en la más parecida: para ver las de otra, pídela por su nombre.";
+    return { ok: true, datos: { buscado: e.nombre, ...(htmlDelTipo.length ? { plantillasHtml: htmlDelTipo } : {}), plantillas, comoSeCrea, nota } };
   },
 });
 
@@ -88,14 +149,16 @@ export const LEER_PLANTILLA = definir({
   nombre: "leer_plantilla",
   titulo: "Traer una plantilla HTML de Nexus",
   descripcion:
-    "La versión vigente de una plantilla HTML de Nexus (las que lista `plantillas` en plantillasHtml), para armar el documento aquí: el HTML (en partes de 20.000 caracteres; pide la siguiente con `parte`), las instrucciones para llenarla, sus secciones y los datos que no pueden faltar. Llénala con el contexto de la cuenta (memoria_de_la_cuenta, reuniones, leer_reunion), ajústala con libertad y súbela al proyecto con subir_documento. Lo que está entre [[ ]] es un hueco por llenar. Conserva los atributos data-seccion y data-obligatorio: con ellos Nexus reconoce las secciones al comparar. No lee datos de ninguna cuenta.",
+    "La versión vigente de una plantilla HTML de Nexus (las que lista `plantillas` en plantillasHtml; el idDeLaPlantilla de las plantillas del motor no sirve aquí), para armar el documento aquí: el HTML (en partes de 20.000 caracteres; pide la siguiente con `parte`), las instrucciones para llenarla, sus secciones y los datos que no pueden faltar. Llénala con el contexto de la cuenta (memoria_de_la_cuenta, reuniones, leer_reunion), ajústala con libertad y súbela al proyecto con subir_documento. Lo que está entre [[ ]] es un hueco por llenar. Conserva los atributos data-seccion y data-obligatorio: con ellos Nexus reconoce las secciones al comparar. No lee datos de ninguna cuenta.",
   entrada: z.object({
     plantilla: z.string().trim().min(2).max(80).describe("La plantilla, como la da `plantillas` (por ejemplo «diseno-de-integracion»)."),
     parte: z.number().int().min(1).optional().describe("La parte del HTML (la primera si no se dice)."),
   }),
   async leer(_ctx, e) {
     const v = await versionVigente(e.plantilla);
-    if (!v) return noExiste();
+    // Lo pedido no es una HTML: la guía va como respuesta correcta (no como error), para que Claude la siga y Conexiones con
+    // Claude no la cuente como una falla de Nexus.
+    if (!v) return { ok: true, datos: { encontrada: false, buscada: e.plantilla, queHacer: await guiaSinPlantilla(e.plantilla) } };
     const parte = unaParte(v.version.html, e.parte);
     if (!parte) return { ok: false, texto: `Esa parte no existe. ${partesQueTiene(unaParte(v.version.html, 1)!.de)}` };
     const primera = parte.parte === 1;
