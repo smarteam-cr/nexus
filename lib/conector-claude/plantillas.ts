@@ -176,6 +176,36 @@ export function buscarPlantillas(pedido: string): Encontrada[] {
 const igual = (a: string, b: string) => sinTildes(a).replace(/\s+/g, " ").trim() === sinTildes(b).replace(/\s+/g, " ").trim();
 
 /**
+ * La plantilla del motor (o el tipo) con ese id o ese nombre, como los da `plantillas`: LA búsqueda de «qué plantilla es»
+ * (la usan `generar_documento` y `leer_plantilla`, para que no respondan distinto a lo mismo). Primero las plantillas,
+ * después los tipos. null si no es ninguna.
+ */
+export function plantillaDelMotor(pedida: string): { tipo: TipoResumido; plantilla: PlantillaResumida | null } | null {
+  const tipos = tiposConPlantillas();
+  const es = (id: string, nombre: string) => igual(id, pedida) || igual(nombre, pedida);
+  for (const t of tipos) {
+    const p = t.plantillas.find((x) => es(x.id, x.nombre));
+    if (p) return { tipo: t, plantilla: p };
+  }
+  const t = tipos.find((x) => es(x.tipo, x.nombre));
+  return t ? { tipo: t, plantilla: null } : null;
+}
+
+/**
+ * Dónde se crea un documento de esa plantilla del motor (o de ese tipo, sin plantilla): con `generar_documento` si es la
+ * del documento de siempre, y en «+ Nuevo artefacto» si esa pantalla la ofrece (la «Entrega» no está ahí).
+ */
+export function dondeSeCrea(tipo: string, plantillaId: string | null): string {
+  const generar = plantillaId ? seGeneraDesdeClaude(tipo, plantillaId) : !!entregableDe(tipo)?.plantillas.length;
+  const enLaPantalla = plantillaId ? plantillasDelTipo(tipo).some((p) => p.id === plantillaId) : true;
+  const formas = [
+    ...(generar ? ["se genera desde Claude con generar_documento"] : []),
+    ...(enLaPantalla || !generar ? ["se crea en Nexus, en el proyecto › «+ Nuevo artefacto»"] : []),
+  ];
+  return formas.join(", o ");
+}
+
+/**
  * La plantilla del documento de siempre de un entregable (la que usa `generar_documento`), por su id o por su nombre tal
  * como lo devuelve `plantillas`. Si el nombre es de una plantilla que solo se usa al crear un documento nuevo en Nexus (otro
  * tipo, o una copia como el «Informe de avance»), lo dice.
@@ -184,17 +214,18 @@ export function plantillaParaGenerar(pieza: string, pedida: string): { ok: true;
   const propias = entregableDe(pieza)?.plantillas ?? [];
   // Por su id, o por su nombre en cualquiera de las dos listas (la del documento de siempre y la de «+ Nuevo artefacto»
   // pueden nombrar distinto la misma: «Requerimiento técnico» e «Integraciones»).
-  const nombrada = [...propias, ...plantillasDelTipo(pieza)].find((x) => x.id === pedida.trim() || igual(x.nombre, pedida));
+  const nombrada = [...propias, ...plantillasDelTipo(pieza)].find((x) => igual(x.id, pedida) || igual(x.nombre, pedida));
   const p = nombrada ? propias.find((x) => x.id === nombrada.id) : undefined;
   if (p) return { ok: true, id: p.id };
-  for (const t of tiposConPlantillas()) {
-    const otra = t.plantillas.find((x) => x.id === pedida.trim() || igual(x.nombre, pedida));
-    if (otra) {
-      return {
-        ok: false,
-        texto: `«${otra.nombre}» es una plantilla de ${t.nombre} que se usa al crear un documento nuevo: desde Claude todavía no se crea. Se crea en Nexus, en el proyecto › «+ Nuevo artefacto».`,
-      };
-    }
+  const otra = plantillaDelMotor(pedida);
+  if (otra?.plantilla) {
+    // De este mismo tipo y fuera del documento de siempre: solo se crea en Nexus. De otro tipo: dónde se crea ESA (la misma
+    // respuesta que da leer_plantilla), que puede ser también desde Claude, pidiendo ese otro documento.
+    const texto =
+      otra.tipo.tipo === pieza
+        ? `«${otra.plantilla.nombre}» es una plantilla de ${otra.tipo.nombre} que se usa al crear un documento nuevo: desde Claude todavía no se crea. Se crea en Nexus, en el proyecto › «+ Nuevo artefacto».`
+        : `«${otra.plantilla.nombre}» es una plantilla de ${otra.tipo.nombre}, no de este documento: ${dondeSeCrea(otra.tipo.tipo, otra.plantilla.id)}.`;
+    return { ok: false, texto };
   }
   const nombres = propias.map((x) => `«${x.nombre}»`).join(", ");
   return { ok: false, texto: `No hay una plantilla «${pedida}» para este documento.${nombres ? ` Las que hay: ${nombres}.` : ""} Consulta la herramienta plantillas.` };

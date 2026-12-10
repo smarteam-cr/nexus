@@ -39,6 +39,7 @@ import { definir, idDeCuenta, idDeProyecto, laCuenta, noExiste, type Cuenta } fr
 import { DEL_PROYECTO, elProyecto } from "./documentos-server";
 import { deLaCuenta } from "./herramientas-server";
 import { plantillaParaGenerar } from "./plantillas";
+import { guiaSinPlantilla } from "./plantillas-server";
 import { versionVigente } from "@/lib/plantillas/plantillas-server";
 import { DocumentoRechazado, subirDocumentoHtml } from "@/lib/plantillas/documentos-server";
 import { diferenciaEnPalabras } from "@/lib/plantillas/comparar";
@@ -226,7 +227,8 @@ export const SUBIR_DOCUMENTO = definir({
     const p = await elProyecto(c, e.proyecto);
     if ("ok" in p) return p;
     const plantilla = await versionVigente(e.plantilla);
-    if (!plantilla) return noExiste();
+    // Con la cuenta y el proyecto ya comprobados, una plantilla mal nombrada no es «No existe.» (eso dice de una cuenta).
+    if (!plantilla) return { ok: false, texto: `En plantilla va el slug de la plantilla HTML de la que partiste. ${await guiaSinPlantilla(e.plantilla, "subir")}` };
     // La misma celda que generar ese documento en Nexus: la del tipo de la plantilla (el mapeo de integración: desarrollo).
     const seccion = (tipoDeArtefacto(plantilla.plantilla.tipoArtefacto) ?? tipoDeArtefacto(TIPO_DOCUMENTO_DE_CLAUDE))!.permiso;
     const accion = e.documento ? "regenerate" : "generate";

@@ -19327,6 +19327,15 @@ como están y conviven.
 - **El conector**: `plantillas` suma las HTML aparte (`plantillasHtml`) y, pedidas por su nombre, las da solas;
   `leer_plantilla` da la vigente en partes de 20.000 caracteres (las instrucciones, las secciones y los obligatorios en la
   primera). Ninguna de las dos lee datos de una cuenta.
+  Pedida por un nombre aproximado, `plantillas` trae también la HTML del tipo de la más parecida (por su `tipoArtefacto`:
+  «diagnóstico de integraciones» es el Diseño de la integración), dice que el `idDeLaPlantilla` del motor no sirve en
+  `leer_plantilla` y deja el motor como la otra forma. Una plantilla mal nombrada nunca es «No existe.» (esa es la
+  respuesta de una cuenta): `leer_plantilla` responde, como respuesta correcta y no como error, el slug de la HTML que se
+  parece o la del tipo, o cómo se crea con el motor (`generar_documento` o «+ Nuevo artefacto», solo si esa pantalla la
+  ofrece), y siempre las HTML que hay. `subir_documento`, con la cuenta y el proyecto ya comprobados, da el slug para
+  reenviar el mismo HTML y no ofrece el motor (el HTML ya está armado). Una sola regla por pregunta: «es esta HTML»
+  (`pideLaHtml`, la de `plantillas`), «qué plantilla del motor es» (`plantillaDelMotor`, la de `generar_documento`) y
+  «dónde se crea» (`dondeSeCrea`) (2026-12-09: Claude pidió `diseno-integracion` y la conversación murió ahí).
 - **Lo mínimo seguro, al subir** (`lib/plantillas/revisar-html.ts`): se RECHAZA con un mensaje que dice qué arreglar, nunca
   se reescribe a escondidas. Tope de 2 MB; nada de `<script src>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta
   refresh>`; `<link>` y `@import` solo a las letras de Google; ninguna imagen ni recurso externo (`src`, `srcset`,
@@ -19363,7 +19372,8 @@ como están y conviven.
   archivar. No se crea desde «+ Nuevo artefacto» ni se duplica (`soloDesdeClaude`): lo crea la primera subida, y las
   siguientes, con su id, le suman una versión; ninguna pisa ni borra la anterior. Pide la MISMA celda que generar el
   documento de su plantilla (la del tipo: el mapeo de integración, `desarrollo.generate`; sumar una versión,
-  `regenerate`), y una cuenta, un proyecto, un documento o una plantilla que no son de la persona responden «No existe.».
+  `regenerate`), y una cuenta, un proyecto o un documento que no son de la persona responden «No existe.» (una plantilla
+  mal nombrada, con la cuenta y el proyecto ya comprobados, responde la guía: ver «El conector», arriba).
   Deja su `AgentRun` «conector-claude» y su fila en el registro de llamadas, como las demás escrituras. Al subir se guarda
   la comparación con la versión vigente de la plantilla (lo que cambió y el dato que falta) y se le devuelve a Claude en
   palabras. No se comparte solo: el enlace lo crea la persona en Nexus, y sirve, entera y en el marco aislado (sin quién

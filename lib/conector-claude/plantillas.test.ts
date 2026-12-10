@@ -5,11 +5,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// Una segunda plantilla HTML, solo para la prueba que la pide.
+const masHtml = vi.hoisted(() => ({ lista: [] as unknown[] }));
 // Las plantillas HTML viven en la base (lib/plantillas): acá, una fija. Una prueba unitaria nunca consulta la base.
 vi.mock("@/lib/plantillas/plantillas-server", () => ({
   listarPlantillasHtml: async () => [
     { id: "p1", slug: "diseno-de-integracion", nombre: "Diseño de la integración", paraQue: "El mapa.", tipoArtefacto: "integration-design", vigente: { numero: 2, en: new Date(), por: "x" } },
     { id: "p2", slug: "sin-versiones", nombre: "Sin versiones", paraQue: "-", tipoArtefacto: "x", vigente: null },
+    ...masHtml.lista,
   ],
   versionVigente: async (slug: string) =>
     slug !== "diseno-de-integracion"
@@ -123,6 +126,15 @@ describe("generar_documento acepta los nombres que devuelve plantillas", () => {
     expect(plantillaParaGenerar("diagnosis", esencial.nombre)).toEqual({ ok: true, id: "diagnostico-esencial" });
     expect(plantillaParaGenerar("diagnosis", "diagnostico ESENCIAL")).toEqual({ ok: true, id: "diagnostico-esencial" });
     expect(plantillaParaGenerar("diagnosis", "diagnostico-esencial")).toEqual({ ok: true, id: "diagnostico-esencial" });
+    // El id con mayúsculas o tildes también (revisión del 9 dic: lo mandaba a «+ Nuevo artefacto»).
+    expect(plantillaParaGenerar("diagnosis", "DIAGNOSTICO-ESENCIAL")).toEqual({ ok: true, id: "diagnostico-esencial" });
+    expect(plantillaParaGenerar("diagnosis", "diagnóstico-esencial")).toEqual({ ok: true, id: "diagnostico-esencial" });
+  });
+
+  it("la plantilla de otro documento dice dónde se crea esa, con la misma regla que leer_plantilla", () => {
+    const deOtro = plantillaParaGenerar("tech-requirements", "Diagnóstico esencial");
+    expect(deOtro).toMatchObject({ ok: false, texto: expect.stringContaining("no de este documento") });
+    expect(deOtro.ok ? "" : deOtro.texto).toContain("generar_documento");
   });
 
   it("el requerimiento técnico de siempre, por los dos nombres con que aparece («Integraciones» y «Requerimiento técnico»)", () => {
@@ -168,6 +180,31 @@ describe("la herramienta", () => {
     expect(r.ok && r.datos.plantillas).toBeUndefined();
     expect(r.ok && (r.datos.plantillasHtml as { plantilla: string }[]).map((p) => p.plantilla)).toEqual(["diseno-de-integracion"]);
   });
+
+  it("la frase de Elías (9 dic) trae también la plantilla HTML de ese tipo, y dice que el id del motor no sirve en leer_plantilla", async () => {
+    const r = await PLANTILLAS.leer(ctx, { nombre: "tráeme el template para diagnóstico de integraciones" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((r.datos.plantillasHtml as { plantilla: string; idDelTipo: string }[]).map((p) => [p.plantilla, p.idDelTipo])).toEqual([["diseno-de-integracion", "integration-design"]]);
+    expect((r.datos.plantillas as { idDelTipo: string }[])[0].idDelTipo).toBe("integration-design");
+    const comoSeCrea = String(r.datos.comoSeCrea);
+    expect(comoSeCrea).toContain('leer_plantilla (plantilla: "diseno-de-integracion")');
+    expect(comoSeCrea).toContain("idDeLaPlantilla no sirve en leer_plantilla");
+    // Lo del motor va como la otra forma, nombrada: nunca «no se genera desde Claude» pegado a la HTML (revisión del 9 dic).
+    expect(comoSeCrea).not.toContain("todavía no se genera desde Claude");
+    expect(comoSeCrea).toContain("Si la persona prefiere que lo arme el motor de Nexus");
+    // Y lo que Claude haga con eso llega a la plantilla: la HTML que devolvió se lee.
+    const leida = await LEER_PLANTILLA.leer(ctx, { plantilla: (r.datos.plantillasHtml as { plantilla: string }[])[0].plantilla });
+    expect(leida.ok && leida.datos.instrucciones).toBe("Llénala así.");
+  });
+
+  it("un tipo sin plantilla HTML no la trae: el requerimiento técnico y el kickoff siguen como estaban", async () => {
+    for (const nombre of ["requerimiento técnico", "template de kickoff"]) {
+      const r = await PLANTILLAS.leer(ctx, { nombre });
+      expect(r.ok && r.datos.plantillasHtml).toBeUndefined();
+      expect(r.ok && String(r.datos.comoSeCrea)).not.toContain("leer_plantilla");
+    }
+  });
 });
 
 describe("leer_plantilla", () => {
@@ -195,8 +232,59 @@ describe("leer_plantilla", () => {
     expect(datos.map((d) => d.html).join("")).toBe("a".repeat(20_000) + "b".repeat(20_000) + "c".repeat(5));
   });
 
-  it("una parte que no existe lo dice, y una plantilla que no existe es «No existe.»", async () => {
+  it("una parte que no existe lo dice", async () => {
     expect(await LEER_PLANTILLA.leer(ctx, { plantilla: "diseno-de-integracion", parte: 4 })).toEqual({ ok: false, texto: "Esa parte no existe. Tiene 3 partes." });
-    expect(await LEER_PLANTILLA.leer(ctx, { plantilla: "otra" })).toEqual({ ok: false, texto: "No existe." });
+  });
+
+  // 9 dic: Claude le pasó el id del motor («diseno-integracion») y recibió «No existe.», la respuesta de una cuenta ajena.
+  // Ahora la guía va como respuesta correcta (Conexiones con Claude no la cuenta como una falla).
+  const guia = async (plantilla: string) => {
+    const r = await LEER_PLANTILLA.leer(ctx, { plantilla });
+    expect(r.ok && r.datos).toMatchObject({ encontrada: false, buscada: plantilla });
+    return r.ok ? String(r.datos.queHacer) : "";
+  };
+
+  it("el id del motor, su tipo o la HTML escrita de otra forma responden con el slug que sí sirve", async () => {
+    for (const pedida of ["diseno-integracion", "integration-design", "Diseño de la integración", "diseno_de_integracion", "Diseno-Integraciones"]) {
+      expect(await guia(pedida)).toContain('leer_plantilla (plantilla: "diseno-de-integracion")');
+    }
+    expect(await guia("integration-design")).toContain("motor de Nexus");
+  });
+
+  it("una plantilla o un tipo del motor sin HTML dice cómo se crea, y que se genera desde Claude si es así", async () => {
+    // El tipo, por su id: el Diagnóstico se genera desde Claude.
+    const diagnostico = await guia("diagnosis");
+    expect(diagnostico).toContain("generar_documento");
+    expect(diagnostico).toContain("«+ Nuevo artefacto»");
+    // Una plantilla por el nombre que da `plantillas` (la misma búsqueda que generar_documento).
+    expect(await guia("Kickoff de servicio recurrente")).toContain("generar_documento");
+    // La Entrega se genera desde Claude y «+ Nuevo artefacto» no la ofrece: no se manda a buscarla ahí.
+    const entrega = await guia("entrega");
+    expect(entrega).toContain("generar_documento");
+    expect(entrega).not.toContain("«+ Nuevo artefacto»");
+  });
+
+  it("«integraciones» no se contradice: las dos herramientas mandan a la misma plantilla HTML (una sola regla)", async () => {
+    const r = await PLANTILLAS.leer({} as Parameters<typeof PLANTILLAS.leer>[0], { nombre: "integraciones" });
+    const slugs = r.ok ? (r.datos.plantillasHtml as { plantilla: string }[]).map((p) => p.plantilla) : [];
+    expect(slugs).toEqual(["diseno-de-integracion"]);
+    expect(await guia("integraciones")).toContain(`leer_plantilla (plantilla: "${slugs[0]}")`);
+  });
+
+  it("con más de una plantilla HTML, la guía que nombra una dice también las otras", async () => {
+    masHtml.lista.push({ id: "p3", slug: "plan-de-adopcion", nombre: "Plan de adopción", paraQue: "-", tipoArtefacto: "adoption-plan", vigente: { numero: 1, en: new Date(), por: "x" } });
+    try {
+      const t = await guia("diseno-integracion");
+      expect(t).toContain('leer_plantilla (plantilla: "diseno-de-integracion")');
+      expect(t).toContain('Las otras plantillas HTML: "plan-de-adopcion" («Plan de adopción»)');
+    } finally {
+      masHtml.lista.length = 0;
+    }
+  });
+
+  it("lo que no es nada da las HTML que hay", async () => {
+    expect(await guia("otra")).toBe(
+      'No hay una plantilla HTML «otra». Las plantillas HTML que hay: "diseno-de-integracion" («Diseño de la integración»). Los demás documentos se crean con el motor de Nexus: la herramienta plantillas dice cuáles hay y cómo se crea cada uno.',
+    );
   });
 });
