@@ -261,7 +261,15 @@ export interface ParticipanteVisto {
  * Solo los que entran SIN cuenta de Google: una persona con su cuenta nunca es un grabador.
  */
 export function esGrabador(p: Pick<ParticipanteVisto, "mostrado" | "usuario">): boolean {
-  return p.usuario === null && /note\s*-?\s*taker|notetaker|fireflies|otter\.?ai|read\.ai|tl;?dv|fathom|grabador|recorder|\bbot\b/i.test(p.mostrado);
+  return p.usuario === null && pareceGrabador(p.mostrado);
+}
+
+/**
+ * ¿El nombre que mostró Meet es el de un grabador? La lista ÚNICA: la usa la sincronización (`esGrabador`) y «Quién
+ * estuvo», que no junta a un grabador con el invitado cuyo nombre lleva («Noel Mondragon (Copilot)»).
+ */
+export function pareceGrabador(mostrado: string): boolean {
+  return /note\s*-?\s*taker|notetaker|fireflies|otter\.?ai|read\.ai|tl;?dv|fathom|grabador|recorder|copilot|\bbot\b/i.test(mostrado);
 }
 
 export interface Asistencia {

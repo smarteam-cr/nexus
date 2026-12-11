@@ -523,6 +523,27 @@ describe("reuniones: de qué proyecto es, de qué trató, quién es quién y los
     }
   });
 
+  it("quien entró a Meet sin correo con el nombre de un invitado cuenta como él: no sale dos veces (Cemaco, 11 dic)", async () => {
+    const w = await conReuniones();
+    const s = await prisma.firefliesSession.create({
+      data: { id: `data-hub-${++serie}`, title: "Propia | Data Hub", date: w.hace(5), participants: [w.cse.email, "ana@propia.test"], organizerEmail: w.cse.email, resolvedClientId: w.propia.id, estadoDeConferencia: "OCURRIO" },
+    });
+    await prisma.participanteDeReunion.createMany({
+      data: [
+        { sessionId: s.id, correo: w.cse.email, esDelEquipo: true, respuesta: "ACEPTO", entro: w.hace(5), minutos: 45 },
+        { sessionId: s.id, correo: "ana@propia.test", respuesta: "ACEPTO" },
+        { sessionId: s.id, correo: `meet:users/${++serie}`, entro: w.hace(5), minutos: 40, nombre: "ana propia" },
+      ],
+    });
+    const r = await REUNIONES.leer(w.ctx, { cuenta: w.propia.id });
+    if (!r.ok) throw new Error(r.texto);
+    expect((r.datos.reuniones as ReunionParaClaude[]).find((x) => x.id === s.id)?.asistentes).toEqual({
+      resumen: "Estuvieron 2 de 2 · 1 del cliente",
+      smarteam: ["CSE de prueba"],
+      cliente: ["Ana Propia (Gerente)"],
+    });
+  });
+
   it("⛔ sin dominio registrado, una reunión no toma los contactos de otra de la misma página", async () => {
     const { ctx, cse, propia } = await mundo();
     await prisma.contactoDeHubspot.create({ data: { clientId: propia.id, hubspotId: `c-${++serie}`, nombre: "Ana Propia", email: "ana@propia.test" } });

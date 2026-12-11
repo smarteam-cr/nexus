@@ -18588,6 +18588,23 @@ resumen del notetaker de HubSpot, las 9 ligadas por el evento del calendario y d
   pide). En los buscadores, «Fue por Zoom» y «sin nadie del cliente» (ningún invitado con el dominio de la empresa). Sin
   dominios del dueño ni contactos, ninguna de las dos pantallas afirma «nadie del cliente». «Participantes», más abajo,
   sigue a la vista y toma el lado de cada persona de la misma regla.
+- **Quien entró a Meet sin correo y es un invitado, es ese invitado** (2026-12-11, Cemaco · Costa Rica: José Pablo
+  entraba con su nombre desde otra cuenta y salía dos veces, «no entró» y entre los de afuera; 78 de las 200 reuniones
+  más recientes cambian). Se junta solo sin dudas: juntar de más borra a alguien del cliente o lo da por presente sin
+  haber venido, y no juntar deja la lista como estaba. Las reglas (`armarQuienEstuvo`, tres vueltas de revisión):
+  - con la asistencia de Meet cerrada, y solo contra los invitados de ESA reunión que no entraron con su cuenta;
+  - el nombre por posición (`mismoNombre`: el nombre de pila con el segundo nombre o con el primer apellido, nunca el
+    segundo apellido suelto); sin nombre de verdad (un contacto de HubSpot sin nombre guarda su correo o «Contacto sin
+    nombre»), por el correo (`calzaConElCorreo`: nombre.apellido, o inicial y un apellido de tres letras o más);
+  - con el cliente; con alguien de Smarteam, solo con el nombre idéntico; con alguien de afuera, nunca: quien entra sin
+    correo frena «nadie del cliente», y juntarlo con un dominio que la cuenta no tiene quita el freno aunque sea del
+    cliente;
+  - un correo sin nombre que podría ser (jsolis@ para «José Pablo») frena, salvo nombre idéntico al del contacto; un
+    nombre que calza con alguien que ya está adentro no se junta (puede ser él desde otro aparato);
+  - las filas sin correo con el mismo nombre son una persona (sus minutos se suman sin repetir lo superpuesto); un
+    grabador no se junta, y la lista de grabadores es UNA (`pareceGrabador`, la misma de la sincronización, que ahora
+    también deja fuera a «… (Copilot)»).
+  Lo juntado sale de la mesa y se vuelve a mirar. Al juntar por el correo, el invitado toma el nombre que mostró Meet.
 - **Pendiente:** las agendadas de la preventa (lib/exploraciones/agendadas.ts) siguen ofreciendo solo las de Meet; una
   de Zoom futura aparece cuando ocurre. Y una reunión de Zoom con un recuerdo corto pegado da de baja el resumen de
   HubSpot (U7: «se da de baja el día en que llegue el texto»).

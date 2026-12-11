@@ -191,6 +191,7 @@ describe("asistenciaDeLaReunion", () => {
   it("los grabadores no son personas (Camosa: «Smarteam's Notetaker», anónimo)", () => {
     expect(esGrabador({ mostrado: "Smarteam's Notetaker", usuario: null })).toBe(true);
     expect(esGrabador({ mostrado: "Fireflies.ai Notetaker", usuario: null })).toBe(true);
+    expect(esGrabador({ mostrado: "Noel Mondragon (Copilot)", usuario: null })).toBe(true);
     expect(esGrabador({ mostrado: "Robot Pérez", usuario: "users/5" }), "con cuenta de Google es una persona").toBe(false);
     expect(esGrabador({ mostrado: "Roberto", usuario: null })).toBe(false);
     expect(asistenciaDeLaReunion([p({ nombre: "c/p/1", mostrado: "Smarteam's Notetaker" })], directorio)).toEqual([]);
