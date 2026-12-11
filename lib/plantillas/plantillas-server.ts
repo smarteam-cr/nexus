@@ -58,6 +58,23 @@ export async function listarPlantillasHtml(): Promise<PlantillaEnLista[] | null>
   }
 }
 
+/**
+ * El HTML de la versión vigente de cada plantilla activa, por su id: para las previsualizaciones del listado (Conector de
+ * Claude › Plantillas). Una sola lectura para todas, sin la estructura. null si falta el SQL.
+ */
+export async function htmlDeLasVigentes(): Promise<Map<string, string> | null> {
+  try {
+    const filas = await prisma.plantillaHtml.findMany({
+      where: { activa: true },
+      select: { id: true, versiones: { orderBy: { numero: "desc" }, take: 1, select: { html: true } } },
+    });
+    return new Map(filas.flatMap((p) => (p.versiones[0] ? [[p.id, p.versiones[0].html] as const] : [])));
+  } catch (e) {
+    if (esquemaDesactualizado(e)) return null;
+    throw e;
+  }
+}
+
 /** La versión vigente de una plantilla activa (por su slug o su id), con su estructura. null si no existe o falta el SQL. */
 export async function versionVigente(slugOId: string): Promise<VersionVigente | null> {
   try {
@@ -140,7 +157,7 @@ export async function subirVersionDePlantilla(o: {
       return await prisma.$transaction(async (tx) => {
         let p: { id: string; activa?: boolean } | null = await tx.plantillaHtml.findUnique({ where: { slug: o.slug }, select: { id: true, activa: true } });
         // Una retirada no la ofrecen la lista ni el conector: tampoco recibe versiones.
-        if (p && p.activa === false) throw new VersionRechazada(["Esa plantilla está retirada: ni /templates ni el conector la ofrecen."]);
+        if (p && p.activa === false) throw new VersionRechazada(["Esa plantilla está retirada: ni la lista de plantillas ni el conector la ofrecen."]);
         if (!p) {
           if (!o.nombre || !o.paraQue || !o.tipoArtefacto) throw new VersionRechazada(["Esa plantilla no existe."]);
           p = await tx.plantillaHtml.create({
