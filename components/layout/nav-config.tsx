@@ -505,14 +505,27 @@ export const APP_NAV: readonly NavItemConfig[] = [
     ),
   },
   {
-    // Plantillas (2026-12-05, piloto): las plantillas HTML que el Claude de cada persona trae por el conector. Verlas es de
-    // todo interno (la página no pide celda), pero el atajo lo ve quien las mantiene: la celda plantillas.edit.
-    key: "templates",
-    label: "Plantillas",
-    href: "/templates",
-    gate: { kind: "permission", section: "plantillas", action: "edit" },
+    // Conector de Claude (2026-12-11): cómo funciona el conector, sus plantillas HTML (con previsualización) y las
+    // conexiones de cada persona, en una sola página con pestañas. Reemplaza a «Plantillas» (2026-12-05), que veía solo
+    // quien las mantiene (plantillas.edit): ahora el ítem lo ve quien usa el conector (conectorClaude.usar) Y, para no
+    // esconderle el atajo a quien ya lo tenía, quien mantiene las plantillas (plantillas.edit). La página es de todo
+    // interno, como lo era /templates; subir una versión sigue pidiendo plantillas.edit adentro.
+    key: "claude-connector",
+    // «Claude» y no «Conector de Claude»: ese pide 122 px y la caja del menú tiene 118 (lib/ui/ancho-del-menu.test.ts).
+    // El título de la página sí es «Conector de Claude».
+    label: "Claude",
+    href: "/claude-connector",
+    gate: {
+      kind: "anyPermission",
+      of: [
+        { section: "conectorClaude", action: "usar" },
+        { section: "plantillas", action: "edit" },
+      ],
+    },
     group: "operacion",
-    icon: icon("M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"),
+    icon: icon(
+      "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1",
+    ),
   },
   {
     key: "agents",

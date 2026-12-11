@@ -173,7 +173,7 @@ export const SKELETON_COVERAGE: Record<string, Cobertura> = {
   // con un solo panel, esa herencia habría prometido un tercio de la pantalla.
   "integrations/odoo": { modo: "inherits", de: "integrations" },
   "integrations/gasto-ia": { modo: "own" },
-  "integrations/claude-connections": { modo: "own" },
+  "integrations/claude-connections": { modo: "exempt", razon: "redirect a /claude-connector/connections (Conector de Claude, 2026-12-11)" },
   integrations: { modo: "own" },
   knowledge: { modo: "own" },
   agents: { modo: "own" },
@@ -191,6 +191,12 @@ export const SKELETON_COVERAGE: Record<string, Cobertura> = {
   "trivia/new": { modo: "own" },
   "trivia/[id]": { modo: "own" },
   "trivia/games/[gameId]": { modo: "own" },
-  templates: { modo: "own" },
-  "templates/[slug]": { modo: "own" },
+  templates: { modo: "exempt", razon: "redirect a /claude-connector/templates (Conector de Claude, 2026-12-11)" },
+  "templates/[slug]": { modo: "exempt", razon: "redirect a /claude-connector/templates/[slug] (Conector de Claude, 2026-12-11)" },
+  // Conector de Claude (2026-12-11): cada pestaña es una ruta con su esqueleto.
+  "claude-connector": { modo: "exempt", razon: "redirect a su primera pestaña, /claude-connector/how-it-works" },
+  "claude-connector/how-it-works": { modo: "own" },
+  "claude-connector/templates": { modo: "own" },
+  "claude-connector/templates/[slug]": { modo: "own" },
+  "claude-connector/connections": { modo: "own" },
 };

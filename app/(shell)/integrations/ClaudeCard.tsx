@@ -32,7 +32,7 @@ interface Props {
   gasto: GastoDeClaude | null;
   /** `false` si la tabla del medidor todavía no existe en esta base. */
   medidorListo: boolean;
-  /** Quien mira tiene la celda del conector de Claude: ve el enlace a «Conexiones con Claude». */
+  /** Quien mira tiene la celda del conector de Claude: ve el enlace a sus conexiones (Conector de Claude › Mis conexiones). */
   veConexiones?: boolean;
 }
 
@@ -64,7 +64,7 @@ export default function ClaudeCard({ gasto, medidorListo, veConexiones = false }
             )}
             {/* El conector de Claude (fase 1): el Claude de cada persona leyendo Nexus. */}
             {veConexiones && (
-              <Link href="/integrations/claude-connections" className="text-[13px] font-semibold text-brand hover:text-brand-light">
+              <Link href="/claude-connector/connections" className="text-[13px] font-semibold text-brand hover:text-brand-light">
                 Conexiones con Claude
               </Link>
             )}

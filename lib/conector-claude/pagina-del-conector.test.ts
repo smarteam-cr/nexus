@@ -27,6 +27,6 @@ describe("la página del conector", () => {
     expect(html).toContain("Configuración de la organización › Conectores");
     expect(html).toContain("OAuth con registro automático");
     expect(html).toContain("Personalizar › Conectores");
-    expect(html).toContain('href="https://nexus.smarteamcr.com/integrations/claude-connections"');
+    expect(html).toContain('href="https://nexus.smarteamcr.com/claude-connector/connections"');
   });
 });
