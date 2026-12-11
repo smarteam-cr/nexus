@@ -31,8 +31,14 @@ export const LO_QUE_PUEDE_HACER: readonly LoQuePuedeHacer[] = [
   {
     titulo: "Leer sus reuniones",
     texto:
-      "Las reuniones que ya ocurrieron, con quién estaba y de qué trató cada una; leer una entera, buscar algo dentro de todas y comprobar que una cita está en la reunión.",
-    herramientas: ["reuniones", "leer_reunion", "buscar_en_reuniones", "verificar_cita"],
+      "Las reuniones que ya ocurrieron, con quién estaba y de qué trató cada una; las notas de varias a la vez (lo acordado, sin leer la transcripción); leer una entera, buscar algo dentro de todas y comprobar que una cita está en la reunión.",
+    herramientas: ["reuniones", "notas_de_reuniones", "leer_reunion", "buscar_en_reuniones", "verificar_cita"],
+  },
+  {
+    titulo: "Decirte cómo va un proyecto",
+    texto:
+      "La etapa y el estado en HubSpot, la salud, el avance y el atraso del cronograma, el cierre proyectado contra el prometido, la última reunión y la próxima sesión. De un proyecto, además, lo vendido (semanas, horas y casos de uso, sin montos) y qué documentos tienen contenido o se publicaron al cliente.",
+    herramientas: ["estado_del_proyecto"],
   },
   {
     titulo: "Proponer qué reuniones usar y preguntarte",

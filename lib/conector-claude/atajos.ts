@@ -27,7 +27,7 @@ export const nombreDelAtajo = (slug: string) => `${PREFIJO_DEL_ATAJO}${slug}`;
 export const tituloDelAtajo = (nombre: string) => `Plantilla: ${nombre}`;
 
 /** Quita las comillas angulares de lo que escribió la persona, para que no rompa las del pedido. */
-const limpio = (s: string) => s.replace(/[«»]/g, "").replace(/\s+/g, " ").trim();
+export const limpio = (s: string) => s.replace(/[«»]/g, "").replace(/\s+/g, " ").trim();
 
 /** El pedido que el atajo pone en Claude, en tuteo y como si lo escribiera la persona. */
 export function mensajeDelAtajo(p: Pick<PlantillaDelAtajo, "slug" | "nombre">, a: { cuenta: string; instrucciones?: string | null }): string {

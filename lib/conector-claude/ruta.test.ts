@@ -10,6 +10,7 @@
  * cuenta, que sale solo de las cuentas que ve quien llama (sin las de Smarteam).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FLUJOS } from "./flujos";
 
 vi.mock("server-only", () => ({}));
 // Sin base: el token de prueba no la lee, y uno de OAuth no encuentra su conexión.
@@ -120,7 +121,7 @@ describe("⛔ /api/mcp solo abre con el token de prueba y la base local", () => 
     expect(desafio).toContain('resource_metadata="https://nexus.smarteamcr.com/.well-known/oauth-protected-resource/api/mcp"');
   });
 
-  it("con el token y la base local, da las doce lecturas de solo lectura y las cuatro que escriben, que piden aprobación", async () => {
+  it("con el token y la base local, da las catorce lecturas de solo lectura y las cuatro que escriben, que piden aprobación", async () => {
     vi.stubEnv("NEXUS_CONECTOR_TOKEN_DE_PRUEBA", TOKEN);
     vi.stubEnv("NEXUS_CONECTOR_PERSONA_DE_PRUEBA", "cse@smarteamcr.com");
     vi.stubEnv("DATABASE_URL", LOCAL);
@@ -132,7 +133,9 @@ describe("⛔ /api/mcp solo abre con el token de prueba y la base local", () => 
     expect(herramientas.map((h) => h.name)).toEqual([
       "buscar_cuenta",
       "memoria_de_la_cuenta",
+      "estado_del_proyecto",
       "reuniones",
+      "notas_de_reuniones",
       "buscar_en_reuniones",
       "leer_reunion",
       "verificar_cita",
@@ -184,15 +187,32 @@ describe("los atajos: uno por plantilla HTML, y la cuenta se completa con las qu
     }
   });
 
-  it("lista un atajo por plantilla con versión vigente, con la cuenta obligatoria y las instrucciones opcionales", async () => {
+  it("lista los flujos y un atajo por plantilla con versión vigente, con la cuenta obligatoria y las instrucciones opcionales", async () => {
     conLaBaseLocal();
     const r = (await pedir("prompts/list")) as { prompts: { name: string; title: string; description: string; arguments: { name: string; required?: boolean }[] }[] };
-    expect(r.prompts.map((p) => p.name)).toEqual(["plantilla-diseno-de-integracion"]);
-    expect(r.prompts[0]).toMatchObject({ title: "Plantilla: Diseño de la integración", description: "El mapa de una integración." });
-    expect(r.prompts[0].arguments.map((a) => [a.name, !!a.required])).toEqual([
-      ["cuenta", true],
-      ["instrucciones", false],
-    ]);
+    expect(r.prompts.map((p) => p.name)).toEqual([...FLUJOS.map((f) => `nexus-${f.clave}`), "plantilla-diseno-de-integracion"]);
+    const atajo = r.prompts.find((p) => p.name === "plantilla-diseno-de-integracion")!;
+    expect(atajo).toMatchObject({ title: "Plantilla: Diseño de la integración", description: "El mapa de una integración." });
+    for (const p of r.prompts) {
+      expect(p.arguments.map((a) => [a.name, !!a.required]), p.name).toEqual([
+        ["cuenta", true],
+        ["instrucciones", false],
+      ]);
+    }
+    const tema = r.prompts.find((p) => p.name === "nexus-que-dijo-el-cliente")!;
+    expect(tema.title).toBe("Nexus: Qué dijo el cliente sobre un tema");
+  });
+
+  it("un flujo pone su pedido en Claude con la cuenta, y su cuenta se completa con las que ve quien llama", async () => {
+    conLaBaseLocal();
+    const r = (await pedir("prompts/get", { name: "nexus-preparar-reunion", arguments: { cuenta: "Cemaco", instrucciones: "la del jueves" } })) as { messages: { content: { text: string } }[] };
+    expect(r.messages[0].content.text).toContain("cuenta «Cemaco»");
+    expect(r.messages[0].content.text).toContain("notas_de_reuniones");
+    expect(r.messages[0].content.text).toContain("Lo que pido además: la del jueves");
+    const c = (await pedir("completion/complete", { ref: { type: "ref/prompt", name: "nexus-preparar-reunion" }, argument: { name: "cuenta", value: "cemaco" } })) as {
+      completion: { values: string[] };
+    };
+    expect(c.completion.values).toEqual(["Cemaco", "Cemaco Ecuador"]);
   });
 
   it("el atajo pone el pedido en Claude: trae la plantilla, ubica la cuenta y no sube sin permiso", async () => {
