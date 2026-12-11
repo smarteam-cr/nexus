@@ -119,7 +119,7 @@ export default function DocumentoDeClaude({ projectId, canvasId }: { projectId: 
           {datos.plantilla ? (
             <span>
               con la plantilla{" "}
-              <Link href={`/templates/${datos.plantilla.slug}`} className="text-brand hover:underline">
+              <Link href={`/claude-connector/templates/${datos.plantilla.slug}`} className="text-brand hover:underline">
                 {datos.plantilla.nombre}
               </Link>{" "}
               (versión {datos.plantilla.version})

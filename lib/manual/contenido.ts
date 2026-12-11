@@ -240,8 +240,8 @@ export const DOC_MENU: Record<string, string> = {
     "La Escala de Rendimiento, para recorrerla por área, dimensión y nivel (matriz, escalera o mapa) y comentar donde no se entiende o no calza con un cliente. Se lee, no se edita.",
   trivias:
     "Trivias en vivo para el coaching del equipo: se arman con sus preguntas, se lanzan con un código y un QR, el equipo juega desde el teléfono y cada partida queda con sus resultados. Hoy, solo dirección.",
-  templates:
-    "Las plantillas que tu Claude trae de Nexus para armar un documento (hoy, el diseño de la integración): la llena con lo de la cuenta, la ajustas y la subes al proyecto. Cada una guarda sus versiones; subir una nueva es de quien las mantiene (la CSL y dirección).",
+  "claude-connector":
+    "El conector de Claude: cómo conectar tu Claude de Smarteam a Nexus, qué puede hacer y sus reglas; las plantillas que trae para armar un documento (hoy, el diseño de la integración), con su vista previa y sus versiones (subir una nueva es de quien las mantiene: la CSL y dirección); y tus conexiones.",
   agents:
     "El catálogo de los agentes de IA y su calibración. Los agentes se disparan desde su documento, no desde acá.",
   team: "El equipo, sus roles y la matriz de permisos. Solo dirección.",

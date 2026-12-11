@@ -139,7 +139,7 @@ export const PAGE_SHELL_COVERAGE: Record<string, ShellDecl> = {
   settings: { shell: "SHELL_DEFAULT" },
   "integrations/odoo": { shell: "SHELL_DEFAULT" },
   "integrations/gasto-ia": { shell: "SHELL_DEFAULT" },
-  "integrations/claude-connections": { shell: "SHELL_DEFAULT" },
+  "integrations/claude-connections": { custom: "redirect a /claude-connector/connections (Conector de Claude, 2026-12-11)" },
   team: { custom: "página de equipo con contenedor propio (candidata a SHELL_NARROW)" },
   agents: { custom: "catálogo con contenedor propio (candidata a SHELL_DEFAULT — ola B5)" },
   "[...ruta]": { custom: "solo llama a notFound(); el contenedor del 404 lo pone app/(shell)/not-found.tsx" },
@@ -148,6 +148,12 @@ export const PAGE_SHELL_COVERAGE: Record<string, ShellDecl> = {
   "trivia/new": { shell: "SHELL_NARROW" },
   "trivia/[id]": { shell: "SHELL_NARROW" },
   "trivia/games/[gameId]": { shell: "SHELL_DEFAULT" },
-  templates: { shell: "SHELL_DEFAULT" },
-  "templates/[slug]": { shell: "SHELL_DEFAULT" },
+  templates: { custom: "redirect a /claude-connector/templates (Conector de Claude, 2026-12-11)" },
+  "templates/[slug]": { custom: "redirect a /claude-connector/templates/[slug] (Conector de Claude, 2026-12-11)" },
+  // Conector de Claude (2026-12-11): cómo funciona, plantillas y conexiones, cada pestaña una ruta.
+  "claude-connector": { custom: "redirect a su primera pestaña, /claude-connector/how-it-works" },
+  "claude-connector/how-it-works": { shell: "SHELL_DEFAULT" },
+  "claude-connector/templates": { shell: "SHELL_DEFAULT" },
+  "claude-connector/templates/[slug]": { shell: "SHELL_DEFAULT" },
+  "claude-connector/connections": { shell: "SHELL_DEFAULT" },
 };

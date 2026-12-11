@@ -15,11 +15,41 @@ export function esUnNavegador(req: Request): boolean {
   return acepta.includes("text/html") && !acepta.includes("text/event-stream");
 }
 
+/**
+ * LOS PASOS PARA CONECTAR, en un solo lugar: los usan esta página pública y la pestaña «Cómo funciona» de Nexus
+ * (app/(shell)/claude-connector/how-it-works). Cada paso es una lista de tramos; un tramo `{ fuerte }` va resaltado.
+ */
+export type TramoDelPaso = string | { fuerte: string };
+
+/** Quien administra la organización en Claude, una sola vez. */
+export const PASOS_DE_LA_ORGANIZACION: readonly (readonly TramoDelPaso[])[] = [
+  ["En claude.ai, abre ", { fuerte: "Configuración de la organización › Conectores" }, "."],
+  ["Toca ", { fuerte: "Agregar › Personalizado › Web" }, "."],
+  ["Pega la dirección del conector y ponle de nombre «Nexus»."],
+  ["En la autenticación, deja ", { fuerte: "OAuth con registro automático" }, "."],
+];
+
+/** Cada persona, en el Claude de Smarteam. */
+export const PASOS_DE_CADA_PERSONA: readonly (readonly TramoDelPaso[])[] = [
+  ["En claude.ai, abre ", { fuerte: "Personalizar › Conectores" }, "."],
+  ["Busca «Nexus» (marcado ", { fuerte: "Custom" }, ") y toca ", { fuerte: "Conectar" }, "."],
+  ["Entra a Nexus con tu cuenta de Google de Smarteam y toca ", { fuerte: "Permitir" }, "."],
+];
+
+export const EN_UNA_CUENTA_PERSONAL =
+  "Configuración › Conectores › Agregar conector personalizado › pega la dirección › Conectar › entra a Nexus › Permitir.";
+
+export const TAMBIEN_EN_ESCRITORIO_Y_TELEFONO = "Una vez conectado en claude.ai, también funciona en la app de escritorio y en el teléfono.";
+
 const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const pasoEnHtml = (paso: readonly TramoDelPaso[]) =>
+  `<li>${paso.map((t) => (typeof t === "string" ? escapar(t) : `<strong>${escapar(t.fuerte)}</strong>`)).join("")}</li>`;
+const listaEnHtml = (pasos: readonly (readonly TramoDelPaso[])[]) => `<ol>\n      ${pasos.map(pasoEnHtml).join("\n      ")}\n    </ol>`;
 
 export function paginaDelConector(d: { emisor: string; recurso: string }): string {
   const recurso = escapar(d.recurso);
-  const conexiones = escapar(`${d.emisor}/integrations/claude-connections`);
+  const conexiones = escapar(`${d.emisor}/claude-connector/connections`);
   return `<!doctype html>
 <html lang="es">
 <head>
@@ -54,21 +84,12 @@ export function paginaDelConector(d: { emisor: string; recurso: string }): strin
     <code>${recurso}</code>
     <h2>En el Claude de Smarteam (plan Team)</h2>
     <p><strong>Quien administra la organización, una sola vez:</strong></p>
-    <ol>
-      <li>En claude.ai, abre <strong>Configuración de la organización › Conectores</strong>.</li>
-      <li>Toca <strong>Agregar › Personalizado › Web</strong>.</li>
-      <li>Pega la dirección de arriba y ponle de nombre «Nexus».</li>
-      <li>En la autenticación, deja <strong>OAuth con registro automático</strong>.</li>
-    </ol>
+    ${listaEnHtml(PASOS_DE_LA_ORGANIZACION)}
     <p><strong>Cada persona:</strong></p>
-    <ol>
-      <li>En claude.ai, abre <strong>Personalizar › Conectores</strong>.</li>
-      <li>Busca «Nexus» (marcado <strong>Custom</strong>) y toca <strong>Conectar</strong>.</li>
-      <li>Entra a Nexus con tu cuenta de Google y toca <strong>Permitir</strong>.</li>
-    </ol>
+    ${listaEnHtml(PASOS_DE_CADA_PERSONA)}
     <h2>En una cuenta personal de Claude</h2>
-    <p>Configuración › Conectores › Agregar conector personalizado › pega la dirección › Conectar › entra a Nexus › Permitir.</p>
-    <p>Una vez conectado en claude.ai, también funciona en la app de escritorio y en el teléfono.</p>
+    <p>${escapar(EN_UNA_CUENTA_PERSONAL)}</p>
+    <p>${escapar(TAMBIEN_EN_ESCRITORIO_Y_TELEFONO)}</p>
     <p><a href="${conexiones}">Ver tus conexiones con Claude en Nexus</a></p>
   </div>
 </main>

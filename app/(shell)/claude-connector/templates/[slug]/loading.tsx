@@ -1,5 +1,5 @@
 /**
- * Esqueleto de /templates/[slug]. FORMA REAL (page.tsx): SHELL_DEFAULT · PageHeader con «← Plantillas» y acción · dos
+ * Esqueleto de /claude-connector/templates/[slug]. FORMA REAL (page.tsx): SHELL_DEFAULT · PageHeader con migas y acción · dos
  * cajas (secciones y datos obligatorios) · las instrucciones plegadas · el marco con la plantilla · la lista de versiones.
  */
 import { PageHeaderSkeleton, Skeleton } from "@/components/ui";
