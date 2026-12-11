@@ -219,6 +219,41 @@ export function rangoEnLosBordes(r: RangoDeMeses, primero: string, ultimo: strin
   return { desde: a < primero ? primero : a, hasta: b };
 }
 
+/**
+ * Cuánto corren la ventana las flechas grandes de los gráficos (2026-12-11, Elías: «ver todo el año anterior… como que
+ * hayan flechitas»): una ventana entera, como pasar la página. Con los 12 meses de entrada, dos clics llegan al año
+ * anterior; con 6 meses, de a 6. Las flechas chicas del filtro siguen de a un mes.
+ */
+export function pasoDeLaVentana(r: RangoDeMeses): number {
+  return Math.max(1, mesesEntrePeriodos(r.desde, r.hasta) + 1);
+}
+
+const MES_CORTO_TITULO = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+/** Qué meses se están viendo, para decirlo debajo del gráfico: «Dic 2025 – Nov 2026». */
+export function textoDelRango(r: RangoDeMeses): string {
+  const uno = (p: string) => `${MES_CORTO_TITULO[Number(p.slice(5, 7)) - 1]} ${p.slice(0, 4)}`;
+  return r.desde === r.hasta ? uno(r.desde) : `${uno(r.desde)} – ${uno(r.hasta)}`;
+}
+
+/**
+ * Un mes que ya pasó y del que Nexus no tiene libros: ni facturado, ni cobrado, ni programado, ni por cobrar, ni
+ * aliados. Es lo que pasa antes de enero de 2026, cuando la cobranza todavía no vivía en Nexus (medido el 2026-12-11:
+ * de 2025 solo están las ventas ganadas de HubSpot y dos meses de planilla). Dibujar esos ceros diría que no se facturó
+ * nada; en los gráficos van como hueco, y se dice por qué.
+ */
+export function mesSinLibros(
+  m: Pick<FilaMes, "futuro" | "facturado" | "cobrado" | "pendienteFacturar" | "porCobrar" | "partnership">,
+): boolean {
+  return !m.futuro && m.facturado === 0 && m.cobrado === 0 && m.pendienteFacturar === 0 && m.porCobrar === 0 && m.partnership === 0;
+}
+
+/** Los meses sin libros de una lista, como un tramo para decirlo: el primero y el último. null = ninguno. */
+export function tramoSinLibros(meses: ReadonlyArray<Parameters<typeof mesSinLibros>[0] & { periodo: string }>): RangoDeMeses | null {
+  const sin = meses.filter(mesSinLibros).map((m) => m.periodo);
+  return sin.length === 0 ? null : { desde: sin[0]!, hasta: sin[sin.length - 1]! };
+}
+
 /** Los meses que caen en el rango (con sus índices originales, para leer cosas paralelas al año). */
 export function mesesDelRango<T extends { periodo: string }>(meses: readonly T[], r: RangoDeMeses): Array<{ m: T; i: number }> {
   return meses.map((m, i) => ({ m, i })).filter(({ m }) => m.periodo >= r.desde && m.periodo <= r.hasta);

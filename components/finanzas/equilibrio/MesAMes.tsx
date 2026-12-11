@@ -35,9 +35,10 @@ import { fmtFecha } from "@/components/cobranza/format";
 import type { FilaMes } from "@/lib/finanzas/equilibrio";
 import type { ClaveDeEstado, EstadoDeMes } from "@/lib/finanzas/lectura-equilibrio";
 import { EXPLICACIONES_EQUILIBRIO, type Explicacion } from "@/lib/finanzas/explicaciones";
-import { COLCHON_MAXIMO, fueraDelRangoAcordado, normalizarColchon, RANGO_COLCHON_ACORDADO, textoDeFirmeza, type GastoDelMes } from "@/lib/finanzas/panorama";
+import { COLCHON_MAXIMO, fueraDelRangoAcordado, mesSinLibros, normalizarColchon, RANGO_COLCHON_ACORDADO, textoDeFirmeza, type GastoDelMes } from "@/lib/finanzas/panorama";
 import { Input, Segmentado } from "@/components/ui";
 import QueMide from "../QueMide";
+import VentanaDeMeses, { type NavegacionDeMeses } from "./VentanaDeMeses";
 
 type Vista = "lineas" | "barras" | "tabla";
 type Clave = "vendido" | "porFacturar" | "facturado" | "cobrado" | "aliados" | "ingresos" | "gasto" | "gastoProyectado" | "piso" | "pisoColchon";
@@ -89,14 +90,17 @@ const CHIP: Record<ClaveDeEstado, { texto: string; cls: string }> = {
  */
 function valoresDe(m: FilaMes, g: GastoDelMes, piso: number, pisoColchon: number): Record<Clave, number | null> {
   const proyectado = g.firmeza === "PROYECTADO";
+  /* Un mes sin libros en Nexus (antes de enero de 2026): solo lo vendido, y el gasto si se cargó algo. Sus ceros no
+     son «no se facturó», son «no está» (lib/finanzas/panorama.ts › mesSinLibros). */
+  const sinLibros = mesSinLibros(m);
   return {
     vendido: m.futuro ? null : m.vendido,
-    porFacturar: m.pendienteFacturar,
-    facturado: m.futuro ? null : m.facturado,
-    cobrado: m.futuro ? null : m.cobrado,
-    aliados: m.partnership,
-    ingresos: m.futuro ? null : m.ingresosTotales,
-    gasto: proyectado ? null : g.monto,
+    porFacturar: sinLibros ? null : m.pendienteFacturar,
+    facturado: m.futuro || sinLibros ? null : m.facturado,
+    cobrado: m.futuro || sinLibros ? null : m.cobrado,
+    aliados: sinLibros ? null : m.partnership,
+    ingresos: m.futuro || sinLibros ? null : m.ingresosTotales,
+    gasto: proyectado || (sinLibros && g.monto === 0) ? null : g.monto,
     gastoProyectado: proyectado ? g.monto : null,
     piso,
     pisoColchon,
@@ -171,6 +175,7 @@ export default function MesAMes({
   moneda,
   etiquetasDeServicio,
   onAbrirMes,
+  navegacion,
 }: {
   /** Los meses del filtro de fechas, en orden. */
   meses: FilaMes[];
@@ -188,6 +193,8 @@ export default function MesAMes({
   /** Los nombres de los tipos de servicio («IMPLEMENTACION» → «Implementación»), resueltos en el servidor. */
   etiquetasDeServicio: Record<string, string>;
   onAbrirMes: (periodo: string) => void;
+  /** Las flechas grandes a los lados del gráfico y qué meses se ven (components/finanzas/equilibrio/VentanaDeMeses.tsx). */
+  navegacion?: NavegacionDeMeses;
 }) {
   const [vista, setVista] = useState<Vista>("lineas");
   const [enfoque, setEnfoque] = useState<Clave | null>(null);
@@ -394,6 +401,7 @@ export default function MesAMes({
 
       {vista !== "tabla" ? (
         <>
+          <VentanaDeMeses nav={navegacion}>
           <div className="overflow-x-auto">
             <div data-recorrido="fin.equilibrio.curva" className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-2" style={{ minWidth: Math.max(320, n * 72) }}>
               <div className="relative" style={{ height: ALTO }}>
@@ -565,6 +573,7 @@ export default function MesAMes({
               </div>
             </div>
           </div>
+          </VentanaDeMeses>
           <p className="text-xs leading-[17px] text-fg-muted">
             {enBarras
               ? "Cada mes: lo vendido; la pila de lo facturado, los aliados y lo programado sin factura, con la raya de los ingresos totales; lo cobrado; y el gasto, punteado si está incompleto."
@@ -573,7 +582,9 @@ export default function MesAMes({
           </p>
         </>
       ) : (
-        <TablaDelAnio meses={meses} gastos={gastos} valores={valores} estados={estados} usd={usd} onAbrirMes={onAbrirMes} />
+        <VentanaDeMeses nav={navegacion}>
+          <TablaDelAnio meses={meses} gastos={gastos} valores={valores} estados={estados} usd={usd} onAbrirMes={onAbrirMes} />
+        </VentanaDeMeses>
       )}
     </section>
   );
@@ -796,7 +807,7 @@ function TablaDelAnio({
                   </td>
                 ))}
                 <td className="border-t border-line px-2 py-2 text-right text-fg-secondary" title={textoDeFirmeza(gastos[i]!, usd, fmtFecha)}>
-                  {usd(gastos[i]!.monto)}
+                  {v.gasto === null && v.gastoProyectado === null ? "—" : usd(gastos[i]!.monto)}
                   {gastos[i]!.firmeza === "PROYECTADO" && <span className="ml-1 text-[11px] text-fg-muted">proy.</span>}
                   {gastos[i]!.firmeza === "REAL" && <span className="ml-1 text-[11px] text-success-ink">real</span>}
                 </td>
