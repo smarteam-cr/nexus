@@ -195,7 +195,7 @@ async function bloqueDeFacturacion(clientId: string, hoy: string): Promise<strin
     where: { clientId },
     select: {
       creditoDias: true,
-      cobros: { select: { estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true, promesaPago: true, monto: true, moneda: true } },
+      cobros: { select: { estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true, promesaPago: true, monto: true, moneda: true, contraEntrega: true, entregadoEn: true } },
     },
   });
   const cobros: CobroDeLaCuenta[] = (cuenta?.cobros ?? []).map((c) => ({
@@ -206,6 +206,8 @@ async function bloqueDeFacturacion(clientId: string, hoy: string): Promise<strin
     promesaPago: c.promesaPago ? ymd(c.promesaPago) : null,
     monto: Number(c.monto),
     moneda: c.moneda,
+    contraEntrega: c.contraEntrega,
+    entregadoEn: c.entregadoEn ? ymd(c.entregadoEn) : null,
   }));
   const f = resumirFacturacion(cobros, hoy, cuenta?.creditoDias ?? null);
   if (!f) return "=== FACTURACIÓN DE LA CUENTA (Cobranza) ===\n(la cuenta no está configurada en Cobranza: sin datos de facturación)";

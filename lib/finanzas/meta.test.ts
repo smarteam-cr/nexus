@@ -114,3 +114,21 @@ describe("caminoALaMeta: la recurrencia de hoy, el pipeline y lo que falta", () 
     expect(caminoALaMeta({ anio: 2027, meta: 100, recurrenciaDeLosUltimosMeses: [1000], pipeline: [] }).falta).toBe(0);
   });
 });
+
+describe("lineaDePorFacturar con la recurrencia del contrato sin cargar (2026-12-11)", () => {
+  it("lo proyectado va entero a «recurrencia», y el resto se reparte con las cuotas como siempre", () => {
+    const l = lineaDePorFacturar(
+      [
+        // 1.000 de una cuota de proyecto + 500 de recurrencia sin cargar.
+        { periodo: "2027-01", facturado: 0, pendienteFacturar: 1500, futuro: true, recurrenciaProyectada: 500 },
+        // Solo recurrencia sin cargar: no cae en «sin desglose».
+        { periodo: "2027-02", facturado: 0, pendienteFacturar: 700, futuro: true, recurrenciaProyectada: 700 },
+      ],
+      [{ periodo: "2027-01", modalidad: "PROYECTO" as const, monto: 1000 }],
+      [],
+      { fuente: "piso", mensual: 0 },
+    );
+    expect(l.meses[0]).toMatchObject({ porFacturar: 1500, recurrencia: 500, proyectos: 1000, sinDesglose: 0 });
+    expect(l.meses[1]).toMatchObject({ porFacturar: 700, recurrencia: 700, proyectos: 0, sinDesglose: 0 });
+  });
+});

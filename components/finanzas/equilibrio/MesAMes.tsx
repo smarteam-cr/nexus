@@ -550,7 +550,11 @@ export default function MesAMes({
                       title={e.detalle}
                       className="flex flex-col items-center gap-1 rounded-lg py-1 hover:bg-surface-hover"
                     >
-                      <span className="text-xs font-semibold text-fg">{MES_CORTO[m.mes - 1]}</span>
+                      <span className="text-xs font-semibold text-fg">
+                        {MES_CORTO[m.mes - 1]}
+                        {/* Cruzando el año (los meses seguidos, 2026-12-11) el primer mes y cada enero dicen de qué año son. */}
+                        {(i === 0 || m.mes === 1) && <span className="font-normal text-fg-muted"> {m.periodo.slice(2, 4)}</span>}
+                      </span>
                       <span className={cn("whitespace-nowrap rounded-full border px-1.5 py-px text-[11px]", CHIP[e.clave].cls)}>
                         {CHIP[e.clave].texto}
                       </span>
@@ -783,7 +787,7 @@ function TablaDelAnio({
               <tr key={m.periodo}>
                 <td className="border-t border-line px-2 py-2">
                   <button type="button" onClick={() => onAbrirMes(m.periodo)} className="font-semibold text-fg hover:text-brand">
-                    {MES_LARGO[m.mes - 1]}
+                    {MES_LARGO[m.mes - 1]} <span className="font-normal text-fg-muted">{m.periodo.slice(0, 4)}</span>
                   </button>
                 </td>
                 {[v.vendido, v.porFacturar, v.facturado, v.cobrado, v.aliados, v.ingresos].map((x, j) => (

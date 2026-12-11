@@ -19,6 +19,7 @@ import { SHELL_DEFAULT } from "@/lib/ui/page-shell";
 import PuntoDeEquilibrio from "@/components/finanzas/equilibrio/PuntoDeEquilibrio";
 import MetaDelAnio from "@/components/finanzas/MetaDelAnio";
 import { cargarMetaYPorFacturar } from "@/lib/finanzas/meta-server";
+import { reporteConRecurrenciaProyectada } from "@/lib/finanzas/recurrencia-proyectada";
 import { sinSalariosPorPersona } from "@/lib/finanzas/equilibrio-sin-salarios";
 
 export const dynamic = "force-dynamic";
@@ -36,10 +37,17 @@ export default async function FinanzasEquilibrioPage() {
   // meses entran al promedio del equilibrio.
   const todayISO = crDateParts(new Date()).dateKey;
   const anio = Number(todayISO.slice(0, 4));
-  const [completo, pagosAHubspot] = await Promise.all([loadReporteAnual(anio, todayISO), pagosGrandesAHubspot(anio)]);
+  /* El año que viene también (2026-12-11, revisión con Marco y Alex): los gráficos siguen de diciembre a enero sin
+     cortarse. Si falla, la página abre igual con el año en curso. */
+  const [completo, siguienteCompleto, pagosAHubspot] = await Promise.all([
+    loadReporteAnual(anio, todayISO),
+    loadReporteAnual(anio + 1, todayISO).catch(() => null),
+    pagosGrandesAHubspot(anio),
+  ]);
   const reporte = veSalarios ? completo : sinSalariosPorPersona(completo);
+  const siguiente = siguienteCompleto ? (veSalarios ? siguienteCompleto : sinSalariosPorPersona(siguienteCompleto)) : null;
   // La meta del año y de qué está hecha la línea de «por facturar» (iniciativa C de docs/roadmap.md): lee el reporte.
-  const meta = await cargarMetaYPorFacturar(todayISO, reporte);
+  const meta = await cargarMetaYPorFacturar(todayISO, reporteConRecurrenciaProyectada(reporte));
 
   // Quién firmó la decisión de los aliados y quién cerró cada mes (el gasto «real, confirmado por…», 2026-11-13), por
   // su nombre de pila.
@@ -56,6 +64,7 @@ export default async function FinanzasEquilibrioPage() {
     <div className={SHELL_DEFAULT}>
       <PuntoDeEquilibrio
         initialReporte={reporte}
+        initialSiguiente={siguiente}
         hoyISO={todayISO}
         etiquetasDeServicio={TIPO_SERVICIO_LABEL}
         nombres={nombres}

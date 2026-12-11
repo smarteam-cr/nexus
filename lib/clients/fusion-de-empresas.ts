@@ -190,6 +190,10 @@ export const DE_LA_CUENTA = [
   /* Lo que Nexus ordenó solo en «Lo que no cuadra» (2026-10-22): `onDelete: Cascade`; sin mudarlo, fusionar borraba la
      evidencia para deshacerlo. Sus cuotas se mudan juntas (`cobro`). */
   "ordenDelSistema",
+  /* La papelera de servicios (2026-12-11, lib/cobranza/papelera.ts): `onDelete: Cascade`; sin mudarla, fusionar borraba
+     los proyectos que se pueden restaurar. Al restaurar, el servicio vuelve a la cuenta de la FILA (la mudada), no a la
+     que dice su foto. */
+  "servicioEnPapelera",
 ] as const;
 
 /** Las relaciones con una regla propia en el script, que no cabe en las listas de arriba. */

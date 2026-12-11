@@ -10,6 +10,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Drawer, ConfirmDialog, Spinner } from "@/components/ui";
+import { useMe } from "@/hooks/useMe";
+import { MandarALaPapeleraDialog, PapeleraDeLaCuenta } from "./PapeleraDeServicios";
 import { useToast } from "@/components/ui/Toast";
 import { fetchJson, ApiError } from "@/lib/api/fetch-json";
 import type { CuentaDetailDTO, ServicioDTO } from "@/lib/cobranza";
@@ -30,6 +32,7 @@ import {
   fmtMonto,
   VIA_COBRO_LABEL,
   MODALIDAD_LABEL,
+  MODALIDAD_CORTA,
   ESTADO_SERVICIO_LABEL,
   BITACORA_TIPO_LABEL,
   INPUT_CLS,
@@ -133,6 +136,11 @@ export default function CuentaDrawer({
   const [adding, setAdding] = useState(false);
   const [generando, setGenerando] = useState<string | null>(null);
   const [servicioABorrar, setServicioABorrar] = useState<ServicioDTO | null>(null);
+  /* La papelera es de dirección (SUPER_ADMIN): la ruta lo exige; acá solo no se ofrece el botón a quien le rebotaría. */
+  const me = useMe();
+  const esSuperAdmin = me?.isSuperAdmin === true;
+  const [servicioAPapelera, setServicioAPapelera] = useState<ServicioDTO | null>(null);
+  const [versionPapelera, setVersionPapelera] = useState(0);
   const [bitTipo, setBitTipo] = useState<string>("NOTA");
   const [bitContenido, setBitContenido] = useState("");
   const [bitBusy, setBitBusy] = useState(false);
@@ -358,6 +366,7 @@ export default function CuentaDrawer({
                   }}
                   onGenerar={() => generarCobros(s.id)}
                   onEliminar={() => setServicioABorrar(s)}
+                  onPapelera={esSuperAdmin ? () => setServicioAPapelera(s) : undefined}
                   generando={generando === s.id}
                   onRefresh={() => load(false)}
                   cuenta={cuenta}
@@ -597,6 +606,10 @@ export default function CuentaDrawer({
               </div>
             </section>
 
+            {esSuperAdmin && (
+              <PapeleraDeLaCuenta cuentaId={cuenta.id} version={versionPapelera} onRestaurado={() => load(false)} />
+            )}
+
             {/* ── (d) Bitácora ── */}
             <section className="space-y-3">
               <h3 className={SECTION_TITLE_CLS}>Bitácora</h3>
@@ -706,6 +719,24 @@ export default function CuentaDrawer({
           if (servicioABorrar) await borrarServicio(servicioABorrar.id);
         }}
       />
+
+      <MandarALaPapeleraDialog
+        servicio={
+          servicioAPapelera
+            ? {
+                id: servicioAPapelera.id,
+                nombre: servicioAPapelera.descripcion || servicioAPapelera.projectName || "Servicio",
+                cobros: servicioAPapelera.cobros.length,
+              }
+            : null
+        }
+        onClose={() => setServicioAPapelera(null)}
+        onListo={async () => {
+          setServicioAPapelera(null);
+          setVersionPapelera((v) => v + 1);
+          await load(false);
+        }}
+      />
     </>
   );
 }
@@ -724,6 +755,7 @@ function ServicioCard({
   onSaved,
   onGenerar,
   onEliminar,
+  onPapelera,
   generando,
   onRefresh,
   puedeEditar,
@@ -740,6 +772,8 @@ function ServicioCard({
   onSaved: () => Promise<void>;
   onGenerar: () => void;
   onEliminar: () => void;
+  /** Solo SUPER_ADMIN: mandar el proyecto a la papelera (lib/cobranza/papelera.ts). */
+  onPapelera?: () => void;
   generando: boolean;
   onRefresh: () => void;
 }) {
@@ -759,6 +793,16 @@ function ServicioCard({
       >
         <span className="text-[10px] font-medium px-1.5 py-0.5 rounded border border-line text-fg-secondary flex-shrink-0">
           {TIPO_SERVICIO_LABEL[servicio.tipoServicio] ?? servicio.tipoServicio}
+        </span>
+        <span
+          title={MODALIDAD_LABEL[servicio.modalidad] ?? servicio.modalidad}
+          className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex-shrink-0 ${
+            servicio.modalidad === "RECURRENTE"
+              ? "text-brand bg-brand-soft border-line"
+              : "text-fg-secondary bg-surface-muted border-line"
+          }`}
+        >
+          {MODALIDAD_CORTA[servicio.modalidad] ?? servicio.modalidad}
         </span>
         <span className="text-xs text-fg font-medium truncate flex-1 min-w-0">
           {servicio.descripcion || servicio.projectName || MODALIDAD_LABEL[servicio.modalidad] || servicio.modalidad}
@@ -902,6 +946,16 @@ function ServicioCard({
                       ))}
                   </>
                 )}
+                {onPapelera && (
+                  <button
+                    type="button"
+                    onClick={onPapelera}
+                    title="Solo dirección: deja de contar en todos los números y se puede restaurar"
+                    className="ml-auto text-[11px] font-medium px-2.5 py-1 rounded-md border border-line text-destructive hover:bg-surface-hover transition-colors"
+                  >
+                    Mandar a la papelera
+                  </button>
+                )}
               </div>
 
               <CronogramaCobros
@@ -974,6 +1028,8 @@ function DesfaseDelCronograma({
           valor: q.valor,
           offsetMeses: q.offsetMeses,
           descripcion: q.descripcion ?? undefined,
+          fechaISO: q.fecha,
+          contraEntrega: q.contraEntrega,
         })),
       },
       // Igual que el servidor: la suscripción no anuncia como «sobrante» la cuota cargada más allá del horizonte.

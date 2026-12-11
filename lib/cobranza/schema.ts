@@ -107,7 +107,8 @@ export const PLAN_TEMPLATE_HELP: Record<string, string> = {
   PAREJO: "Ej.: $4.000 en 4 cuotas de $1.000, una por mes.",
   ENTRADA_Y_RESTO: "Ej.: paga $3.000 de entrada y después $500 × 4.",
   SUSCRIPCION: "El monto total se interpreta como monto mensual; el horizonte de cobros se extiende solo en cada corte.",
-  PERSONALIZADO: "Ej.: 70% de entrada por descuento y 30% al terminar la implementación (caso Actividad).",
+  PERSONALIZADO:
+    "Ej.: 70% de entrada por descuento y 30% al terminar la implementación (caso Actividad). Cada cuota puede llevar su fecha (meses salteados o varias en un mes, como 4 pagos semanales de 25%) y marcarse contra entrega: no se vence hasta que se confirme la entrega.",
 };
 export const ESTADO_COBRO_LABEL: Record<string, string> = {
   PROGRAMADO: "Programado",
@@ -275,6 +276,10 @@ const cuotaPlanSchema = z.object({
   valor: z.number().positive(),
   offsetMeses: z.number().int().min(0).max(120),
   descripcion: z.string().max(300).nullish(),
+  /** El día de la cuota en el calendario: manda sobre `offsetMeses` (meses salteados, varias en un mes). */
+  fecha: isoDateReal.nullish(),
+  /** Se paga contra entrega: no se vence por el paso del tiempo. */
+  contraEntrega: z.boolean().optional(),
 });
 
 /**
@@ -325,6 +330,17 @@ export const planPutSchema = z
  * Marcar facturado exige `numeroFactura` o `sinNumeroFacturaMotivo` (lo valida la mutación con
  * lib/cobranza/numero-factura.ts: depende de si el cobro ya tenía fecha de emisión).
  */
+/** Mandar un proyecto de cobro a la papelera (lib/cobranza/papelera.ts): siempre con el porqué. */
+export const papeleraPostSchema = z.strictObject({
+  motivo: z.string().trim().min(10, "Cuenta por qué se va (al menos 10 caracteres).").max(1000),
+});
+
+/** La entrega de un cobro contra entrega (lib/cobranza/entrega.ts). */
+export const entregaCobroSchema = z
+  .strictObject({ entregadoEn: isoDateReal.nullable(), contraEntrega: z.boolean() })
+  .partial()
+  .refine((v) => v.entregadoEn !== undefined || v.contraEntrega !== undefined, "Nada que guardar.");
+
 export const cobroPatchSchema = z
   .object({
     estado: z.enum(COBRANZA_ESTADOS_COBRO),

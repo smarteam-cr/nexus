@@ -26,8 +26,10 @@ export const EXPLICACIONES_EQUILIBRIO = {
       "HubSpot, de todos los pipelines de negocios (el de ventas, las ventas compartidas con HubSpot e Insider One), también lo que vende Customer Success. Se copia una vez por día. Cada negocio cuenta una sola vez, el mes en que se ganó: una renovación es un negocio nuevo, y lo que se cobra mes a mes de un contrato no vuelve a sumar. Un negocio sin monto cuenta como cero.",
   },
   porFacturar: {
-    queMide: "Las cuotas del mes que todavía no tienen factura. Es trabajo pendiente de facturar, no ingreso.",
-    deDondeSale: "Cobranza: las cuotas programadas de cada servicio que todavía no tienen fecha de factura.",
+    queMide:
+      "Lo que se va a facturar ese mes por lo ya vendido: las cuotas que todavía no tienen factura y, en lo recurrente, las mensualidades que el contrato ya dice aunque todavía no estén cargadas. Es trabajo pendiente de facturar, no ingreso.",
+    deDondeSale:
+      "Cobranza: las cuotas programadas de cada servicio que todavía no tienen fecha de factura, más las suscripciones activas hasta el fin de su contrato (Cobranza carga solo tres meses por delante). Lo vendido que todavía no tiene calendario de cobro no está acá: se dice abajo del gráfico.",
   },
   facturado: {
     queMide:

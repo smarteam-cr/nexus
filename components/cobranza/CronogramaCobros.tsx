@@ -102,6 +102,29 @@ export default function CronogramaCobros({
     setItems(cobros);
   }
 
+  /* Pago contra entrega (lib/cobranza/entrega.ts): marcarlo, confirmar la entrega hoy o deshacerla. */
+  async function applyEntrega(cobro: CobroDTO, cambio: { entregadoEn?: string | null; contraEntrega?: boolean }) {
+    try {
+      await fetchJson(`/api/cobranza/cobros/${cobro.id}/entrega`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cambio),
+      });
+      toast.success(
+        cambio.entregadoEn
+          ? "Entrega confirmada: desde hoy corre el cobro."
+          : cambio.contraEntrega === false
+            ? "Ya no es contra entrega: vuelve a vencerse por su fecha."
+            : cambio.contraEntrega
+              ? "Marcado contra entrega: no se vence hasta la entrega."
+              : "Entrega deshecha: vuelve a esperar la entrega.",
+      );
+      onRefresh();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "No se pudo guardar la entrega.");
+    }
+  }
+
   async function applyEstado(
     cobro: CobroDTO,
     estado: string,
@@ -207,6 +230,8 @@ export default function CronogramaCobros({
                 estado: c.estado,
                 fechaProgramadaISO: c.fechaProgramada,
                 fechaEmisionISO: c.fechaEmision,
+                contraEntrega: c.contraEntrega,
+                entregadoEnISO: c.entregadoEn,
               },
               todayISO,
               creditoDias,
@@ -228,6 +253,18 @@ export default function CronogramaCobros({
                 <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex-shrink-0 ${sem.chip}`}>
                   {sem.label}
                 </span>
+                {c.contraEntrega && (
+                  <span
+                    title={
+                      c.entregadoEn
+                        ? `Contra entrega: se entregó el ${fmtFecha(c.entregadoEn)}${c.entregaConfirmadaPor ? ` (lo confirmó ${c.entregaConfirmadaPor})` : ""}`
+                        : "Contra entrega: no se vence hasta que se confirme la entrega"
+                    }
+                    className="text-[10px] font-medium px-1.5 py-0.5 rounded border text-brand bg-brand-soft border-line flex-shrink-0"
+                  >
+                    {c.entregadoEn ? `entregado ${fmtFecha(c.entregadoEn)}` : "contra entrega"}
+                  </span>
+                )}
                 {c.origen === "CATCH_UP" && (
                   <span className="text-[10px] font-medium px-1.5 py-0.5 rounded border text-amber-600 bg-amber-500/10 border-amber-500/30 flex-shrink-0">
                     catch-up
@@ -275,6 +312,37 @@ export default function CronogramaCobros({
                 )}
                 {puedeEditar && c.estado !== "COBRADO" && (
                   <>
+                    {c.contraEntrega && !c.entregadoEn ? (
+                      <button
+                        type="button"
+                        onClick={() => applyEntrega(c, { entregadoEn: todayISO })}
+                        title="Confirmar que hoy se hizo la entrega: desde hoy corre el cobro"
+                        className="text-[11px] font-medium px-2 py-1 rounded-md border border-line text-fg-secondary hover:bg-surface-hover transition-colors flex-shrink-0"
+                      >
+                        Entregado hoy
+                      </button>
+                    ) : c.contraEntrega ? (
+                      <button
+                        type="button"
+                        onClick={() => applyEntrega(c, { entregadoEn: null })}
+                        title="Deshacer la entrega: el cobro vuelve a esperarla"
+                        className="text-[11px] font-medium px-2 py-1 rounded-md border border-line text-fg-secondary hover:bg-surface-hover transition-colors flex-shrink-0"
+                      >
+                        Deshacer entrega
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => applyEntrega(c, { contraEntrega: !c.contraEntrega })}
+                      title={
+                        c.contraEntrega
+                          ? "Quitar «contra entrega»: vuelve a vencerse por su fecha"
+                          : "Este pago se hace contra entrega: no se vence hasta que se confirme la entrega"
+                      }
+                      className="text-[11px] font-medium px-2 py-1 rounded-md border border-line text-fg-secondary hover:bg-surface-hover transition-colors flex-shrink-0"
+                    >
+                      {c.contraEntrega ? "No es contra entrega" : "Contra entrega"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setPromesaCobro(c)}
