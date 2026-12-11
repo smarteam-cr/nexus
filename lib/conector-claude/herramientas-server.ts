@@ -23,7 +23,8 @@ import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { memoriaDeLaCuenta, memoriaDelProyecto } from "@/lib/memoria";
-import { whereBelongsToClient } from "@/lib/sessions/project-sources";
+import { proyectosDeLasReunionesDe, whereBelongsToClient } from "@/lib/sessions/project-sources";
+import { quienEstuvoEnLasReunionesDe } from "@/lib/sessions/quien-estuvo-server";
 import { NO_ES_CANCELADA_SIN_TEXTO } from "@/lib/sessions/canceladas";
 import { clasesDeTextoDeLasReuniones } from "@/lib/sessions/clase-de-texto-server";
 import type { ClaseDeTexto } from "@/lib/sessions/tiene-texto";
@@ -37,6 +38,7 @@ import { proyectoNavegableWhere } from "@/lib/projects/scope";
 import { can } from "@/lib/auth/permissions/engine";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import { TAMANO_DE_PARTE, TIPO, definir, dia, idDeCuenta, laCuenta, noExiste, sinTildes } from "./base-server";
+import { ANTES_DE_LLENARLA, asistentesParaClaude, deQueTrato, finDelDia, inicioDelDia, nombresDeProyectos } from "./reuniones";
 
 export { NO_EXISTE, TAMANO_DE_PARTE, type Herramienta, type Resultado } from "./base-server";
 
@@ -145,48 +147,110 @@ export const MEMORIA_DE_LA_CUENTA = definir({
   },
 });
 
+/** Un día como lo dice Claude (en Costa Rica), que exista: «2026-02-30» no corta en silencio el 2 de marzo. */
+const diaIso = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Un día como 2026-11-30.")
+  .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d, "Ese día no existe. Un día como 2026-11-30.");
+
+const SALAS = ["con el cliente", "puertas adentro"] as const;
+
 export const REUNIONES = definir({
   nombre: "reuniones",
   titulo: "Las reuniones de una cuenta",
   descripcion:
-    "Las reuniones con una cuenta que ya ocurrieron, de la más nueva a la más vieja, de a 20: su id, título, día (en Costa Rica), si fue con el cliente o puertas adentro, quiénes estaban, qué texto dejó (transcripción, solo notas o nada) y si tiene minuta. Con el id se lee una con leer_reunion.",
+    "Las reuniones con una cuenta que ya ocurrieron, de la más nueva a la más vieja, de a 20: su id, título, día (en Costa Rica), de qué proyecto son («de la cuenta» si de ninguno; «(cerrado)» si el proyecto ya terminó), de qué trató en una línea (de sus notas o su minuta, si las tiene), si fue con el cliente o puertas adentro, quiénes estaban (de Smarteam, del cliente y otros), qué texto dejó (transcripción, solo notas o nada) y si tiene minuta. También lista los proyectos de la cuenta con su id. Se filtra por proyecto, por sala y por días (desde y hasta); sin filtros, todas. Con el id se lee una con leer_reunion. " +
+    ANTES_DE_LLENARLA,
   entrada: z.object({
     cuenta: idDeCuenta,
+    proyecto: z.string().trim().min(1).max(60).optional().describe("Solo las de ese proyecto: su id, de «proyectos» en esta misma respuesta."),
+    sala: z.enum(SALAS).optional().describe("Solo las que fueron con el cliente, o solo las de puertas adentro (sin nadie de afuera)."),
+    desde: diaIso.optional().describe("Desde ese día, incluido (en Costa Rica), por ejemplo 2026-11-01."),
+    hasta: diaIso.optional().describe("Hasta ese día, incluido (en Costa Rica)."),
     saltar: z.number().int().min(0).max(1000).optional().describe("Cuántas reuniones saltar desde la más nueva, para ver las anteriores (0, 20, 40…)."),
   }),
   async leer(ctx, e) {
     const c = await laCuenta(ctx, e.cuenta);
     if (!c) return noExiste();
+    if (e.desde && e.hasta && e.desde > e.hasta) return { ok: false, texto: "El día de «desde» va antes que el de «hasta»." };
     const saltar = e.saltar ?? 0;
     const ahora = ctx.ahora;
+    // ⛔ De qué proyecto es cada reunión, por el chokepoint (la membresía de cada proyecto de ESTA cuenta). Un proyecto de
+    // otra cuenta no existe para esta.
+    const { proyectos, porReunion } = await proyectosDeLasReunionesDe(c.id);
+    if (e.proyecto && !proyectos.some((p) => p.id === e.proyecto)) return noExiste();
+    const nombreDe = new Map(proyectos.map((p) => [p.id, p.cerrado ? `${p.nombre} (cerrado)` : p.nombre]));
+    const delProyecto = e.proyecto ? [...porReunion].filter(([, ids]) => ids.includes(e.proyecto!)).map(([id]) => id) : null;
     // ⛔ Por la regla única de pertenencia: solo las reuniones de esta cuenta, que ya ocurrieron y no son una cancelada sin
-    // texto (los mismos cortes que el chokepoint, getClientSessions).
-    const filas = await prisma.firefliesSession.findMany({
-      where: deLaCuenta(c.id, ahora),
-      // El id desempata: dos reuniones a la misma hora no se repiten ni se pierden al pasar de página.
-      orderBy: [{ date: "desc" }, { id: "desc" }],
-      skip: saltar,
-      take: TOPE_DE_REUNIONES + 1,
-      select: { id: true, title: true, date: true, participants: true, organizerEmail: true, minute: { select: { status: true } } },
-    });
-    const pagina = filas.slice(0, TOPE_DE_REUNIONES);
-    // Qué texto dejó cada una, con la regla única y sin traer los textos (los ids ya salieron de la pertenencia).
-    const clases = await clasesDeTextoDeLasReuniones(pagina.map((f) => f.id));
+    // texto (los mismos cortes que el chokepoint, getClientSessions). Los filtros solo achican ese conjunto.
+    const where = {
+      AND: [
+        deLaCuenta(c.id, ahora),
+        ...(e.desde ? [{ date: { gte: inicioDelDia(e.desde) } }] : []),
+        ...(e.hasta ? [{ date: { lt: finDelDia(e.hasta) } }] : []),
+        ...(delProyecto ? [{ id: { in: delProyecto } }] : []),
+      ],
+    };
+    // El id desempata: dos reuniones a la misma hora no se repiten ni se pierden al pasar de página.
+    const orden = [{ date: "desc" as const }, { id: "desc" as const }];
+    const ligera = { id: true, participants: true, organizerEmail: true } as const;
+    // La sala, con la misma regla que la tarjeta y «Para ti»; por eso se filtra aquí y no en la consulta.
     const dominios = await dominiosDeLaCasa();
+    const salaDe = (f: { participants: string[]; organizerEmail: string | null }) =>
+      esReunionDePuertasAdentro({ participants: f.participants, organizerEmail: f.organizerEmail }, dominios) ? SALAS[1] : SALAS[0];
+    // Sin sala, la base pagina (y cuenta); con sala, se leen todas (ligeras: id y correos) y se filtra antes de cortar.
+    let total: number;
+    let pagina: { id: string; participants: string[]; organizerEmail: string | null }[];
+    if (e.sala) {
+      const filtradas = (await prisma.firefliesSession.findMany({ where, orderBy: orden, select: ligera })).filter((f) => salaDe(f) === e.sala);
+      total = filtradas.length;
+      pagina = filtradas.slice(saltar, saltar + TOPE_DE_REUNIONES);
+    } else {
+      [total, pagina] = await Promise.all([
+        prisma.firefliesSession.count({ where }),
+        prisma.firefliesSession.findMany({ where, orderBy: orden, select: ligera, skip: saltar, take: TOPE_DE_REUNIONES }),
+      ]);
+    }
+    const ids = pagina.map((f) => f.id);
+    const [detalles, clases, quien] = await Promise.all([
+      ids.length
+        ? prisma.firefliesSession.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, title: true, date: true, summary: true, minute: { select: { status: true, summary: true } } },
+          })
+        : Promise.resolve([]),
+      // Qué texto dejó cada una, con la regla única y sin traer los textos (los ids ya salieron de la pertenencia).
+      clasesDeTextoDeLasReuniones(ids),
+      quienEstuvoEnLasReunionesDe(c.id, ids),
+    ]);
+    const detalle = new Map(detalles.map((d) => [d.id, d]));
     return {
       ok: true,
       datos: {
         cuenta: c,
-        reuniones: pagina.map((f) => ({
-          id: f.id,
-          titulo: f.title,
-          dia: dia(f.date),
-          sala: esReunionDePuertasAdentro({ participants: f.participants, organizerEmail: f.organizerEmail }, dominios) ? "puertas adentro" : "con el cliente",
-          quienes: f.participants.slice(0, 12),
-          texto: TEXTO[clases.get(f.id) ?? "nada"],
-          minuta: f.minute ? (f.minute.status === "DRAFT" ? "en borrador" : "revisada") : "sin minuta",
-        })),
-        ...(filas.length > TOPE_DE_REUNIONES ? { hayMas: true, siguienteSaltar: saltar + TOPE_DE_REUNIONES } : { hayMas: false }),
+        proyectos,
+        total,
+        reuniones: pagina.flatMap((f) => {
+          const d = detalle.get(f.id);
+          if (!d) return [];
+          const trato = deQueTrato({ titulo: d.title, summary: d.summary, minuta: d.minute?.summary });
+          const q = quien.get(f.id);
+          return [
+            {
+              id: f.id,
+              titulo: d.title,
+              dia: dia(d.date),
+              proyecto: nombresDeProyectos((porReunion.get(f.id) ?? []).map((id) => nombreDe.get(id) ?? "")) ?? "de la cuenta",
+              ...(trato ? { deQueTrato: trato } : {}),
+              sala: salaDe(f),
+              asistentes: q ? asistentesParaClaude(q) : { resumen: `${f.participants.length} invitados`, otros: f.participants.slice(0, 12) },
+              texto: TEXTO[clases.get(f.id) ?? "nada"],
+              minuta: d.minute ? (d.minute.status === "DRAFT" ? "en borrador" : "revisada") : "sin minuta",
+            },
+          ];
+        }),
+        ...(total > saltar + TOPE_DE_REUNIONES ? { hayMas: true, siguienteSaltar: saltar + TOPE_DE_REUNIONES } : { hayMas: false }),
       },
     };
   },

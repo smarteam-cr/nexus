@@ -139,7 +139,8 @@ describe("cobertura — todo el que consulta varios proyectos declara su criteri
     /* La parte que hace que el registro valga algo. Sin esto, alguien declara
        `criterio: "cartera"` y sigue filtrando a mano: la lista diría que está cubierto. */
     const marcadores: Record<Criterio, string[]> = {
-      navegable: ["proyectoNavegableWhere", "PROYECTO_NAVEGABLE_WHERE", "esProyectoNavegable"],
+      // `proyectosDelRiel` reparte el riel con `esProyectoNavegable` y `esProyectoCerradoNavegable` (lo usan la ficha y el conector).
+      navegable: ["proyectoNavegableWhere", "PROYECTO_NAVEGABLE_WHERE", "esProyectoNavegable", "proyectosDelRiel"],
       cartera: ["proyectoDeCarteraWhere", "PROYECTO_DE_CARTERA_WHERE", "esProyectoDeCartera"],
       facturable: ["proyectoFacturableWhere", "PROYECTO_FACTURABLE_WHERE", "esProyectoFacturable"],
       clasificable: [

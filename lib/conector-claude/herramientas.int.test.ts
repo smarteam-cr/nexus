@@ -19,6 +19,9 @@ import { NEGOCIOS_Y_PERSONAS, PREVENTA, TAREAS } from "./cuenta-server";
 import { HERRAMIENTAS_DEL_CONECTOR } from "./registro-server";
 import { personaDelConector } from "./persona-server";
 import { completarCuenta } from "./atajos-server";
+import { diaDeCostaRica } from "@/lib/notas/reglas";
+import { quienEstuvoEn, quienEstuvoEnLasReunionesDe } from "@/lib/sessions/quien-estuvo-server";
+import { asistentesParaClaude } from "./reuniones";
 
 const CS = pipelineByKey("customer-success").hubspotPipelineId;
 const DIA = 86_400_000;
@@ -311,6 +314,270 @@ describe("las lecturas nuevas de la fase 1, dentro de la cuenta propia", () => {
     const sinPermiso = await prisma.teamMember.update({ where: { id: cse.id }, data: { permissionOverrides: { v: 1, sections: { preventa: { read: false } } } } });
     expect(await PREVENTA.leer(contextoDeOperacion(sinPermiso), { cuenta: propia.id })).toEqual({ ok: false, texto: "Tu usuario no ve las preventas en Nexus." });
     expect(await TAREAS.leer(ctx, { cuenta: propia.id })).toMatchObject({ ok: true, datos: { cuenta: { id: propia.id } } });
+  });
+});
+
+/**
+ * La cuenta «Propia» con dos proyectos y reuniones de cada clase, y vínculos y contactos cruzados con la «Ajena» que NO se
+ * pueden colar: una reunión de la Ajena vinculada a un proyecto de la Propia, una de la Propia vinculada al proyecto de la
+ * Ajena, y un contacto de HubSpot de la Ajena con el correo de alguien que estuvo en una reunión de la Propia.
+ */
+async function conReuniones() {
+  const m = await mundo();
+  const { cse, propia, ajena } = m;
+  await prisma.sessionCategory.create({ data: { name: `Interna ${++serie}`, slug: `interna-${serie}`, kind: "internal", domains: ["smarteamcr.com"] } });
+  await prisma.client.update({ where: { id: propia.id }, data: { emailDomains: ["propia.test"] } });
+  const segundo = await prisma.project.create({
+    data: { name: "Segundo de Propia ", clientId: propia.id, status: "active", hubspotPipelineId: CS, hubspotServiceId: `hs-${++serie}`, hubspotOwnerEmail: cse.email },
+  });
+  const base = { organizerEmail: cse.email, resolvedClientId: propia.id };
+  const hace = (dias: number) => new Date(Date.now() - dias * DIA);
+  const conMinuta = await prisma.firefliesSession.create({
+    data: {
+      ...base,
+      id: `con-minuta-${++serie}`,
+      title: "Propia | ",
+      date: hace(3),
+      participants: [cse.email, "ana@propia.test", "tomas@integrador.test"],
+      minute: { create: { summary: "Se revisó la integración con el ERP. Quedó pendiente la llave de las facturas." } },
+    },
+  });
+  const conNotas = await prisma.firefliesSession.create({
+    data: {
+      ...base,
+      id: `con-notas-${++serie}`,
+      title: "Propia | Data Hub",
+      date: hace(10),
+      participants: [cse.email, "ana@propia.test"],
+      summary: { overview: "Propia | Data Hub\nInvitado    \nArchivos adjuntos \n\nResumen\nRevisión de la carga de facturas\u000b\u000bCarga\u000bSe cargaron las facturas." },
+    },
+  });
+  const interna = await prisma.firefliesSession.create({
+    data: { ...base, id: `interna-${++serie}`, title: "Propia | Preparación", date: hace(20), participants: [cse.email, `otra${serie}@smarteamcr.com`] },
+  });
+  const vinculadaAfuera = await prisma.firefliesSession.create({
+    data: { ...base, id: `vinculada-afuera-${++serie}`, title: "Propia | Otra", date: hace(4), participants: [cse.email, "ana@propia.test"] },
+  });
+  await prisma.sessionProject.createMany({
+    data: [
+      { sessionId: conMinuta.id, projectId: propia.proyecto },
+      { sessionId: conMinuta.id, projectId: segundo.id },
+      { sessionId: conNotas.id, projectId: propia.proyecto },
+      // ⛔ Cruzados: la reunión de la Ajena en un proyecto de la Propia, y una de la Propia en el proyecto de la Ajena.
+      { sessionId: ajena.reunion, projectId: propia.proyecto },
+      { sessionId: vinculadaAfuera.id, projectId: ajena.proyecto },
+    ],
+  });
+  await prisma.contactoDeHubspot.createMany({
+    data: [
+      { clientId: propia.id, hubspotId: `c-${++serie}`, nombre: "Ana Propia", email: "ana@propia.test", cargo: "Gerente" },
+      // ⛔ El mismo correo de alguien que estuvo en una reunión de la Propia, como contacto de la Ajena: su nombre no se usa.
+      { clientId: ajena.id, hubspotId: `c-${++serie}`, nombre: "Nombre de la Ajena", email: "tomas@integrador.test" },
+    ],
+  });
+  return { ...m, segundo: segundo.id, conMinuta: conMinuta.id, conNotas: conNotas.id, interna: interna.id, vinculadaAfuera: vinculadaAfuera.id, hace };
+}
+
+type ReunionParaClaude = { id: string; proyecto: string; deQueTrato?: string; sala: string; asistentes: Record<string, unknown> };
+const idsDe = (r: Awaited<ReturnType<typeof REUNIONES.leer>>) => (r.ok ? (r.datos.reuniones as ReunionParaClaude[]).map((x) => x.id) : r.texto);
+
+describe("reuniones: de qué proyecto es, de qué trató, quién es quién y los filtros (10 dic)", () => {
+  it("⛔ cada reunión dice su proyecto (o «de la cuenta») sin traer nada de otra cuenta", async () => {
+    const w = await conReuniones();
+    const r = await REUNIONES.leer(w.ctx, { cuenta: w.propia.id });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.datos.proyectos).toEqual([
+      { id: w.segundo, nombre: "Segundo de Propia" },
+      { id: w.propia.proyecto, nombre: "Proyecto de Propia" },
+    ]);
+    expect(r.datos.total).toBe(5);
+    const porId = new Map((r.datos.reuniones as ReunionParaClaude[]).map((x) => [x.id, x]));
+    expect([...porId.keys()]).toEqual([w.propia.reunion, w.conMinuta, w.vinculadaAfuera, w.conNotas, w.interna]);
+    expect(porId.get(w.conMinuta)?.proyecto).toBe("Segundo de Propia y Proyecto de Propia");
+    expect(porId.get(w.conNotas)?.proyecto).toBe("Proyecto de Propia");
+    expect(porId.get(w.interna)?.proyecto).toBe("de la cuenta");
+    // ⛔ Vinculada al proyecto de la Ajena: para la Propia es «de la cuenta», nunca el nombre del proyecto ajeno.
+    expect(porId.get(w.vinculadaAfuera)?.proyecto).toBe("de la cuenta");
+    // ⛔ Nada de la Ajena: ni su reunión vinculada a un proyecto de la Propia, ni su proyecto, ni su contacto.
+    expect(JSON.stringify(r.datos)).not.toContain("Ajena");
+    expect(JSON.stringify(r.datos)).not.toContain(w.ajena.reunion);
+  });
+
+  it("de qué trató, de lo guardado; y quién es quién, con los dominios y los contactos de ESTA cuenta", async () => {
+    const w = await conReuniones();
+    const r = await REUNIONES.leer(w.ctx, { cuenta: w.propia.id });
+    if (!r.ok) throw new Error(r.texto);
+    const porId = new Map((r.datos.reuniones as ReunionParaClaude[]).map((x) => [x.id, x]));
+    expect(porId.get(w.conMinuta)?.deQueTrato).toBe("Se revisó la integración con el ERP.");
+    expect(porId.get(w.conNotas)?.deQueTrato).toBe("Revisión de la carga de facturas");
+    // Sin minuta ni notas, no va (no se llama a la IA para inventarlo).
+    expect(porId.get(w.interna)).not.toHaveProperty("deQueTrato");
+    expect(porId.get(w.conMinuta)?.asistentes).toEqual({
+      resumen: "3 invitados · 1 del cliente",
+      smarteam: ["CSE de prueba"],
+      cliente: ["Ana Propia (Gerente)"],
+      otros: ["tomas@integrador.test"],
+    });
+    expect(porId.get(w.interna)).toMatchObject({ sala: "puertas adentro", asistentes: { smarteam: ["CSE de prueba", expect.stringContaining("@smarteamcr.com")] } });
+    expect(porId.get(w.conMinuta)?.sala).toBe("con el cliente");
+  });
+
+  it("filtra por proyecto, por sala y por días; un proyecto de otra cuenta no existe", async () => {
+    const w = await conReuniones();
+    const leer = (filtros: Record<string, unknown>) => REUNIONES.leer(w.ctx, { cuenta: w.propia.id, ...filtros });
+    // ⛔ La reunión de la Ajena vinculada a este proyecto no entra.
+    expect(idsDe(await leer({ proyecto: w.propia.proyecto }))).toEqual([w.conMinuta, w.conNotas]);
+    expect(idsDe(await leer({ proyecto: w.segundo }))).toEqual([w.conMinuta]);
+    expect(await leer({ proyecto: w.ajena.proyecto })).toEqual(noExiste);
+    expect(idsDe(await leer({ sala: "puertas adentro" }))).toEqual([w.interna]);
+    expect(idsDe(await leer({ sala: "con el cliente" }))).toEqual([w.propia.reunion, w.conMinuta, w.vinculadaAfuera, w.conNotas]);
+    const desde = diaDeCostaRica(w.hace(4));
+    const hasta = diaDeCostaRica(w.hace(3));
+    const enRango = await leer({ desde, hasta });
+    expect(idsDe(enRango)).toEqual([w.conMinuta, w.vinculadaAfuera]);
+    expect(enRango.ok && enRango.datos.total).toBe(2);
+    expect(await leer({ desde: hasta, hasta: desde })).toMatchObject({ ok: false });
+  });
+
+  it("su descripción le pide a Claude preguntar qué reuniones usar antes de llenar una plantilla", () => {
+    expect(REUNIONES.descripcion).toContain("¿Uso estas o eliges otras?");
+  });
+
+  it("una reunión de un proyecto que terminó dice su proyecto con «(cerrado)», y se puede filtrar por él (revisión del 10 dic)", async () => {
+    const w = await conReuniones();
+    const cerrado = await prisma.project.create({
+      data: {
+        name: "Venta vieja",
+        clientId: w.propia.id,
+        status: "inactive",
+        hubspotPipelineId: CS,
+        hubspotPipelineStageId: pipelineByKey("customer-success").closedStageIds[0],
+        hubspotServiceId: `hs-${++serie}`,
+        hubspotOwnerEmail: w.cse.email,
+        createdAt: w.hace(400),
+      },
+    });
+    const vieja = await prisma.firefliesSession.create({
+      data: { id: `vieja-${++serie}`, title: "Propia | Kickoff viejo", date: w.hace(300), participants: [w.cse.email, "ana@propia.test"], organizerEmail: w.cse.email, resolvedClientId: w.propia.id },
+    });
+    await prisma.sessionProject.create({ data: { sessionId: vieja.id, projectId: cerrado.id } });
+    const r = await REUNIONES.leer(w.ctx, { cuenta: w.propia.id });
+    if (!r.ok) throw new Error(r.texto);
+    expect((r.datos.proyectos as unknown[]).at(-1)).toEqual({ id: cerrado.id, nombre: "Venta vieja", cerrado: true });
+    expect((r.datos.reuniones as ReunionParaClaude[]).find((x) => x.id === vieja.id)?.proyecto).toBe("Venta vieja (cerrado)");
+    expect(idsDe(await REUNIONES.leer(w.ctx, { cuenta: w.propia.id, proyecto: cerrado.id }))).toEqual([vieja.id]);
+  });
+
+  it("⛔ los proyectos que la ficha no muestra no salen: el contenedor, uno apagado que no terminó y uno sin sincronizar", async () => {
+    const w = await conReuniones();
+    await prisma.client.update({ where: { id: w.propia.id }, data: { hubspotCompanyId: `co-${++serie}` } });
+    const base = { clientId: w.propia.id, hubspotOwnerEmail: w.cse.email };
+    const contenedor = await prisma.project.create({ data: { ...base, name: "Información del cliente", status: "active", serviceType: "__strategy__" } });
+    const fantasma = await prisma.project.create({
+      data: { ...base, name: "Fantasma", status: "inactive", hubspotPipelineId: CS, hubspotPipelineStageId: "etapa-abierta", hubspotServiceId: `hs-${++serie}` },
+    });
+    const sinSincronizar = await prisma.project.create({ data: { ...base, name: "Proyecto 123", status: "active", hubspotPipelineId: CS } });
+    const reunionDe: Record<string, string> = {};
+    for (const p of [contenedor, fantasma, sinSincronizar]) {
+      const s = await prisma.firefliesSession.create({
+        data: { id: `de-${p.id}`, title: `Propia | ${p.name}`, date: w.hace(7), participants: [w.cse.email, "ana@propia.test"], organizerEmail: w.cse.email, resolvedClientId: w.propia.id },
+      });
+      await prisma.sessionProject.create({ data: { sessionId: s.id, projectId: p.id } });
+      reunionDe[p.id] = s.id;
+    }
+    const r = await REUNIONES.leer(w.ctx, { cuenta: w.propia.id });
+    if (!r.ok) throw new Error(r.texto);
+    expect((r.datos.proyectos as { id: string }[]).map((p) => p.id)).toEqual([w.segundo, w.propia.proyecto]);
+    const porId = new Map((r.datos.reuniones as ReunionParaClaude[]).map((x) => [x.id, x]));
+    for (const p of [contenedor, fantasma, sinSincronizar]) {
+      expect(porId.get(reunionDe[p.id])?.proyecto).toBe("de la cuenta");
+      expect(await REUNIONES.leer(w.ctx, { cuenta: w.propia.id, proyecto: p.id })).toEqual(noExiste);
+    }
+  });
+
+  it("⛔ cada reunión dice SU asistencia de Meet, igual que la ficha de la reunión", async () => {
+    const w = await conReuniones();
+    const base = { organizerEmail: w.cse.email, resolvedClientId: w.propia.id, estadoDeConferencia: "OCURRIO" as const };
+    const entro = await prisma.firefliesSession.create({ data: { ...base, id: `entro-${++serie}`, title: "Propia | Entró", date: w.hace(5), participants: [w.cse.email, "ana@propia.test"] } });
+    const noEntro = await prisma.firefliesSession.create({ data: { ...base, id: `no-entro-${++serie}`, title: "Propia | No entró", date: w.hace(6), participants: [w.cse.email, "ana@propia.test"] } });
+    const fila = (sessionId: string, correo: string, adentro: boolean) => ({
+      sessionId,
+      correo,
+      esDelEquipo: correo === w.cse.email,
+      respuesta: "ACEPTO" as const,
+      entro: adentro ? w.hace(5) : null,
+      minutos: adentro ? 30 : null,
+    });
+    await prisma.participanteDeReunion.createMany({
+      data: [fila(entro.id, w.cse.email, true), fila(entro.id, "ana@propia.test", true), fila(noEntro.id, w.cse.email, true), fila(noEntro.id, "ana@propia.test", false)],
+    });
+    const r = await REUNIONES.leer(w.ctx, { cuenta: w.propia.id });
+    if (!r.ok) throw new Error(r.texto);
+    const porId = new Map((r.datos.reuniones as ReunionParaClaude[]).map((x) => [x.id, x]));
+    expect(porId.get(entro.id)?.asistentes).toMatchObject({ cliente: ["Ana Propia (Gerente)"] });
+    expect(porId.get(noEntro.id)?.asistentes).toMatchObject({ cliente: ["Ana Propia (Gerente), no entró"] });
+    for (const id of [entro.id, noEntro.id, w.conMinuta, w.interna]) {
+      const ficha = await quienEstuvoEn(id);
+      expect(porId.get(id)?.asistentes).toEqual(asistentesParaClaude(ficha!));
+    }
+  });
+
+  it("⛔ sin dominio registrado, una reunión no toma los contactos de otra de la misma página", async () => {
+    const { ctx, cse, propia } = await mundo();
+    await prisma.contactoDeHubspot.create({ data: { clientId: propia.id, hubspotId: `c-${++serie}`, nombre: "Ana Propia", email: "ana@propia.test" } });
+    const base = { organizerEmail: cse.email, resolvedClientId: propia.id };
+    const conContacto = await prisma.firefliesSession.create({ data: { ...base, id: `con-contacto-${++serie}`, title: "Propia | A", date: new Date(Date.now() - 3 * DIA), participants: [cse.email, "ana@propia.test"] } });
+    const sinContacto = await prisma.firefliesSession.create({ data: { ...base, id: `sin-contacto-${++serie}`, title: "Propia | B", date: new Date(Date.now() - 4 * DIA), participants: [cse.email, "pedro@propia.test"] } });
+    const r = await REUNIONES.leer(ctx, { cuenta: propia.id });
+    if (!r.ok) throw new Error(r.texto);
+    const porId = new Map((r.datos.reuniones as ReunionParaClaude[]).map((x) => [x.id, x]));
+    expect(String(porId.get(sinContacto.id)?.asistentes.resumen)).not.toContain("nadie del cliente");
+    for (const id of [conContacto.id, sinContacto.id]) expect(porId.get(id)?.asistentes).toEqual(asistentesParaClaude((await quienEstuvoEn(id))!));
+  });
+
+  it("⛔ «Quién estuvo» por página no responde por una reunión de otra cuenta, aunque se la pidan", async () => {
+    const { propia, ajena } = await mundo();
+    const mapa = await quienEstuvoEnLasReunionesDe(propia.id, [propia.reunion, ajena.reunion]);
+    expect([...mapa.keys()]).toEqual([propia.reunion]);
+  });
+
+  it("pagina de a 20 con la sala filtrada antes de cortar: ninguna se repite ni se pierde, y el total cuadra", async () => {
+    const w = await conReuniones();
+    const nuevas: { id: string; interna: boolean }[] = [];
+    for (let i = 0; i < 25; i++) {
+      const interna = i % 5 === 0;
+      const s = await prisma.firefliesSession.create({
+        data: {
+          id: `serie-${++serie}`,
+          title: `Propia | Semanal ${i}`,
+          date: w.hace(30 + i),
+          participants: [w.cse.email, interna ? `otra${serie}@smarteamcr.com` : "ana@propia.test"],
+          organizerEmail: w.cse.email,
+          resolvedClientId: w.propia.id,
+        },
+      });
+      nuevas.push({ id: s.id, interna });
+    }
+    const leer = (filtros: Record<string, unknown>) => REUNIONES.leer(w.ctx, { cuenta: w.propia.id, ...filtros });
+    // Con el cliente: las 4 de conReuniones y las 20 de la serie que no son internas.
+    const conCliente = [w.propia.reunion, w.conMinuta, w.vinculadaAfuera, w.conNotas, ...nuevas.filter((n) => !n.interna).map((n) => n.id)];
+    const p1 = await leer({ sala: "con el cliente" });
+    const p2 = await leer({ sala: "con el cliente", saltar: 20 });
+    expect(p1).toMatchObject({ ok: true, datos: { total: 24, hayMas: true, siguienteSaltar: 20 } });
+    expect(p2).toMatchObject({ ok: true, datos: { total: 24, hayMas: false } });
+    expect([...(idsDe(p1) as string[]), ...(idsDe(p2) as string[])]).toEqual(conCliente);
+    // Sin sala, la base pagina: 30 en total.
+    const t1 = await leer({});
+    const t2 = await leer({ saltar: 20 });
+    expect(t1).toMatchObject({ ok: true, datos: { total: 30, hayMas: true } });
+    expect(new Set([...(idsDe(t1) as string[]), ...(idsDe(t2) as string[])]).size).toBe(30);
+  });
+
+  it("un día que no existe no se acepta (Claude lo puede corregir)", () => {
+    expect(REUNIONES.entrada.safeParse({ cuenta: "x", desde: "2026-02-30" }).success).toBe(false);
+    expect(REUNIONES.entrada.safeParse({ cuenta: "x", hasta: "2026-13-01" }).success).toBe(false);
+    expect(REUNIONES.entrada.safeParse({ cuenta: "x", desde: "2026-02-28", hasta: "2026-12-31" }).success).toBe(true);
   });
 });
 

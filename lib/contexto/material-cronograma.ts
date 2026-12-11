@@ -376,6 +376,38 @@ export function ordenarNotasDeGemini(overview: string, title: string): NotasDeGe
   };
 }
 
+/** Lo que Gemini pone en «Resumen» cuando no resumió nada (medido el 10 dic en las últimas 200 reuniones): no es un titular. */
+const SIN_RESUMEN_DE_GEMINI = /^no se gener[oó] ning[uú]n resumen/i;
+
+/**
+ * DE QUÉ TRATÓ UNA REUNIÓN, en las notas de Gemini: el titular, la primera línea con texto después de «Resumen» (lo que
+ * va antes de un tabulador vertical, `\u000b`, con que Gemini separa el titular de sus subtemas). En el formato «Notas
+ * rápidas» no hay «Resumen» y el titular es la primera línea después del título. Con los MISMOS íconos, relleno y
+ * encabezados que `ordenarNotasDeGemini`: cuando Google cambie el formato, se arregla en un solo lugar. Lo usa el conector
+ * de Claude (lib/conector-claude/reuniones.ts, 2026-12-10). null si no lo encuentra (Fireflies u otro formato) o si
+ * después de «Resumen» viene otro encabezado: no se adivina.
+ */
+export function titularDeLasNotasDeGemini(overview: string, title: string): string | null {
+  const lineas = overview
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((l) => l.replace(ICONOS, "").trim());
+  let i = lineas.findIndex((l) => ENCABEZADOS_DE_GEMINI[normalizarLinea(l)] === "resumen");
+  if (i < 0) {
+    const t = normalizarLinea(title);
+    i = t ? lineas.findIndex((l) => normalizarLinea(l) === t) : -1;
+  }
+  if (i < 0) return null;
+  for (const l of lineas.slice(i + 1)) {
+    const titular = l.split("\u000b")[0].trim();
+    if (!titular) continue;
+    if (titular.length <= LARGO_MAXIMO_DEL_RELLENO && RELLENO_DE_GEMINI.some((re) => re.test(titular))) continue;
+    if (ENCABEZADOS_DE_GEMINI[normalizarLinea(titular)] || SIN_RESUMEN_DE_GEMINI.test(titular)) return null;
+    return titular;
+  }
+  return null;
+}
+
 /** El rótulo del overview que no trae secciones propias, cuando otro bloque va antes que él. */
 const ROTULO_DEL_OVERVIEW = "Resumen";
 /** ¿El texto ya arranca con un rótulo `**…:**` (una sección de Gemini)? */

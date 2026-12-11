@@ -9,7 +9,7 @@ import UnidadesDeNegocio from "@/components/clients/UnidadesDeNegocio";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { ensureStrategyProject } from "@/lib/canvas/strategy-project";
-import { esProyectoCerradoNavegable, esProyectoNavegable } from "@/lib/projects/scope";
+import { proyectosDelRiel } from "@/lib/projects/scope";
 import { personaDelProyecto } from "@/lib/cuentas/encargado";
 import { nombresDelEquipo } from "@/lib/cuentas/encargado-server";
 import WorkspaceClient, { type SeededCanvas } from "./WorkspaceClient";
@@ -191,8 +191,9 @@ export default async function ClientPage({
     hubspotCompanyId: empresa.hubspotCompanyId,
     tieneHubspotAccount: !!hubspotAccount,
   };
-  const navegables = projects
-    .filter((p) => esProyectoNavegable(p, paraFiltro))
+  // Los del riel, por la misma función que el conector de Claude (lib/projects/scope.ts › proyectosDelRiel).
+  const delRiel = proyectosDelRiel(projects, paraFiltro);
+  const navegables = delRiel.activos
     // El borrador vacío que espera sus tareas no es una propuesta que revisar (revisión de E2a).
     .map(({ timeline, ...p }) => ({
       fila: { ...p, encargado: personaDelProyecto(p, equipo), timelineProposalPending: hayPropuestaParaRevisar(timeline?.pendingProposal ?? null) },
@@ -215,8 +216,7 @@ export default async function ClientPage({
   /* Los que TERMINARON en HubSpot (2026-11-06, Spectrum): van al riel, en «Cerrados», para volver a sus documentos.
      Aparte de `visibleProjects` a propósito: la pestaña inicial, «Esta cuenta tiene otro proyecto», Notas y Tareas
      siguen mirando solo los activos. Sin propuesta de cronograma que avisar: el proyecto ya terminó. */
-  const closedProjects = projects
-    .filter((p) => esProyectoCerradoNavegable(p, paraFiltro))
+  const closedProjects = delRiel.cerrados
     .map((p) => {
       const { timeline, ...fila } = p; // la propuesta guardada no viaja al navegador
       void timeline;
