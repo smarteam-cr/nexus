@@ -74,8 +74,13 @@ describe("⭐ el encargado se ve con su foto (2026-10-30)", () => {
 
   it("⛔ el riel no filtra por quién mira: Customer Success ve los proyectos de Desarrollo", () => {
     const pagina = texto("app/(shell)/clients/[id]/page.tsx");
-    expect(pagina).toContain(".filter((p) => esProyectoNavegable(p, paraFiltro))");
+    // El riel sale de `proyectosDelRiel` (la misma función que usa el conector de Claude, 10 dic), que filtra solo por el criterio.
+    expect(pagina).toContain("proyectosDelRiel(projects, paraFiltro)");
     expect(pagina).not.toMatch(/esProyectoDePipelineCS|esPipelineIdDeCs/);
+    const scope = texto("lib/projects/scope.ts");
+    const delRiel = scope.slice(scope.indexOf("export function proyectosDelRiel"), scope.indexOf("export const esProyectoDeCartera"));
+    expect(delRiel).toContain("proyectos.filter((p) => esProyectoNavegable(p, c))");
+    expect(delRiel).not.toMatch(/esProyectoDePipelineCS|esPipelineIdDeCs/);
   });
 });
 

@@ -402,7 +402,8 @@ export interface CierreGuardado {
  * etapa y el estado guardados. Eso deja afuera lo que también es `inactive` y no terminó —el fantasma, el fusionado,
  * el dado de baja—, porque su fila guarda la etapa de cuando estaba abierto (el espejo solo guarda la etapa del
  * cierre desde esta fecha, lib/hubspot/sync-projects.ts), y lo que no tiene pipeline, como el «Proyecto principal»
- * viejo. Solo en memoria a propósito: lo usa una pantalla, y un `where` invitaría a sumarlo a una lista que cuenta.
+ * viejo. Solo en memoria a propósito: lo usan el riel de la ficha y el conector de Claude (por `proyectosDelRiel`, abajo),
+ * y un `where` invitaría a sumarlo a una lista que cuenta.
  */
 export const esProyectoCerradoNavegable = (
   p: ProyectoParaFiltro & CierreGuardado,
@@ -413,6 +414,20 @@ export const esProyectoCerradoNavegable = (
   NAVEGABLE.every((k) => k === ACTIVO || k.cumple(p, c)) &&
   decidirCierre({ hubspotPipelineId: p.hubspotPipelineId, stageId: p.hubspotPipelineStageId, rawStatus: p.hubspotStatus }) ===
     "cerrado";
+
+/**
+ * LOS PROYECTOS DEL RIEL DE LA FICHA, repartidos: los activos (`esProyectoNavegable`) y los que terminaron en HubSpot
+ * (`esProyectoCerradoNavegable`, el grupo «Cerrados»), en el orden en que llegaron. Una sola función para la ficha del
+ * cliente (app/(shell)/clients/[id]/page.tsx) y para el conector de Claude (lib/sessions/project-sources.ts ›
+ * proyectosDeLasReunionesDe, que le dice a Claude de qué proyecto es cada reunión): si cambia qué proyectos muestra el
+ * riel, Claude ve los mismos (segunda revisión del 10 dic).
+ */
+export function proyectosDelRiel<T extends ProyectoParaFiltro & CierreGuardado>(proyectos: readonly T[], c: ClienteParaFiltro): { activos: T[]; cerrados: T[] } {
+  return {
+    activos: proyectos.filter((p) => esProyectoNavegable(p, c)),
+    cerrados: proyectos.filter((p) => esProyectoCerradoNavegable(p, c)),
+  };
+}
 
 export const esProyectoDeCartera = (p: ProyectoParaFiltro, c: ClienteParaFiltro): boolean =>
   DE_CARTERA.every((k) => k.cumple(p, c));

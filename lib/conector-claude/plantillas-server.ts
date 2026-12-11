@@ -15,6 +15,7 @@ import { listarPlantillasHtml, versionVigente } from "@/lib/plantillas/plantilla
 import { sinTildes } from "@/lib/plantillas/estructura";
 import { conElKit } from "@/lib/plantillas/aislado";
 import { COMO_USAR_EL_KIT } from "@/lib/plantillas/kit";
+import { ANTES_DE_LLENARLA } from "./reuniones";
 
 /**
  * Lo que Claude lee ANTES de llamar a leer_plantilla (en `plantillas` y en la descripción de leer_plantilla): sin una cuenta
@@ -36,7 +37,7 @@ async function plantillasHtml() {
       // El tipo de documento del motor del que es (el mismo `idDelTipo` de las plantillas del motor).
       idDelTipo: p.tipoArtefacto,
       version: p.vigente!.numero,
-      comoSeUsa: `${ANTES_DE_TRAERLA} Tráela con leer_plantilla (plantilla: "${p.slug}"); para un cliente, llénala y súbela a su proyecto con subir_documento.`,
+      comoSeUsa: `${ANTES_DE_TRAERLA} Tráela con leer_plantilla (plantilla: "${p.slug}"). ${ANTES_DE_LLENARLA} Llénala y súbela a su proyecto con subir_documento.`,
     }));
 }
 
@@ -118,7 +119,7 @@ export const PLANTILLAS = definir({
     if (!e.nombre) return { ok: true, datos: { ...conHtml, tipos, nota: "Pide una con su nombre para ver sus secciones." } };
     const htmlPedidas = html.filter((p) => pideLaHtml(e.nombre!, p));
     if (htmlPedidas.length) {
-      return { ok: true, datos: { buscado: e.nombre, plantillasHtml: htmlPedidas, nota: `Es una plantilla HTML de Nexus: tráela con leer_plantilla. ${ANTES_DE_TRAERLA}` } };
+      return { ok: true, datos: { buscado: e.nombre, plantillasHtml: htmlPedidas, nota: `Es una plantilla HTML de Nexus: tráela con leer_plantilla. ${ANTES_DE_TRAERLA} ${ANTES_DE_LLENARLA}` } };
     }
     const halladas = buscarPlantillas(e.nombre).slice(0, PARECIDAS);
     if (!halladas.length) return { ok: true, datos: { buscado: e.nombre, plantillas: [], nota: "No hay una plantilla con ese nombre. Estas son las que hay.", ...conHtml, tipos } };
@@ -148,7 +149,7 @@ export const PLANTILLAS = definir({
     // Con una HTML, lo del motor va como la otra forma, nombrada como tal: «esta plantilla no se genera desde Claude» pegado
     // a la HTML se leía como que el documento no se arma aquí (revisión del 9 dic).
     const comoSeCrea = htmlDelTipo.length
-      ? `Para armarlo aquí, en Claude, usa la plantilla HTML «${htmlDelTipo[0].nombre}»: ${traela(htmlDelTipo[0])}. ${ANTES_DE_TRAERLA} La lista «plantillas» es la del motor de Nexus, y su idDeLaPlantilla no sirve en leer_plantilla. Si la persona prefiere que lo arme el motor de Nexus con «${plantillas[0].plantilla}», ${dondeSeCrea(halladas[0].tipo, halladas[0].plantilla)}.`
+      ? `Para armarlo aquí, en Claude, usa la plantilla HTML «${htmlDelTipo[0].nombre}»: ${traela(htmlDelTipo[0])}. ${ANTES_DE_TRAERLA} ${ANTES_DE_LLENARLA} La lista «plantillas» es la del motor de Nexus, y su idDeLaPlantilla no sirve en leer_plantilla. Si la persona prefiere que lo arme el motor de Nexus con «${plantillas[0].plantilla}», ${dondeSeCrea(halladas[0].tipo, halladas[0].plantilla)}.`
       : enNexus;
     const nota = "Las secciones van solo en la más parecida: para ver las de otra, pídela por su nombre.";
     return { ok: true, datos: { buscado: e.nombre, ...(htmlDelTipo.length ? { plantillasHtml: htmlDelTipo } : {}), plantillas, comoSeCrea, nota } };
@@ -161,7 +162,9 @@ export const LEER_PLANTILLA = definir({
   descripcion:
     "La versión vigente de una plantilla HTML de Nexus (las que lista `plantillas` en plantillasHtml; el idDeLaPlantilla de las plantillas del motor no sirve aquí), para armar el documento aquí: el HTML (en partes de 20.000 caracteres; pide la siguiente con `parte`; trae al final el script del kit de Nexus, que va tal cual), las instrucciones para llenarla, sus secciones y los datos que no pueden faltar. " +
     ANTES_DE_TRAERLA +
-    " Para un cliente, llénala con el contexto de la cuenta (memoria_de_la_cuenta, reuniones, leer_reunion), ajústala con libertad y súbela al proyecto con subir_documento. Lo que está entre [[ ]] es un hueco por llenar. Conserva los atributos data-seccion y data-obligatorio: con ellos Nexus reconoce las secciones al comparar. No lee datos de ninguna cuenta.",
+    " " +
+    ANTES_DE_LLENARLA +
+    " Para un cliente, llénala con el contexto de la cuenta (memoria_de_la_cuenta, las reuniones elegidas con leer_reunion), ajústala con libertad y súbela al proyecto con subir_documento, con las reuniones que usaste. Lo que está entre [[ ]] es un hueco por llenar. Conserva los atributos data-seccion y data-obligatorio: con ellos Nexus reconoce las secciones al comparar. No lee datos de ninguna cuenta.",
   entrada: z.object({
     plantilla: z.string().trim().min(2).max(80).describe("La plantilla, como la da `plantillas` (por ejemplo «diseno-de-integracion»)."),
     parte: z.number().int().min(1).optional().describe("La parte del HTML (la primera si no se dice)."),
@@ -184,6 +187,8 @@ export const LEER_PLANTILLA = definir({
         version: v.version.numero,
         ...(primera
           ? {
+              // Antes de las instrucciones de la plantilla: qué reuniones usar lo decide la persona (Elías, 10 dic).
+              antesDeLlenarla: ANTES_DE_LLENARLA,
               instrucciones: v.version.instrucciones,
               secciones: v.estructura.secciones.filter((s) => s.clave).map((s) => ({ seccion: s.clave, nombre: s.nombre ?? s.titulo, vista: s.nivel === 1 })),
               datosQueNoPuedenFaltar: v.estructura.obligatorios.map((o) => ({ dato: o.clave, nombre: o.nombre })),

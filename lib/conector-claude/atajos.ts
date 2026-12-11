@@ -7,8 +7,8 @@
  * juntos, como una lista. Piden la cuenta (su nombre o parte) y, si quiere, qué más pide la persona.
  *
  * El atajo no lee nada de Nexus: arma el pedido. Lo demás lo hace el Claude de la persona con las herramientas, como si lo
- * hubiera escrito: trae la plantilla con `leer_plantilla`, sigue sus instrucciones (ahí dice cómo juntar las reuniones
- * de la cuenta) y no sube nada hasta que la persona lo diga.
+ * hubiera escrito: trae la plantilla con `leer_plantilla`, sigue sus instrucciones, propone las reuniones de la cuenta y
+ * pregunta cuáles usar (10 dic: la persona decide el contexto), y no sube nada hasta que la persona lo diga.
  */
 
 /** Lo que el atajo necesita de una plantilla HTML activa. */
@@ -36,9 +36,10 @@ export function mensajeDelAtajo(p: Pick<PlantillaDelAtajo, "slug" | "nombre">, a
   return [
     `Arma «${p.nombre}» con la plantilla de Nexus para la cuenta «${cuenta}».`,
     "",
-    `1. Trae la plantilla con leer_plantilla (plantilla: "${p.slug}") y sigue sus instrucciones: ahí dice cómo ubicar la cuenta y su proyecto y cómo juntar tú mismo las reuniones y lo que Nexus sabe de ella.`,
+    `1. Trae la plantilla con leer_plantilla (plantilla: "${p.slug}") y sigue sus instrucciones: ahí dice cómo ubicar la cuenta y su proyecto y qué buscar en sus reuniones y en lo que Nexus sabe de ella.`,
     `2. Ubica la cuenta con buscar_cuenta («${cuenta}»). Si hay más de una parecida, pregúntame cuál antes de seguir.`,
-    "3. Muéstrame el documento y no lo subas a Nexus hasta que yo te lo diga. Cuando lo subas con subir_documento, pasa en reuniones los ids de las reuniones que usaste.",
+    "3. Antes de armarlo, muéstrame las reuniones candidatas (con la herramienta reuniones): por proyecto o por serie, las del cliente aparte de las de puertas adentro, con su fecha y de qué trató, y marca cuáles propones usar. Pregúntame «¿Uso estas o eliges otras?», salvo que ya te haya dicho cuáles.",
+    "4. Muéstrame el documento y no lo subas a Nexus hasta que yo te lo diga. Cuando lo subas con subir_documento, pasa en reuniones los ids de las reuniones que usaste.",
     ...(extra ? ["", `Además: ${extra}`] : []),
   ].join("\n");
 }

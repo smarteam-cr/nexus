@@ -24,6 +24,15 @@ describe("el atajo de una plantilla", () => {
     expect(m).not.toContain("Además:");
   });
 
+  it("antes de armarlo, muestra las reuniones candidatas y pregunta cuáles usar, salvo que la persona ya lo haya dicho (10 dic)", () => {
+    const m = mensajeDelAtajo(DISENO, { cuenta: "Cemaco" });
+    expect(m).toContain("Antes de armarlo, muéstrame las reuniones candidatas");
+    expect(m).toContain("las del cliente aparte de las de puertas adentro");
+    expect(m).toContain("Pregúntame «¿Uso estas o eliges otras?», salvo que ya te haya dicho cuáles.");
+    // Ya no las junta solo.
+    expect(m).not.toContain("juntar tú mismo");
+  });
+
   it("suma lo que pide la persona, y la cuenta no rompe las comillas del pedido", () => {
     const m = mensajeDelAtajo(DISENO, { cuenta: "«kölbi»", instrucciones: "  Solo la parte del ERP. " });
     expect(m).toContain("para la cuenta «kölbi».");

@@ -323,6 +323,12 @@ const CENSO: Record<string, { clase: Clase; motivo: string; indirecto?: true }> 
   },
 
   // ── plomería ─────────────────────────────────────────────────────────────────
+  "lib/sessions/quien-estuvo-server.ts": {
+    clase: "plomeria",
+    motivo:
+      "«Quién estuvo» de reuniones YA elegidas por quien llama (una por id, o la página del conector, que salió por " +
+      "whereBelongsToClient con su corte de fecha): lee sus participantes para decir el lado de cada uno. No elige reuniones.",
+  },
   "lib/cs/watchdog.ts": {
     clase: "plomeria",
     motivo: "Verifica que la frase de una queja esté tal cual en la reunión que cita el agente (por id y por el chokepoint). No le describe reuniones al modelo.",

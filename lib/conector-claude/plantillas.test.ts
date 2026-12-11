@@ -40,6 +40,7 @@ import { templateDeLaPlantilla } from "@/lib/entregables/plantillas";
 import { buscarPlantillas, plantillaParaGenerar, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
 import { ANTES_DE_TRAERLA, LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
 import { KIT_DE_INTERACCIONES } from "@/lib/plantillas/kit";
+import { ANTES_DE_LLENARLA } from "./reuniones";
 
 describe("⛔ sale de «+ Nuevo artefacto», no de una lista aparte", () => {
   it("los mismos tipos, en el mismo orden, con las mismas plantillas (y después las del documento de siempre que esa lista no trae)", () => {
@@ -221,6 +222,26 @@ describe("antes de traer una plantilla, Claude pregunta para qué (9 dic)", () =
     const deElias = await PLANTILLAS.leer(ctx, { nombre: "tráeme el template para diagnóstico de integraciones" });
     expect(deElias.ok && String(deElias.datos.comoSeCrea)).toContain(ANTES_DE_TRAERLA);
     expect(LEER_PLANTILLA.descripcion).toContain(ANTES_DE_TRAERLA);
+  });
+});
+
+describe("antes de llenarla para un cliente, Claude pregunta qué reuniones usar (10 dic)", () => {
+  const ctx = {} as Parameters<typeof PLANTILLAS.leer>[0];
+
+  it("lo lee en la lista, la búsqueda por nombre, la de Elías, la descripción de leer_plantilla y lo que esta devuelve", async () => {
+    const lista = await PLANTILLAS.leer(ctx, {});
+    expect(lista.ok && (lista.datos.plantillasHtml as { comoSeUsa: string }[])[0].comoSeUsa).toContain(ANTES_DE_LLENARLA);
+    const porNombre = await PLANTILLAS.leer(ctx, { nombre: "diseño de la integración" });
+    expect(porNombre.ok && String(porNombre.datos.nota)).toContain(ANTES_DE_LLENARLA);
+    const deElias = await PLANTILLAS.leer(ctx, { nombre: "tráeme el template para diagnóstico de integraciones" });
+    expect(deElias.ok && String(deElias.datos.comoSeCrea)).toContain(ANTES_DE_LLENARLA);
+    expect(LEER_PLANTILLA.descripcion).toContain(ANTES_DE_LLENARLA);
+    // En la primera parte, antes de las instrucciones de la plantilla; en las siguientes no se repite.
+    const primera = await LEER_PLANTILLA.leer(ctx, { plantilla: "diseno-de-integracion" });
+    expect(primera.ok && primera.datos.antesDeLlenarla).toBe(ANTES_DE_LLENARLA);
+    expect(primera.ok && Object.keys(primera.datos).indexOf("antesDeLlenarla")).toBeLessThan(primera.ok ? Object.keys(primera.datos).indexOf("instrucciones") : -1);
+    const segunda = await LEER_PLANTILLA.leer(ctx, { plantilla: "diseno-de-integracion", parte: 2 });
+    expect(segunda.ok && segunda.datos).not.toHaveProperty("antesDeLlenarla");
   });
 });
 

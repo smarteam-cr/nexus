@@ -33,7 +33,7 @@ import { etiquetaDeSala } from "./etiqueta-de-sala";
 import { buildInternalDomainsSet } from "@/lib/sessions/categorize";
 import { getSessionCategories } from "@/lib/cache/session-categories";
 import { pisoDelProyecto, quedaAntesDelPiso } from "./piso-del-proyecto";
-import { NO_ES_CONTENEDOR_WHERE } from "@/lib/projects/scope";
+import { NO_ES_CONTENEDOR_WHERE, proyectosDelRiel } from "@/lib/projects/scope";
 import { NO_ES_CANCELADA_SIN_TEXTO, noEsCanceladaSinTextoSql } from "./canceladas";
 import { Prisma } from "@prisma/client";
 import { rechazoSiLaFichaEsEmpresa } from "@/lib/clients/empresa-server";
@@ -304,6 +304,63 @@ export async function getProjectMemberSessions(
     );
   }
   return { sessions, dropped, anteriores };
+}
+
+/**
+ * A QUÉ PROYECTO pertenece cada reunión de una cuenta, para mostrarlo (el conector de Claude, herramienta «reuniones»,
+ * 2026-12-10). Es la membresía de cada proyecto de la cuenta por `getProjectMemberSessions`: la misma que leen el handoff
+ * y los documentos (el vínculo vivo, la pertenencia al cliente y el piso del proyecto). Los proyectos son los del riel de
+ * la ficha, por la MISMA función (`proyectosDelRiel`): los activos y los que TERMINARON en HubSpot (marcados `cerrado`),
+ * sin el contenedor; así una reunión de una venta vieja dice de qué proyecto cerrado es, y no se confunde con
+ * las que no son de ninguno («de la cuenta»). Una reunión puede estar en varios proyectos. Solo proyectos de ESA cuenta:
+ * una reunión ajena que quedó vinculada a uno de ellos la descarta `getProjectMemberSessions`. Los proyectos se leen de a
+ * uno (tres consultas cada uno): en paralelo, una cuenta con muchos ocupaba el pool de la app (revisión del 10 dic).
+ */
+export async function proyectosDeLasReunionesDe(clientId: string): Promise<{
+  /** Los activos primero y después los cerrados, cada grupo del más nuevo al más viejo. */
+  proyectos: { id: string; nombre: string; cerrado?: true }[];
+  /** id de la reunión → ids de sus proyectos, en el orden de `proyectos`. */
+  porReunion: Map<string, string[]>;
+}> {
+  const [cliente, cuentaDeHubspot, filas] = await Promise.all([
+    prisma.client.findUnique({ where: { id: clientId }, select: { hubspotCompanyId: true } }),
+    prisma.hubspotAccount.findFirst({ where: { clientId }, select: { id: true } }),
+    prisma.project.findMany({
+      where: { clientId, status: { in: ["active", "inactive"] }, ...NO_ES_CONTENEDOR_WHERE },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        serviceType: true,
+        hubspotServiceId: true,
+        hubspotPipelineId: true,
+        proyectoInterno: true,
+        hermanoCsProjectId: true,
+        altaEstado: true,
+        esPrueba: true,
+        hubspotPipelineStageId: true,
+        hubspotStatus: true,
+      },
+    }),
+  ]);
+  if (!cliente) return { proyectos: [], porReunion: new Map() };
+  const paraFiltro = { hubspotCompanyId: cliente.hubspotCompanyId, tieneHubspotAccount: !!cuentaDeHubspot };
+  const { activos, cerrados } = proyectosDelRiel(filas, paraFiltro);
+  const proyectos = [
+    ...activos.map((p) => ({ id: p.id, nombre: p.name.trim() || "Sin nombre" })),
+    ...cerrados.map((p) => ({ id: p.id, nombre: p.name.trim() || "Sin nombre", cerrado: true as const })),
+  ];
+  const porReunion = new Map<string, string[]>();
+  for (const p of proyectos) {
+    const { sessions } = await getProjectMemberSessions(p.id);
+    for (const s of sessions) {
+      const ids = porReunion.get(s.id) ?? [];
+      if (!ids.includes(p.id)) ids.push(p.id);
+      porReunion.set(s.id, ids);
+    }
+  }
+  return { proyectos, porReunion };
 }
 
 /**

@@ -19418,7 +19418,7 @@ como están y conviven.
   aparte). Lo mismo con una copia de antes de un cambio del kit. El kit entra en el `</body>` de verdad, ubicado con el lector de HTML: uno dentro de un script o un comentario
   no cuenta.
 - **Los atajos y «Armado con:»** (2026-12-09, decisión de Elías: la v1 del conector es armar el documento en Claude con
-  las plantillas de Nexus, y Claude decide qué reuniones usar). *Atajos:* un prompt de MCP por plantilla activa con una
+  las plantillas de Nexus; desde el 10 dic, Claude propone las reuniones y la persona decide). *Atajos:* un prompt de MCP por plantilla activa con una
   versión vigente (`lib/conector-claude/atajos.ts`), llamado `plantilla-<slug>` y con el título «Plantilla: …», para que
   quien escribe «plantilla» en Claude los vea juntos (Elías pidió «/plantilla» con una lista; si claude.ai los muestra con
   «/» o en el «+» no lo dice su documentación y se comprueba después del deploy). Piden la cuenta y, si quiere, qué más.
@@ -19433,6 +19433,32 @@ como están y conviven.
   demás no se guardan y la respuesta da sus ids sin decir de quién son; la subida no se rechaza por eso. Al mostrar
   («Armado con:», en el documento) se filtra otra vez: una reunión que después pasó a otra cuenta deja de aparecer. Se
   ven las primeras 8 y el resto se despliega. Sin la tabla, el documento se abre igual, sin «Armado con:».
+- **Qué reuniones usar lo decide la persona** (2026-12-10, Elías, antes del ejercicio de Customer Success con el Diseño
+  de la integración: que desde Claude sea fácil decidir qué contexto de Nexus usar). Antes de llenar una plantilla para un
+  cliente, Claude muestra las reuniones candidatas (por proyecto o por serie, las del cliente aparte de las de puertas
+  adentro, con su fecha y de qué trató), marca cuáles propone y pregunta «¿Uso estas o eliges otras?»; si la persona ya
+  dijo cuáles, no pregunta (`ANTES_DE_LLENARLA`, lib/conector-claude/reuniones.ts). Lo lee en `plantillas`, en
+  `leer_plantilla` (su descripción y la primera parte), en la descripción de `reuniones` y en el atajo; no en
+  `reuniones_al_contexto`, que elige lo que lee la IA de Nexus al generar. Para eso `reuniones` dice de cada reunión:
+  *el proyecto*, por la membresía del chokepoint (`proyectosDeLasReunionesDe`, lib/sessions/project-sources.ts: la de
+  `getProjectMemberSessions` en cada proyecto del riel de la ficha (`proyectosDelRiel`, la misma función que la ficha), los
+  activos y los que terminaron en HubSpot con
+  «(cerrado)», nunca `SessionProject` leído por fuera), y «de la cuenta» si no es de ninguno. Los cerrados entran porque
+  sin ellos una reunión de una venta vieja se confundía con las que no son de ningún proyecto (Grupo Inve: 7 de 20 en la
+  primera página). Los proyectos se leen de a uno: en paralelo, una cuenta con muchos ocupaba el pool de la app.
+  *De qué trató*, solo de lo guardado, sin llamar a la IA y sin nada si no hay: el titular de las notas de Gemini (el
+  mismo lector de `ordenarNotasDeGemini`, `titularDeLasNotasDeGemini` en lib/contexto/material-cronograma.ts, para que
+  un cambio de formato de Google se arregle en un solo lugar) o la primera oración de la minuta. Medido el 10 dic: las
+  200 últimas reuniones con notas o minuta dan su línea; «No se generó ningún resumen…» no cuenta como titular.
+  *Quién es quién*, con la regla de «Quién estuvo» y la MISMA recolección que la ficha de la reunión
+  (lib/sessions/quien-estuvo-server.ts: `quienEstuvoEn` pasa por la misma función que `quienEstuvoEnLasReunionesDe`, para
+  que Claude y la ficha no digan distinto quién es del cliente): Smarteam por su nombre, el cliente por los dominios y
+  los contactos de HubSpot de ESA cuenta, los demás con su correo, y quién no entró si Meet lo sabe. A cada reunión le
+  llegan solo los contactos de sus propios correos, y la versión por página no responde por una reunión que no es de la
+  cuenta. Filtra por proyecto (uno de otra cuenta responde «No existe.»), por sala y por días de Costa Rica (un día que
+  no existe se rechaza con un mensaje que Claude corrige), y dice el total. Sin sala, la base pagina; con sala, se leen
+  todas (solo id y correos) y se filtra antes de cortar, con la misma regla de la tarjeta. Una página de 20 de Cemaco
+  pesaba 6,8 kB y pasa a 13,3 kB (Grupo Inve, la cuenta con más proyectos: 11,2 kB).
 
 ## «Publicar» del cronograma por contenido: el cliente ve la versión al día (2026-12-07)
 
