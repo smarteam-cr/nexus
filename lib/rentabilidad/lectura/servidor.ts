@@ -33,6 +33,7 @@ import {
   leerPropuestas,
 } from "./contexto";
 import { estadoDeLaPropuesta, sePuedeDecidir, type EstadoDeLaPropuesta } from "./estado";
+import { reporteConRecurrenciaProyectada } from "@/lib/finanzas/recurrencia-proyectada";
 
 const SIN_SQL = "Falta aplicar el SQL de la lectura (2026-10-18-rentabilidad-conectada.sql).";
 
@@ -159,10 +160,12 @@ export async function correrLecturaDeLosNumeros(o: { por: string | null; ahora?:
 
   try {
     const [rentabilidad, reporte] = await Promise.all([cargarRentabilidadConFotos("trimestre", ahora), loadReporteAnual(anio, hoyISO)]);
-    const meta = await cargarMetaYPorFacturar(hoyISO, reporte);
+    /* La misma lectura que la pantalla: «Por facturar» con la recurrencia del contrato sin cargar (lib/finanzas/recurrencia-proyectada.ts). */
+    const reporteLeido = reporteConRecurrenciaProyectada(reporte);
+    const meta = await cargarMetaYPorFacturar(hoyISO, reporteLeido);
     const entrada = entradaDesdeLosDatos({
       rentabilidad,
-      meses: reporte.meses,
+      meses: reporteLeido.meses,
       piso: reporte.pisoVigente?.base ?? reporte.equilibrio.base ?? null,
       meta,
     });

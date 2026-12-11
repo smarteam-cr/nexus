@@ -62,6 +62,8 @@ export async function estadoDeCuentaParaElToken(token: string, ahora = new Date(
         numeroFactura: true,
         monto: true,
         moneda: true,
+        contraEntrega: true,
+        entregadoEn: true,
         servicio: { select: { cuentaId: true, tipoServicio: true } },
       },
     }),
@@ -80,6 +82,8 @@ export async function estadoDeCuentaParaElToken(token: string, ahora = new Date(
       monto: Number(c.monto),
       moneda: c.moneda,
       tipoServicio: c.servicio.tipoServicio,
+      contraEntrega: c.contraEntrega,
+      entregadoEn: iso(c.entregadoEn),
     }));
 
   await prisma.accesoAlEstadoDeCuenta

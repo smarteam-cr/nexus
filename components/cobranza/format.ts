@@ -180,9 +180,16 @@ export const TERMINOS_PAGO_LABEL: Record<string, string> = {
   ANTICIPADO: "Anticipado",
   VENCIDO: "Vencido",
 };
+/* Implementación vs recurrencia (2026-12-11, cambio 3 de Finanzas): las dos se distinguen a la vista. Los valores de la
+   base no cambian (RECURRENTE / PROYECTO); solo cómo se dicen. */
 export const MODALIDAD_LABEL: Record<string, string> = {
-  RECURRENTE: "Recurrente",
-  PROYECTO: "Proyecto",
+  RECURRENTE: "Recurrencia (cobro mensual)",
+  PROYECTO: "Implementación (proyecto con fin)",
+};
+/** El chip corto de la cabecera del servicio. */
+export const MODALIDAD_CORTA: Record<string, string> = {
+  RECURRENTE: "Recurrencia",
+  PROYECTO: "Implementación",
 };
 export const ESTADO_SERVICIO_LABEL: Record<string, string> = {
   ACTIVO: "Activo",

@@ -19672,3 +19672,55 @@ corta…» (antes, «no se pudo leer»). La espera de «Generar con Nexus» pasa
 Resumen sin cortarse, de 1,5 a 4,3. El simulacro de TAE con el pedido nuevo (sin guardar, US$ 0,48): el primer pedido salió
 con 5.312 tokens en 105 s, sin reintento (en producción, el 9 dic: 16.000 tokens en 5,9 min más el reintento), y ninguna pieza
 cayó por hablar del proyecto. TEC · AE no se simuló.
+
+## Finanzas: borrar y editar proyectos de cobro, con papelera
+
+2026-12-11, revisión de Finanzas con Marco y Alex Arrieta (cambio 4). Un SUPER_ADMIN manda a la papelera un proyecto de
+cobro que no debía estar (duplicado, venta caída, mal cargado). El servicio, sus planes, cuotas y cobros **salen de las
+tablas vivas** y su foto entera queda en `ServicioEnPapelera.foto`: así ningún cálculo (equilibrio, cola, alertas,
+proyección, comisiones) los cuenta por olvidar un filtro. Se descartó un `borradoEn` en `ServicioContratado`: obligaba a
+filtrar en cada una de las decenas de lecturas de cobros. «Restaurar» los recrea con los MISMOS ids, en la cuenta de la
+fila (la fusión de fichas la muda, `DE_LA_CUENTA`), con el proyecto y la sociedad facturada en null si ya no existen.
+Quién, cuándo y por qué quedan en la fila y en la bitácora de la cuenta.
+
+No va a la papelera lo que dejaría algo suelto en otro lado: un cobro COBRADO, una factura emitida o ligada a Odoo u
+ordenada por el sistema, un pago comprometido que lo espera, una venta con comisión o atribución
+(`porQueNoVaALaPapelera`). A diferencia de «Eliminar servicio», no pide que esté Finalizado. Editar meses, montos y estado
+sigue por las pantallas de siempre (el SUPER_ADMIN tiene todos los permisos). Rutas: `guardSupervisionFinanzas`.
+
+## Cobranza: cuotas con fecha propia y pagos contra entrega
+
+2026-12-11, revisión de Finanzas (cambio 5). Una cuota de un plan personalizado puede llevar su **fecha**
+(`CuotaPlan.fecha`): manda sobre «+meses» y sobre el día de cobro de la cuenta, así un plan salta meses o pone varias
+cuotas en un mes (CEMACO: cuatro pagos de 25 % en semanas seguidas). Y puede ser **contra entrega**
+(`CuotaPlan.contraEntrega` → `Cobro.contraEntrega`): mientras nadie confirma la entrega (`Cobro.entregadoEn`, con
+`entregaConfirmadaPor`), el tiempo no la vence: el semáforo no se pone rojo, no hay FACTURACION_ATRASADA ni COBRO_VENCIDO,
+la antigüedad la deja «adelante» (`esperaLaEntrega`). Con la entrega confirmada, el plazo corre desde la entrega si llegó
+después de la factura (`inicioDelCredito`, `inicioDeLaFacturacion`). Caso: Librería Internacional, pactada a dos meses,
+va por el tercero y se paga contra entrega. Sin fecha ni contra entrega el motor da exactamente lo de antes: la clave
+`contraEntrega` no aparece en los borradores (el golden no cambia).
+
+La marca se pone en la cuota del plan o en el cobro, a mano, desde el cronograma. **En un cobro que ya existe manda el
+cobro**: regenerar, guardar el plan o el corte de la noche no la tocan (`ReconcileResult.toUpdate` no la lleva). Solo
+cuando la persona cambia la marca de una cuota del plan, `setPlanActivo` la lleva a sus cobros sin cobrar
+(`cuotasConEntregaCambiada`). La regla del vencimiento vive en `esperaLaEntrega`/`inicioDelCredito` y la usan todos los
+que dicen «vencido»: la cola, el semáforo, las alertas, la antigüedad, el estado de cuenta del cliente, la proyección, las
+métricas del corte, el estado de pago del proyecto, la facturación de Customer Success y los conectores en mora. Un lugar
+nuevo que calcule el vencimiento entra a `lib/cobranza/contra-entrega-en-todos-lados.test.ts`. El vencimiento de las
+facturas del espejo de Odoo (`vencimientoDe`, lib/cobranza/odoo/espejo.ts) no mira la marca: el 11 dic nadie lo llamaba;
+quien lo use para decir «vencida» la suma a esa prueba.
+
+## Finanzas: el punto de equilibrio sin corte de año, y lo que va a Smart Agro aparte
+
+2026-12-11, revisión de Finanzas (cambios 1, 2 y 6). El gráfico abre en **12 meses seguidos** desde el mes pasado y se
+corre con ‹ ›, juntando los reportes de los años que toca (`rangoSeguido`, `moverRango`); los números de arriba siguen
+siendo del año elegido. «Por facturar» en los gráficos suma la **recurrencia que el contrato ya dice y el motor todavía no
+cargó** (la suscripción se materializa solo a tres meses: `recurrenciaProyectada`), nombrada aparte en el aviso de debajo,
+y el aviso dice cuánto vendido del año no tiene calendario de cobro (`VENTAS_SIN_COBRANZA`). Es **un solo «Por facturar»**:
+`reporteConRecurrenciaProyectada` se aplica una vez donde se lee el reporte (la página, la meta del año y la lectura de
+Rentabilidad), y cada mes lleva aparte la parte sumada (`FilaMes.recurrenciaProyectada`) para nombrarla en el detalle y
+para que el desglose de la meta la cuente como recurrencia. La meta que se arma sin el reporte (Éxito del cliente ›
+Rentabilidad y la ruta de la meta) sigue saliendo de las cuotas cargadas. Lo que CR Smarteam le pasa a
+**Smart Agro** es inversión en la sociedad hermana: se muestra aparte (`paseASmartAgroPorMes`, de
+`MovimientoEntreSociedades`) y no entra a egresos ni al punto de equilibrio.
+

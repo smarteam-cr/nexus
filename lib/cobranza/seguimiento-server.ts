@@ -192,7 +192,9 @@ const SELECT_SERVICIO_PARA_ESTADO = {
   tipoServicio: true,
   projectId: true,
   estado: true,
-  cobros: { select: { numCuota: true, estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true } },
+  cobros: {
+    select: { numCuota: true, estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true, contraEntrega: true, entregadoEn: true },
+  },
 } as const;
 
 type FilaServicioParaEstado = {
@@ -201,7 +203,15 @@ type FilaServicioParaEstado = {
   tipoServicio: string;
   projectId: string | null;
   estado: string;
-  cobros: Array<{ numCuota: number | null; estado: string; fechaProgramada: Date; fechaEmision: Date | null; fechaCobro: Date | null }>;
+  cobros: Array<{
+    numCuota: number | null;
+    estado: string;
+    fechaProgramada: Date;
+    fechaEmision: Date | null;
+    fechaCobro: Date | null;
+    contraEntrega: boolean;
+    entregadoEn: Date | null;
+  }>;
 };
 
 const aServicioParaEstado = (s: FilaServicioParaEstado, creditoDias: number | null): ServicioParaEstado => ({
@@ -216,6 +226,8 @@ const aServicioParaEstado = (s: FilaServicioParaEstado, creditoDias: number | nu
     fechaProgramada: isoDay(c.fechaProgramada)!,
     fechaEmision: isoDay(c.fechaEmision),
     fechaCobro: isoDay(c.fechaCobro),
+    contraEntrega: c.contraEntrega,
+    entregadoEn: isoDay(c.entregadoEn),
   })),
 });
 
@@ -275,7 +287,7 @@ export async function cargarConectores(hoyISO: string): Promise<ConectorEnMora[]
       id: true, cuentaId: true, descripcion: true, tipoServicio: true, estado: true,
       desactivacionConfirmadaPor: true, desactivacionConfirmadaEn: true,
       cuenta: { select: { creditoDias: true, client: { select: { name: true } } } },
-      cobros: { where: { estado: { not: "COBRADO" } }, select: { estado: true, fechaEmision: true, promesaPago: true } },
+      cobros: { where: { estado: { not: "COBRADO" } }, select: { estado: true, fechaEmision: true, promesaPago: true, contraEntrega: true, entregadoEn: true } },
     },
   });
   return conectoresEnMora(
@@ -289,7 +301,13 @@ export async function cargarConectores(hoyISO: string): Promise<ConectorEnMora[]
       creditoDias: f.cuenta.creditoDias,
       desactivacionConfirmadaPor: f.desactivacionConfirmadaPor,
       desactivacionConfirmadaEn: f.desactivacionConfirmadaEn?.toISOString() ?? null,
-      cobros: f.cobros.map((c) => ({ estado: c.estado, fechaEmision: isoDay(c.fechaEmision), promesaPago: isoDay(c.promesaPago) })),
+      cobros: f.cobros.map((c) => ({
+        estado: c.estado,
+        fechaEmision: isoDay(c.fechaEmision),
+        promesaPago: isoDay(c.promesaPago),
+        contraEntrega: c.contraEntrega,
+        entregadoEn: isoDay(c.entregadoEn),
+      })),
     })),
     hoyISO,
   );

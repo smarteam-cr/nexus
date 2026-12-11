@@ -175,6 +175,9 @@ export interface CobroParaImputar {
   fechaCobroISO: string | null;
   /** El de la cuenta. null o ausente = el crédito estándar. */
   creditoDias?: number | null;
+  /** Contra entrega (lib/cobranza/entrega.ts): mientras espera la entrega, no está vencido. Ausente = no. */
+  contraEntrega?: boolean;
+  entregadoEnISO?: string | null;
 }
 
 export interface ImputacionDeCobro {
@@ -331,6 +334,11 @@ export interface FilaMes {
   porCobrarVencido: number;
   /** Entregado o programado y todavía sin facturar. NO suma a los ingresos. */
   pendienteFacturar: number;
+  /**
+   * La parte de `pendienteFacturar` que es recurrencia del contrato todavía sin cargar como cuota (2026-12-11). La pone
+   * solo `conRecurrenciaProyectada` (lib/finanzas/recurrencia-proyectada.ts); el reporte del servidor no la trae.
+   */
+  recurrenciaProyectada?: number;
   /** Comisión de aliado con monto CONFIRMADO, cobrada o no. */
   partnership: number;
   partnershipCobrado: number;

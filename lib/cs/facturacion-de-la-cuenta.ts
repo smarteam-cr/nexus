@@ -18,6 +18,9 @@ import {
   GRACIA_FACTURACION_DIAS,
   addDaysISO,
   diffDays,
+  esperaLaEntrega,
+  inicioDelCredito,
+  inicioDeLaFacturacion,
   marcaPromesa,
   semaforoCobro,
 } from "@/lib/cobranza/engine";
@@ -32,6 +35,9 @@ export interface CobroDeLaCuenta {
   promesaPago: string | null;
   monto: number;
   moneda: string;
+  /** Contra entrega sin entregar: ni vencida ni «sin facturar atrasada» (`esperaLaEntrega`). Ausente = no. */
+  contraEntrega?: boolean;
+  entregadoEn?: string | null;
 }
 
 export interface FacturacionDeLaCuenta {
@@ -61,19 +67,20 @@ export function resumirFacturacion(
       if (c.fechaCobro && (!out.ultimoPago || c.fechaCobro > out.ultimoPago)) out.ultimoPago = c.fechaCobro;
       continue;
     }
+    const entrega = { contraEntrega: c.contraEntrega, entregadoEnISO: c.entregadoEn ?? null };
     const semaforo = semaforoCobro(
-      { estado: c.estado, fechaProgramadaISO: c.fechaProgramada, fechaEmisionISO: c.fechaEmision },
+      { estado: c.estado, fechaProgramadaISO: c.fechaProgramada, fechaEmisionISO: c.fechaEmision, ...entrega },
       hoy,
       credito,
     );
     if (semaforo === "rojo" && c.fechaEmision) {
-      const dias = diffDays(addDaysISO(c.fechaEmision, credito), hoy);
+      const dias = diffDays(addDaysISO(inicioDelCredito(c.fechaEmision, entrega), credito), hoy);
       out.vencidas.cantidad++;
       out.vencidas.montos[c.moneda] = (out.vencidas.montos[c.moneda] ?? 0) + c.monto;
       out.vencidas.diasMax = Math.max(out.vencidas.diasMax, dias);
     }
-    if (!c.fechaEmision) {
-      const dias = diffDays(c.fechaProgramada, hoy) - GRACIA_FACTURACION_DIAS;
+    if (!c.fechaEmision && !esperaLaEntrega(entrega)) {
+      const dias = diffDays(inicioDeLaFacturacion(c.fechaProgramada, entrega), hoy) - GRACIA_FACTURACION_DIAS;
       if (dias > 0) {
         out.sinFacturarAtrasadas.cantidad++;
         out.sinFacturarAtrasadas.diasMax = Math.max(out.sinFacturarAtrasadas.diasMax, dias + GRACIA_FACTURACION_DIAS);

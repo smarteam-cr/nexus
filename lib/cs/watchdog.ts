@@ -866,7 +866,7 @@ export async function runWatchdogSweep(now: Date): Promise<{ candidates: number;
     select: {
       clientId: true,
       creditoDias: true,
-      cobros: { select: { estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true, promesaPago: true, monto: true, moneda: true } },
+      cobros: { select: { estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true, promesaPago: true, monto: true, moneda: true, contraEntrega: true, entregadoEn: true } },
     },
   });
   const ymdDe = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -883,6 +883,8 @@ export async function runWatchdogSweep(now: Date): Promise<{ candidates: number;
               promesaPago: ymdDe(x.promesaPago),
               monto: Number(x.monto),
               moneda: x.moneda,
+              contraEntrega: x.contraEntrega,
+              entregadoEn: ymdDe(x.entregadoEn),
             })),
             hoyISO,
             c.creditoDias,

@@ -106,7 +106,7 @@ function TablaDeFacturas({ facturas, conVencimiento }: { facturas: FacturaDelEst
                 <div style={{ fontSize: 12, color: TINTA_SUAVE }}>{f.periodo}</div>
               </td>
               <td style={{ ...celda, whiteSpace: "nowrap" }}>{fechaCorta(f.emitida)}</td>
-              {conVencimiento && <td style={{ ...celda, whiteSpace: "nowrap" }}>{fechaCorta(f.vence)}</td>}
+              {conVencimiento && <td style={{ ...celda, whiteSpace: "nowrap" }}>{f.alEntregar ? "Al entregar" : fechaCorta(f.vence)}</td>}
               <td style={{ ...celda, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{monto(f.monto, f.moneda)}</td>
               <td style={celda}>
                 <Etiqueta f={f} />

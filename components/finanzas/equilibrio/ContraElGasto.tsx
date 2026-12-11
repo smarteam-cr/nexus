@@ -130,7 +130,7 @@ export default function ContraElGasto({
                   <tr key={m.periodo}>
                     <td className="border-t border-line px-2 py-2">
                       <button type="button" onClick={() => onAbrirMes(m.periodo)} className="font-semibold text-fg hover:text-brand">
-                        {MES_LARGO[m.mes - 1]}
+                        {MES_LARGO[m.mes - 1]} <span className="font-normal text-fg-muted">{m.periodo.slice(0, 4)}</span>
                       </button>
                       {enCurso && <span className="ml-1.5 text-[11px] text-info-ink">en curso</span>}
                     </td>

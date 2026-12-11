@@ -17,8 +17,13 @@ import {
   mesesDelRango,
   normalizarColchon,
   pisoConColchon,
+  aniosDelRango,
+  moverRango,
   rangoDePreset,
+  rangoEnLosBordes,
+  rangoSeguido,
   rangoValido,
+  sumarMesesAPeriodo,
   textoDeFirmeza,
 } from "./panorama";
 
@@ -168,6 +173,37 @@ describe("el filtro de fechas", () => {
       { m: { periodo: "2026-02" }, i: 1 },
       { m: { periodo: "2026-03" }, i: 2 },
     ]);
+  });
+});
+
+describe("los meses seguidos, sin corte de año", () => {
+  it("«12 meses seguidos» arranca el mes anterior al de hoy y cruza el año", () => {
+    expect(rangoSeguido("2026-12-11")).toEqual({ desde: "2026-11", hasta: "2027-10" });
+    expect(rangoDePreset("seguidos", 2026, "2026-12-11")).toEqual({ desde: "2026-11", hasta: "2027-10" });
+    expect(rangoSeguido("2027-01-05")).toEqual({ desde: "2026-12", hasta: "2027-11" });
+  });
+
+  it("los períodos se corren sobre el cambio de año", () => {
+    expect(sumarMesesAPeriodo("2026-12", 1)).toBe("2027-01");
+    expect(sumarMesesAPeriodo("2027-01", -1)).toBe("2026-12");
+    expect(sumarMesesAPeriodo("2026-11", 14)).toBe("2028-01");
+  });
+
+  it("las flechas corren el rango sin cambiarle el ancho", () => {
+    expect(moverRango({ desde: "2026-11", hasta: "2027-10" }, 3)).toEqual({ desde: "2027-02", hasta: "2028-01" });
+    expect(moverRango({ desde: "2026-11", hasta: "2027-10" }, -1)).toEqual({ desde: "2026-10", hasta: "2027-09" });
+  });
+
+  it("dice qué años hay que traer para dibujar el rango", () => {
+    expect(aniosDelRango({ desde: "2026-11", hasta: "2027-10" })).toEqual([2026, 2027]);
+    expect(aniosDelRango({ desde: "2026-01", hasta: "2026-12" })).toEqual([2026]);
+  });
+
+  it("contra un borde conserva el ancho; al revés se da vuelta; lo ilegible cae en el borde", () => {
+    expect(rangoEnLosBordes({ desde: "2027-03", hasta: "2028-02" }, "2024-01", "2027-12")).toEqual({ desde: "2027-01", hasta: "2027-12" });
+    expect(rangoEnLosBordes({ desde: "2023-11", hasta: "2024-02" }, "2024-01", "2027-12")).toEqual({ desde: "2024-01", hasta: "2024-04" });
+    expect(rangoEnLosBordes({ desde: "2027-05", hasta: "2026-11" }, "2024-01", "2027-12")).toEqual({ desde: "2026-11", hasta: "2027-05" });
+    expect(rangoEnLosBordes({ desde: "basura", hasta: "2026-03" }, "2024-01", "2027-12")).toEqual({ desde: "2024-01", hasta: "2026-03" });
   });
 });
 

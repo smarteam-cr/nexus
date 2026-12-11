@@ -32,6 +32,14 @@ export interface CuotaPlanInput {
   valor: number; // 0-100 si PORCENTAJE; monto absoluto si MONTO_FIJO
   offsetMeses: number; // 0 = mes de arranque
   descripcion?: string | null;
+  /**
+   * La fecha de la cuota en el calendario (2026-12-11, cambio 5 de Finanzas). Si está, manda sobre `offsetMeses`: la
+   * cuota cae ese día, aunque se salte meses o comparta el mes con otras. Ausente = «mes N desde el arranque», como
+   * siempre. Solo la lee PERSONALIZADO (las otras plantillas no tienen cuotas propias).
+   */
+  fechaISO?: string | null;
+  /** La cuota se paga contra entrega: el tiempo no la vence (`esperaLaEntrega`). Ausente = no. */
+  contraEntrega?: boolean;
 }
 
 export interface PlanEngineInput {
@@ -46,6 +54,8 @@ export interface CobroDraft {
   fechaProgramadaISO: string; // "YYYY-MM-DD"
   monto: number;
   descripcion?: string;
+  /** Solo cuando la cuota del plan es contra entrega (la clave no aparece si no lo es: el golden no cambia). */
+  contraEntrega?: true;
 }
 
 export interface CobroExistente {
@@ -56,10 +66,18 @@ export interface CobroExistente {
   fechaEmision: string | null;
   fechaProgramadaISO: string;
   monto: number;
+  /** El cobro ya guardado es contra entrega. Ausente = no. */
+  contraEntrega?: boolean;
 }
 
 export interface ReconcileResult {
+  /** Un cobro NUEVO nace con el «contra entrega» de su cuota del plan. */
   toCreate: CobroDraft[];
+  /**
+   * ⚠ Sin `contraEntrega`: en un cobro que ya existe, la marca la manda el COBRO (se pone y se quita a mano en el
+   * cronograma, con su línea en la bitácora). Regenerar, guardar el plan o el corte de la noche no la tocan. Cuando la
+   * persona cambia la marca de una cuota del plan, `setPlanActivo` la lleva a sus cobros, de frente.
+   */
   toUpdate: Array<{ id: string; fechaProgramadaISO: string; monto: number; periodo: string }>;
   toDelete: string[]; // ids de PROGRAMADO origen PLAN que el plan ya no contempla
   untouched: string[]; // ids intocables (cobrados/emitidos/manuales) o sin cambios
@@ -133,6 +151,9 @@ export interface CarteraEngineInput {
       promesaPagoISO?: string | null;
       /** Tanda B (opcional — compat): ausente/null = nunca se facturó. */
       fechaEmisionISO?: string | null;
+      /** Contra entrega (2026-12-11, opcionales — compat): ver `esperaLaEntrega`. */
+      contraEntrega?: boolean;
+      entregadoEnISO?: string | null;
     }>;
   }>;
 }
@@ -268,6 +289,9 @@ interface CuotaExpandida {
   offsetMeses: number;
   monto: number;
   descripcion?: string;
+  /** La fecha propia de la cuota (PERSONALIZADO), AAAA-MM-DD. */
+  fechaISO?: string;
+  contraEntrega?: true;
 }
 
 /**
@@ -351,6 +375,9 @@ export function expandPlanCuotas(
           offsetMeses: c.offsetMeses,
           monto: c.base === "PORCENTAJE" ? round2((total * c.valor) / 100) : round2(c.valor),
           descripcion: c.descripcion ?? undefined,
+          // Las claves nuevas solo aparecen cuando se usan: lo de siempre sale idéntico (golden).
+          ...(c.fechaISO ? { fechaISO: toISODate(toUTCDate(c.fechaISO)) } : {}),
+          ...(c.contraEntrega ? { contraEntrega: true as const } : {}),
         }));
     }
   }
@@ -426,12 +453,18 @@ export function materializeCobros(
   if (!servicio.fechaInicioFacturacion) return [];
   const cuotas = expandPlanCuotas(servicio, plan, opts);
   return cuotas.map((c) => {
-    const { periodo, fechaProgramadaISO } = cobroDateFor(
-      servicio.fechaInicioFacturacion!,
-      c.offsetMeses,
-      servicio.diaCobroAncla,
-    );
-    return { numCuota: c.numCuota, periodo, fechaProgramadaISO, monto: c.monto, descripcion: c.descripcion };
+    // Una cuota con su fecha del calendario cae ese día; las demás, «mes N desde el arranque» con el día de cobro.
+    const { periodo, fechaProgramadaISO } = c.fechaISO
+      ? { periodo: c.fechaISO.slice(0, 7), fechaProgramadaISO: c.fechaISO }
+      : cobroDateFor(servicio.fechaInicioFacturacion!, c.offsetMeses, servicio.diaCobroAncla);
+    return {
+      numCuota: c.numCuota,
+      periodo,
+      fechaProgramadaISO,
+      monto: c.monto,
+      descripcion: c.descripcion,
+      ...(c.contraEntrega ? { contraEntrega: true as const } : {}),
+    };
   });
 }
 
@@ -604,20 +637,79 @@ export function semaforoCobro(
     estado: string;
     fechaProgramadaISO: string;
     fechaEmisionISO: string | null;
-  },
+  } & EntregaDelCobro,
   todayISO: string,
   creditoDias: number = DEFAULT_CREDITO_DIAS,
   ventanaProximaDias: number = VENTANA_PROXIMA_DIAS,
 ): Semaforo {
   if (cobro.estado === "COBRADO") return "verde";
 
+  // Contra entrega sin entregar: el tiempo no la apura. Sin factura queda gris (no entra a la quincena); facturada,
+  // azul (en plazo): se vence recién con la entrega.
+  if (esperaLaEntrega(cobro)) return cobro.fechaEmisionISO ? "azul" : "gris";
+
   if (!cobro.fechaEmisionISO) {
-    const diasPasados = diffDays(cobro.fechaProgramadaISO, todayISO);
+    const diasPasados = diffDays(inicioDeLaFacturacion(cobro.fechaProgramadaISO, cobro), todayISO);
     return diasPasados >= -ventanaProximaDias ? "amarillo" : "gris";
   }
 
-  const vencimientoISO = addDaysISO(cobro.fechaEmisionISO, creditoDias);
+  const vencimientoISO = addDaysISO(inicioDelCredito(cobro.fechaEmisionISO, cobro), creditoDias);
   return diffDays(vencimientoISO, todayISO) > 0 ? "rojo" : "azul";
+}
+
+/** Lo de la entrega de un cobro contra entrega (2026-12-11). Opcional: ausente = un cobro como siempre. */
+export interface EntregaDelCobro {
+  contraEntrega?: boolean;
+  entregadoEnISO?: string | null;
+}
+
+/**
+ * ¿El cobro espera una entrega? (2026-12-11, cambio 5 de Finanzas: Librería Internacional se pactó a dos meses, va por
+ * el tercero y se paga contra entrega.) Mientras nadie confirme la entrega, el tiempo no lo vence ni lo atrasa: ni
+ * rojo, ni FACTURACION_ATRASADA, ni COBRO_VENCIDO.
+ */
+export function esperaLaEntrega(c: EntregaDelCobro): boolean {
+  return c.contraEntrega === true && !c.entregadoEnISO;
+}
+
+/**
+ * Las cuotas del plan a las que la persona les CAMBIÓ la marca «contra entrega» al guardar el plan, agrupadas por la
+ * marca nueva: `setPlanActivo` la lleva a sus cobros. Una cuota nueva (sin «antes») cuenta como cambiada solo si nace
+ * marcada. Una cuota que estaba marcada y ya no está (se quitó, o el plan pasó a otra plantilla) cuenta como desmarcada:
+ * si no, su cobro quedaría contra entrega para siempre. Las demás no se tocan: en un cobro que existe manda su marca (ver
+ * `ReconcileResult.toUpdate`).
+ */
+export function cuotasConEntregaCambiada(
+  antes: ReadonlyMap<number, boolean>,
+  ahora: ReadonlyArray<{ orden: number; contraEntrega?: boolean }>,
+): Array<[boolean, number[]]> {
+  const marcar: number[] = [];
+  const desmarcar: number[] = [];
+  for (const c of ahora) {
+    const nueva = c.contraEntrega === true;
+    const vieja = antes.get(c.orden) ?? false;
+    if (nueva === vieja) continue;
+    (nueva ? marcar : desmarcar).push(c.orden);
+  }
+  const siguen = new Set(ahora.map((c) => c.orden));
+  for (const [orden, vieja] of antes) if (vieja && !siguen.has(orden)) desmarcar.push(orden);
+  desmarcar.sort((a, b) => a - b);
+  const out: Array<[boolean, number[]]> = [];
+  if (marcar.length > 0) out.push([true, marcar]);
+  if (desmarcar.length > 0) out.push([false, desmarcar]);
+  return out;
+}
+
+/** Desde cuándo toca facturar: el día programado, o la entrega si llegó después (un contra entrega sin factura). */
+export function inicioDeLaFacturacion(fechaProgramadaISO: string, c: EntregaDelCobro): string {
+  const entrega = c.contraEntrega && c.entregadoEnISO ? toISODate(toUTCDate(c.entregadoEnISO)) : null;
+  return entrega && entrega > fechaProgramadaISO ? entrega : fechaProgramadaISO;
+}
+
+/** Desde cuándo corre el crédito: la factura, o la entrega si llegó después (un contra entrega facturado antes). */
+export function inicioDelCredito(fechaEmisionISO: string, c: EntregaDelCobro): string {
+  const entrega = c.contraEntrega && c.entregadoEnISO ? toISODate(toUTCDate(c.entregadoEnISO)) : null;
+  return entrega && entrega > fechaEmisionISO ? entrega : fechaEmisionISO;
 }
 
 const SEMAFORO_PESO: Record<Semaforo, number> =
@@ -631,11 +723,13 @@ const SEMAFORO_PESO: Record<Semaforo, number> =
  * que una cuenta que ya factura y solo espera al cliente.
  */
 export function semaforoCuenta(
-  cobros: Array<{
-    estado: string;
-    fechaProgramadaISO: string;
-    fechaEmisionISO: string | null;
-  }>,
+  cobros: Array<
+    {
+      estado: string;
+      fechaProgramadaISO: string;
+      fechaEmisionISO: string | null;
+    } & EntregaDelCobro
+  >,
   todayISO: string,
   creditoDias: number = DEFAULT_CREDITO_DIAS,
   ventanaProximaDias: number = VENTANA_PROXIMA_DIAS,
@@ -913,13 +1007,15 @@ export function computeAlertSet(
 
     for (const c of cuenta.cobros) {
       if (c.estado === "COBRADO") continue;
+      // Contra entrega sin entregar: ni «falta facturar» por tiempo ni vencido (2026-12-11).
+      if (esperaLaEntrega(c)) continue;
       const fechaEmisionISO = c.fechaEmisionISO ?? null;
 
       // Reloj 1 (¿facturaste?) SIEMPRE prioritario — misma prioridad que
       // semaforoCobro: una promesa de pago NO exime de facturar, así que acá ni
       // se mira c.promesaPagoISO. Fallback duro: sin fechaEmision, NUNCA vencido.
       if (!fechaEmisionISO) {
-        const diasPasados = diffDays(c.fechaProgramadaISO, opts.todayISO);
+        const diasPasados = diffDays(inicioDeLaFacturacion(c.fechaProgramadaISO, c), opts.todayISO);
         if (diasPasados > gracia) {
           out.push({
             dedupeKey: `FACTURACION_ATRASADA:${cuenta.cuentaId}:${c.cobroId}`,
@@ -954,7 +1050,7 @@ export function computeAlertSet(
           { estado: c.estado, fechaEmisionISO, promesaPagoISO: promesaISO },
           opts.todayISO,
         );
-        const vencimientoISO = addDaysISO(fechaEmisionISO, creditoDias);
+        const vencimientoISO = addDaysISO(inicioDelCredito(fechaEmisionISO, c), creditoDias);
         const diasVencido = diffDays(vencimientoISO, opts.todayISO);
         if (promesaISO && marca === "incumplida") {
           const diasDesdePromesa = diffDays(promesaISO, opts.todayISO);
@@ -1044,6 +1140,9 @@ export interface CobroProyeccionInput {
   fechaEmisionISO?: string | null;
   /** Crédito de la cuenta ya resuelto. Ausente = DEFAULT_CREDITO_DIAS. */
   creditoDias?: number | null;
+  /** Contra entrega (`esperaLaEntrega`): sin entrega no está vencido. Ausente = no. */
+  contraEntrega?: boolean;
+  entregadoEnISO?: string | null;
 }
 
 /** Totales por moneda SEPARADOS — jamás se convierten ni suman entre sí. */
@@ -1208,6 +1307,8 @@ export function proyectarIngresos(
         estado: c.estado,
         fechaProgramadaISO: c.fechaProgramadaISO,
         fechaEmisionISO: c.fechaEmisionISO ?? null,
+        contraEntrega: c.contraEntrega,
+        entregadoEnISO: c.entregadoEnISO,
       },
       opts.todayISO,
       c.creditoDias ?? creditoDefault,
@@ -1401,6 +1502,8 @@ export function computeMetricasCartera(
       estado: c.estado,
       fechaProgramadaISO: c.fechaProgramadaISO,
       fechaEmisionISO: c.fechaEmisionISO ?? null,
+      contraEntrega: c.contraEntrega,
+      entregadoEnISO: c.entregadoEnISO,
     }));
     const sem = semaforoCuenta(cobrosSem, opts.todayISO, creditoDias);
     if (sem === "rojo") cuentasRojas++;
@@ -1439,12 +1542,14 @@ export function computeMetricasCartera(
           estado: c.estado,
           fechaProgramadaISO: c.fechaProgramadaISO,
           fechaEmisionISO: c.fechaEmisionISO ?? null,
+          contraEntrega: c.contraEntrega,
+          entregadoEnISO: c.entregadoEnISO,
         },
         opts.todayISO,
         creditoDias,
       );
       const edad = diffDays(c.fechaProgramadaISO, opts.todayISO); // >0 = pasado
-      const sinFacturar = edad > 0 && !c.fechaEmisionISO;
+      const sinFacturar = edad > 0 && !c.fechaEmisionISO && !esperaLaEntrega(c);
 
       // Los tres totales son EXHAUSTIVOS sobre lo no cobrado: cada colón cae en uno
       // y solo uno. `semaforoCobro` tiene un estado más que el semáforo viejo —AZUL
@@ -1453,7 +1558,8 @@ export function computeMetricasCartera(
       // cliente, el otro espera la factura; la distinción vive en totalSinFacturar.
       if (s === "rojo") {
         m.totalVencido = round2(m.totalVencido + c.monto);
-        const bucket = bucketAntiguedad(edad);
+        // Contra entrega entregado tarde: la antigüedad corre desde la entrega (igual que `clasificarCobro`).
+        const bucket = bucketAntiguedad(diffDays(inicioDeLaFacturacion(c.fechaProgramadaISO, c), opts.todayISO));
         m.aging[bucket] = round2(m.aging[bucket] + c.monto);
       } else if (s === "amarillo" || s === "azul") {
         m.totalPorCobrar = round2(m.totalPorCobrar + c.monto);

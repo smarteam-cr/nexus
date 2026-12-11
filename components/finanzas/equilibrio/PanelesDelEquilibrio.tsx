@@ -79,7 +79,13 @@ export function DetalleDelMes({
               ["Facturado", m.facturado, m.partnership > 0 ? `y ${usd(m.partnership)} de aliados` : "sin IVA"],
               ["Cobrado", m.cobrado, "la plata que entró en el mes, sea de la factura que sea"],
               ["Por cobrar", m.porCobrar, m.porCobrarVencido > 0 ? `${usd(m.porCobrarVencido)} ya pasaron su plazo` : "nada vencido"],
-              ["Programado sin factura", m.pendienteFacturar, "cuotas del mes que todavía no se facturan"],
+              [
+                "Por facturar",
+                m.pendienteFacturar,
+                m.recurrenciaProyectada
+                  ? `cuotas sin factura y ${usd(m.recurrenciaProyectada)} de recurrencia que el contrato ya dice y Cobranza todavía no cargó`
+                  : "cuotas del mes que todavía no se facturan",
+              ],
             ].map(([t, n, nota]) => (
               <div key={t as string} className="flex flex-col gap-0.5 rounded-[10px] border border-line p-3">
                 <span className="text-xs text-fg-muted">{t}</span>
