@@ -511,9 +511,9 @@ export const APP_NAV: readonly NavItemConfig[] = [
     // esconderle el atajo a quien ya lo tenía, quien mantiene las plantillas (plantillas.edit). La página es de todo
     // interno, como lo era /templates; subir una versión sigue pidiendo plantillas.edit adentro.
     key: "claude-connector",
-    // «Claude» y no «Conector de Claude»: ese pide 122 px y la caja del menú tiene 118 (lib/ui/ancho-del-menu.test.ts).
-    // El título de la página sí es «Conector de Claude».
-    label: "Claude",
+    // «Conector Claude» y no «Conector de Claude»: ese pide 122 px y la caja del menú tiene 118
+    // (lib/ui/ancho-del-menu.test.ts). El título de la página sí es «Conector de Claude».
+    label: "Conector Claude",
     href: "/claude-connector",
     gate: {
       kind: "anyPermission",
