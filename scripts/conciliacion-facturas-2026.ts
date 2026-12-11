@@ -43,20 +43,19 @@ async function main() {
   const { prisma } = await import("@/lib/db/prisma");
   const { describirDestino, resolverApply } = await import("./lib/guard");
   const { crDateParts } = await import("@/lib/jobs/time");
-  const { cargarEntradaDelLibro, aplicarLoQueDicenOdooYMercury } = await import("@/lib/cobranza/libro/aplicar");
+  const { aplicarLoQueDicenOdooYMercury } = await import("@/lib/cobranza/libro/aplicar");
+  const { cargarFacturasSinCobro } = await import("@/lib/cobranza/libro/facturas-sin-cobro-server");
   const { PAGADA_EN_ODOO } = await import("@/lib/cobranza/libro/hechos");
-  const { clasificarFacturasSinCobro, loSeguro } = await import("@/lib/cobranza/libro/facturas-sin-cobro");
+  const { loSeguro } = await import("@/lib/cobranza/libro/facturas-sin-cobro");
   const { normalizarNumeroFactura } = await import("@/lib/cobranza/numero-factura");
   const { numeroDeMercury } = await import("@/lib/cobranza/mercury/espejo");
-  const { esDocumentoVivo, estadoDePagoEnPalabras } = await import("@/lib/cobranza/odoo/diferencias");
-  const { claveSuelta } = await import("@/lib/cobranza/empresas-parecidas");
+  const { estadoDePagoEnPalabras } = await import("@/lib/cobranza/odoo/diferencias");
   const { cargarTasasDelAnio } = await import("@/lib/finanzas/tipo-cambio-server");
   const { convertir } = await import("@/lib/finanzas/equilibrio");
   const { loadReporteAnual } = await import("@/lib/cobranza/queries");
   const { crearTransporteXmlRpc, configDesdeEntorno } = await import("@/lib/cobranza/odoo/transporte-xmlrpc");
   const { TEXTO_DE_LA_REVERSION } = await import("@/lib/cobranza/reversion-cobro");
   type Clasificada = import("@/lib/cobranza/libro/facturas-sin-cobro").Clasificada;
-  type FacturaParaConciliar = import("@/lib/cobranza/libro/facturas-sin-cobro").FacturaParaConciliar;
 
   const iFirma = process.argv.indexOf("--firma");
   const firma = iFirma > 0 ? process.argv[iFirma + 1] : null;
@@ -69,108 +68,10 @@ async function main() {
   }
 
   const hoy = crDateParts(new Date()).dateKey;
-  const entrada = await cargarEntradaDelLibro(hoy);
-  const [cuentasDb, clientesDb, vinculosDb, sociedadesDb] = await Promise.all([
-    prisma.cuentaFinanciera.findMany({
-      select: { id: true, razonSocial: true, client: { select: { name: true } }, servicios: { select: { descripcion: true, tipoServicio: true } } },
-    }),
-    prisma.client.findMany({ select: { name: true, cuentaFinanciera: { select: { id: true } } } }),
-    prisma.odooPartnerVinculo.findMany({ where: { odooPartnerId: { not: null }, cuentaId: { not: null } }, select: { odooPartnerId: true, cuentaId: true } }),
-    prisma.sociedadPropia.findMany({ select: { nombre: true, razonSocial: true, cedula: true, alias: true } }),
-  ]);
-  const cuentas = new Map(
-    cuentasDb.map((c) => [c.id, { nombre: c.client.name, servicios: c.servicios.map((s) => s.descripcion ?? s.tipoServicio) }]),
-  );
-  const cuentaDelPartner = new Map(vinculosDb.map((v) => [v.odooPartnerId!, v.cuentaId!]));
-
-  /* Por nombre (para preguntar, nunca para unir solo): la clave suelta del cliente de la factura contra la de cada
-     empresa y la razón social de cada cuenta. Solo si hay UNA. */
-  const porNombre = (cliente: string): { cuentaId: string | null; empresaSinCuenta: string | null } => {
-    const k = claveSuelta(cliente);
-    if (!k) return { cuentaId: null, empresaSinCuenta: null };
-    const parece = (otro: string | null) => {
-      const o = claveSuelta(otro);
-      return !!o && o.length >= 5 && (k.startsWith(o) || o.startsWith(k));
-    };
-    const conCuenta = new Set([
-      ...cuentasDb.filter((c) => parece(c.razonSocial) || parece(c.client.name)).map((c) => c.id),
-    ]);
-    if (conCuenta.size === 1) return { cuentaId: [...conCuenta][0], empresaSinCuenta: null };
-    const sinCuenta = clientesDb.filter((c) => !c.cuentaFinanciera && parece(c.name));
-    return { cuentaId: null, empresaSinCuenta: sinCuenta.length === 1 ? sinCuenta[0].name : null };
-  };
-
-  const numerosDeCobros = new Set(entrada.cobros.map((c) => normalizarNumeroFactura(c.numeroFactura)).filter((x): x is string => !!x));
-  const numerosMercuryDeCobros = new Set(entrada.cobros.map((c) => numeroDeMercury(c.numeroFactura)).filter((x): x is string => !!x));
-  const vivosOdoo = new Set(entrada.facturasOdoo.filter(esDocumentoVivo).map((f) => normalizarNumeroFactura(f.numero)));
-  const vivosMercury = new Set(entrada.facturasMercury.filter((f) => f.estado !== "Cancelled").map((f) => numeroDeMercury(f.numero)));
-  const existeElNumero = (n: string) => vivosOdoo.has(normalizarNumeroFactura(n)) || vivosMercury.has(numeroDeMercury(n));
-
-  const odooDelAnio = entrada.facturasOdoo.filter((f) => f.invoiceDate.startsWith(ANIO) && esDocumentoVivo(f) && f.state === "posted");
-  const mercuryDelAnio = entrada.facturasMercury.filter((f) => f.invoiceDate.startsWith(ANIO) && f.estado !== "Cancelled");
-  const facturas: FacturaParaConciliar[] = [
-    ...odooDelAnio
-      .filter((f) => !numerosDeCobros.has(normalizarNumeroFactura(f.numero)!))
-      .map((f) => {
-        const cuentaId = f.cuentaId ?? cuentaDelPartner.get(f.odooPartnerId) ?? null;
-        const n = cuentaId ? { cuentaId: null, empresaSinCuenta: null } : porNombre(f.odooPartnerNombre);
-        return {
-          fuente: "ODOO" as const,
-          id: f.id,
-          numero: f.numero,
-          fecha: f.invoiceDate,
-          moneda: f.moneda,
-          neto: f.montoNeto,
-          total: f.montoTotal,
-          pagada: PAGADA_EN_ODOO.includes(f.paymentState) && f.montoResidual <= 0.005,
-          impaga: f.paymentState === "not_paid" || f.paymentState === "partial",
-          estado: estadoDePagoEnPalabras(f),
-          cliente: f.odooPartnerNombre,
-          cuentaId,
-          cuentaPorNombre: n.cuentaId,
-          empresaSinCuenta: n.empresaSinCuenta,
-        };
-      }),
-    ...mercuryDelAnio
-      .filter((f) => !numerosMercuryDeCobros.has(numeroDeMercury(f.numero)!))
-      .map((f) => {
-        const cuentaId = entrada.cuentaDeClienteMercury.get(f.mercuryCustomerId) ?? null;
-        const n = cuentaId ? { cuentaId: null, empresaSinCuenta: null } : porNombre(f.clienteNombre);
-        return {
-          fuente: "MERCURY" as const,
-          id: f.id,
-          numero: f.numero,
-          fecha: f.invoiceDate,
-          moneda: f.moneda,
-          neto: f.monto,
-          total: f.monto,
-          pagada: f.estado === "Paid",
-          impaga: f.estado === "Unpaid" || f.estado === "Processing",
-          estado: { Paid: "pagada", Unpaid: "sin pagar", Processing: "en proceso de pago" }[f.estado] ?? f.estado,
-          cliente: f.clienteNombre,
-          cuentaId,
-          cuentaPorNombre: n.cuentaId,
-          empresaSinCuenta: n.empresaSinCuenta,
-        };
-      }),
-  ].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero.localeCompare(b.numero));
-
-  const clasificadas = clasificarFacturasSinCobro({
-    facturas,
-    cuotas: entrada.cobros.map((c) => ({
-      id: c.id, cuentaId: c.cuentaId, servicio: c.servicio, periodo: c.periodo, fechaProgramada: c.fechaProgramada,
-      fechaEmision: c.fechaEmision, monto: c.monto, moneda: c.moneda, estado: c.estado, numeroFactura: c.numeroFactura,
-    })),
-    cuentas,
-    existeElNumero,
-    noVenta: {
-      sociedades: sociedadesDb.map((s) => ({
-        nombre: s.nombre,
-        cedula: s.cedula,
-        claves: [s.nombre, s.razonSocial, ...s.alias].map((x) => claveSuelta(x)).filter((x) => !!x),
-      })),
-      aliados: ["hubspot"],
-    },
+  const { entrada, odooDelPeriodo: odooDelAnio, mercuryDelPeriodo: mercuryDelAnio, facturas, clasificadas, cuentas } = await cargarFacturasSinCobro({
+    hoy,
+    desde: `${ANIO}-01-01`,
+    hasta: `${ANIO}-12-31`,
   });
 
   const out: string[] = [];
