@@ -68,15 +68,21 @@ describe("el avance del cronograma", () => {
 
 describe("la salud", () => {
   it("la calculada, y la que propone el vigía aparte, sin confirmarla", () => {
-    expect(saludDelProyecto(resumen(), { salud: "EN_RIESGO", motivo: "tres semanas sin reunión" })).toEqual({
+    expect(saludDelProyecto(resumen({ riskCandidate: true }), "EN_RIESGO")).toEqual({
       salud: "en fricción (la calcula Nexus)",
-      saludPropuesta: "en riesgo: tres semanas sin reunión (la propone el vigía; falta que el CSE la confirme)",
+      saludPropuesta: "en riesgo: 1 fase vencida: «Configuración» va 12 días tarde (la propone el vigía; falta que el CSE la confirme)",
     });
+  });
+
+  it("la propuesta no sale si la pantalla no la muestra: la salud ya se fijó a mano, o la señal ya no está", () => {
+    const fijada = resumen({ riskCandidate: true, health: { derived: "EN_FRICCION", override: "SALUDABLE", resolved: "SALUDABLE", source: "override" } });
+    expect(saludDelProyecto(fijada, "EN_RIESGO")).toEqual({ salud: "saludable (la fijó una persona)" });
+    expect(saludDelProyecto(resumen({ riskCandidate: false }), "EN_RIESGO")).toEqual({ salud: "en fricción (la calcula Nexus)" });
   });
 
   it("la que fijó una persona se dice como tal", () => {
     const s = resumen({ health: { derived: "SALUDABLE", override: "PAUSADO", resolved: "PAUSADO", source: "override" } });
-    expect(saludDelProyecto(s, { salud: null, motivo: null })).toEqual({ salud: "pausado (la fijó una persona)" });
+    expect(saludDelProyecto(s, null)).toEqual({ salud: "pausado (la fijó una persona)" });
   });
 });
 

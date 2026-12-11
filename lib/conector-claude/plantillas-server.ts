@@ -100,6 +100,21 @@ export async function guiaSinPlantilla(pedida: string, para: "leer" | "subir" = 
   return `No hay una plantilla HTML «${pedida}». ${lasQueHay} Los demás documentos se crean con el motor de Nexus: la herramienta plantillas dice cuáles hay y cómo se crea cada uno.`;
 }
 
+/**
+ * Un tipo con documento del MOTOR y plantilla HTML del mismo nombre (kickoff, diagnóstico, planificación, entrega desde el 11
+ * dic): son dos cosas distintas y Claude tiene que ofrecer las dos (pedido de North Star, 11 dic: al sembrar las HTML, pedir
+ * «kickoff» devolvía solo la HTML y el del motor, que es el que se publica al cliente, desaparecía).
+ */
+export function cualDeLasDos(tipo: string, motor: string, html: string, comoSeCreaElDelMotor: string): string {
+  // Con la misma regla que la lista («quienLoVe»): el Diagnóstico de rendimiento (exploration) es interno; el kickoff, no.
+  const alCliente = tiposConPlantillas().find((t) => t.tipo === tipo)?.quienLoVe === "Lo ve el cliente";
+  return (
+    `Este documento se hace de dos formas, y no son lo mismo. (1) El del motor de Nexus («${motor}»): lo escribe la IA de Nexus con lo que Nexus sabe del proyecto; ${comoSeCreaElDelMotor}. ${alCliente ? "Es el documento de siempre del proyecto, el que se publica al cliente desde Nexus." : "Es el documento de siempre del proyecto, y es interno: el cliente no lo ve."} ` +
+    `(2) La plantilla HTML («${html}»): la armas tú aquí, en Claude, y se sube con subir_documento como un documento aparte («Documento armado en Claude»), que no reemplaza al del motor; al cliente le llega solo si una persona lo comparte en Nexus. ` +
+    `Si la persona no dijo cuál quiere, pregúntale antes de empezar: «¿Lo hace el motor de Nexus${alCliente ? " (el que se publica al cliente)" : ""} o lo armo aquí con la plantilla HTML?».`
+  );
+}
+
 /** Cuántas plantillas parecidas se devuelven; solo la más parecida lleva sus secciones (cada una pesa miles de caracteres). */
 const PARECIDAS = 4;
 
@@ -116,10 +131,36 @@ export const PLANTILLAS = definir({
     const html = await plantillasHtml();
     // Las HTML van aparte y primero cuando se piden: con ellas el documento lo arma el Claude de la persona.
     const conHtml = html.length ? { plantillasHtml: html } : {};
-    if (!e.nombre) return { ok: true, datos: { ...conHtml, tipos, nota: "Pide una con su nombre para ver sus secciones." } };
+    const conLasDos = new Set(html.map((p) => p.idDelTipo).filter((t) => tipos.some((x) => x.tipo === t && x.plantillas.length)));
+    if (!e.nombre) {
+      const dos = conLasDos.size
+        ? ` Los tipos ${tipos.filter((t) => conLasDos.has(t.tipo)).map((t) => `«${t.nombre}»`).join(", ")} tienen las dos formas, que no son lo mismo: el documento del motor de Nexus y una plantilla HTML para armarlo aquí. Pide la que quiera la persona por su nombre para ver la diferencia; si no dice cuál, pregúntale.`
+        : "";
+      return { ok: true, datos: { ...conHtml, tipos, nota: `Pide una con su nombre para ver sus secciones.${dos}` } };
+    }
     const htmlPedidas = html.filter((p) => pideLaHtml(e.nombre!, p));
     if (htmlPedidas.length) {
-      return { ok: true, datos: { buscado: e.nombre, plantillasHtml: htmlPedidas, nota: `Es una plantilla HTML de Nexus: tráela con leer_plantilla. ${ANTES_DE_TRAERLA} ${ANTES_DE_LLENARLA}` } };
+      // ⛔ El del motor del mismo tipo va también: pedir «kickoff» no puede esconder el documento que se publica al cliente.
+      const delMotor = htmlPedidas.flatMap((h) => {
+        const t = tipos.find((x) => x.tipo === h.idDelTipo);
+        // El documento de siempre (el que genera generar_documento) primero: en «Entrega» la primera es el Informe de avance.
+        const p = t?.plantillas.find((x) => x.seGeneraDesdeClaude) ?? t?.plantillas.find((x) => x.recomendada) ?? t?.plantillas[0];
+        return t && p
+          ? [{ html: h.nombre, motor: { tipo: t.nombre, idDelTipo: t.tipo, plantilla: p.nombre, idDeLaPlantilla: p.id, paraQue: p.paraQue, seGeneraDesdeClaude: p.seGeneraDesdeClaude, comoSeCrea: dondeSeCrea(t.tipo, p.id) } }]
+          : [];
+      });
+      const nota = `Es una plantilla HTML de Nexus: tráela con leer_plantilla. ${ANTES_DE_TRAERLA} ${ANTES_DE_LLENARLA}`;
+      if (!delMotor.length) return { ok: true, datos: { buscado: e.nombre, plantillasHtml: htmlPedidas, nota } };
+      return {
+        ok: true,
+        datos: {
+          buscado: e.nombre,
+          cualDeLasDos: delMotor.map((d) => cualDeLasDos(d.motor.idDelTipo, d.motor.tipo, d.html, d.motor.comoSeCrea)).join(" "),
+          plantillasHtml: htmlPedidas,
+          documentosDelMotor: delMotor.map((d) => d.motor),
+          nota: `Con la plantilla HTML: tráela con leer_plantilla. ${ANTES_DE_TRAERLA} ${ANTES_DE_LLENARLA} Con el motor: como dice comoSeCrea en documentosDelMotor; su idDeLaPlantilla no sirve en leer_plantilla.`,
+        },
+      };
     }
     const halladas = buscarPlantillas(e.nombre).slice(0, PARECIDAS);
     if (!halladas.length) return { ok: true, datos: { buscado: e.nombre, plantillas: [], nota: "No hay una plantilla con ese nombre. Estas son las que hay.", ...conHtml, tipos } };
@@ -149,7 +190,7 @@ export const PLANTILLAS = definir({
     // Con una HTML, lo del motor va como la otra forma, nombrada como tal: «esta plantilla no se genera desde Claude» pegado
     // a la HTML se leía como que el documento no se arma aquí (revisión del 9 dic).
     const comoSeCrea = htmlDelTipo.length
-      ? `Para armarlo aquí, en Claude, usa la plantilla HTML «${htmlDelTipo[0].nombre}»: ${traela(htmlDelTipo[0])}. ${ANTES_DE_TRAERLA} ${ANTES_DE_LLENARLA} La lista «plantillas» es la del motor de Nexus, y su idDeLaPlantilla no sirve en leer_plantilla. Si la persona prefiere que lo arme el motor de Nexus con «${plantillas[0].plantilla}», ${dondeSeCrea(halladas[0].tipo, halladas[0].plantilla)}.`
+      ? `${cualDeLasDos(halladas[0].tipo, plantillas[0].plantilla, htmlDelTipo[0].nombre, dondeSeCrea(halladas[0].tipo, halladas[0].plantilla))} Con la plantilla HTML: ${traela(htmlDelTipo[0])}. ${ANTES_DE_TRAERLA} ${ANTES_DE_LLENARLA} La lista «plantillas» es la del motor de Nexus, y su idDeLaPlantilla no sirve en leer_plantilla.`
       : enNexus;
     const nota = "Las secciones van solo en la más parecida: para ver las de otra, pídela por su nombre.";
     return { ok: true, datos: { buscado: e.nombre, ...(htmlDelTipo.length ? { plantillasHtml: htmlDelTipo } : {}), plantillas, comoSeCrea, nota } };

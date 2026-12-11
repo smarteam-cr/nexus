@@ -171,6 +171,19 @@ dijo la persona; si calza con varias, Nexus responde cuáles son (solo las que e
    asistentes de `leer_reunion` separan cliente de Smarteam; el registro anota «no_existe» por el comienzo de la
    respuesta y no por comparar el texto entero.
 
+8. **El documento del motor y la plantilla HTML del mismo nombre** (pedido de North Star, 11 dic): con las plantillas
+   HTML Kickoff, Diagnóstico, Planificación y Entrega sembradas, pedir «kickoff» en `plantillas` devolvía solo la HTML y
+   el documento del motor (el que se publica al cliente) desaparecía. Ahora vuelven los dos (`documentosDelMotor` y
+   `plantillasHtml`) con `cualDeLasDos`: qué es cada uno y que pregunte si la persona no dijo cuál. La lista sin nombre
+   y las instrucciones del servidor también lo dicen.
+9. **Un prospecto sin proyecto**: `subir_documento` responde que por ahora los documentos armados en Claude viven en un
+   proyecto, que no lo suba a otra cuenta y que lo deje en Claude (antes: «Esta cuenta no tiene proyectos.»); con todos
+   sus proyectos cerrados, que nombre el cerrado. Subirlo a la cuenta queda como P9. La entrega ofrece la Entrega de
+   siempre (no el Informe de avance) y el Diagnóstico de rendimiento se dice interno.
+10. **Arreglos de la segunda revisión**: la salud que propone el vigía sale solo si la pantalla de Propuestas también la
+    muestra (nadie fijó la salud y la señal sigue), con el motivo de hoy; y la última reunión de un proyecto viejo sale
+    aunque sus reuniones sean más viejas que las 300 últimas de la cuenta.
+
 Pruebas: unit e integración del conector (cruce entre cuentas en las herramientas nuevas, filtros de las notas,
 proyectos cerrados, un pedazo de nombre que no resuelve y una escritura con nombre a medias que no guarda, el nombre de una cuenta ajena en todas las herramientas, ambigüedad que solo muestra cuentas visibles, una
 escritura con el nombre ajeno que no guarda nada). Prueba de rojo: quitar `deLaCuenta` en notas, el `clientId` en el
@@ -188,6 +201,20 @@ proyecto o resolver nombres sobre todas las cuentas hace fallar 6 casos.
 | P6 | `reuniones` más liviana (8.000-13.000 por llamada): sin asistentes por defecto | Medio | Cambia una respuesta que hoy se usa; esperar más uso |
 | P7 | Registrar la ambigüedad del nombre como su propio resultado (hoy cuenta como «error») | Bajo | Cambia el enum del registro (SQL) |
 | P8 | Subir los topes (30/min, 300/día) | — | No se sube sin medir: con una sola persona usándolo, nada llegó al tope |
+| P9 | Subir un documento armado en Claude a una cuenta o preventa sin proyecto (el Diagnóstico de rendimiento de un prospecto) | Alto para Ventas | Ver abajo: pide pantalla y rutas nuevas, y decidir si se comparte con el cliente |
+
+**P9, cómo sería.** El lugar ya existe: un documento de la empresa (`ProjectCanvas` con `clientId` y sin proyecto, como
+el diagnóstico de La escala; el CHECK `ProjectCanvas_un_solo_dueno` y la INV51 lo cuidan). Sin SQL. Falta:
+1. `subirDocumentoHtml` con dueño `clientId` (hoy pide `projectId`), con las reuniones filtradas por la cuenta
+   (`whereBelongsToClient`), como ya hace con la cuenta del proyecto.
+2. En el conector, `subir_documento` sin proyecto en una cuenta sin proyectos sube a la cuenta (con `laCuenta`, la celda
+   del tipo de la plantilla y su `AgentRun`); con proyectos, sigue pidiendo cuál.
+3. Verlo en Nexus: la página `/clients/[id]/documentos/[canvasId]` hoy abre solo las piezas de la empresa (diagnóstico,
+   diseño de la integración); tendría que abrir también un documento armado en Claude, y el visor (`DocumentoDeClaude`)
+   leer de una ruta de la cuenta (`/api/clients/[id]/documentos/[canvasId]/html`, con `requireAccessToClient`).
+4. Compartirlo con el cliente: hoy el enlace de un documento armado en Claude es por proyecto (`compartirArtefacto`).
+   Para la empresa habría que sumarlo al mecanismo de las piezas de la empresa o dejarlo interno al principio.
+5. Pruebas de cruce entre cuentas en cada pieza (subir, ver, marcar versión) y la vista con sesión iniciada.
 
 ---
 
@@ -198,3 +225,5 @@ proyecto o resolver nombres sobre todas las cuentas hace fallar 6 casos.
 2. **Los siete atajos**: ¿los nombres y la lista te sirven, o falta alguno (por ejemplo, «Preparar el kickoff»)?
 3. **Plantillas más livianas (P1)**: ¿lo coordino con la sesión de plantillas o lo dejas para cuando cierre?
 4. **Indexar las reuniones sin índice (P2)**: ¿lo corro (dry-run primero) después del deploy?
+5. **Documento armado en Claude para un prospecto sin proyecto (P9)**: ¿lo construyo? Y si sí, ¿el cliente lo puede ver
+   por un enlace desde el principio, o empieza siendo solo interno?

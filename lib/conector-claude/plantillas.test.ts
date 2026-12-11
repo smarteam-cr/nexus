@@ -194,7 +194,9 @@ describe("la herramienta", () => {
     expect(comoSeCrea).toContain("idDeLaPlantilla no sirve en leer_plantilla");
     // Lo del motor va como la otra forma, nombrada: nunca «no se genera desde Claude» pegado a la HTML (revisión del 9 dic).
     expect(comoSeCrea).not.toContain("todavía no se genera desde Claude");
-    expect(comoSeCrea).toContain("Si la persona prefiere que lo arme el motor de Nexus");
+    // Las dos formas, con cuál se publica al cliente, y que pregunte si no está claro (North Star, 11 dic).
+    expect(comoSeCrea).toContain("el que se publica al cliente");
+    expect(comoSeCrea).toContain("¿Lo hace el motor de Nexus");
     // Y lo que Claude haga con eso llega a la plantilla: la HTML que devolvió se lee.
     const leida = await LEER_PLANTILLA.leer(ctx, { plantilla: (r.datos.plantillasHtml as { plantilla: string }[])[0].plantilla });
     expect(leida.ok && leida.datos.instrucciones).toBe("Llénala así.");

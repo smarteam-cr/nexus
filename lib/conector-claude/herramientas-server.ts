@@ -548,8 +548,19 @@ export async function ultimasReuniones(clientId: string, ahora: Date): Promise<{
     prisma.firefliesSession.findMany({ where: deLaCuenta(clientId, ahora), orderBy: [{ date: "desc" }, { id: "desc" }], take: 300, select: { id: true, title: true, date: true } }),
   ]);
   const porProyecto = new Map<string, ReunionBreve>();
-  for (const f of filas) {
-    for (const p of porReunion.get(f.id) ?? []) if (!porProyecto.has(p)) porProyecto.set(p, { id: f.id, titulo: f.title, dia: dia(f.date) });
+  const anotar = (lista: readonly { id: string; title: string; date: Date }[]) => {
+    for (const f of lista) for (const p of porReunion.get(f.id) ?? []) if (!porProyecto.has(p)) porProyecto.set(p, { id: f.id, titulo: f.title, dia: dia(f.date) });
+  };
+  anotar(filas);
+  // Un proyecto cuyas reuniones son todas más viejas que esas 300 (uno cerrado de una cuenta con muchas): su última se
+  // busca entre las suyas, con la misma regla de pertenencia. Sin esto, Claude decía que no tenía reuniones.
+  const faltan = new Set(proyectos.filter((p) => !porProyecto.has(p.id)).map((p) => p.id));
+  if (faltan.size) {
+    const leidas = new Set(filas.map((f) => f.id));
+    const suyas = [...porReunion].filter(([id, ps]) => !leidas.has(id) && ps.some((p) => faltan.has(p))).map(([id]) => id);
+    if (suyas.length) {
+      anotar(await prisma.firefliesSession.findMany({ where: { AND: [deLaCuenta(clientId, ahora), { id: { in: suyas } }] }, orderBy: [{ date: "desc" }, { id: "desc" }], select: { id: true, title: true, date: true } }));
+    }
   }
   const u = filas[0];
   return { deLaCuenta: u ? { id: u.id, titulo: u.title, dia: dia(u.date) } : null, porProyecto, proyectos };

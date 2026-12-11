@@ -133,6 +133,8 @@ function textoDelCronogramaPublicado(raw: unknown): string {
   return lineas.join("\n");
 }
 
+export const SIN_PROYECTOS = "Esta cuenta no tiene proyectos.";
+
 /** El proyecto de la cuenta: el pedido, o el único que tiene. */
 export async function elProyecto(c: Cuenta, pedido: string | undefined): Promise<{ id: string; nombre: string } | Resultado> {
   if (pedido) {
@@ -141,7 +143,7 @@ export async function elProyecto(c: Cuenta, pedido: string | undefined): Promise
   }
   const todos = await prisma.project.findMany({ where: proyectoNavegableWhere({ clientId: c.id }), select: { id: true, name: true }, orderBy: { createdAt: "desc" }, take: 12 });
   if (todos.length === 1) return { id: todos[0].id, nombre: todos[0].name };
-  if (!todos.length) return { ok: false, texto: "Esta cuenta no tiene proyectos." };
+  if (!todos.length) return { ok: false, texto: SIN_PROYECTOS };
   return { ok: false, texto: `Esta cuenta tiene varios proyectos: di cuál. ${todos.map((p) => `${p.name} (id ${p.id})`).join("; ")}.` };
 }
 

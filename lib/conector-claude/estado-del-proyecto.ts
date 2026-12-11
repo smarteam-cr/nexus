@@ -12,7 +12,7 @@ import type { ProjectSummary } from "@/lib/portfolio/summary";
 import type { LoVendido } from "@/lib/timeline/lo-vendido";
 import { horasDeLosCasos, hayLoVendido } from "@/lib/timeline/lo-vendido";
 import { diaDeCostaRica } from "@/lib/notas/reglas";
-import { NOMBRE_DE_LA_SALUD } from "@/lib/cs/propuestas-del-vigia";
+import { NOMBRE_DE_LA_SALUD, estadoDeLaPropuesta, razonDelRiesgo, type Salud } from "@/lib/cs/propuestas-del-vigia";
 
 /**
  * `hs_status` del objeto Proyectos de HubSpot, en palabras: los rótulos del tablero de Éxito del cliente
@@ -61,12 +61,17 @@ export function avanceDelCronograma(s: ProjectSummary): Record<string, unknown> 
   };
 }
 
-/** La salud: la que fijó una persona o la que deriva Nexus, y si el vigía propone otra. */
-export function saludDelProyecto(s: ProjectSummary, propuesta: { salud: string | null; motivo: string | null }): Record<string, unknown> {
+/**
+ * La salud: la que fijó una persona o la que deriva Nexus, y si el vigía propone otra. La propuesta sale solo si la
+ * pantalla de Propuestas del vigía también la muestra (`estadoDeLaPropuesta` = vigente: nadie fijó la salud y la señal
+ * sigue), con el motivo armado con las señales de HOY (`razonDelRiesgo`), no el que el vigía guardó al proponer.
+ */
+export function saludDelProyecto(s: ProjectSummary, propuesta: Salud | null): Record<string, unknown> {
   const h = s.health;
+  const vigente = estadoDeLaPropuesta({ propuesta, saludFijada: h.override as Salud | null, riskCandidate: s.riskCandidate }) === "vigente";
   return {
     salud: `${SALUD[h.resolved] ?? h.resolved.toLowerCase()}${h.source === "override" ? " (la fijó una persona)" : " (la calcula Nexus)"}`,
-    ...(propuesta.salud ? { saludPropuesta: `${SALUD[propuesta.salud] ?? propuesta.salud}${propuesta.motivo ? `: ${propuesta.motivo}` : ""} (la propone el vigía; falta que el CSE la confirme)` } : {}),
+    ...(vigente && propuesta ? { saludPropuesta: `${SALUD[propuesta]}: ${razonDelRiesgo(s)} (la propone el vigía; falta que el CSE la confirme)` } : {}),
   };
 }
 

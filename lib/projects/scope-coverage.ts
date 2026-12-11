@@ -91,7 +91,7 @@ export const SCOPE_COVERAGE: Record<string, Cobertura> = {
   },
   "lib/conector-claude/escrituras-server.ts": {
     modo: "exento",
-    razon: "solo `findFirst({ id, clientId })`: comprueba que el proyecto que nombra Claude sea de esa cuenta; la lista de proyectos sale de documentos-server",
+    razon: "solo `findFirst({ id, clientId })`: comprueba que el proyecto que nombra Claude sea de esa cuenta; la lista de proyectos sale de documentos-server. Y un `count({ clientId })` para decir si una cuenta sin proyectos activos tiene cerrados (no lista ni elige ninguno)",
   },
   "lib/portfolio/load.ts": { modo: "criterio", criterio: "cartera" },
   "lib/cs/watchdog.ts": { modo: "criterio", criterio: "cartera" },

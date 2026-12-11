@@ -38,7 +38,7 @@ import { compartirArtefacto } from "@/lib/artefactos/compartir-server";
 import { artefactoParaElToken } from "@/lib/external/artefacto-view";
 import { documentoDelProyecto, documentoParaVer, marcoParaElCliente, mostrarAlCliente, subirDocumentoHtml } from "@/lib/plantillas/documentos-server";
 import { NO_EXISTE } from "./base-server";
-import { LEER_PLANTILLA } from "./plantillas-server";
+import { LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
 import { conElKit, huellaDelScript } from "@/lib/plantillas/aislado";
 import { KIT_DE_INTERACCIONES } from "@/lib/plantillas/kit";
 
@@ -191,6 +191,50 @@ async function conPlantilla() {
 }
 const versiones = (canvasId: string) => prisma.documentoHtml.findMany({ where: { canvasId }, orderBy: { numero: "asc" }, select: { numero: true, subidoPor: true, comparacion: true } });
 
+describe("plantillas: el documento del motor y la plantilla HTML del mismo nombre (North Star, 11 dic)", () => {
+  it("pedir «kickoff» con la HTML «Kickoff» sembrada trae las dos formas y que pregunte cuál", async () => {
+    const { ctx } = await mundo();
+    await subirVersionDePlantilla({ slug: `kickoff-${++serie}`, nombre: "Kickoff", paraQue: "El kickoff.", tipoArtefacto: "kickoff", html: PLANTILLA, instrucciones: "Llénala.", porEmail: "csl@smarteamcr.com" });
+    const r = await PLANTILLAS.leer(ctx, { nombre: "kickoff" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.datos.plantillasHtml).toEqual([expect.objectContaining({ nombre: "Kickoff", idDelTipo: "kickoff" })]);
+    // ⛔ El del motor no desaparece: es el que se publica al cliente.
+    expect(r.datos.documentosDelMotor).toEqual([expect.objectContaining({ idDelTipo: "kickoff", seGeneraDesdeClaude: true })]);
+    expect(String(r.datos.cualDeLasDos)).toContain("el que se publica al cliente");
+    expect(String(r.datos.cualDeLasDos)).toContain("pregúntale");
+    // Sin nombre, la lista dice qué tipos tienen las dos formas.
+    const lista = await PLANTILLAS.leer(ctx, {});
+    expect(lista.ok && String(lista.datos.nota)).toContain("«Kickoff»");
+  });
+
+  it("«entrega» trae la Entrega de siempre (la que genera Claude), no el Informe de avance que va primero en la lista", async () => {
+    const { ctx } = await mundo();
+    await subirVersionDePlantilla({ slug: `entrega-${++serie}`, nombre: "Entrega", paraQue: "La entrega.", tipoArtefacto: "delivery", html: PLANTILLA, instrucciones: "Llénala.", porEmail: "csl@smarteamcr.com" });
+    const r = await PLANTILLAS.leer(ctx, { nombre: "entrega" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const motor = r.datos.documentosDelMotor as { idDelTipo: string; plantilla: string; seGeneraDesdeClaude: boolean; comoSeCrea: string }[];
+    expect(motor).toEqual([expect.objectContaining({ idDelTipo: "delivery", seGeneraDesdeClaude: true })]);
+    expect(motor[0].plantilla).not.toMatch(/avance/i);
+    expect(motor[0].comoSeCrea).toContain("generar_documento");
+    expect(String(r.datos.cualDeLasDos)).toContain("el que se publica al cliente");
+  });
+
+  it("el Diagnóstico de rendimiento: dos formas, pero el del motor es interno y no se genera desde Claude", async () => {
+    const { ctx } = await mundo();
+    await subirVersionDePlantilla({ slug: `rendimiento-${++serie}`, nombre: "Diagnóstico de rendimiento", paraQue: "El diagnóstico.", tipoArtefacto: "exploration", html: PLANTILLA, instrucciones: "Llénala.", porEmail: "csl@smarteamcr.com" });
+    const r = await PLANTILLAS.leer(ctx, { nombre: "Diagnóstico de rendimiento" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const motor = r.datos.documentosDelMotor as { idDelTipo: string; comoSeCrea: string }[];
+    expect(motor.map((m) => m.idDelTipo)).toContain("exploration");
+    const texto = String(r.datos.cualDeLasDos);
+    expect(texto).toContain("es interno: el cliente no lo ve");
+    expect(texto).not.toContain("el que se publica al cliente");
+  });
+});
+
 describe("subir_documento", () => {
   it("⛔ en una cuenta ajena, o con el proyecto de la ajena, responde «No existe.» y no guarda nada", async () => {
     const { ctx, propia, ajena } = await mundo();
@@ -202,6 +246,28 @@ describe("subir_documento", () => {
     expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, proyecto: ajena.proyecto, plantilla: "no-hay-tal", html: DOCUMENTO })).toEqual(noExiste);
     expect(await prisma.documentoHtml.count()).toBe(0);
     expect(await corridas(ajena.id)).toEqual([]);
+  });
+
+  it("⛔ a un prospecto sin proyecto no sube, lo dice sin «No existe.» y no toca la cuenta ajena (North Star, 11 dic)", async () => {
+    const { ctx, cse, ajena } = await mundo();
+    const plantilla = await conPlantilla();
+    const prospecto = await prisma.client.create({ data: { name: "Prospecto", kind: "PROSPECTO" } });
+    await prisma.clientAssignment.create({ data: { clientId: prospecto.id, teamMemberId: cse.id, kind: "GRANT", grantedById: cse.id } });
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: prospecto.id, plantilla, html: DOCUMENTO });
+    expect(r).toMatchObject({ ok: false, texto: expect.stringContaining("todavía no se pueden subir a una cuenta o preventa sin proyecto") });
+    // Con el proyecto de otra cuenta, sigue siendo «No existe.».
+    expect(await SUBIR_DOCUMENTO.leer(ctx, { cuenta: prospecto.id, proyecto: ajena.proyecto, plantilla, html: DOCUMENTO })).toEqual(noExiste);
+    expect(await prisma.documentoHtml.count()).toBe(0);
+    expect(await prisma.projectCanvas.count({ where: { tipoArtefacto: "claude-document" } })).toBe(0);
+  });
+
+  it("con todos sus proyectos cerrados no dice que no tiene proyectos: pide nombrar el cerrado", async () => {
+    const { ctx, propia } = await mundo();
+    const plantilla = await conPlantilla();
+    await prisma.project.update({ where: { id: propia.proyecto }, data: { status: "inactive", hubspotPipelineStageId: pipelineByKey("customer-success").closedStageIds[0] } });
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO });
+    expect(r).toMatchObject({ ok: false, texto: expect.stringContaining("no tiene proyectos activos") });
+    expect(await prisma.documentoHtml.count()).toBe(0);
   });
 
   it("crea el documento con su versión 1, dice qué cambió y qué falta, y deja su AgentRun", async () => {

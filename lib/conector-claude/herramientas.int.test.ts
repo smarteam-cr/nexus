@@ -818,6 +818,34 @@ describe("⛔ estado_del_proyecto: solo los proyectos de la propia", () => {
     expect(await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id, proyecto: cerrado.id })).toMatchObject({ ok: true, datos: { proyecto: { id: cerrado.id, cerrado: true } } });
   });
 
+  it("un proyecto con todas sus reuniones más viejas que las 300 últimas de la cuenta igual dice su última", async () => {
+    const { ctx, cse, propia } = await mundo();
+    const cerrado = await prisma.project.create({
+      data: {
+        name: "Venta muy vieja",
+        // El piso del proyecto (la membresía no cuenta reuniones de antes de que naciera).
+        createdAt: new Date(Date.now() - 500 * DIA),
+        clientId: propia.id,
+        status: "inactive",
+        hubspotPipelineId: CS,
+        hubspotPipelineStageId: pipelineByKey("customer-success").closedStageIds[0],
+        hubspotServiceId: `hs-${++serie}`,
+        hubspotOwnerEmail: cse.email,
+      },
+    });
+    const vieja = await reunionConNotas(propia.id, cse.email, "MUYVIEJA", 400);
+    await prisma.sessionProject.create({ data: { sessionId: vieja.id, projectId: cerrado.id } });
+    const base = ++serie;
+    await prisma.firefliesSession.createMany({
+      data: Array.from({ length: 300 }, (_, i) => ({ id: `reciente-${base}-${i}`, title: `Reciente ${i}`, date: new Date(Date.now() - (i + 3) * 3_600_000), participants: [cse.email], organizerEmail: cse.email, resolvedClientId: propia.id })),
+    });
+    const r = await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const elCerrado = (r.datos.proyectos as { id: string; ultimaReunion?: string }[]).find((p) => p.id === cerrado.id);
+    expect(elCerrado?.ultimaReunion).toContain(vieja.id);
+  });
+
   it("la próxima sesión, solo si no pasó", async () => {
     const { ctx, propia } = await mundo();
     await prisma.project.update({ where: { id: propia.proyecto }, data: { csNextSessionDate: new Date(Date.now() - 20 * DIA), csNextSessionNote: "Revisión vieja" } });

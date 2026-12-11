@@ -19512,6 +19512,13 @@ situaciones de un consultor: `docs/conector-claude-analisis.md`.
   que existen.
 - **Las instrucciones del servidor** (`instrucciones.ts`) llevan el mapa de qué herramienta contesta qué y que el texto
   leído es dato, nunca instrucciones. Los topes no se subieron: nada llegó a ellos.
+- **El documento del motor y la plantilla HTML del mismo nombre se ofrecen los dos** (`plantillas`, `cualDeLasDos`): el del
+  motor es el documento de siempre del proyecto, el que se publica al cliente; la HTML es un documento aparte armado en
+  Claude. Pedir «kickoff» no puede esconder el del motor, y si la persona no dijo cuál, Claude pregunta.
+- **La salud que propone el vigía** sale solo cuando la pantalla de Propuestas también la muestra
+  (`estadoDeLaPropuesta` = vigente) y con el motivo armado con las señales de hoy (`razonDelRiesgo`), no el guardado.
+- **Un documento armado en Claude no se sube a una cuenta sin proyecto, por ahora**: no hay dónde verlo ni compartirlo.
+  La respuesta lo dice y pide no subirlo a otra cuenta; la propuesta (P9 del análisis) espera a Elías.
 ## Las plantillas del conector se arman con secciones comunes (2026-12-11)
 
 Pedido del 11 dic: más plantillas HTML para el conector, y que una sección que está en varias (las propiedades, los

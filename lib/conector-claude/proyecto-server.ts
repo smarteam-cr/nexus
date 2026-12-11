@@ -47,7 +47,6 @@ const DEL_PROYECTO = {
   estadoPropuesto: true,
   estadoPropuestoMotivo: true,
   healthProposed: true,
-  healthProposedReason: true,
   csNextSessionDate: true,
   csNextSessionNote: true,
   kickoffPublishedAt: true,
@@ -80,7 +79,7 @@ async function resumenDelProyecto(p: FilaDelProyecto, cerrado: boolean, ultima: 
     nombre: p.name,
     ...(cerrado ? { cerrado: true } : {}),
     ...deHubspot(p),
-    ...(resumen ? saludDelProyecto(resumen, { salud: p.healthProposed, motivo: p.healthProposedReason }) : {}),
+    ...(resumen ? saludDelProyecto(resumen, p.healthProposed) : {}),
     ...(resumen ? (() => {
       const a = avanceDelCronograma(resumen);
       return a ? { cronograma: { ...a, ...(p.timelinePublishedAt ? { publicadoAlCliente: dia(p.timelinePublishedAt) } : {}) } } : { cronograma: "sin cronograma todavía" };
