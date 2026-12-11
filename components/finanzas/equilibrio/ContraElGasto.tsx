@@ -17,9 +17,10 @@ import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import type { FilaMes } from "@/lib/finanzas/equilibrio";
 import { EXPLICACIONES_EQUILIBRIO as E } from "@/lib/finanzas/explicaciones";
 import { nombreDelMes } from "@/lib/finanzas/lectura-equilibrio";
-import { lecturaDeLasTandas, textoDeFirmeza, type GastoDelMes } from "@/lib/finanzas/panorama";
+import { lecturaDeLasTandas, mesSinLibros, textoDeFirmeza, type GastoDelMes } from "@/lib/finanzas/panorama";
 import { fmtFecha } from "@/components/cobranza/format";
 import QueMide from "../QueMide";
+import VentanaDeMeses, { type NavegacionDeMeses } from "./VentanaDeMeses";
 
 const MES_LARGO = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
@@ -32,6 +33,7 @@ export default function ContraElGasto({
   hoyISO,
   moneda,
   onAbrirMes,
+  navegacion,
 }: {
   /** Los meses del filtro de fechas. */
   meses: FilaMes[];
@@ -43,6 +45,8 @@ export default function ContraElGasto({
   hoyISO: string;
   moneda: string;
   onAbrirMes: (periodo: string) => void;
+  /** Las mismas flechas que «Mes a mes»: comparten la ventana (components/finanzas/equilibrio/VentanaDeMeses.tsx). */
+  navegacion?: NavegacionDeMeses;
 }) {
   const usd = (n: number) => fmtMontoLibro(Math.round(n), moneda);
   const firmado = (n: number) => `${n >= 0 ? "+" : "−"}${usd(Math.abs(n))}`;
@@ -95,6 +99,7 @@ export default function ContraElGasto({
           )}
         </div>
 
+        <VentanaDeMeses nav={navegacion}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse text-[13px] leading-[19px] tabular-nums">
             <thead>
@@ -122,7 +127,10 @@ export default function ContraElGasto({
             </thead>
             <tbody>
               {filas.map(({ m, g }) => {
-                const pasoOEnCurso = !m.futuro;
+                /* Un mes sin libros en Nexus (antes de enero de 2026) no se compara: sus ceros no son «no se facturó». */
+                const sinLibros = mesSinLibros(m);
+                const pasoOEnCurso = !m.futuro && !sinLibros;
+                const sinGasto = sinLibros && g.monto === 0;
                 const difFacturado = m.facturado - g.monto;
                 const difCobrado = m.cobrado - g.monto;
                 const enCurso = m.periodo === hoyISO.slice(0, 7);
@@ -137,7 +145,8 @@ export default function ContraElGasto({
                     <td className="border-t border-line px-2 py-2 text-right text-fg-secondary">{pasoOEnCurso ? usd(m.facturado) : "—"}</td>
                     <td className="border-t border-line px-2 py-2 text-right text-fg-secondary">{pasoOEnCurso ? usd(m.cobrado) : "—"}</td>
                     <td className="border-t border-line px-2 py-2 text-right text-fg-secondary" title={textoDeFirmeza(g, usd, fmtFecha)}>
-                      {usd(g.monto)}
+                      {sinGasto ? "—" : usd(g.monto)}
+                      {!sinGasto && (
                       <span
                         className={cn(
                           "ml-1 text-[11px]",
@@ -146,6 +155,7 @@ export default function ContraElGasto({
                       >
                         {g.firmeza === "REAL" ? "real" : g.firmeza === "PROYECTADO" ? "proyectado" : "sin cerrar"}
                       </span>
+                      )}
                     </td>
                     <td className="border-t border-line px-2 py-2">
                       <div aria-hidden className="relative flex flex-col gap-[3px]">
@@ -184,6 +194,7 @@ export default function ContraElGasto({
             </tbody>
           </table>
         </div>
+        </VentanaDeMeses>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-fg-muted">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-1.5 w-4 rounded-full" style={{ background: "var(--serie-1)" }} /> Facturado

@@ -32,6 +32,7 @@ import {
   rangoDePreset,
   rangoEnLosBordes,
   rangoSeguido,
+  tramoSinLibros,
   type GastoDelMes,
   type PresetDeRango,
   type RangoDeMeses,
@@ -60,6 +61,7 @@ import LaRespuesta from "./LaRespuesta";
 import MesAMes from "./MesAMes";
 import ContraElGasto from "./ContraElGasto";
 import FiltroDeFechas from "./FiltroDeFechas";
+import type { NavegacionDeMeses } from "./VentanaDeMeses";
 import { useColchon } from "./useColchon";
 import DeLaVentaALaCaja from "./DeLaVentaALaCaja";
 import Firmeza from "./Firmeza";
@@ -291,6 +293,17 @@ export default function PuntoDeEquilibrio({
   const sinCalendario = r.inconsistencias.find((l) => l.codigo === "VENTAS_SIN_COBRANZA") ?? null;
   const puedeIrAtras = rango.desde > primerMes;
   const puedeIrAdelante = rango.hasta < ultimoMes;
+  /* Las flechas grandes de «Mes a mes» y «Contra el gasto» (2026-12-11, Elías: «ver todo el año anterior»): una ventana
+     entera por clic, lo que se ve dicho debajo, y de vuelta a hoy con un clic. Las dos usan la misma ventana. */
+  const navegacion: NavegacionDeMeses = {
+    rango,
+    puedeIrAtras,
+    puedeIrAdelante,
+    cargando: cargandoAnio,
+    onMover: (n) => mirar({ preset: null, rango: moverRango(rango, n) }),
+    sinLibros: tramoSinLibros(mesesVistos),
+    onVolverAHoy: preset === "seguidos" ? undefined : () => mirar({ preset: "seguidos", rango: null }),
+  };
   const sinDatos = r.indicadores.egresosTotales === 0 && r.indicadores.facturadoTotal === 0;
   const iMes = mesAbierto ? lineaDeMeses.findIndex((x) => x.m.periodo === mesAbierto) : -1;
   const linea = lineaAbierta ? (r.inconsistencias.find((l) => l.codigo === lineaAbierta) ?? null) : null;
@@ -402,6 +415,7 @@ export default function PuntoDeEquilibrio({
             moneda={moneda}
             etiquetasDeServicio={etiquetasDeServicio}
             onAbrirMes={setMesAbierto}
+            navegacion={navegacion}
           />
           {(proyectadoVisto > 0 || (sinCalendario?.montoEnJuego ?? 0) > 0) && (
             <div className="-mt-3 flex flex-wrap items-start gap-x-4 gap-y-1.5 rounded-lg border border-line bg-surface-muted px-3.5 py-2.5 text-[13px] leading-[19px] text-fg-secondary">
@@ -434,6 +448,7 @@ export default function PuntoDeEquilibrio({
             hoyISO={hoyISO}
             moneda={moneda}
             onAbrirMes={setMesAbierto}
+            navegacion={navegacion}
           />
           <InversionEnSmartAgro
             periodos={mesesVistos.map((m) => m.periodo)}

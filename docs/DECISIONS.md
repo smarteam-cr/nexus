@@ -19813,3 +19813,13 @@ Rentabilidad y la ruta de la meta) sigue saliendo de las cuotas cargadas. Lo que
 **Smart Agro** es inversión en la sociedad hermana: se muestra aparte (`paseASmartAgroPorMes`, de
 `MovimientoEntreSociedades`) y no entra a egresos ni al punto de equilibrio.
 
+**Las flechas grandes** (mismo día, Elías: «ver todo el año anterior… como que hayan flechitas»): las ‹ › del filtro
+estaban lejos y corrían un mes, nadie las vio. «Mes a mes» y «Contra el gasto» llevan a los dos lados una flecha que
+corre la ventana ENTERA (`pasoDeLaVentana`: con los 12 meses de entrada, dos clics llegan al año anterior) y debajo
+dicen qué meses se ven y «Volver a hoy» (`components/finanzas/equilibrio/VentanaDeMeses.tsx`); las del filtro siguen de
+a un mes. Ir atrás ya traía los años que faltaban: los meses de 2025 llegan casi vacíos porque **Nexus no tiene sus
+libros** (medido el 11 dic: cobros y egresos desde enero de 2026; de 2025 solo las ventas ganadas, dos meses de planilla
+y 79 facturas de Odoo desde abril, que el reporte no lee). Un mes que pasó sin facturado, cobrado, programado, por
+cobrar ni aliados (`mesSinLibros`) va sin línea, no en cero, y se dice debajo del gráfico. Traer 2025 de Odoo, Mercury
+o el Excel de egresos es otra decisión, no se hizo.
+
