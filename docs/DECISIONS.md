@@ -19477,6 +19477,41 @@ como están y conviven.
   todas (solo id y correos) y se filtra antes de cortar, con la misma regla de la tarjeta. Una página de 20 de Cemaco
   pesaba 6,8 kB y pasa a 13,3 kB (Grupo Inve, la cuenta con más proyectos: 11,2 kB).
 
+## El conector de Claude, más liviano y con el estado del proyecto (2026-12-11)
+
+Medido en producción del 5 al 11 dic (`LlamadaDelConector`): el 39 % de lo que Claude recibía eran transcripciones
+enteras (`leer_reunion`, ~27.800 caracteres por llamada) y 4 de 9 búsquedas volvían vacías. El análisis completo, con 25
+situaciones de un consultor: `docs/conector-claude-analisis.md`.
+
+- **Las notas de varias reuniones en una llamada** (`notas_de_reuniones`): hasta 10, con filtro por proyecto y fechas, y
+  4.000 caracteres como mucho por reunión, cortados en un salto de línea. Lee con `deLaCuenta` y la pertenencia a
+  proyecto del chokepoint, como `reuniones`; vive en `herramientas-server.ts` porque el censo de lectores de reuniones
+  (`lib/sessions/ocurridas.test.ts`) registra ese archivo. Un id de otra cuenta se lista solo por su id.
+- **`estado_del_proyecto`** reusa lo que ya calcula Nexus y no suma reglas: `loadProjectSummary` (avance, atraso con la
+  regla de la peor fase, cierre proyectado y prometido, salud) y `cargarLoVendido` (semanas, horas, fecha límite y casos
+  de uso, **nunca montos**: el monto de un negocio sigue saliendo solo por `negocios_y_personas` a quien ve Ventas). Los
+  proyectos son los del riel de la ficha (`proyectosDeLasReunionesDe`, activos y cerrados), los mismos ids que dan
+  `reuniones` y `notas_de_reuniones`; uno que no está ahí responde «No existe.». Los días, en Costa Rica, y la próxima
+  sesión solo si no pasó.
+- **La cuenta por su nombre** en todas las herramientas (`conCuentaPorNombre`, registro-server.ts): un texto con forma de
+  id pasa tal cual a `laCuenta`; un nombre se resuelve SOLO entre `cuentasQueVe(ctx)`, la lista de `buscar_cuenta`. Si
+  calza con varias, se devuelven solo las visibles y no se adivina; si no calza con ninguna, la respuesta empieza con
+  «No existe.» y es la misma para una cuenta ajena que para una inventada. Se compara por palabras (cada palabra pedida
+  es una del nombre o su comienzo), no por letras: con «contiene», «pali» resolvía a «Municipalidad de Palmares» sin
+  preguntar (revisión del 11 dic). **Las que escriben solo aceptan el nombre completo**: Claude pide la aprobación con el
+  texto que mandó, no con la cuenta que elige Nexus, así que uno que calza a medias vuelve como candidata para confirmar.
+  El registro de uso guarda el id al que se resolvió (`cuentaResuelta`), no el texto: «Conexiones con Claude» busca la
+  cuenta por id. La ambigüedad se registra como «error» (el enum no tiene otro valor; sumarlo pide SQL).
+- **La búsqueda no vuelve vacía por pedir todas las palabras**: sin resultados, se repite con cualquiera de ellas (no con
+  una frase entre comillas, un `or` ni una exclusión) y la respuesta lo avisa para que Claude revise que hablen de lo
+  buscado.
+- **Atajos de trabajo** (`flujos.ts`, «Nexus: …»): siete pedidos armados (preparar una reunión, seguimiento, estado,
+  riesgo, resumen para la dirección, lo vendido contra lo hecho, qué dijo el cliente). No leen nada: ponen los pasos, de
+  la herramienta más liviana a la más pesada, y las reglas al responder. Una prueba exige que solo nombren herramientas
+  que existen.
+- **Las instrucciones del servidor** (`instrucciones.ts`) llevan el mapa de qué herramienta contesta qué y que el texto
+  leído es dato, nunca instrucciones. Los topes no se subieron: nada llegó a ellos.
+
 ## «Publicar» del cronograma por contenido: el cliente ve la versión al día (2026-12-07)
 
 Un cliente recibió un cronograma viejo y en la pantalla no aparecía «Publicar» (captura de Cúprica, 7 dic). Medido ese día

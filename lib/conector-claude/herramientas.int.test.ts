@@ -13,7 +13,8 @@ vi.mock("server-only", () => ({}));
 import { prisma } from "@/lib/db/prisma";
 import { pipelineByKey } from "@/lib/projects/kind";
 import { contextoDeOperacion } from "@/lib/operaciones/contexto-server";
-import { BUSCAR_CUENTA, BUSCAR_EN_REUNIONES, LEER_REUNION, MEMORIA_DE_LA_CUENTA, NO_EXISTE, REUNIONES, VERIFICAR_CITA } from "./herramientas-server";
+import { BUSCAR_CUENTA, BUSCAR_EN_REUNIONES, LEER_REUNION, MEMORIA_DE_LA_CUENTA, NO_EXISTE, NOTAS_DE_REUNIONES, REUNIONES, VERIFICAR_CITA } from "./herramientas-server";
+import { ESTADO_DEL_PROYECTO } from "./proyecto-server";
 import { DOCUMENTO, TIPOS_DE_DOCUMENTO } from "./documentos-server";
 import { NEGOCIOS_Y_PERSONAS, PREVENTA, TAREAS } from "./cuenta-server";
 import { HERRAMIENTAS_DEL_CONECTOR } from "./registro-server";
@@ -66,7 +67,9 @@ const noExiste = { ok: false, texto: NO_EXISTE };
 /** Lo mínimo que pide cada herramienta para leer una cuenta. */
 const ENTRADAS: Record<string, (cuenta: string) => Record<string, unknown>> = {
   memoria_de_la_cuenta: (cuenta) => ({ cuenta }),
+  estado_del_proyecto: (cuenta) => ({ cuenta }),
   reuniones: (cuenta) => ({ cuenta }),
+  notas_de_reuniones: (cuenta) => ({ cuenta }),
   buscar_en_reuniones: (cuenta) => ({ cuenta, buscar: "presupuesto" }),
   leer_reunion: (cuenta) => ({ cuenta, reunion: "x" }),
   verificar_cita: (cuenta) => ({ cuenta, reunion: "x", cita: "el presupuesto es de cien mil" }),
@@ -82,7 +85,7 @@ const ENTRADAS: Record<string, (cuenta: string) => Record<string, unknown>> = {
 };
 
 describe("⛔ una CSE sin acceso a una cuenta recibe «No existe.» en cada herramienta", () => {
-  it("las dieciséis: todas menos buscar_cuenta, plantillas y leer_plantilla piden una cuenta, y la ajena no existe en ninguna", async () => {
+  it("las dieciocho: todas menos buscar_cuenta, plantillas y leer_plantilla piden una cuenta, y la ajena no existe en ninguna", async () => {
     const { ctx, ajena } = await mundo();
     // buscar_cuenta da solo nombres, y plantillas y leer_plantilla no leen ninguna cuenta: las demás piden una.
     const conCuenta = HERRAMIENTAS_DEL_CONECTOR.filter((h) => h.nombre !== "buscar_cuenta" && h.nombre !== "plantillas" && h.nombre !== "leer_plantilla");
@@ -680,5 +683,251 @@ describe("⛔ el completado de la cuenta en los atajos", () => {
     const busca = await BUSCAR_CUENTA.leer(ctx, { texto: "a" });
     const nombres = busca.ok ? (busca.datos.cuentas as { nombre: string }[]).map((c) => c.nombre) : [];
     expect((await completarCuenta(ctx, "a")).values).toEqual(nombres);
+  });
+});
+
+/* ── Lo nuevo del 11 dic: las notas de varias reuniones, el estado del proyecto, la cuenta por su nombre y el segundo
+   intento de la búsqueda. Cada una, con la frontera entre cuentas. ───────────────────────────────────────────────── */
+
+const herramienta = (nombre: string) => HERRAMIENTAS_DEL_CONECTOR.find((h) => h.nombre === nombre)!;
+/** Como la llama la ruta: con el esquema (y la cuenta por su nombre, que se aplica en el registro). */
+const llamar = (nombre: string, ctx: ReturnType<typeof contextoDeOperacion>, entrada: Record<string, unknown>) => herramienta(nombre).leer(ctx, herramienta(nombre).entrada.parse(entrada));
+
+/** Una reunión con notas (el resumen de Gemini), de la cuenta y el proyecto que se diga. */
+async function reunionConNotas(clientId: string, dueno: string, marca: string, diasAtras = 1) {
+  return prisma.firefliesSession.create({
+    data: {
+      id: `notas-${++serie}`,
+      title: `Reunión ${marca}`,
+      date: new Date(Date.now() - diasAtras * DIA),
+      participants: [dueno, `cliente@${marca.toLowerCase()}.test`],
+      organizerEmail: dueno,
+      summary: { overview: `Resumen\nSe acordó ${marca}: entregar el tablero el viernes.` },
+      resolvedClientId: clientId,
+    },
+  });
+}
+
+describe("⛔ notas_de_reuniones: solo las notas de la propia", () => {
+  it("por defecto, las de la propia con notas; ninguna palabra de la ajena", async () => {
+    const { ctx, cse, propia, ajena } = await mundo();
+    const mia = await reunionConNotas(propia.id, cse.email, "PROPIAX");
+    await reunionConNotas(ajena.id, "otro@smarteamcr.com", "AJENAX");
+    const r = await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: propia.id });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((r.datos.reuniones as { id: string; notas: string }[]).map((x) => x.id)).toEqual([mia.id]);
+    expect(JSON.stringify(r.datos)).toContain("Se acordó PROPIAX");
+    expect(JSON.stringify(r.datos)).not.toContain("AJENAX");
+  });
+
+  it("⛔ pedida por id, una reunión de la ajena no se lee: se nombra solo por su id, sin título ni notas", async () => {
+    const { ctx, cse, propia, ajena } = await mundo();
+    const mia = await reunionConNotas(propia.id, cse.email, "PROPIAY");
+    const suya = await reunionConNotas(ajena.id, "otro@smarteamcr.com", "AJENAY");
+    const r = await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: propia.id, reuniones: [mia.id, suya.id, propia.reunion] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((r.datos.reuniones as { id: string }[]).map((x) => x.id)).toEqual([mia.id]);
+    expect(r.datos.noSonDeEstaCuenta).toEqual([suya.id]);
+    // La propia sin notas (solo transcripción) se dice como tal.
+    expect((r.datos.sinNotas as { id: string }[]).map((x) => x.id)).toEqual([propia.reunion]);
+    expect(JSON.stringify(r.datos)).not.toContain("AJENAY");
+  });
+
+  it("filtra por proyecto, por días y por cuántas; una pedida de la cuenta fuera del filtro no se dice ajena", async () => {
+    const { ctx, cse, propia } = await mundo();
+    const otro = await prisma.project.create({
+      data: { name: "Otro proyecto", clientId: propia.id, status: "active", hubspotPipelineId: CS, hubspotServiceId: `hs-${++serie}`, hubspotOwnerEmail: cse.email },
+    });
+    const delPrimero = await reunionConNotas(propia.id, cse.email, "PRIMERO", 3);
+    const delOtro = await reunionConNotas(propia.id, cse.email, "OTRO", 2);
+    const vieja = await reunionConNotas(propia.id, cse.email, "VIEJA", 40);
+    await prisma.sessionProject.createMany({ data: [{ sessionId: delPrimero.id, projectId: propia.proyecto }, { sessionId: delOtro.id, projectId: otro.id }, { sessionId: vieja.id, projectId: propia.proyecto }] });
+    const ids = (r: Awaited<ReturnType<typeof NOTAS_DE_REUNIONES.leer>>) => (r.ok ? (r.datos.reuniones as { id: string }[]).map((x) => x.id) : null);
+    const delProyecto = await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: propia.id, proyecto: otro.id });
+    expect(ids(delProyecto)).toEqual([delOtro.id]);
+    const desde = diaDeCostaRica(new Date(Date.now() - 10 * DIA));
+    expect(ids(await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: propia.id, desde }))).toEqual([delOtro.id, delPrimero.id]);
+    expect(ids(await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: propia.id, hasta: desde }))).toEqual([vieja.id]);
+    expect(ids(await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: propia.id, cuantas: 1 }))).toEqual([delOtro.id]);
+    const pedida = await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: propia.id, proyecto: otro.id, reuniones: [delOtro.id, delPrimero.id] });
+    expect(pedida).toMatchObject({ ok: true, datos: { fueraDelFiltro: [delPrimero.id] } });
+    expect(pedida.ok && pedida.datos.noSonDeEstaCuenta).toBeFalsy();
+  });
+
+  it("⛔ la cuenta ajena, o un proyecto de la ajena dentro de la propia, no existen", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    expect(await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: ajena.id })).toEqual(noExiste);
+    expect(await NOTAS_DE_REUNIONES.leer(ctx, { cuenta: propia.id, proyecto: ajena.proyecto })).toEqual(noExiste);
+  });
+});
+
+describe("⛔ estado_del_proyecto: solo los proyectos de la propia", () => {
+  it("la vista de la cuenta lista solo sus proyectos, con su última reunión", async () => {
+    const { ctx, cse, propia, ajena } = await mundo();
+    const ultima = await reunionConNotas(propia.id, cse.email, "PROPIAZ");
+    await reunionConNotas(ajena.id, "otro@smarteamcr.com", "AJENAZ", 0);
+    const r = await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((r.datos.proyectos as { id: string }[]).map((p) => p.id)).toEqual([propia.proyecto]);
+    expect(String(r.datos.ultimaReunionDeLaCuenta)).toContain(ultima.id);
+    expect(JSON.stringify(r.datos)).not.toMatch(/AJENAZ|Proyecto de Ajena/);
+  });
+
+  it("el detalle de un proyecto trae lo vendido y sus documentos", async () => {
+    const { ctx, propia } = await mundo();
+    await prisma.projectTimeline.create({ data: { projectId: propia.proyecto, duracionVendidaSemanas: 6, horasVendidas: 40 } });
+    await prisma.projectCanvas.create({ data: { projectId: propia.proyecto, name: "Kickoff", slug: "kickoff", contentUpdatedAt: new Date() } });
+    await prisma.project.update({ where: { id: propia.proyecto }, data: { kickoffPublishedAt: new Date(), hubspotStatus: "blocked", hubspotBlockReason: "Esperando al cliente" } });
+    const r = await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id, proyecto: propia.proyecto });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const p = r.datos.proyecto as Record<string, unknown>;
+    expect(p).toMatchObject({ id: propia.proyecto, estado: "bloqueado", bloqueo: "Esperando al cliente", loVendido: { semanas: expect.stringContaining("6"), horas: expect.stringContaining("40") } });
+    expect(p.documentos).toEqual([expect.objectContaining({ documento: "Kickoff", publicadoAlCliente: expect.any(String) })]);
+  });
+
+  it("la última reunión de cada proyecto es la suya, y un proyecto cerrado (el mismo id que da reuniones) se lee", async () => {
+    const { ctx, cse, propia } = await mundo();
+    const cerrado = await prisma.project.create({
+      data: {
+        name: "Venta vieja",
+        clientId: propia.id,
+        status: "inactive",
+        hubspotPipelineId: CS,
+        hubspotPipelineStageId: pipelineByKey("customer-success").closedStageIds[0],
+        hubspotServiceId: `hs-${++serie}`,
+        hubspotOwnerEmail: cse.email,
+      },
+    });
+    const delPropio = await reunionConNotas(propia.id, cse.email, "DELPROPIO", 5);
+    const delCerrado = await reunionConNotas(propia.id, cse.email, "DELCERRADO", 1);
+    await prisma.sessionProject.createMany({ data: [{ sessionId: delPropio.id, projectId: propia.proyecto }, { sessionId: delCerrado.id, projectId: cerrado.id }] });
+    const enReuniones = await REUNIONES.leer(ctx, { cuenta: propia.id });
+    const r = await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id });
+    expect(r.ok).toBe(true);
+    if (!r.ok || !enReuniones.ok) return;
+    const proyectos = r.datos.proyectos as { id: string; ultimaReunion?: string; cerrado?: boolean }[];
+    // Los mismos ids, en el mismo orden, que la lista de proyectos de `reuniones`.
+    expect(proyectos.map((p) => p.id)).toEqual((enReuniones.datos.proyectos as { id: string }[]).map((p) => p.id));
+    expect(proyectos.map((p) => p.id)).toEqual([propia.proyecto, cerrado.id]);
+    expect(proyectos[0].ultimaReunion).toContain(delPropio.id);
+    expect(proyectos[1]).toMatchObject({ cerrado: true, ultimaReunion: expect.stringContaining(delCerrado.id) });
+    expect(await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id, proyecto: cerrado.id })).toMatchObject({ ok: true, datos: { proyecto: { id: cerrado.id, cerrado: true } } });
+  });
+
+  it("la próxima sesión, solo si no pasó", async () => {
+    const { ctx, propia } = await mundo();
+    await prisma.project.update({ where: { id: propia.proyecto }, data: { csNextSessionDate: new Date(Date.now() - 20 * DIA), csNextSessionNote: "Revisión vieja" } });
+    const vieja = await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id, proyecto: propia.proyecto });
+    expect(JSON.stringify(vieja)).not.toContain("Revisión vieja");
+    await prisma.project.update({ where: { id: propia.proyecto }, data: { csNextSessionDate: new Date(Date.now() + 3 * DIA), csNextSessionNote: "Revisión nueva" } });
+    expect(JSON.stringify(await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id, proyecto: propia.proyecto }))).toContain("Revisión nueva");
+  });
+
+  it("⛔ la cuenta ajena, o un proyecto de la ajena pedido dentro de la propia, no existen", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    expect(await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: ajena.id })).toEqual(noExiste);
+    expect(await ESTADO_DEL_PROYECTO.leer(ctx, { cuenta: propia.id, proyecto: ajena.proyecto })).toEqual(noExiste);
+  });
+});
+
+describe("⛔ la cuenta por su nombre: solo entre las que ve", () => {
+  it("el nombre de la propia funciona como su id", async () => {
+    const { ctx, propia } = await mundo();
+    const r = await llamar("reuniones", ctx, { cuenta: "propia" });
+    expect(r).toMatchObject({ ok: true, datos: { cuenta: { id: propia.id, nombre: "Propia" } } });
+  });
+
+  it("⛔ el nombre de la ajena responde como una que no existe, en todas las herramientas", async () => {
+    const { ctx } = await mundo();
+    const conCuenta = HERRAMIENTAS_DEL_CONECTOR.filter((h) => "cuenta" in h.entrada.shape);
+    for (const h of conCuenta) {
+      const r = await h.leer(ctx, h.entrada.parse(ENTRADAS[h.nombre]("Ajena")));
+      expect(r.ok, h.nombre).toBe(false);
+      if (r.ok) continue;
+      expect(r.texto.startsWith(NO_EXISTE), h.nombre).toBe(true);
+      // Lo mismo que un nombre que no existe: no se distingue «no la ves» de «no está».
+      const inventada = await h.leer(ctx, h.entrada.parse(ENTRADAS[h.nombre]("Zzz Inventada")));
+      expect(!inventada.ok && inventada.texto.replace("Zzz Inventada", "X"), h.nombre).toBe(r.texto.replace("Ajena", "X"));
+    }
+  });
+
+  it("⛔ con una visible y una ajena de nombre parecido, resuelve la visible y nunca nombra la otra", async () => {
+    const { ctx, cse } = await mundo();
+    const vista = await cuentaConProyecto("Grupo Norte", "CLIENTE", cse.email);
+    await cuentaConProyecto("Grupo Sur", "CLIENTE", `otro${++serie}@smarteamcr.com`);
+    const r = await llamar("estado_del_proyecto", ctx, { cuenta: "Grupo" });
+    expect(r).toMatchObject({ ok: true, datos: { cuenta: { id: vista.id } } });
+    expect(JSON.stringify(r)).not.toContain("Grupo Sur");
+  });
+
+  it("con varias visibles que calzan, no elige: dice cuáles (solo visibles) y que pregunte", async () => {
+    const { ctx, cse } = await mundo();
+    await cuentaConProyecto("Grupo Uno", "CLIENTE", cse.email);
+    await cuentaConProyecto("Grupo Dos", "CLIENTE", cse.email);
+    await cuentaConProyecto("Grupo Tres", "CLIENTE", `otro${++serie}@smarteamcr.com`);
+    const r = await llamar("notas_de_reuniones", ctx, { cuenta: "grupo" });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.texto).toContain("calza con 2 cuentas");
+    expect(r.texto).toContain("Grupo Uno");
+    expect(r.texto).not.toContain("Grupo Tres");
+  });
+
+  it("⛔ una escritura con el nombre de la ajena no guarda nada", async () => {
+    const { ctx, ajena } = await mundo();
+    const r = await llamar("nota_en_la_cuenta", ctx, { cuenta: "Ajena", texto: "No debería quedar." });
+    expect(r.ok).toBe(false);
+    expect(await prisma.notaDeLaCuenta.count({ where: { clientId: ajena.id } })).toBe(0);
+  });
+
+  it("⛔ un pedazo de palabra no resuelve: «pali» no es «Municipalidad de Palmares»", async () => {
+    const { ctx, cse } = await mundo();
+    await cuentaConProyecto("Municipalidad de Palmares", "CLIENTE", cse.email);
+    const r = await llamar("reuniones", ctx, { cuenta: "pali" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.texto.startsWith(NO_EXISTE)).toBe(true);
+    // El comienzo de una palabra sí: «muni pal».
+    expect((await llamar("reuniones", ctx, { cuenta: "muni pal" })).ok).toBe(true);
+  });
+
+  it("⛔ para escribir, un nombre que calza a medias no guarda: pide confirmar la cuenta; el completo sí guarda", async () => {
+    const { ctx, cse } = await mundo();
+    const muni = await cuentaConProyecto("Municipalidad de Palmares", "CLIENTE", cse.email);
+    const r = await llamar("nota_en_la_cuenta", ctx, { cuenta: "Municipalidad", texto: "El gerente pidió el reporte." });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.texto).toContain("no es el nombre exacto");
+    expect(await prisma.notaDeLaCuenta.count({ where: { clientId: muni.id } })).toBe(0);
+    const bien = await llamar("nota_en_la_cuenta", ctx, { cuenta: "municipalidad de palmares", texto: "El gerente pidió el reporte." });
+    expect(bien).toMatchObject({ ok: true, cuentaResuelta: muni.id, datos: { guardado: expect.stringContaining("Municipalidad de Palmares") } });
+    expect(await prisma.notaDeLaCuenta.count({ where: { clientId: muni.id } })).toBe(1);
+  });
+
+  it("la respuesta por nombre lleva el id resuelto (para el registro de uso); por id, no hace falta", async () => {
+    const { ctx, propia } = await mundo();
+    expect(await llamar("tareas", ctx, { cuenta: "Propia" })).toMatchObject({ cuentaResuelta: propia.id });
+    expect((await llamar("tareas", ctx, { cuenta: propia.id })).cuentaResuelta).toBeUndefined();
+  });
+});
+
+describe("buscar_en_reuniones: el segundo intento, con cualquiera de las palabras", () => {
+  it("sin un turno con todas, trae los que tienen alguna (de la propia) y lo dice", async () => {
+    const { ctx, propia } = await mundo();
+    const r = await BUSCAR_EN_REUNIONES.leer(ctx, { cuenta: propia.id, buscar: "presupuesto helicóptero" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const turnos = r.datos.turnos as { reunion: string }[];
+    expect(turnos.length).toBeGreaterThan(0);
+    expect(turnos.every((t) => t.reunion === propia.reunion)).toBe(true);
+    expect(String(r.datos.nota)).toContain("estos tienen alguna de ellas");
+  });
+
+  it("sin nada, dice que solo busca en las transcripciones y qué probar", async () => {
+    const { ctx, propia } = await mundo();
+    const r = await BUSCAR_EN_REUNIONES.leer(ctx, { cuenta: propia.id, buscar: "helicóptero submarino" });
+    expect(r).toMatchObject({ ok: true, datos: { turnos: [], nota: expect.stringContaining("notas_de_reuniones") } });
   });
 });

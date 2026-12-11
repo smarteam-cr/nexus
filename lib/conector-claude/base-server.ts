@@ -17,7 +17,8 @@ export const NO_EXISTE = "No existe.";
 /** Una parte de un texto largo (una transcripción, un documento): unos 5.000 tokens. */
 export const TAMANO_DE_PARTE = 20_000;
 
-export type Resultado = { ok: true; datos: Record<string, unknown> } | { ok: false; texto: string };
+/** `cuentaResuelta`: el id de la cuenta cuando Claude la pidió por su nombre (./registro-server.ts), para el registro de uso. */
+export type Resultado = ({ ok: true; datos: Record<string, unknown> } | { ok: false; texto: string }) & { cuentaResuelta?: string };
 
 export interface Herramienta<S extends z.ZodType> {
   nombre: string;
@@ -42,7 +43,12 @@ export const dia = (d: Date | null | undefined) => (d ? diaDeCostaRica(d) : null
 export const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export const TIPO: Record<string, string> = { CLIENTE: "cartera", PROSPECTO: "prospecto", ALIADO: "aliado" };
-export const idDeCuenta = z.string().trim().min(1).max(60).describe("El id de la cuenta, tal como lo da buscar_cuenta.");
+export const idDeCuenta = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .describe("La cuenta: su id (de buscar_cuenta) o su nombre, como lo dijo la persona («Cemaco Ecuador»). Si el nombre calza con varias, Nexus responde cuáles.");
 export const idDeProyecto = z.string().trim().min(1).max(60);
 export const numeroDeParte = z.number().int().min(1).max(100).optional().describe("Qué parte leer (1 si no se dice).");
 

@@ -85,6 +85,10 @@ export const SCOPE_COVERAGE: Record<string, Cobertura> = {
   // El conector de Claude (fase 0): los proyectos de la cuenta que ve el Claude de la persona son los de la ficha.
   "lib/conector-claude/herramientas-server.ts": { modo: "criterio", criterio: "navegable" },
   "lib/conector-claude/documentos-server.ts": { modo: "criterio", criterio: "navegable" },
+  "lib/conector-claude/proyecto-server.ts": {
+    modo: "exento",
+    razon: "los proyectos salen de `proyectosDeLasReunionesDe` (el riel de la ficha, `proyectosDelRiel`, los mismos ids que `reuniones`); acá solo `findMany({ id: { in }, clientId })` de esos ids",
+  },
   "lib/conector-claude/escrituras-server.ts": {
     modo: "exento",
     razon: "solo `findFirst({ id, clientId })`: comprueba que el proyecto que nombra Claude sea de esa cuenta; la lista de proyectos sale de documentos-server",

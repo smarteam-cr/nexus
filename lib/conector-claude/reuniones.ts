@@ -93,3 +93,38 @@ export function nombresDeProyectos(nombres: readonly string[]): string | null {
 export const inicioDelDia = (diaIso: string) => new Date(`${diaIso}T06:00:00.000Z`);
 /** El final de un día de Costa Rica: el inicio del siguiente (sin incluirlo). */
 export const finDelDia = (diaIso: string) => new Date(inicioDelDia(diaIso).getTime() + 86_400_000);
+
+/**
+ * Lo que se busca, como lo entiende la búsqueda de Postgres (`websearch_to_tsquery`): una frase va entre comillas rectas,
+ * y Claude suele escribir «…» o “…” (2026-12-11).
+ */
+export function consultaParaBuscar(q: string): string {
+  return q.replace(/[«»“”„]/g, '"').replace(/\s+/g, " ").trim();
+}
+
+/**
+ * La misma búsqueda con CUALQUIERA de las palabras (« or »), para el segundo intento: varias palabras sueltas se buscan
+ * todas juntas en un mismo turno, y medido en producción (9 al 10 dic) 4 de 9 búsquedas volvieron vacías. null si no
+ * aplica: una frase entre comillas, un « or » ya escrito o menos de dos palabras que sirvan.
+ */
+export function conCualquieraDeLasPalabras(q: string): string | null {
+  const c = consultaParaBuscar(q);
+  if (c.includes('"') || /\sor\s/i.test(` ${c} `) || /(^|\s)-\S/.test(c)) return null;
+  const palabras = [...new Set(c.split(" ").filter((p) => p.replace(/[^\p{L}\p{N}]/gu, "").length >= 3))];
+  return palabras.length >= 2 ? palabras.join(" or ") : null;
+}
+
+/** Cuántos caracteres de notas se devuelven por reunión en `notas_de_reuniones` (lo principal va primero). */
+export const TOPE_DE_NOTAS_POR_REUNION = 4_000;
+
+/**
+ * Las notas de una reunión con su tope: lo principal (la minuta, los compromisos, el resumen) va entero hasta el tope;
+ * la cola (el detalle) se recorta primero. `recortada` si quedó algo afuera.
+ */
+export function notasConTope(contenido: { texto: string; esencial: number }, tope = TOPE_DE_NOTAS_POR_REUNION): { notas: string; recortada: boolean } {
+  const texto = contenido.texto.trim();
+  if (texto.length <= tope) return { notas: texto, recortada: false };
+  const corte = texto.slice(0, tope);
+  const salto = corte.lastIndexOf("\n");
+  return { notas: `${(salto > tope / 2 ? corte.slice(0, salto) : corte).trimEnd()}\n[…]`, recortada: true };
+}
