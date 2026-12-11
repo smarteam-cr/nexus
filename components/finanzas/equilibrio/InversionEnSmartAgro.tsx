@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Lo que CR Smarteam le pasó a Smart Agro, aparte del gasto (2026-12-11, cambio 6 de Finanzas). Es inversión en la
+ * Lo que Smarteam (CR Smarteam y Smarteam LLC) le pasó a Smart Agro, aparte del gasto (2026-12-11, cambio 6 de Finanzas). Es inversión en la
  * sociedad hermana: no entra a los egresos ni al punto de equilibrio. La regla: lib/finanzas/pase-a-smartagro.ts.
  */
 import Link from "next/link";
@@ -67,7 +67,7 @@ export default function InversionEnSmartAgro({
           </ul>
         )}
         <p className="text-[12px] leading-[18px] text-fg-muted">
-          No cuenta como gasto ni mueve el punto de equilibrio: es plata que CR Smarteam pone por su sociedad hermana. Sale de
+          No cuenta como gasto ni mueve el punto de equilibrio: es plata que Smarteam pone por su sociedad hermana. Sale de
           la cuenta por cobrar de Smart Agro en Odoo y de lo anotado a mano en{" "}
           <Link href="/finanzas/companies" className="font-medium text-brand hover:underline">
             Sociedades

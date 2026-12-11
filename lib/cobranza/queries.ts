@@ -3115,8 +3115,10 @@ async function cargarRecurrenciaProyectada(
 }
 
 /**
- * Los movimientos de CR Smarteam con Smart Agro del año (lib/finanzas/pase-a-smartagro.ts): los de los libros de la
- * sociedad principal con Smart Agro de contraparte, vigentes. Sin la sociedad «smartagro» en el catálogo, nada.
+ * Los movimientos de Smarteam con Smart Agro del año (lib/finanzas/pase-a-smartagro.ts): los de los libros de cualquier
+ * sociedad de Smarteam con Smart Agro de contraparte, vigentes. Sin la sociedad «smartagro» en el catálogo, nada.
+ * ⭐ Cualquier sociedad y no solo la principal (2026-12-11, respuesta de Alex Arrieta): lo que Smarteam LLC paga desde
+ * Mercury por Smart Agro (la compra de insumos a ABC Circle) va en los libros de la LLC, y también es inversión.
  */
 async function cargarPaseASmartAgro(
   periodos: readonly string[],
@@ -3131,7 +3133,7 @@ async function cargarPaseASmartAgro(
     where: {
       estado: "VIGENTE",
       fecha: { gte: desde, lt: hasta },
-      sociedad: { principal: true },
+      sociedad: { clave: { not: "smartagro" } },
       contraparte: { clave: "smartagro" },
     },
     select: { fecha: true, monto: true, moneda: true },
