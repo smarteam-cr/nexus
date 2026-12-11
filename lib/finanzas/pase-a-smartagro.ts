@@ -5,7 +5,8 @@
  * NO es gasto de la operación de Smarteam, es una INVERSIÓN en otra empresa. Por eso no entra al punto de equilibrio ni a
  * los egresos: se muestra aparte, con su total y su mes a mes.
  *
- * De dónde sale: `MovimientoEntreSociedades` en los libros de CR Smarteam con Smart Agro de contraparte (lib/sociedades):
+ * De dónde sale: `MovimientoEntreSociedades` en los libros de CR Smarteam o de Smarteam LLC (lo que paga desde Mercury,
+ * desde el 2026-12-11), con Smart Agro de contraparte (lib/sociedades):
  * lo que viene de Odoo («Cuenta por cobrar SmartAgro») y lo que se anota a mano en Finanzas › Sociedades. El signo es el
  * de ese módulo: positivo = Smart Agro le debe más (CR Smarteam puso plata por ella); negativo = le devolvió.
  *
