@@ -19335,7 +19335,8 @@ como están y conviven.
   una plantilla con sus versiones; la vigente es la de número más alto, y las viejas quedan porque cada documento subido
   dice de cuál partió. Página interna `/templates` (verla es de todo interno; el atajo del menú, de quien las mantiene).
   Subir una versión nueva pide una celda nueva, `plantillas.edit` (CSL y SUPER_ADMIN por defecto; a Marco se le prende
-  desde /team). La primera versión se siembra con `scripts/sembrar-plantillas-html.ts` desde `lib/plantillas/semillas/`.
+  desde /team). Las versiones se siembran con `scripts/sembrar-plantillas-html.ts` desde `lib/plantillas/semillas/` (desde
+  el 11 dic, armadas con secciones comunes: «Las plantillas del conector se arman con secciones comunes»).
 - **La plantilla se define dentro del HTML**, con atributos: `data-seccion` (+ `data-nombre`, `data-palabras`) marca cada
   sección que se compara (un h1 es una vista, un h2 una sección; los h3 son el detalle de cada cliente y no cuentan), y
   `data-obligatorio` (+ `data-nombre`, `data-patron`) un dato que no puede faltar. Un hueco por llenar va entre `[[ ]]`.
@@ -19476,6 +19477,53 @@ como están y conviven.
   no existe se rechaza con un mensaje que Claude corrige), y dice el total. Sin sala, la base pagina; con sala, se leen
   todas (solo id y correos) y se filtra antes de cortar, con la misma regla de la tarjeta. Una página de 20 de Cemaco
   pesaba 6,8 kB y pasa a 13,3 kB (Grupo Inve, la cuenta con más proyectos: 11,2 kB).
+
+## Las plantillas del conector se arman con secciones comunes (2026-12-11)
+
+Pedido del 11 dic: más plantillas HTML para el conector, y que una sección que está en varias (las propiedades, los
+pipelines, «Lo que necesitamos de ti», la aprobación, los chips…) tenga una sola forma: si mejora, mejora en todas.
+
+- **Una biblioteca, no copias** (`lib/plantillas/secciones/`): cada bloque común es una función que devuelve su sección ya
+  pintada, con su clave de `data-seccion` (la misma en todas), su nombre, sus palabras, `data-bloque` y, si tiene,
+  `data-variante`. Una sola hoja de estilos (`ESTILOS`) y un solo juego de chips (`chips.ts`: de dónde sale, qué le pasa a
+  una propiedad y cómo va; cada palabra con UN color). El registro (`catalogo.ts`) dice cómo se llena cada bloque, y eso
+  va tal cual a las instrucciones de cada plantilla que lo usa.
+- **Las semillas son TypeScript** (`lib/plantillas/semillas/*.ts`): dicen qué vistas, qué portada, qué bloques y qué
+  secciones propias lleva cada plantilla, con un ejemplo inventado. `lib/plantillas/armar.ts` pone el envoltorio, el fondo
+  alternado, las pestañas del kit y arma las instrucciones (Cómo trabajas, lo que viene de Nexus, cómo se llena, los
+  bloques, los chips, las reglas del HTML y al terminar). Una semilla no escribe a mano ni una sección ni un chip.
+- **La regla la cuida una prueba** (`lib/plantillas/secciones.test.ts`): falla si una sección con la clave de un bloque no
+  sale del bloque, si una sección propia está en dos plantillas (por clave o por nombre: si se repite, es un bloque), si
+  el mismo bloque y variante pinta tablas distintas, si una tabla propia copia la de un bloque o la de otra plantilla, si
+  una palabra de chip tiene dos colores o si una plantilla trae otra hoja de estilos.
+- **El catálogo de Claude Design es la versión que se mira** («Secciones comunes de las plantillas»,
+  https://claude.ai/artifact/95fWCsz6aLa6umZYe9LD42). Un bloque nuevo se dibuja primero ahí y después se suma a
+  `catalogo.ts`. El 11 dic se sumaron tres (`objetivos` «Lo que se mide», `proximos_pasos` y `nivel_en_la_escala`) y
+  «Las conexiones» se separó de la arquitectura: la integración usa «quién manda» en la vista del negocio y las conexiones
+  en la de quien integra.
+- **Las seis plantillas**, por el uso medido en producción: Diseño de la integración (ya existía; ahora con los bloques),
+  Diagnóstico (el 27 % de lo que escribe la IA se corrige a mano: cada hallazgo con su cita y su reunión), Entrega e
+  informe de avance (las 8 que se hicieron llegaron al cliente; una plantilla para los dos momentos), Kickoff (el más
+  usado: las fechas, las fases y el equipo salen de Nexus y nunca se inventan), Planificación (la que más bloques junta)
+  y Diagnóstico de rendimiento (La escala de la preventa; los niveles, tal cual de lo publicado).
+- **Sin plantilla, a propósito**: el cronograma y la cobranza (son cálculo), el handoff (su generador sirve), el
+  requerimiento técnico (lo cubre el Diseño de la integración), la propuesta comercial (vive en la preventa, sin
+  proyecto, y lleva montos) y el plan de adopción y la hoja de ruta (nadie los creó nunca).
+- **La siembra** (`scripts/sembrar-plantillas-html.ts`) arma cada semilla y la compara con la versión vigente: siembra
+  la que falta, no hace nada si es igual, sube una versión nueva si cambió y la vigente es de la semilla, y no pisa una
+  versión subida por una persona salvo con `--pisar`. Así un cambio en un bloque llega con una sola corrida a todas las
+  plantillas que mantiene la semilla; la que tiene vigente una versión de una persona queda afuera hasta que alguien
+  decide pisarla (el 11 dic, la integración de producción: su versión 3 la subió una persona el 9 dic).
+  El nombre y el «para qué» viven en la plantilla, no en la versión: se actualizan con la misma regla.
+- **Un dato obligatorio pide el valor, nunca el rótulo**: la plantilla trae el rótulo escrito («Lo aprueba»), y un patrón
+  que lo busca da por puesto un dato que quedó como hueco [[ ]]. Los patrones salen de `despuesDe` y `fechaDespuesDe`
+  (`secciones/html.ts`); sin un valor que se reconozca (los hubs, los sistemas, el desafío), solo cuenta la marca. La
+  prueba vacía cada dato obligatorio de cada plantilla y exige que Nexus diga que falta.
+- **Lo que cambió en la integración**: sus claves de bloque pasaron a las comunes (quien-manda → `arquitectura_solucion`,
+  quien-mueve → `pipelines`, la tabla de mensajes → `conexiones` + las tramas, sin-esto → `carga_de_datos`, validado →
+  `cierre`; las tablas «Los datos» → `propiedades`). La escalera de la portada pasó a la aprobación. Un documento subido
+  antes con las claves viejas, al volver a subirse, se compara con la versión vigente: las secciones que solo cambiaron de
+  clave salen como quitadas y nuevas (el 11 dic no había ninguno subido en producción).
 
 ## «Publicar» del cronograma por contenido: el cliente ve la versión al día (2026-12-07)
 

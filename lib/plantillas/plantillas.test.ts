@@ -10,6 +10,7 @@ import { navegaSolo, problemasDeLaPlantilla, revisarHtml, TOPE_DEL_HTML, urlsDel
 import { KIT_DE_INTERACCIONES, comoPasarAlKit } from "./kit";
 import { conElKit, cspDelHtmlSubido, huellaDelScript, htmlParaElMarco, inicioDelDocumento, scriptsDelHtml } from "./aislado";
 import { aprendizajeDeLaPlantilla, compararConLaPlantilla, diferenciaEnPalabras } from "./comparar";
+import { plantillaArmada } from "./semillas";
 
 const PLANTILLA = `<!DOCTYPE html><html><head><title>Plantilla</title><style>h2{color:red}</style></head><body>
 <section data-seccion="portada" data-nombre="Portada"><h1>[[El hallazgo]]</h1>
@@ -259,13 +260,14 @@ describe("aprendizajeDeLaPlantilla", () => {
 });
 
 describe("la semilla «Diseño de la integración»", () => {
-  const dir = join(process.cwd(), "lib", "plantillas", "semillas");
-  const html = readFileSync(join(dir, "diseno-de-integracion.html"), "utf8");
+  // Desde el 11 dic se arma con las secciones comunes (lib/plantillas/semillas/diseno-de-integracion.ts).
+  const html = plantillaArmada("diseno-de-integracion")!.html;
 
   it("pasa la revisión y trae sus secciones marcadas y los tres obligatorios", () => {
     expect(revisarHtml(html).problemas).toEqual([]);
     const e = leerEstructura(html);
     expect(e.secciones.filter((s) => s.clave).length).toBeGreaterThanOrEqual(15);
+    expect(e.obligatorios.every((o) => o.lleno)).toBe(true);
     expect(e.secciones.filter((s) => !s.clave)).toEqual([]);
     expect(e.obligatorios.map((o) => o.clave).sort()).toEqual(["fecha-comprometida", "quien-valida", "sistemas"]);
   });
@@ -286,7 +288,8 @@ describe("la semilla «Diseño de la integración»", () => {
     expect(scriptsDelHtml(html)).toEqual([]);
     const tabs = new Set([...html.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]));
     const paneles = new Set([...html.matchAll(/data-panel="([^"]+)"/g)].map((m) => m[1]));
-    expect([...tabs].sort()).toEqual(["integra", "negocio"]);
+    // Las dos vistas, y las pestañas de las propiedades por objeto (el bloque común).
+    expect([...tabs]).toEqual(expect.arrayContaining(["integra", "negocio"]));
     expect([...paneles].sort()).toEqual([...tabs].sort());
   });
 });
