@@ -84,6 +84,16 @@
   --color-fg:             var(--foreground);
   --color-fg-secondary:   var(--fg-secondary);
   --color-fg-muted:       var(--fg-muted);
+  /* Las páginas informativas (components/pagina-informativa, sistema «Nexus · interfaz interna», 2026-12-12):
+     text-fg-title (los títulos, un azul tinta en vez de negro) · text-brand-ink (las cifras grandes: el azul que se lee
+     de corrido) · bg-page (el fondo gris azulado detrás de las tarjetas) · from-hero-from via-hero-mid to-hero-to (el
+     degradado de la portada). Flipean como el resto. */
+  --color-fg-title:  var(--fg-title);
+  --color-brand-ink: var(--brand-ink);
+  --color-page:      var(--page);
+  --color-hero-from: var(--hero-from);
+  --color-hero-mid:  var(--hero-mid);
+  --color-hero-to:   var(--hero-to);
   /* Panel SUAVE de advertencia: bg-warn-surface · border-warn-line · text-warn-ink.
      Prefijo `warn-` a propósito: `--color-warning*` (abajo) es el par SÓLIDO
      (fondo ámbar + texto blanco) y son cosas distintas — no colisionan. */
@@ -169,6 +179,9 @@
   /* La única sombra de la interfaz interna: la opción elegida del segmentado (sistema «Nexus ·
      interfaz interna», token shadow-segment). Todo lo demás se separa con bordes. */
   --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.08);
+  /* La sombra de una tarjeta de las páginas informativas (token shadow-card del sistema): dos capas, una de contacto y una
+     larga y difusa. Flipea: en oscuro, negra. Nunca más fuerte que esta. */
+  --shadow-card: var(--sombra-card);
 
   /* Los isotipos de las herramientas (components/escala/isotipos.tsx): los colores de cada marca. */
   --color-isotipo-hubspot:         #ff7a59;
@@ -262,6 +275,15 @@ html {
   --line:           #1f2937;  /* gray-800 — bordes sutiles */
   --fg-secondary:   #e5e7eb;  /* gray-200 — texto secundario */
   --fg-muted:       #9ca3af;  /* gray-400 — texto atenuado */
+
+  /* Páginas informativas — valores OSCUROS. El fondo de página es el mismo de la app: en oscuro las tarjetas ya se separan. */
+  --fg-title:   #f2f6fc;
+  --brand-ink:  #93c5fd;  /* blue-300 */
+  --page:       #030712;  /* = --background */
+  --hero-from:  #14244a;
+  --hero-mid:   #132447;
+  --hero-to:    #112a33;
+  --sombra-card: 0 1px 2px rgba(0, 0, 0, 0.30), 0 12px 32px -16px rgba(0, 0, 0, 0.60);
 
   /* Superficie de ADVERTENCIA (paneles ámbar: "pendiente del cliente", atrasos).
      Los tokens de intención (--color-warning) sirven para elementos SÓLIDOS; esto
@@ -361,6 +383,15 @@ html.light {
   --line:           #e5e7eb;  /* gray-200 */
   --fg-secondary:   #374151;  /* gray-700 */
   --fg-muted:       #6b7280;  /* gray-500 */
+
+  /* Páginas informativas — valores CLAROS (los del sistema «Nexus · interfaz interna»). */
+  --fg-title:   #1c2f55;  /* 12,6:1 sobre blanco */
+  --brand-ink:  #2d5fb3;  /* 6,2:1 sobre blanco; 5,5:1 sobre el degradado */
+  --page:       #f4f7fb;
+  --hero-from:  #e6f0ff;
+  --hero-mid:   #eef5ff;
+  --hero-to:    #ecf8f2;
+  --sombra-card: 0 1px 2px rgba(16, 42, 84, 0.04), 0 12px 32px -16px rgba(16, 42, 84, 0.16);
 
   /* Superficie de advertencia — valores CLAROS (tint suave + texto oscuro) */
   --warn-surface: #fffbeb;  /* amber-50 */
