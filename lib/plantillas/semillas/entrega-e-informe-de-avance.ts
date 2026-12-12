@@ -61,9 +61,9 @@ export const ENTREGA_E_INFORME_DE_AVANCE: DefDePlantilla = {
           objetivos: [
             { objetivo: "Que las citas se agenden en línea", comoSeMide: "Citas agendadas en el sitio sobre el total", alEmpezar: "0 %", hoy: "64 %", meta: "60 %", comoVa: avance("Listo", "Cumplido") },
             { objetivo: "Bajar las ausencias", comoSeMide: "Citas sin llegar sobre las agendadas", alEmpezar: "22 %", hoy: "15 %", meta: "10 %", comoVa: avance("En curso") },
-            { objetivo: "Venderle lentes a quien se examinó", comoSeMide: "Exámenes que terminan en compra", alEmpezar: "Falta el dato", hoy: "Falta el dato", meta: "45 %", comoVa: avance("Pendiente", "Atrasado") },
+            { objetivo: "Venderle lentes a quien se examinó", comoSeMide: "Exámenes que terminan en compra", alEmpezar: "Sin medir todavía", hoy: "Sin medir todavía", meta: "45 %", comoVa: avance("Pendiente", "Atrasado") },
           ],
-          nota: "«Falta el dato»: las ópticas todavía no marcan la compra en HubSpot (ver «Lo que necesitamos de ti»).",
+          nota: "«Sin medir todavía»: las ópticas todavía no marcan la compra en HubSpot (ver «Lo que necesitamos de ti»).",
         }),
         propia({
           clave: "avance_por_frente",
@@ -139,7 +139,8 @@ export const ENTREGA_E_INFORME_DE_AVANCE: DefDePlantilla = {
           ],
         }),
         aprobacion({
-          cabeza: { rotulo: "Recibido", titulo: "Quién lo preparó y a quién se entrega", bajada: "En una entrega, este paso cierra el proyecto." },
+          cabeza: { rotulo: "Recibido", titulo: "A quién se entrega", bajada: "En una entrega, este paso cierra el proyecto." },
+          pide: "Para cerrar, necesitamos que lo recibas",
           pasos: [
             { quien: "Lo preparó", nombre: "[[Nombre]] · CSE", estado: "hecho", cuando: "[[Fecha]]" },
             { quien: "Lo revisó", nombre: "La CSL de Smarteam", estado: "hecho", cuando: "[[Fecha]]" },
@@ -150,6 +151,7 @@ export const ENTREGA_E_INFORME_DE_AVANCE: DefDePlantilla = {
               cuando: "[[Fecha]]",
               nota: "Por Óptica Visión Clara",
               obligatorio: { clave: "quien-recibe", nombre: "quién recibe el informe", patron: despuesDe("lo recibe") },
+              delCliente: true,
             },
           ],
         }),
@@ -169,7 +171,7 @@ export const ENTREGA_E_INFORME_DE_AVANCE: DefDePlantilla = {
     ],
     deNexus: [
       "La semana en que va el proyecto y el estado de cada fase: del cronograma. No los calcules.",
-      "Los números de los objetivos: solo los que se dijeron en una reunión o están en el diagnóstico. Si no hay, «Falta el dato».",
+      "Los números de los objetivos: solo los que se dijeron en una reunión o están en el diagnóstico. Si no hay: «Sin medir todavía» si de verdad no se mide, o el hueco [[Falta el dato]] si hay que pedirlo (con un hueco, Nexus no deja mostrárselo al cliente).",
       "El nivel en la escala: de lo publicado de La escala.",
     ],
     comoSeLlena: [

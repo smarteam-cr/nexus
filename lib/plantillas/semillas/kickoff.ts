@@ -52,7 +52,7 @@ export const KICKOFF: DefDePlantilla = {
         objetivos({
           cabeza: { rotulo: "Para qué hacemos esto", titulo: "Objetivos del proyecto" },
           objetivos: [
-            { objetivo: "Que cada cotización tenga dueño y seguimiento", comoSeMide: "Cotizaciones con próxima tarea", hoy: "Falta el dato", meta: "90 %", paraCuando: "Marzo", origen: "Acordado" },
+            { objetivo: "Que cada cotización tenga dueño y seguimiento", comoSeMide: "Cotizaciones con próxima tarea", hoy: "Sin medir todavía", meta: "90 %", paraCuando: "Marzo", origen: "Acordado" },
             { objetivo: "Responder más rápido una solicitud de carga", comoSeMide: "Horas hasta la primera cotización", hoy: "24 h", meta: "4 h", paraCuando: "Marzo", origen: "Acordado" },
           ],
         }),
@@ -154,7 +154,7 @@ export const KICKOFF: DefDePlantilla = {
     ],
     comoSeLlena: [
       "El tono es de bienvenida: claro, cálido y sin jerga. Es lo primero que el cliente lee de Smarteam después de firmar.",
-      "Los objetivos llevan su número solo si se dijo; si no, «Falta el dato» y se mide en el diagnóstico.",
+      "Los objetivos llevan su número solo si se dijo; si no, «Sin medir todavía» (se mide en el diagnóstico).",
       "Los canales de atención son los de Smarteam: no inventes un correo ni un teléfono que no te hayan dado.",
       "Nada de precios ni montos del contrato.",
     ],

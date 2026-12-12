@@ -21,6 +21,7 @@ import { HOJA_DE_RUTA_DEF_BY_KEY } from "@/components/landing/configs/hoja-de-ru
 import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
 import { ENTREGA_DEF_BY_KEY_CON_ADICIONALES, PLANIFICACION_DEF_BY_KEY_CON_ADICIONALES } from "@/components/landing/configs/plantillas-adicionales.defs";
 import { esCustomKey, originalDeLaCopia } from "@/lib/landing/custom-sections";
+import { esSeccionInterna } from "./lo-interno";
 import { admiteCopias, TIPO_DOCUMENTO_DE_CLAUDE, TIPO_DISENO_DE_INTEGRACION, TIPO_HOJA_DE_RUTA, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION, tipoDeArtefacto } from "./tipos";
 
 /** Las defs de cada tipo que se puede compartir por enlace. La exploración no está: es interna. */
@@ -36,12 +37,7 @@ const DEFS_DEL_ENLACE: Readonly<Record<string, Record<string, BCSectionDef>>> = 
   delivery: ENTREGA_DEF_BY_KEY_CON_ADICIONALES,
 };
 
-/** Las secciones que el cliente nunca ve por el enlace, por tipo: lo que estima o decide el equipo por dentro. */
-export const SECCIONES_INTERNAS: Readonly<Record<string, readonly string[]>> = {
-  [TIPO_REQUERIMIENTO_TECNICO]: ["estimacion"],
-  // Lo que la entrega de cierre calcula o guarda sin mostrar (`logros` lleva objetivos propuestos con su evidencia): un informe de avance no lo lleva.
-  delivery: ["logros", "cumplimiento", "impacto", "escala", "desafio_resuelto", "alcance", "pendientes", "continuidad"],
-};
+/** Las secciones que el cliente nunca ve, por tipo: viven en ./lo-interno.ts (la misma marca para el enlace, el PDF y el editor). */
 
 /**
  * ¿Este tipo se comparte por su enlace propio? Lo lee el cliente y se sabe qué sale. El documento armado en Claude sale
@@ -57,12 +53,11 @@ export function seccionesQueSalenPorElEnlace(tipo: string): (key: string) => boo
   const defs = DEFS_DEL_ENLACE[tipo];
   if (!defs || !tipoCompartible(tipo)) return () => false;
   const estructurales = new Set<string>(tipoDeArtefacto(tipo)?.estructurales ?? []);
-  const internas = new Set(SECCIONES_INTERNAS[tipo] ?? []);
   const sale = (key: string): boolean => {
     /* Una COPIA («Duplicar», 2026-11-12) sale si sale su original: la copia de una sección interna sigue siendo interna. */
     const original = originalDeLaCopia(key);
     if (original) return sale(original);
-    if (internas.has(key)) return false;
+    if (esSeccionInterna(tipo, key)) return false;
     if (esCustomKey(key)) return true;
     const def = defs[key];
     if (!def) return false;

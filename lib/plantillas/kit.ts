@@ -87,6 +87,9 @@ export const COMO_USAR_EL_KIT = {
   // La plantilla llega con el kit escrito adentro (./aislado.ts › conElKit): sin él, las pestañas no andan en la vista previa.
   script:
     "El HTML trae al final el script del kit de Nexus (<script data-kit-de-nexus>): déjalo tal cual, sin cambiarle nada, y súbelo con él. Con él las pestañas funcionan en tu vista previa igual que en Nexus, y Nexus lo reconoce: no cuenta como un script tuyo.",
+  // Lo interno (12 dic, lib/artefactos/lo-interno.ts): no es interacción, pero viaja con ella para que Claude lo lea junto.
+  interno:
+    "Lo marcado con data-interno es solo para el equipo: Nexus lo saca antes de mostrárselo al cliente (enlace y PDF), y el equipo lo ve con el rótulo «Solo para el equipo». Conserva esas marcas; lo que sumes del equipo va dentro de un elemento con data-interno=\"qué es\", cerrado con su etiqueta. Con un hueco [[ ]] fuera de lo interno, el documento no se le puede mostrar al cliente.",
   ejemplo:
     '<nav><a href="#negocio" data-tab="negocio">Para el negocio</a> <a href="#integra" data-tab="integra">Para quien integra</a></nav>\n<section data-panel="negocio">…</section>\n<section data-panel="integra" hidden>…</section>',
 } as const;

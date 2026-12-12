@@ -2,6 +2,7 @@
  * lib/plantillas/secciones/con-el-cliente.ts — los bloques de «3 · Con el cliente» del catálogo: lo que necesitamos de ti,
  * lo que falta decidir y la aprobación (11 dic). PURO.
  */
+import { MARCA_INTERNA } from "@/lib/artefactos/lo-interno";
 import { BLOQUES } from "./catalogo";
 import { bloquea } from "./chips";
 import { conObligatorio, nota, tabla, type Obligatorio } from "./html";
@@ -119,20 +120,46 @@ export interface PasoDeAprobacion {
   nota?: string;
   /** El paso del cliente (o de quien valida) es un dato obligatorio. */
   obligatorio?: Obligatorio;
+  /**
+   * Lo aprueba el CLIENTE: va en «Para avanzar necesitamos tu visto bueno», lo único de la aprobación que el cliente ve. Los
+   * demás pasos (quién preparó, quién validó por dentro, quién construye) son la escalera del equipo (12 dic).
+   */
+  delCliente?: boolean;
 }
 
 const MARCA = { hecho: "✓", pendiente: "●", despues: "○" } as const;
 
-export function aprobacion(d: { cabeza?: Partial<Cabeza>; pasos: readonly PasoDeAprobacion[] }): Seccion {
+const pintarPaso = (p: PasoDeAprobacion) =>
+  conObligatorio(
+    p.obligatorio,
+    `<div class="paso"><span class="quien">${p.quien}</span><b>${p.nombre}</b><span class="${p.estado}">${MARCA[p.estado]} ${p.cuando}</span>${p.nota ? `<small>${p.nota}</small>` : ""}</div>`,
+  );
+
+/** Lo que dice la escalera del equipo, para la lista de lo que se oculta. */
+const ESCALERA_POR_DENTRO = "Quién preparó y quién validó por dentro";
+
+/**
+ * La aprobación: la escalera del equipo (quién preparó, quién validó por dentro y quién construye, con `notaInterna` arriba)
+ * va marcada como interna; al cliente le queda un solo bloque, «Para avanzar necesitamos tu visto bueno», con los pasos que
+ * son suyos. Sin un paso del cliente, la sección entera es del equipo.
+ */
+export function aprobacion(d: {
+  cabeza?: Partial<Cabeza>;
+  pasos: readonly PasoDeAprobacion[];
+  notaInterna?: string;
+  /** La frase del bloque del cliente; por defecto, «Para avanzar necesitamos tu visto bueno». */
+  pide?: string;
+}): Seccion {
   const B = BLOQUES.cierre;
-  const pasos = d.pasos
-    .map((p) =>
-      conObligatorio(
-        p.obligatorio,
-        `<div class="paso"><span class="quien">${p.quien}</span><b>${p.nombre}</b><span class="${p.estado}">${MARCA[p.estado]} ${p.cuando}</span>${p.nota ? `<small>${p.nota}</small>` : ""}</div>`,
-      ),
-    )
-    .join("\n");
+  const delCliente = d.pasos.filter((p) => p.delCliente);
+  const porDentro = d.pasos.filter((p) => !p.delCliente);
+  const nota = d.notaInterna ? `<p class="por-dentro">${d.notaInterna}</p>\n` : "";
+  const escalera = porDentro.length
+    ? `<div ${MARCA_INTERNA}="${ESCALERA_POR_DENTRO}">\n${nota}<div class="escalera">\n${porDentro.map(pintarPaso).join("\n")}\n</div>\n</div>`
+    : "";
+  const vistoBueno = delCliente.length
+    ? `<div class="visto-bueno">\n<p class="pide">${d.pide ?? "Para avanzar necesitamos tu visto bueno"}</p>\n<div class="escalera">\n${delCliente.map(pintarPaso).join("\n")}\n</div>\n</div>`
+    : "";
   return {
     clave: B.clave,
     nombre: B.nombre,
@@ -141,6 +168,7 @@ export function aprobacion(d: { cabeza?: Partial<Cabeza>; pasos: readonly PasoDe
     variante: "base",
     navy: true,
     cabeza: { rotulo: "Aprobación", titulo: "Listo para construir", ...d.cabeza },
-    cuerpo: `<div class="escalera">\n${pasos}\n</div>`,
+    cuerpo: [escalera, vistoBueno].filter(Boolean).join("\n"),
+    ...(delCliente.length ? {} : { interno: "La aprobación por dentro" }),
   };
 }

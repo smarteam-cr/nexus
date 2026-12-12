@@ -28,6 +28,7 @@ import { tipoDeArtefacto } from "@/lib/artefactos/tipos";
 import { configDeLaVista, ordenDespuesDeReordenarLaVista, tieneVistas, type Vista } from "@/lib/diseno-integracion/vistas";
 import { Alert, Button } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
+import { esSeccionInterna } from "@/lib/artefactos/lo-interno";
 
 interface Compartido {
   publicadoEn: string | null;
@@ -82,7 +83,11 @@ export default function DocumentoDeLaEmpresaWorkspace({
   const impresion = printDocDeLaEmpresa(slug);
   const [vista, setVista] = useState<Vista>("negocio");
   const idDelPanel = useId();
-  const completa: LandingConfig | null = useMemo(() => adaptador?.config(cs.sections.map((s) => s.key)) ?? null, [adaptador, cs.sections]);
+  // Lo que es solo para el equipo lleva su rótulo en el editor: al publicar y en el PDF se quita (lib/artefactos/lo-interno.ts).
+  const completa: LandingConfig | null = useMemo(() => {
+    const c = adaptador?.config(cs.sections.map((s) => s.key)) ?? null;
+    return c && { ...c, sections: c.sections.map((d) => (esSeccionInterna(slug, d.key) ? { ...d, soloParaElEquipo: true } : d)) };
+  }, [adaptador, cs.sections, slug]);
   const conVistas = !!completa && tieneVistas(completa.sections);
   const config = useMemo(() => (completa && conVistas ? configDeLaVista(completa, vista) : completa), [completa, conVistas, vista]);
   const sections: LandingSectionData[] = useMemo(() => {

@@ -79,14 +79,14 @@ export const BLOQUES = {
     nombre: "Aprobación",
     palabras: ["aprueba", "valida"],
     comoSeLlena:
-      "La franja navy del final: una escalera de pasos con quién, cuándo y su estado (✓ hecho, ● pendiente, ○ después). Los pasos los trae la plantilla; cambia solo los nombres, las fechas y las notas. El paso de la persona que aprueba o valida es un dato obligatorio: con su nombre y su fecha, o con los huecos [[ ]] si todavía no se sabe.",
+      "La franja navy del final, en dos partes. Arriba, la escalera del equipo: quién preparó, quién validó por dentro y quién construye, con su fecha y su estado (✓ hecho, ● pendiente, ○ después); va marcada con data-interno y el cliente no la ve. Abajo, «Para avanzar necesitamos tu visto bueno»: lo único que ve el cliente, con quién aprueba por su lado y para cuándo. Los pasos los trae la plantilla; cambia solo los nombres, las fechas y las notas. El paso de quien aprueba o valida es un dato obligatorio: con su nombre y su fecha, o con los huecos [[ ]] si todavía no se sabe (con un hueco en el visto bueno, Nexus no deja mostrárselo al cliente).",
   },
   objetivos: {
     clave: "objetivos",
     nombre: "Lo que se mide",
     palabras: ["objetivo", "metrica"],
     comoSeLlena:
-      "Una fila por objetivo, con su número: Objetivo · Cómo se mide · Hoy · Meta · Para cuándo · Origen. En un informe de avance o una entrega, las columnas cambian a: Objetivo · Cómo se mide · Al empezar · Hoy · Meta · Cómo va. Un número que nadie dijo no se escribe: «Falta el dato» y, si hace falta, una decisión o un pedido en «Lo que necesitamos de ti».",
+      "Una fila por objetivo, con su número: Objetivo · Cómo se mide · Hoy · Meta · Para cuándo · Origen. En un informe de avance o una entrega, las columnas cambian a: Objetivo · Cómo se mide · Al empezar · Hoy · Meta · Cómo va. Un número que nadie dijo no se inventa: «Sin medir todavía» si hoy no se mide, o el hueco [[Falta el dato]] si existe y hay que pedirlo (con un hueco, Nexus no deja mostrárselo al cliente); si hace falta, una decisión o un pedido en «Lo que necesitamos de ti».",
   },
   proximos_pasos: {
     clave: "proximos_pasos",

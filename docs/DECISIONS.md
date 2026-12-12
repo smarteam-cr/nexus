@@ -19525,6 +19525,48 @@ pipelines, «Lo que necesitamos de ti», la aprobación, los chips…) tenga una
   antes con las claves viejas, al volver a subirse, se compara con la versión vigente: las secciones que solo cambiaron de
   clave salen como quitadas y nuevas (el 11 dic no había ninguno subido en producción).
 
+## Lo interno se oculta al presentar (2026-12-12)
+
+Pedido de Elías del 12 dic: los documentos tienen que quedar listos para presentarle al cliente. Hay piezas que son del
+equipo (cómo se armó y quién lo validó por dentro) y que no se borran, porque el CSE las necesita mientras trabaja: se
+**ocultan** al presentar. El CSE las ve en Nexus con el rótulo «Solo para el equipo»; el enlace del cliente y el PDF no
+las traen.
+
+- **Una sola marca, dos formas según de dónde sale el documento.** En un documento del motor (CanvasBlock), una sección es
+  interna por su tipo: `SECCIONES_INTERNAS` en `lib/artefactos/lo-interno.ts` (la copia de una interna también lo es).
+  En un documento armado en Claude (HTML), la marca es el atributo `data-interno="qué es"` en cualquier elemento; las
+  plantillas la traen puesta y las instrucciones, el kit y el comentario de cabecera le piden a Claude conservarla.
+- **Se quita en el servidor, nunca con CSS.** Motor: el enlace de la copia (`seccionesQueSalenPorElEnlace`), el PDF
+  (`load-doc.ts`, copias y documentos de la empresa), la foto que se publica de un documento de la empresa y, al
+  servirla, otra vez (fotos viejas). HTML: `paraElCliente` (`lib/plantillas/para-el-cliente.ts`) corta cada pieza
+  marcada antes de armar el marco del cliente (`marcoParaElCliente`). Esto cambia la regla «el CSE ve EXACTAMENTE lo
+  que ve el cliente» (ARCHITECTURE §1-WEB): el CSE ve lo mismo **más** lo interno, rotulado, y puede mirar «Ver como el
+  cliente».
+- **Falla cerrado.** Una pieza marcada que no se cierra con su etiqueta (o que el navegador cerraría de otro modo) no se
+  sirve: el documento entero queda sin presentar. Si la plantilla tiene marcas y el documento llegó sin ninguna, tampoco
+  (Claude las perdió y no se puede saber qué era del equipo); una sección que es interna en la plantilla se saca por su
+  `data-seccion` aunque el documento haya perdido la marca. Se lee como lo lee el navegador (htmlparser2, `<div/>` no
+  se cierra solo) y después de cortar se vuelve a leer para comprobar que no quedó nada; también se busca la marca en
+  el HTML crudo (una marca dentro del `<style>` o el `<title>` de un SVG, que el lector toma por texto y el navegador
+  no). Con una etiqueta que el navegador lee distinto (`noscript`, `noembed`, `xmp`, `iframe`, `command`…) no se sirve.
+  La franja «Ejemplo del formato» va marcada pero no cuenta para «perdió las marcas»: las instrucciones piden quitarla.
+- **Con huecos no se presenta.** Un `[[ ]]` o un «Falta el dato» en lo que ve el cliente bloquea «Mostrar esta versión al
+  cliente» y «Compartir» (409 con el motivo), y Nexus dice cuáles faltan. Los de lo interno no cuentan. Una versión que
+  el cliente ya tenía elegida no se le quita por un hueco (se le sigue sirviendo sin lo interno); sí se le quita si lo
+  interno no se puede separar. Por eso en las
+  plantillas un número que no se mide dice «Sin medir todavía» (lo puede leer el cliente) y «[[Falta el dato]]» queda
+  para lo que hay que pedir.
+- **Qué es interno en las plantillas** (lo congela `lib/plantillas/para-el-cliente.test.ts`; cambiar la lista es decidir
+  qué ve el cliente): la escalera de quién preparó y quién validó por dentro (al cliente le queda «Para avanzar
+  necesitamos tu visto bueno» con su paso), los cambios frente a lo vendido y los pendientes técnicos de la integración,
+  de dónde salió la frase que manda (la idea se queda) y de dónde salió cada proceso de la planificación, y la franja
+  «Ejemplo del formato». En el motor, los pendientes técnicos del diseño de la integración, la estimación del
+  requerimiento técnico y las secciones internas de la entrega que ya existían. La franja de pasos de la portada del
+  motor ya era solo del editor.
+- **Lo que no cambió:** las citas de los hallazgos del diagnóstico quedan a la vista (son palabras del cliente); el
+  marcador «⚠️ Por validar» del motor no bloquea presentar; el editor del documento de la empresa todavía no muestra el
+  rótulo (sus secciones internas se quitan igual al publicar).
+
 ## «Publicar» del cronograma por contenido: el cliente ve la versión al día (2026-12-07)
 
 Un cliente recibió un cronograma viejo y en la pantalla no aparecía «Publicar» (captura de Cúprica, 7 dic). Medido ese día

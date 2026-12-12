@@ -184,6 +184,9 @@ const DOCUMENTO = `<!doctype html><html><head><title>CEMACO</title></head><body>
 <section><h2>Glosario</h2></section>
 <script>${SCRIPT_DE_LA_PLANTILLA}</script><script>alert(1)</script></body></html>`;
 
+/** El mismo, con la fecha llenada: con un hueco a la vista del cliente no se le puede mostrar (12 dic). */
+const LLENO = DOCUMENTO.replace("[[la fecha]]", "15 de enero");
+
 async function conPlantilla() {
   const slug = `diseno-${++serie}`;
   await subirVersionDePlantilla({ slug, nombre: "Diseño de prueba", paraQue: "Probar.", tipoArtefacto: "integration-design", html: PLANTILLA, instrucciones: "Llénala.", porEmail: "csl@smarteamcr.com" });
@@ -279,7 +282,7 @@ describe("subir_documento", () => {
     // Lo que entrega leer_plantilla trae el kit; Claude lo llena y lo sube tal cual.
     const leida = await LEER_PLANTILLA.leer(ctx, { plantilla });
     expect(leida.ok && String(leida.datos.html)).toContain(`<script data-kit-de-nexus>${KIT_DE_INTERACCIONES}</script>`);
-    const armado = conElKit(DOCUMENTO.replace("<script>alert(1)</script>", ""));
+    const armado = conElKit(LLENO.replace("<script>alert(1)</script>", ""));
     const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: armado });
     expect(r.ok).toBe(true);
     expect(r.ok && r.datos.scriptsQueNoCorren).toBeUndefined();
@@ -338,7 +341,12 @@ describe("subir_documento", () => {
   it("⛔ el enlace del cliente sirve la versión ELEGIDA en el marco aislado: la CSP primero, solo el script de la plantilla", async () => {
     const { ctx, cse, propia } = await mundo();
     const plantilla = await conPlantilla();
-    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO });
+    // ⛔ Con un hueco a la vista del cliente no se comparte ni se elige: se dice cuál falta.
+    const conHueco = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO });
+    const idConHueco = conHueco.ok ? (conHueco.datos.documento as string) : "";
+    await expect(compartirArtefacto({ projectId: propia.proyecto, clientId: propia.id, canvasId: idConHueco, porEmail: cse.email })).rejects.toThrow(/sin llenar/);
+    await expect(mostrarAlCliente(idConHueco, 1, cse.email)).rejects.toThrow(/sin llenar/);
+    const r = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: LLENO });
     const id = r.ok ? (r.datos.documento as string) : "";
     // Compartir es la decisión de la persona: al cliente le llega la versión de ese momento (la 1).
     const { enlace } = await compartirArtefacto({ projectId: propia.proyecto, clientId: propia.id, canvasId: id, porEmail: cse.email });
@@ -351,18 +359,22 @@ describe("subir_documento", () => {
     expect(marco).not.toContain("'unsafe-inline' 'sha");
     expect(marco).toMatch(/script-src 'sha256-[^']+' 'sha256-[^']+';/);
     // ⛔ Lo que sube Claude NO le llega solo: la versión 2 espera a que alguien la elija en Nexus.
-    const r2 = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: DOCUMENTO.replace("CEMACO · Diseño", "CEMACO · Diseño v2"), documento: id });
+    const r2 = await SUBIR_DOCUMENTO.leer(ctx, { cuenta: propia.id, plantilla, html: LLENO.replace("CEMACO · Diseño", "CEMACO · Diseño v2"), documento: id });
     expect(r2.ok && r2.datos.guardado).toContain("El cliente sigue viendo la versión 1");
     expect((await artefactoParaElToken(token))!.marco).not.toContain("Diseño v2");
     expect(await mostrarAlCliente(id, 2, cse.email)).toBe(true);
     expect((await artefactoParaElToken(token))!.marco).toContain("Diseño v2");
     expect(await mostrarAlCliente(id, 9, cse.email)).toBe(false);
     // Una versión guardada que hoy no pasa la revisión (un refresh escondido) no se sirve: el enlace da 404.
-    await prisma.documentoHtml.updateMany({ where: { canvasId: id, numero: 2 }, data: { html: DOCUMENTO.replace("<h1>", '<meta http-equiv="&#114;efresh" content="0;url=https://afuera.test"><h1>') } });
+    await prisma.documentoHtml.updateMany({ where: { canvasId: id, numero: 2 }, data: { html: LLENO.replace("<h1>", '<meta http-equiv="&#114;efresh" content="0;url=https://afuera.test"><h1>') } });
     expect(await marcoParaElCliente(id)).toBeNull();
     expect(await artefactoParaElToken(token)).toBeNull();
     await mostrarAlCliente(id, 1, cse.email);
     expect((await artefactoParaElToken(token))!.marco).toContain("CEMACO · Diseño");
+    // Una versión que el cliente ya tenía no se le quita por un hueco (de antes de esta regla): solo se frena elegirla de nuevo.
+    await prisma.documentoHtml.updateMany({ where: { canvasId: id, numero: 1 }, data: { html: DOCUMENTO } });
+    expect((await artefactoParaElToken(token))!.marco).toContain("[[la fecha]]");
+    await expect(mostrarAlCliente(id, 1, cse.email)).rejects.toThrow(/sin llenar/);
     // Archivado, el enlace no abre.
     await prisma.projectCanvas.update({ where: { id }, data: { disabledAt: new Date() } });
     expect(await artefactoParaElToken(token)).toBeNull();

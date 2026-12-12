@@ -8,9 +8,14 @@
  * (ARCHITECTURE §1-WEB). Toda plantilla lleva ESTA hoja y ninguna otra (lo prueba secciones.test.ts): una regla nueva
  * se suma aquí y llega a todas.
  *
+ * Al final va el rótulo «Solo para el equipo» sobre lo marcado con `data-interno` (lib/artefactos/lo-interno.ts): así se ve
+ * también en la vista previa de Claude; el cliente nunca lo recibe, porque Nexus saca lo interno antes de servirle.
+ *
  * Fuera del catálogo, a propósito: `.ficha` (las fichas punteadas son para el equipo de diseño, no van en la plantilla) y
  * `.equipo` (la ficha técnica de una automatización es solo del equipo y nunca va en un documento que puede ver el cliente).
  */
+
+import { ESTILO_DE_LO_INTERNO } from "@/lib/artefactos/lo-interno";
 
 export const LETRAS =
   "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap";
@@ -116,6 +121,9 @@ details summary{cursor:pointer;color:#0B58D3;font-weight:600;font-size:13px;marg
 .paso .pendiente{font-size:14px;color:#FFD84A;font-weight:700}
 .paso .despues{font-size:14px;color:#9FB2DE;font-weight:700}
 .paso small{font-size:13px;color:#C9D4EE}
+.por-dentro{margin:0 0 12px;font-size:14px;color:#C9D4EE;max-width:72ch}
+.visto-bueno{margin-top:20px;display:flex;flex-direction:column;gap:12px}
+.visto-bueno .pide{margin:0;font-size:18px;font-weight:700;color:#FFD84A}
 .pasos{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
 .pasos li{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:14px;padding:14px 0;border-bottom:1px solid #D9E0EC;align-items:start}
 .pasos li:last-child{border-bottom:0}
@@ -137,4 +145,6 @@ details summary{cursor:pointer;color:#0B58D3;font-weight:600;font-size:13px;marg
 .escala-niveles i{width:10px;height:10px;border-radius:50%;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pie-doc{padding:28px 32px 48px;font-size:13px;color:#5F6A88}
 @media (max-width:720px){.diagrama{grid-template-columns:1fr}.diagrama .flechas{display:none}.nivel{grid-template-columns:1fr}.portada h1{font-size:34px}}
-@media print{[data-panel][hidden]{display:block!important}.noprint{display:none!important}}`;
+@media print{[data-panel][hidden]{display:block!important}.noprint{display:none!important}}
+${ESTILO_DE_LO_INTERNO}
+`;

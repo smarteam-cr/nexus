@@ -40,9 +40,10 @@ const LEYENDA_DE_LA_HISTORIA = [
   .map(([b, f, t]) => `<span><i style="border-color:${b};background:${f}"></i>${t}</span>`)
   .join("");
 
+/** La frase que manda: la idea la lee el cliente; quién la dijo y en qué reunión es del equipo (12 dic). */
 const cita = (texto: string, quien: string) =>
   `<p style="margin:0;border-left:4px solid #E8481C;padding:4px 0 4px 18px;font-size:20px;font-weight:600;line-height:1.45;max-width:60ch">${texto}</p>
-<p class="nota" style="padding-left:22px">${quien}</p>`;
+<p class="nota" style="padding-left:22px" data-interno="De dónde salió la frase">${quien}</p>`;
 
 const numeroGrande = (titulo: string, numero: string, texto: string, donde: string) =>
   `<div style="padding:20px;display:flex;flex-direction:column;gap:8px"><b style="font-size:17px">${titulo}</b><span style="font-family:'JetBrains Mono',ui-monospace,monospace;font-size:22px">${numero}</span><span style="font-size:14px;color:#3B4668">${texto}</span><span style="font-size:12px;font-weight:600;color:#0B58D3">${donde}</span></div>`;
@@ -287,6 +288,7 @@ ${prueba(4, "Compra en línea con el mismo correo.", "En la tienda en línea, ot
           clave: "cambios",
           nombre: "Cambios frente a lo vendido",
           palabras: ["cambio", "handoff"],
+          interno: "Los cambios frente a lo vendido, y quién los decidió",
           cabeza: {
             rotulo: "Cambios frente a lo vendido",
             titulo: "Lo que cambió desde el handoff, y quién lo decidió",
@@ -493,6 +495,7 @@ ${prueba(4, "Compra en línea con el mismo correo.", "En la tienda en línea, ot
           clave: "falta",
           nombre: "Pendientes técnicos",
           palabras: ["falta"],
+          interno: "Los pendientes técnicos",
           cabeza: { rotulo: "Pendientes técnicos", titulo: "Lo que falta para el 15 nov" },
           cuerpo: `<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;color:#3B4668;max-width:84ch">
 ${casilla(`Crear en HubSpot las propiedades ${mono("id_venta")}, ${mono("canal")} y ${mono("monto_devuelto")} del negocio.`)}
@@ -505,10 +508,11 @@ ${casilla("Limpiar los contactos repetidos que dejó la tienda en línea antes d
         }),
         aprobacion({
           cabeza: {
-            rotulo: "Quién validó este diseño",
-            titulo: "Validado antes de construir",
-            bajada: "Desarrollo empieza cuando las dos validaciones están y no queda un cambio frente a lo vendido sin decidir.",
+            rotulo: "Aprobación",
+            titulo: "Listo para construir",
+            bajada: "Con tu visto bueno a este diseño, empezamos a construir las tramas.",
           },
+          notaInterna: "Desarrollo empieza cuando las dos validaciones están y no queda un cambio frente a lo vendido sin decidir.",
           pasos: [
             { quien: "Lo vendió", nombre: "Laura Méndez", estado: "hecho", cuando: "12 sep", nota: "Así lo vendió" },
             {
@@ -521,6 +525,7 @@ ${casilla("Limpiar los contactos repetidos que dejó la tienda en línea antes d
             },
             { quien: "Validación interna", nombre: "[[Nombre]]", estado: "pendiente", cuando: "[[Fecha]]", nota: "1 cambio por revisar" },
             { quien: "Construye", nombre: "Tomás y Gabriel", estado: "despues", cuando: "Cuando esté validado" },
+            { quien: "Lo aprueba por Almacenes Ceiba", nombre: "Andrea Solís · Gerente de TI", estado: "pendiente", cuando: "Antes del 20 oct", delCliente: true },
           ],
         }),
       ],

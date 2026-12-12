@@ -45,6 +45,7 @@ import { EXPLICADORES_DEL_DISENO } from "@/lib/diseno-integracion/recorrido";
 import FirmasDelDocumento from "@/components/firmas/FirmasDelDocumento";
 // Qué tipos se recorren, se comentan y se firman, y qué secciones reescribe la IA: una sola fuente, la de las rutas.
 import { defsDelRecorrido, laIaReescribe, tieneRecorrido } from "@/lib/artefactos/recorrido-del-tipo";
+import { esSeccionInterna } from "@/lib/artefactos/lo-interno";
 import { armarPasosDeLaPortada, type DatosDeLaFranja } from "@/lib/diseno-integracion/pasos-de-la-portada";
 import type { EstadoDeLaFirma } from "@/lib/firmas/firmas";
 
@@ -281,7 +282,11 @@ export default function ArtefactoWorkspace({
   };
 
   const idPorKey = useMemo(() => new Map(cs.sections.map((s) => [s.key, s.id])), [cs.sections]);
-  const completa = useMemo(() => adaptador?.config(cs.sections.map((s) => s.key)) ?? null, [adaptador, cs.sections]);
+  const completa = useMemo(() => {
+    const c = adaptador?.config(cs.sections.map((s) => s.key)) ?? null;
+    // Lo que es solo para el equipo lleva su rótulo en el editor (lib/artefactos/lo-interno.ts): el cliente no lo recibe.
+    return c && { ...c, sections: c.sections.map((d) => (esSeccionInterna(tipo, d.key) ? { ...d, soloParaElEquipo: true } : d)) };
+  }, [adaptador, cs.sections, tipo]);
   const conVistas = !!completa && tieneVistas(completa.sections);
   const config = useMemo(() => (completa && conVistas ? configDeLaVista(completa, vista) : completa), [completa, conVistas, vista]);
   const sections: LandingSectionData[] = useMemo(() => {

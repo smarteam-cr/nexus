@@ -157,7 +157,7 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     agentHint: "El hallazgo en una frase de negocio + qué conecta con qué + los sistemas y la fecha comprometida como chips.",
     brief:
       heroTitleBrief("Diseño de la integración") +
-      "Portada del diseño. `headline`: EL HALLAZGO en una frase de negocio, no técnica: cómo queda el dato principal en HubSpot ('Un negocio por compra, con sus productos y su factura'; 'Un negocio por inscripción, y su monto pagado sube con cada pago'). `subhead`: UNA frase en lenguaje llano de qué sistemas se conectan y para qué. `tags`: 2-6 chips con los sistemas ('HubSpot', 'POS de las tiendas', 'ERP') y, si la fuente la da, la fecha comprometida ('Comprometido: 15 de enero'). " +
+      "Portada del diseño. `headline`: EL HALLAZGO en una frase de negocio, no técnica: cómo queda el dato principal en HubSpot ('Un negocio por compra, con sus productos y su factura'; 'Un negocio por inscripción, y su monto pagado sube con cada pago'). `subhead`: UNA frase en lenguaje llano de qué sistemas se conectan y para qué. `tags`: 2-6 chips con los sistemas ('HubSpot', 'POS de las tiendas', 'ERP') y, si la fuente la da, la fecha comprometida ('Comprometido: 15 de enero'), sola: si depende de algo del cliente, esa condición va en «Lo que tienen que entregarnos», no en la portada (la lee el cliente). " +
       NO_INVENTES,
   },
   // ── Para el negocio (Ventas, dirección y el cliente) ──────────────────────────────────────────────────────────────
@@ -169,10 +169,10 @@ export const DISENO_INTEGRACION_SECTION_DEFS: BCSectionDef[] = [
     theme: "light",
     vista: "negocio",
     diseno: "cita",
-    tip: "La frase de quien vendió que manda sobre todo el diseño, con su fecha, y qué entra, qué no y para qué. Lo confirma quien vendió.",
-    agentHint: "La frase que manda, citada con quién y cuándo; después qué entra, qué no y para qué.",
+    tip: "La frase de quien vendió que manda sobre todo el diseño, sin decir quién la dijo (el cliente lo lee), y qué entra, qué no y para qué. Lo confirma quien vendió.",
+    agentHint: "La frase que manda, entre comillas y sin decir quién la dijo; después qué entra, qué no y para qué.",
     brief:
-      "LO QUE SE COMPRÓ. `intro`: LA FRASE QUE MANDA: lo que el cliente quiere ver funcionando, tal como lo contó quien vendió en la reunión interna de handoff (es la fuente principal; si ahí no hay una frase así, la del cliente en sus reuniones). Citada tal cual entre comillas, con quién la dijo (nombre y rol) y el mes, SIN decir de qué reunión salió ('«Quiero ver cada compra como un negocio, con sus productos» — Marco Salas, Ventas, noviembre 2026'). Si no hay una frase literal, resúmela y márcala `⚠️ Por validar`. `items` (3-5): `title` = 'Entra', 'No entra' o 'Para qué'; `detail` = UNA línea concreta ('Las ventas de las 14 tiendas y la tienda en línea'; 'El inventario en tiempo real'; 'Que mercadeo le escriba a cada cliente según lo que compró'). Lo que nadie dijo que entra, no entra. " +
+      "LO QUE SE COMPRÓ. `intro`: LA FRASE QUE MANDA: lo que el cliente quiere ver funcionando, tal como lo contó quien vendió en la reunión interna de handoff (es la fuente principal; si ahí no hay una frase así, la del cliente en sus reuniones). Citada tal cual entre comillas, SIN decir quién la dijo ni de qué reunión salió: el cliente lee la idea, no a Ventas ni la reunión interna ('«Quiero ver cada compra como un negocio, con sus productos»'). Si no hay una frase literal, resúmela y márcala `⚠️ Por validar`. `items` (3-5): `title` = 'Entra', 'No entra' o 'Para qué'; `detail` = UNA línea concreta ('Las ventas de las 14 tiendas y la tienda en línea'; 'El inventario en tiempo real'; 'Que mercadeo le escriba a cada cliente según lo que compró'). Lo que nadie dijo que entra, no entra. " +
       NO_INVENTES,
   },
   tabla({

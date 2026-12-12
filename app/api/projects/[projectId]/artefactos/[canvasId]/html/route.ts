@@ -4,7 +4,8 @@
  *      para el marco aislado, con sus versiones, la plantilla de la que partió, lo que cambió frente a ella, cuál ve el
  *      cliente y con qué reuniones se armó («Armado con:», solo las de la cuenta del proyecto).
  * POST /api/projects/[projectId]/artefactos/[canvasId]/html  { numero } — «Mostrar esta versión al cliente»: desde ese
- *      momento el enlace muestra esa (lo que sube Claude no le llega solo).
+ *      momento el enlace muestra esa (lo que sube Claude no le llega solo). 409 con `huecos` si quedan datos sin llenar
+ *      en lo que vería el cliente (lo interno no cuenta: no le llega).
  *
  * Con el acceso al proyecto, como abrir o compartir cualquier documento suyo. 404 si el documento no es de ese proyecto
  * o no es de este tipo (`documentoDelProyecto`, el mismo filtro que el conector).
@@ -15,7 +16,7 @@ import { guardAccessToProject } from "@/lib/auth/api-guards";
 import { esquemaDesactualizado } from "@/lib/db/esquema";
 import { triggeredByEmail } from "@/lib/agents/triggered-by";
 import { cuerpoInvalido } from "@/lib/api/cuerpo-invalido";
-import { documentoDelProyecto, documentoParaVer, mostrarAlCliente, SQL_DE_LOS_DOCUMENTOS } from "@/lib/plantillas/documentos-server";
+import { documentoDelProyecto, documentoParaVer, mostrarAlCliente, NoSePuedePresentar, SQL_DE_LOS_DOCUMENTOS } from "@/lib/plantillas/documentos-server";
 import { diferenciaEnPalabras } from "@/lib/plantillas/comparar";
 
 type Params = Promise<{ projectId: string; canvasId: string }>;
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest, { params }: { params: Params }) {
       faltan: d.comparacion?.faltan.map((f) => f.nombre) ?? null,
       versiones: d.versiones.map((v) => ({ numero: v.numero, en: v.en.toISOString(), por: v.por, bytes: v.bytes })),
       reuniones: d.reuniones.map((r) => ({ id: r.id, titulo: r.titulo, en: r.en.toISOString() })),
+      paraElCliente: d.paraElCliente,
     });
   } catch (e) {
     if (esquemaDesactualizado(e)) return faltaElSql();
@@ -69,6 +71,8 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
     }
     return NextResponse.json({ ok: true, alCliente: parsed.data.numero });
   } catch (e) {
+    // Quedan huecos en lo que vería el cliente: no se le muestra, y se dice cuáles (12 dic).
+    if (e instanceof NoSePuedePresentar) return NextResponse.json({ error: e.motivo, huecos: e.huecos }, { status: 409 });
     if (esquemaDesactualizado(e)) return faltaElSql();
     throw e;
   }

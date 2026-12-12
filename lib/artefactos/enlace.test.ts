@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { seccionesQueSalenPorElEnlace, tipoCompartible, SECCIONES_INTERNAS } from "./secciones-del-enlace";
+import { SECCIONES_INTERNAS } from "./lo-interno";
+import { seccionesQueSalenPorElEnlace, tipoCompartible } from "./secciones-del-enlace";
 import { rutaDelEnlace } from "./enlaces";
 import { TIPOS, TIPO_REQUERIMIENTO_TECNICO, TIPO_PLAN_DE_ADOPCION, admiteCopias, TIPO_HOJA_DE_RUTA, tipoDeArtefacto } from "./tipos";
 import { printDocType } from "@/lib/print/doc-types";

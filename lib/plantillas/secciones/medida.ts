@@ -61,7 +61,7 @@ export function objetivos(d: { cabeza?: Partial<Cabeza>; objetivos: readonly Obj
       titulo: resultado ? "Cómo van los objetivos" : "Los objetivos, con su número",
       bajada: resultado
         ? "Cada objetivo con el número de cuando empezamos, el de hoy y la meta."
-        : "Cada objetivo con el número de hoy, la meta y para cuándo. Un número que nadie dijo queda como «Falta el dato».",
+        : "Cada objetivo con el número de hoy, la meta y para cuándo.",
       ...d.cabeza,
     },
     cuerpo: d.nota ? `${cuerpo}\n${nota(d.nota)}` : cuerpo,

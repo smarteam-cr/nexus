@@ -1800,6 +1800,11 @@
 }
 .stl .stl-tip:hover, .stl .stl-tip:focus-visible { color: var(--blue); outline: none; }
 .stl .stl-dark .stl-tip:hover, .stl .stl-dark .stl-tip:focus-visible { color: var(--teal); }
+/* «Solo para el equipo» (lib/artefactos/lo-interno.ts): solo en el editor, junto al título; el cliente no recibe la sección. */
+.stl .stl-interno {
+  display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; border: 1px dashed #B7791F;
+  background: #FFF7E6; color: #7A4A00; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; white-space: nowrap;
+}
 
 .stl [data-tip] { position: relative; }
 .stl [data-tip]::after {

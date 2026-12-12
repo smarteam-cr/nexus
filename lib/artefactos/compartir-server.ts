@@ -21,7 +21,7 @@ import { tipoDelDocumento } from "./copias";
 import { tipoDeArtefacto } from "./tipos";
 import { tipoCompartible } from "./secciones-del-enlace";
 import { TIPO_DOCUMENTO_DE_CLAUDE } from "./tipos";
-import { alCompartirElDocumento } from "@/lib/plantillas/documentos-server";
+import { alCompartirElDocumento, NoSePuedePresentar } from "@/lib/plantillas/documentos-server";
 
 export interface EstadoDelEnlace {
   /** La URL que se comparte, o null si no se comparte. */
@@ -73,7 +73,15 @@ async function documentoCompartible(o: { projectId: string; clientId: string; ca
 export async function compartirArtefacto(o: { projectId: string; clientId: string; canvasId: string; porEmail: string | null }): Promise<EstadoDelEnlace> {
   const c = await documentoCompartible(o);
   // Un documento armado en Claude: compartirlo elige la última versión para el cliente, si nunca se eligió una.
-  if (tipoDelDocumento(c) === TIPO_DOCUMENTO_DE_CLAUDE) await alCompartirElDocumento(o.canvasId, o.porEmail);
+  // Una versión con huecos sin llenar no se le presenta al cliente: el enlace no se crea y se dice qué falta (12 dic).
+  if (tipoDelDocumento(c) === TIPO_DOCUMENTO_DE_CLAUDE) {
+    try {
+      await alCompartirElDocumento(o.canvasId, o.porEmail);
+    } catch (e) {
+      if (e instanceof NoSePuedePresentar) throw new ErrorDelEnlace(409, e.message);
+      throw e;
+    }
+  }
   const ahora = new Date();
   await prisma.$transaction(async (tx) => {
     const acceso = await tx.accesoAlDocumento.findUnique({ where: { canvasId: o.canvasId }, select: { id: true, revokedAt: true, clientId: true } });

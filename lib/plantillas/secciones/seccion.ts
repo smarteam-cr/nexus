@@ -4,8 +4,10 @@
  * Toda sección de toda plantilla sale de `pintarSeccion`: el mismo envoltorio (rótulo royal, título de 30, bajada) con las
  * marcas que lee lib/plantillas/estructura.ts (`data-seccion`, `data-nombre`, `data-palabras`) y, si viene de un bloque
  * común, `data-bloque` y `data-variante` (para las pruebas de que un bloque tiene una sola forma). Una sección PROPIA de una
- * plantilla se arma con `propia()`: el cuerpo es suyo, el envoltorio no.
+ * plantilla se arma con `propia()`: el cuerpo es suyo, el envoltorio no. Una sección que es solo para el equipo lleva
+ * `interno` (qué es): sale con `data-interno` y Nexus no se la muestra al cliente (lib/plantillas/para-el-cliente.ts).
  */
+import { MARCA_INTERNA } from "@/lib/artefactos/lo-interno";
 import { attr, conObligatorio, type Obligatorio } from "./html";
 
 export interface Cabeza {
@@ -30,10 +32,12 @@ export interface Seccion {
   cuerpo: string;
   /** La franja navy del final (la aprobación). */
   navy?: boolean;
+  /** Solo para el equipo: qué es («Los cambios frente a lo vendido»). El cliente no la ve. */
+  interno?: string;
 }
 
 /** Una sección propia de una plantilla: su cuerpo es suyo; el envoltorio, el de todas. */
-export function propia(s: { clave: string; nombre: string; palabras: readonly string[]; cabeza: Cabeza; cuerpo: string }): Seccion {
+export function propia(s: { clave: string; nombre: string; palabras: readonly string[]; cabeza: Cabeza; cuerpo: string; interno?: string }): Seccion {
   return { ...s, bloque: null };
 }
 
@@ -48,7 +52,8 @@ function marcas(s: { clave: string; nombre: string; palabras: readonly string[];
 export function pintarSeccion(s: Seccion, gris: boolean): string {
   const clase = s.navy ? "sec navy" : gris ? "sec gris" : "sec";
   const bajada = s.cabeza.bajada ? `\n<p class="bajada">${s.cabeza.bajada}</p>` : "";
-  return `<section id="${attr(s.clave)}" class="${clase}" ${marcas(s)}>
+  const interno = s.interno ? ` ${MARCA_INTERNA}="${attr(s.interno)}"` : "";
+  return `<section id="${attr(s.clave)}" class="${clase}" ${marcas(s)}${interno}>
 <div class="ancho">
 <div class="rotulo">${s.cabeza.rotulo}</div>
 <h2>${s.cabeza.titulo}</h2>${bajada}

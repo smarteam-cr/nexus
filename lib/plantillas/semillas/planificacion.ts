@@ -32,7 +32,7 @@ const proceso = (rotulo: string, titulo: string, fuente: string, pasos: readonly
   `<div class="tarjeta">
 <div class="sub-rotulo" style="margin-top:0">${rotulo}</div>
 <b>${titulo}</b>
-<span class="nota">${fuente}</span>
+<span class="nota" data-interno="De dónde salió el proceso">${fuente}</span>
 <ol style="margin:4px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;color:#3B4668">${pasos.map(([t, o]) => `<li>${t} ${origen(o)}</li>`).join("")}</ol>
 </div>`;
 
@@ -441,6 +441,7 @@ ${proceso("Marketing a la tienda en línea", "Del boletín a la primera compra, 
               cuando: "[[Fecha]]",
               nota: "Por Casa Brisa",
               obligatorio: { clave: "quien-aprueba", nombre: "quién aprueba el plan", patron: despuesDe("lo aprueba") },
+              delCliente: true,
             },
             { quien: "Construye", nombre: "Equipo de Smarteam", estado: "despues", cuando: "Al aprobarse", nota: "Arranca la configuración" },
           ],

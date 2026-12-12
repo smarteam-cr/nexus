@@ -860,6 +860,11 @@ export interface SectionDef {
   eyebrow?: string;            // categoría/framing chico arriba del título (estilo kickoff)
   tip?: string;                // ⓘ junto al título: hover con la explicación de la sección
                                // (tooltip CSS-only, ver landing-engine.css [data-tip]). Roles lo usa.
+  /**
+   * Solo para el equipo (lib/artefactos/lo-interno.ts): el editor le pone el rótulo junto al título; el enlace del cliente
+   * y el PDF no la llevan. Lo pone quien arma la config (el workspace de una copia, por su tipo), nunca la `data`.
+   */
+  soloParaElEquipo?: boolean;
   theme: "dark" | "light" | "soft";
   backdrop?: boolean;          // grid+glow del hero (dark)
   /**

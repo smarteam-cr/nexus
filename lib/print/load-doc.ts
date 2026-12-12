@@ -51,6 +51,7 @@ import { filasCtxFaltantes, type CanalesConContenido } from "./ctx-rows";
 import { isBlank } from "@/lib/landing/is-blank";
 import { printDocType, tipoQueImprimeLaCopia } from "./doc-types";
 import { sinLoQueFalta } from "@/lib/landing/lo-que-falta";
+import { esSeccionInterna } from "@/lib/artefactos/lo-interno";
 import { CRONOGRAMA_PORTADA } from "@/components/landing/configs/cronograma.defs";
 import type { PrintDocType } from "./doc-types";
 
@@ -283,7 +284,11 @@ export async function loadPrintDoc(
   // Los horarios elegidos son del kickoff de siempre: una copia imprime los suyos.
   const assignments = esKickoff && !deUnaCopia ? normalizeAssignments(proyecto.kickoffHorarioAssignments) : null;
 
+  /* Lo que es solo para el equipo (lib/artefactos/lo-interno.ts) no va al papel de una copia: el PDF es lo que se le
+     entrega al cliente. El documento de siempre de cada tipo no cambia. */
+  const tipoDeLaCopia = elegido ? tipoDelDocumento(elegido) : null;
   const rows: PrintRow[] = secciones
+    .filter((s) => !esSeccionInterna(tipoDeLaCopia, s.key))
     .filter((s) => !ocultasPorKey.has(s.key) && !ocultasKickoff.has(kickoffHiddenKey(s.key, s.id)))
     .map((s) => ({
       key: s.key,
@@ -641,7 +646,8 @@ async function cargarDocumentoDeLaEmpresa(tipo: PrintDocType, canvasId: string, 
     },
   });
   const rows: PrintRow[] = secciones
-    .filter((s) => !ocultas.has(s.key))
+    // Lo que es solo para el equipo no va al papel (lib/artefactos/lo-interno.ts).
+    .filter((s) => !esSeccionInterna(tipo.slugDeLaEmpresa, s.key) && !ocultas.has(s.key))
     .map((s) => ({
       key: s.key,
       titleOverride: s.titleOverride,

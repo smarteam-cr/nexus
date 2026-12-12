@@ -18,6 +18,7 @@ import type { LandingSectionRow } from "@/components/landing/build-landing";
 import { getBrandLogos } from "./smarteam-logo";
 import { sinLoQueFalta } from "@/lib/landing/lo-que-falta";
 import { esPiezaDeLaEmpresa } from "@/lib/clients/documentos-de-la-empresa-compartir";
+import { esSeccionInterna } from "@/lib/artefactos/lo-interno";
 
 export interface DocumentoDeLaEmpresaViewData {
   pieza: string;
@@ -73,7 +74,8 @@ export async function documentoDeLaEmpresaParaElToken(token: string): Promise<Do
     brandLogos,
     publishedAt: c.publishedSnapshotAt?.toISOString() ?? null,
     rows: foto.sections
-      .filter((s) => s && !ocultas.has(s.key) && Array.isArray(s.blocks) && s.blocks.length > 0)
+      // Lo interno se saca también al servir: una foto de antes de marcarlo como interno lo trae (fail-closed).
+      .filter((s) => s && !esSeccionInterna(c.slug, s.key) && !ocultas.has(s.key) && Array.isArray(s.blocks) && s.blocks.length > 0)
       .map((s) => ({
         key: s.key,
         titleOverride: s.titleOverride ?? null,

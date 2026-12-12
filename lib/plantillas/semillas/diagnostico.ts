@@ -154,9 +154,9 @@ ${hallazgo("F3", "No hay seguimiento de las cotizaciones", "Una cotización envi
         }),
         objetivos({
           objetivos: [
-            { objetivo: "Que cada ferretería tenga dueño y fecha de visita", comoSeMide: "Clientes con vendedor y visita en los últimos 30 días", hoy: "Falta el dato", meta: "90 %", paraCuando: "Marzo", origen: "Acordado" },
+            { objetivo: "Que cada ferretería tenga dueño y fecha de visita", comoSeMide: "Clientes con vendedor y visita en los últimos 30 días", hoy: "Sin medir todavía", meta: "90 %", paraCuando: "Marzo", origen: "Acordado" },
             { objetivo: "Saber a mitad de mes cuánto se va a vender", comoSeMide: "Pronóstico del mes contra lo facturado", hoy: "No existe", meta: "±10 %", paraCuando: "Abril", origen: "Propuesta" },
-            { objetivo: "Que ninguna cotización se quede sin respuesta", comoSeMide: "Cotizaciones con seguimiento en 3 días", hoy: "Falta el dato", meta: "80 %", paraCuando: "Marzo", origen: "Supuesto" },
+            { objetivo: "Que ninguna cotización se quede sin respuesta", comoSeMide: "Cotizaciones con seguimiento en 3 días", hoy: "Sin medir todavía", meta: "80 %", paraCuando: "Marzo", origen: "Supuesto" },
           ],
         }),
         propia({
@@ -223,6 +223,7 @@ ${hallazgo("F3", "No hay seguimiento de las cotizaciones", "Una cotización envi
               cuando: "[[Fecha]]",
               nota: "Por Distribuidora Altamira",
               obligatorio: { clave: "quien-aprueba", nombre: "quién aprueba el diagnóstico", patron: despuesDe("lo aprueba") },
+              delCliente: true,
             },
             { quien: "Sigue", nombre: "La planificación", estado: "despues", cuando: "Al aprobarse" },
           ],
@@ -248,7 +249,7 @@ ${hallazgo("F3", "No hay seguimiento de las cotizaciones", "Una cotización envi
     ],
     comoSeLlena: [
       "Cada hallazgo lleva la cita textual (compruébala con `verificar_cita`) y quién la dijo en qué reunión. Si no hay cita, es «Supuesto» y dice con quién se valida.",
-      "Un número que nadie dijo no se escribe: «Falta el dato». Nada de porcentajes inventados para que la tabla se vea llena.",
+      "Un número que nadie dijo no se inventa: «Sin medir todavía», o el hueco [[Falta el dato: …]] si hay que pedirlo (con un hueco, Nexus no deja mostrárselo al cliente). Nada de porcentajes inventados para que la tabla se vea llena.",
       "Las palabras del cliente, no las nuestras: si dicen «pedido», no escribas «orden de venta».",
       "Nada de precios ni montos del contrato.",
     ],

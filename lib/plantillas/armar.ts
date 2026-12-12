@@ -9,7 +9,9 @@
  * datos obligatorios sacados del HTML y las reglas del HTML). Cambiar un bloque o una regla aquí cambia todas las
  * plantillas en la próxima siembra (scripts/sembrar-plantillas-html.ts).
  */
+import { AVISO_DE_EJEMPLO } from "@/lib/artefactos/lo-interno";
 import { leerEstructura } from "./estructura";
+import { loInternoDelHtml } from "./para-el-cliente";
 import { BLOQUES, type ClaveDeBloque } from "./secciones/catalogo";
 import { chipsEnPalabras, leyendaDe } from "./secciones/chips";
 import { ESTILOS, LETRAS } from "./secciones/estilos";
@@ -124,6 +126,7 @@ export function armarHtml(def: DefDePlantilla): string {
   se reemplaza entero con el caso del cliente. Las marcas data-seccion, data-nombre, data-palabras, data-bloque,
   data-variante, data-obligatorio y data-patron se conservan tal cual aunque cambien los títulos: con ellas Nexus compara
   el documento con esta plantilla. Las secciones con data-bloque son las mismas en todas las plantillas de Nexus.
+  Lo marcado con data-interno es solo para el equipo: Nexus no se lo muestra al cliente. Esa marca también se conserva.
 -->
 <style>
 ${ESTILOS}
@@ -131,7 +134,7 @@ ${ESTILOS}
 </head>
 <body>
 <div class="doc">
-<div class="ejemplo noprint"><b>Ejemplo del formato.</b><span>${def.ejemplo.texto}</span></div>
+<div class="ejemplo noprint" data-interno="${AVISO_DE_EJEMPLO}"><b>Ejemplo del formato.</b><span>${def.ejemplo.texto}</span></div>
 
 ${vistas}
 
@@ -141,6 +144,13 @@ ${vistas}
 </html>
 `;
 }
+
+/** Lo interno y los huecos (12 dic): el documento se presenta al cliente tal cual, menos lo marcado. */
+const LO_INTERNO = [
+  "- Lo marcado con `data-interno` es **solo para el equipo**: Nexus lo saca del enlace del cliente y del PDF, y el equipo lo ve con el rótulo «Solo para el equipo». Conserva esas marcas. Si sumas algo del equipo (de dónde salió un dato, quién lo validó por dentro, un pendiente técnico), ponlo dentro de un elemento con `data-interno=\"qué es\"`, cerrado con su etiqueta.",
+  "- Todo lo demás lo lee el cliente tal cual: ahí no nombres a Ventas ni una reunión interna, ni digas de dónde salió una frase (la idea se queda). Una fecha comprometida va sola: si depende de algo del cliente, esa condición va en «Lo que necesitamos de ti».",
+  "- Con un hueco `[[ ]]` o un «Falta el dato» fuera de lo interno, Nexus no deja mostrárselo al cliente: antes de subir, dile a la persona cuáles quedan.",
+].join("\n");
 
 const REGLAS_DEL_HTML = [
   "- Un solo archivo HTML, menos de 2 MB. Conserva el aspecto: la hoja de estilos de la plantilla tal cual (no la cambies ni sumes otra), los colores (azul marino #051849, azul #0B58D3, amarillo #FFD84A) y las letras Plus Jakarta Sans y JetBrains Mono.",
@@ -156,6 +166,7 @@ export function armarInstrucciones(def: DefDePlantilla, html: string): string {
   const noPuedenFaltar = obligatorios.length ? obligatorios.map((o) => o.nombre).join(", ") : "nada en particular";
   const bloques = [...new Set(def.vistas.flatMap((v) => v.secciones.map((s) => s.bloque)).filter((b): b is ClaveDeBloque => !!b && b in BLOQUES))];
   const comunes = bloques.map((b) => `- **${BLOQUES[b].nombre}** (\`${BLOQUES[b].clave}\`): ${BLOQUES[b].comoSeLlena}`).join("\n");
+  const piezasInternas = loInternoDelHtml(html).piezas;
   const vistas =
     def.vistas.length > 1
       ? `Tiene ${def.vistas.length} pestañas: ${def.vistas.map((v) => `«${v.pestana}»`).join(" y ")}; cada una abre con su portada.`
@@ -170,7 +181,7 @@ Basta con que la persona diga algo como «${i.pedido}». Los pasos 1 a 3 los hac
 2. **Junta el contexto tú mismo** (de las reuniones, las que la persona eligió), en este orden:
 ${i.fuentes.map((f) => `   - ${f}`).join("\n")}
    Lee las reuniones con \`leer_reunion\` y \`buscar_en_reuniones\`. Al empezar, di en 3 a 6 líneas qué fuentes vas a usar.
-3. **Arma el documento** sobre la plantilla. Cita de qué reunión sale cada dato importante (si dudas de una cita, compruébala con \`verificar_cita\`). No inventes un dato que no esté en las fuentes: si falta, déjalo como hueco \`[[ ]]\`, márcalo «Supuesto» o llévalo a una decisión pendiente, con a quién preguntarle.
+3. **Arma el documento** sobre la plantilla. De qué reunión sale cada dato importante va en el resumen del paso 4 o dentro de lo marcado como solo para el equipo, nunca a la vista del cliente (si dudas de una cita, compruébala con \`verificar_cita\`). No inventes un dato que no esté en las fuentes: si falta, déjalo como hueco \`[[ ]]\`, márcalo «Supuesto» o llévalo a una decisión pendiente, con a quién preguntarle.
 4. **Muéstraselo antes de subir:** ${i.resumen} Ajusta lo que la persona pida.
 5. **Súbelo solo cuando la persona lo diga** (ver «Al terminar»).
 
@@ -180,11 +191,15 @@ ${i.deNexus.map((x) => `- ${x}`).join("\n")}
 
 ## Cómo se llena
 - Lo que trae la plantilla es un EJEMPLO (${def.ejemplo.cliente}, una empresa inventada). Reemplázalo TODO con el caso del cliente: textos, tablas, diagramas, nombres, fechas y números. Quita también la franja de arriba («Ejemplo del formato»).
-- **Conserva las marcas** \`data-seccion\`, \`data-nombre\`, \`data-palabras\`, \`data-bloque\`, \`data-variante\`, \`data-obligatorio\` y \`data-patron\` tal cual, aunque cambies el título de una sección: con ellas Nexus compara tu documento con la plantilla.
+- **Conserva las marcas** \`data-seccion\`, \`data-nombre\`, \`data-palabras\`, \`data-bloque\`, \`data-variante\`, \`data-obligatorio\`, \`data-patron\` y \`data-interno\` tal cual, aunque cambies el título de una sección: con ellas Nexus compara tu documento con la plantilla.
 - **No pueden faltar:** ${noPuedenFaltar}.
 ${i.comoSeLlena.map((x) => `- ${x}`).join("\n")}
 - Si el cliente lo pide, puedes agregar o quitar secciones. Nexus lo anota para mejorar la plantilla; no hace falta justificarlo en el documento.
 - Al cliente le hablas de tú (tuteo), claro y sin jerga.
+
+## Lo que el cliente no ve
+${LO_INTERNO}
+${piezasInternas.length ? `- En esta plantilla es solo para el equipo: ${piezasInternas.map((x) => `«${x}»`).join(", ")}.` : "- Esta plantilla no trae nada marcado como solo para el equipo."}
 
 ## Las secciones comunes
 Las secciones con \`data-bloque\` son las mismas en todas las plantillas de Nexus: conserva su forma (las columnas, su orden y los chips) y cambia solo el contenido.

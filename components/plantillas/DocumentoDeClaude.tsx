@@ -4,7 +4,9 @@
  * components/plantillas/DocumentoDeClaude.tsx — un DOCUMENTO ARMADO EN CLAUDE abierto en el proyecto (piloto de plantillas
  * HTML, 5 dic; DECISIONS «Plantillas HTML del conector»). Se lee, no se edita: lo cambia el Claude de la persona subiendo
  * otra versión. Arriba, de qué plantilla partió, qué cambió frente a ella, el dato que falta y con qué reuniones se armó
- * («Armado con:», si Claude las dijo); abajo, el documento en su marco aislado (el mismo que ve el cliente por el enlace).
+ * («Armado con:», si Claude las dijo); abajo, el documento en su marco aislado. El equipo lo ve entero, con el rótulo
+ * «Solo para el equipo» sobre lo interno; «Ver como el cliente» muestra lo que le llega por el enlace (sin lo interno), y
+ * con huecos sin llenar no se le puede mostrar (12 dic, lib/plantillas/para-el-cliente.ts).
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -33,6 +35,8 @@ interface Respuesta {
   versiones: Array<{ numero: number; en: string; por: string; bytes: number }>;
   /** Las reuniones con que se armó esta versión (solo las de la cuenta); [] si Claude no dijo ninguna. */
   reuniones?: Array<{ id: string; titulo: string; en: string }>;
+  /** Lo que vería el cliente de esta versión: si se le puede mostrar, por qué no, qué se le oculta y cómo lo ve. */
+  paraElCliente?: { listo: boolean; motivo: string | null; huecos: string[]; ocultas: string[]; srcDoc: string | null };
 }
 
 const quien = (email: string) => email.split("@")[0];
@@ -45,6 +49,8 @@ export default function DocumentoDeClaude({ projectId, canvasId }: { projectId: 
   const [mostrando, setMostrando] = useState(false);
   const [vuelta, setVuelta] = useState(0);
   const [todasLasReuniones, setTodasLasReuniones] = useState(false);
+  const [comoElCliente, setComoElCliente] = useState(false);
+  const [verLoOculto, setVerLoOculto] = useState(false);
   const url = `/api/projects/${projectId}/artefactos/${canvasId}/html`;
 
   useEffect(() => {
@@ -104,6 +110,8 @@ export default function DocumentoDeClaude({ projectId, canvasId }: { projectId: 
   const diferencias = datos.diferencias ?? [];
   const faltan = datos.faltan ?? [];
   const reuniones = datos.reuniones ?? [];
+  const cliente = datos.paraElCliente ?? { listo: true, motivo: null, huecos: [], ocultas: [], srcDoc: datos.srcDoc };
+  const verComoElCliente = comoElCliente && !!cliente.srcDoc;
   const loQueVeElCliente = !datos.compartido
     ? "Todavía no se comparte con el cliente."
     : datos.alCliente
@@ -151,11 +159,58 @@ export default function DocumentoDeClaude({ projectId, canvasId }: { projectId: 
         <div className="flex flex-wrap items-center gap-3 text-sm text-fg-secondary">
           <span>{loQueVeElCliente}</span>
           {datos.compartido && datos.alCliente !== datos.numero && datos.srcDoc && (
-            <Button size="sm" variant="ghost" loading={mostrando} disabled={mostrando || cargando} onClick={() => mostrarAlCliente(datos.numero)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={mostrando}
+              disabled={mostrando || cargando || !cliente.listo}
+              onClick={() => mostrarAlCliente(datos.numero)}
+            >
               Mostrar esta versión al cliente
             </Button>
           )}
+          {cliente.srcDoc && (
+            <Button size="sm" variant="ghost" onClick={() => setComoElCliente((v) => !v)}>
+              {verComoElCliente ? "Ver como el equipo" : "Ver como el cliente"}
+            </Button>
+          )}
         </div>
+        {!cliente.listo && cliente.motivo && datos.srcDoc && (
+          <Alert variant="warning" title="Esta versión todavía no se le puede mostrar al cliente">
+            <p>{cliente.motivo}</p>
+            {cliente.huecos.length > 0 && (
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {cliente.huecos.map((h) => (
+                  <li key={h}>{h}</li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-1">
+              {cliente.huecos.length > 0
+                ? "Pídele a tu Claude que los llene y que suba otra versión."
+                : "Pídele a tu Claude que suba otra versión con lo del equipo bien marcado (data-interno) y cerrado."}
+            </p>
+          </Alert>
+        )}
+        {cliente.ocultas.length > 0 && (
+          <div className="space-y-1 text-sm text-fg-secondary">
+            <p>
+              {cliente.ocultas.length === 1
+                ? "Una pieza va marcada «Solo para el equipo»: el cliente no la ve, ni en el enlace."
+                : `${cliente.ocultas.length} piezas van marcadas «Solo para el equipo»: el cliente no las ve, ni en el enlace.`}{" "}
+              <Button size="sm" variant="ghost" onClick={() => setVerLoOculto((v) => !v)}>
+                {verLoOculto ? "Ocultar la lista" : "Ver cuáles"}
+              </Button>
+            </p>
+            {verLoOculto && (
+              <ul className="list-disc space-y-0.5 pl-4 text-xs text-fg-muted">
+                {cliente.ocultas.map((o, i) => (
+                  <li key={i}>{o}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {datos.bloqueado.length > 0 && (
           <Alert variant="danger" title="Esta versión no se muestra: ya no pasa la revisión">
             <ul className="list-disc space-y-0.5 pl-4">
@@ -215,7 +270,11 @@ export default function DocumentoDeClaude({ projectId, canvasId }: { projectId: 
           </p>
         )}
       </div>
-      {datos.srcDoc && <MarcoAislado srcDoc={datos.srcDoc} titulo={`Documento armado en Claude, versión ${datos.numero}`} />}
+      {verComoElCliente && cliente.srcDoc ? (
+        <MarcoAislado srcDoc={cliente.srcDoc} titulo={`Documento armado en Claude, versión ${datos.numero}, como lo ve el cliente`} />
+      ) : (
+        datos.srcDoc && <MarcoAislado srcDoc={datos.srcDoc} titulo={`Documento armado en Claude, versión ${datos.numero}`} />
+      )}
     </div>
   );
 }

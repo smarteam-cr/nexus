@@ -26,6 +26,7 @@ import { DIAGNOSTICO_DEF_BY_KEY } from "@/components/landing/configs/diagnostico
 import { DISENO_INTEGRACION_DEF_BY_KEY } from "@/components/landing/configs/diseno-integracion.defs";
 import { plantillaDelTipo, TIPO_DISENO_DE_INTEGRACION } from "@/lib/artefactos/tipos";
 import { canvasDefDeUnaCopia } from "@/lib/artefactos/catalogo";
+import { esSeccionInterna } from "@/lib/artefactos/lo-interno";
 import { documentoDeLaEmpresa } from "./documentos-de-la-empresa-server";
 
 interface EstructuraDeLaPieza {
@@ -153,7 +154,8 @@ export async function compartirDocumentoDeLaEmpresa(clientId: string, canvasId: 
   if (!canvas || !esPiezaDeLaEmpresa(canvas.slug)) throw new ErrorDelDocumento(404, "Documento no encontrado.");
   if (!canvas.canvasSections.some((s) => s.blocks.length)) throw new ErrorDelDocumento(409, "Todavía no hay nada escrito para compartir.");
   const defs = PIEZAS_DE_LA_EMPRESA[canvas.slug].defs as Record<string, { label: string; eyebrow?: string } | undefined>;
-  const sections = canvas.canvasSections.map((s) => ({
+  // Lo que es solo para el equipo no entra en la foto (lib/artefactos/lo-interno.ts): la empresa nunca la recibe.
+  const sections = canvas.canvasSections.filter((s) => !esSeccionInterna(canvas.slug, s.key)).map((s) => ({
     key: s.key,
     titleOverride: (s.titleOverride ?? "").trim() || defs[s.key]?.label || null,
     eyebrowOverride: s.eyebrowOverride ?? defs[s.key]?.eyebrow ?? null,

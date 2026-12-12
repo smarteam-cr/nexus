@@ -17,6 +17,10 @@
  * ⛔ Lo que sube Claude NO llega solo al cliente (como un bloque del motor en borrador): el enlace muestra la versión que
  * una PERSONA eligió (`alClienteEn`, la más reciente). Compartir el documento por primera vez elige la última; después,
  * cada versión nueva espera a que alguien la elija en Nexus («Mostrar esta versión al cliente»).
+ * ⛔ Lo que es solo para el equipo (`data-interno`, 12 dic) no llega al cliente y un documento con huecos sin llenar no se
+ * le presenta: el enlace sirve solo lo que devuelve ./para-el-cliente.ts (falla cerrado), y elegir una versión para el
+ * cliente o compartirlo se niega con la lista de lo que falta (`NoSePuedePresentar`). El equipo lo ve con el rótulo
+ * «Solo para el equipo».
  * ⛔ Al MOSTRAR se vuelve a pasar la revisión de lo mínimo seguro (./revisar-html.ts): una regla nueva alcanza también a lo
  * ya guardado, y un HTML que no la pasa no se pinta.
  * ⛔ «Armado con:» (2026-12-09): las reuniones que Claude dice haber usado quedan por versión (`ReunionDelDocumentoHtml`),
@@ -34,11 +38,25 @@ import { leerEstructura } from "./estructura";
 import { compararConLaPlantilla, VERSION_DE_LA_COMPARACION, type Comparacion } from "./comparar";
 import { revisarHtml } from "./revisar-html";
 import { htmlParaElMarco, scriptsDelHtml } from "./aislado";
+import { conElRotuloInterno, paraElCliente } from "./para-el-cliente";
 import { comoPasarAlKit } from "./kit";
 import type { VersionVigente } from "./plantillas-server";
 import { whereBelongsToClient } from "@/lib/sessions/project-sources";
 
 export const SQL_DE_LOS_DOCUMENTOS = "scripts/sql/2026-12-05-documentos-html.sql";
+
+/**
+ * Por qué una versión no se le puede mostrar al cliente: quedan huecos sin llenar en lo que vería, o lo que es solo para
+ * el equipo no se puede separar. Lo dice la pantalla tal cual.
+ */
+export class NoSePuedePresentar extends Error {
+  constructor(
+    readonly motivo: string,
+    readonly huecos: string[],
+  ) {
+    super(huecos.length ? `${motivo} ${huecos.join(" · ")}` : motivo);
+  }
+}
 
 /** Por qué una subida no entra: lo que la persona (o su Claude) tiene que arreglar. */
 export class DocumentoRechazado extends Error {
@@ -228,6 +246,18 @@ export interface DocumentoParaVer {
   versiones: VersionDelDocumento[];
   /** «Armado con:»: las reuniones con que se armó esta versión, de la más vieja a la más nueva ([] si no dijo ninguna). */
   reuniones: ReunionUsada[];
+  /** Lo que vería el cliente de ESTA versión (./para-el-cliente.ts): qué se le oculta y si se le puede presentar. */
+  paraElCliente: {
+    /** Se le puede mostrar: no quedan huecos y lo interno se separa. */
+    listo: boolean;
+    /** Por qué no, en palabras (null si está listo). */
+    motivo: string | null;
+    huecos: string[];
+    /** Qué se le oculta, pieza por pieza. */
+    ocultas: string[];
+    /** Cómo lo ve el cliente, para «Ver como el cliente» (null si no está listo). */
+    srcDoc: string | null;
+  };
 }
 
 /** La comparación guardada, o rehecha si se guardó con otra forma de comparar (o no se guardó). */
@@ -277,8 +307,11 @@ export async function documentoParaVer(canvasId: string, numero?: number | null)
           throw e;
         })
     : [];
-  const marco = htmlParaElMarco(v.html, { scriptsPermitidos: pv ? scriptsDelHtml(pv.html) : [] });
+  const scriptsPermitidos = pv ? scriptsDelHtml(pv.html) : [];
+  // La vista del equipo lleva el rótulo «Solo para el equipo» sobre lo interno; la del cliente, nada de eso.
+  const marco = htmlParaElMarco(conElRotuloInterno(v.html), { scriptsPermitidos });
   const revision = revisarHtml(v.html);
+  const cliente = paraElCliente(v.html, { plantillaHtml: pv?.html ?? null });
   return {
     numero: v.numero,
     srcDoc: revision.ok ? marco.srcDoc : null,
@@ -289,12 +322,30 @@ export async function documentoParaVer(canvasId: string, numero?: number | null)
     comparacion: laComparacion(v.comparacion, v.html, pv?.html ?? null),
     versiones: versiones.map((x) => ({ numero: x.numero, en: x.createdAt, por: x.subidoPor, bytes: x.bytes })),
     reuniones: usadas.map((u) => ({ id: u.session.id, titulo: u.session.title, en: u.session.date })),
+    paraElCliente: cliente.ok
+      ? {
+          listo: revision.ok,
+          motivo: revision.ok ? null : "No pasa la revisión de lo mínimo seguro.",
+          huecos: [],
+          ocultas: cliente.piezas,
+          srcDoc: revision.ok ? htmlParaElMarco(cliente.html, { scriptsPermitidos }).srcDoc : null,
+        }
+      : {
+          listo: false,
+          motivo: cliente.motivo,
+          huecos: cliente.huecos,
+          ocultas: cliente.piezas,
+          // Con solo huecos, el equipo igual ve cómo le quedaría al cliente (con los huecos a la vista).
+          srcDoc: revision.ok && cliente.html ? htmlParaElMarco(cliente.html, { scriptsPermitidos }).srcDoc : null,
+        },
   };
 }
 
 /**
  * El marco de la versión que una persona eligió para el cliente (la más reciente), para su enlace: sin quién la subió ni la
- * comparación, que son del equipo. null si nunca se eligió una o si ya no pasa la revisión (el enlace da 404).
+ * comparación, que son del equipo, y SIN lo interno (./para-el-cliente.ts). null si nunca se eligió una, si ya no pasa la
+ * revisión o si lo interno no se puede separar (el enlace da 404: falla cerrado). Los huecos no la tumban: frenan elegirla y
+ * compartirla, pero una versión que el cliente ya tenía se le sigue sirviendo (sin lo interno).
  */
 export async function marcoParaElCliente(canvasId: string): Promise<string | null> {
   const v = await prisma.documentoHtml.findFirst({
@@ -303,18 +354,40 @@ export async function marcoParaElCliente(canvasId: string): Promise<string | nul
     select: { html: true, plantillaVersion: { select: { html: true } } },
   });
   if (!v || !revisarHtml(v.html).ok) return null;
-  return htmlParaElMarco(v.html, { scriptsPermitidos: v.plantillaVersion ? scriptsDelHtml(v.plantillaVersion.html) : [] }).srcDoc;
+  const cliente = paraElCliente(v.html, { plantillaHtml: v.plantillaVersion?.html ?? null });
+  const html = cliente.html;
+  if (!html) return null;
+  return htmlParaElMarco(html, { scriptsPermitidos: v.plantillaVersion ? scriptsDelHtml(v.plantillaVersion.html) : [] }).srcDoc;
 }
 
-/** Elige una versión para el cliente: desde ese momento el enlace muestra esa. false si la versión no existe. */
+/** Si esa versión se le puede presentar al cliente; si no, lanza `NoSePuedePresentar`. false si la versión no existe. */
+async function sePuedePresentar(canvasId: string, numero: number): Promise<boolean> {
+  const v = await prisma.documentoHtml.findUnique({
+    where: { canvasId_numero: { canvasId, numero } },
+    select: { html: true, plantillaVersion: { select: { html: true } } },
+  });
+  if (!v) return false;
+  const revision = revisarHtml(v.html);
+  if (!revision.ok) throw new NoSePuedePresentar("Esta versión no pasa la revisión de lo mínimo seguro.", []);
+  const cliente = paraElCliente(v.html, { plantillaHtml: v.plantillaVersion?.html ?? null });
+  if (!cliente.ok) throw new NoSePuedePresentar(cliente.motivo, cliente.huecos);
+  return true;
+}
+
+/**
+ * Elige una versión para el cliente: desde ese momento el enlace muestra esa. false si la versión no existe; lanza
+ * `NoSePuedePresentar` si le quedan huecos o lo interno no se separa (el cliente sigue viendo la que veía).
+ */
 export async function mostrarAlCliente(canvasId: string, numero: number, porEmail: string | null): Promise<boolean> {
+  if (!(await sePuedePresentar(canvasId, numero))) return false;
   const r = await prisma.documentoHtml.updateMany({ where: { canvasId, numero }, data: { alClienteEn: new Date(), alClientePor: porEmail } });
   return r.count > 0;
 }
 
 /**
  * Al compartir el documento: si nunca se eligió una versión para el cliente, la última (compartir es la decisión de la
- * persona). Si ya hay una elegida, no la cambia: el enlace sigue mostrando esa.
+ * persona). Si ya hay una elegida, no la cambia: el enlace sigue mostrando esa. Lanza `NoSePuedePresentar` si la última
+ * todavía tiene huecos: el enlace no se crea.
  */
 export async function alCompartirElDocumento(canvasId: string, porEmail: string | null): Promise<void> {
   const ya = await prisma.documentoHtml.count({ where: { canvasId, alClienteEn: { not: null } } });

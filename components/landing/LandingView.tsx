@@ -17,6 +17,7 @@
  * Reusa los motion hooks del kickoff (useReveal / useHeroParallax) buscando
  * `.reveal` / `.hero-backdrop` dentro del contenedor.
  */
+import { ROTULO_INTERNO } from "@/lib/artefactos/lo-interno";
 import { useChatDeSeccion, SeccionEnPantallaProvider } from "@/components/asistente/chat-de-seccion";
 import { IconoDeSugerencia } from "@/components/ui/sistema";
 import { nombreParaElChat, schemaParaElChat } from "@/lib/canvas/capacidades-de-documento";
@@ -642,6 +643,8 @@ export default function LandingView({
                     `aria-label`, o sea que estaba en el DOM sin necesidad de hover.
                     Es una nota para quien EDITA sobre cómo funciona Nexus por dentro. */}
                 {editable && def.tip && <TipIcon text={def.tip} />}
+                {/* Solo en el editor: el cliente nunca recibe esta sección (lib/artefactos/lo-interno.ts). */}
+                {editable && def.soloParaElEquipo && <span className="stl-interno">{ROTULO_INTERNO}</span>}
               </div>
             </header>
           )}
