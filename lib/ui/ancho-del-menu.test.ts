@@ -41,8 +41,9 @@ const MEDIDOS: Record<string, number> = {
   Tareas: 44.5,
   // «Trivias» (2026-11-19): estimado contra «Tareas» (44,5), siete letras de la misma pila; sin desplegable.
   Trivias: 45.5,
-  // «Plantillas» (2026-12-05): estimado contra «Marketing» (63,16) y «Agentes» (50,54), diez letras estrechas; sin desplegable.
-  Plantillas: 62,
+  // «Conector Claude» (2026-12-11, la página del conector; reemplaza a «Plantillas»): medido con Segoe UI 400 14px, la
+  // misma medida que da 97,03 para «Éxito del cliente». «Conector de Claude» pide 122,30 y no entra en la caja (118).
+  "Conector Claude": 102.9,
   Clientes: 48.71,
   Marketing: 63.16,
   "Éxito del cliente": 97.04,

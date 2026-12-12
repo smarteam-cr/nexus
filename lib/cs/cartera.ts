@@ -278,7 +278,7 @@ export async function cargarCuentas(
         // Para la clasificación: los servicios recurrentes que siguen activos.
         servicios: { where: { modalidad: "RECURRENTE", estado: "ACTIVO" }, select: { id: true } },
         cobros: {
-          select: { estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true, promesaPago: true, monto: true, moneda: true },
+          select: { estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true, promesaPago: true, monto: true, moneda: true, contraEntrega: true, entregadoEn: true },
         },
       },
     }),
@@ -355,6 +355,8 @@ export async function cargarCuentas(
         promesaPago: c.promesaPago ? ymd(c.promesaPago) : null,
         monto: Number(c.monto),
         moneda: c.moneda,
+        contraEntrega: c.contraEntrega,
+        entregadoEn: c.entregadoEn ? ymd(c.entregadoEn) : null,
       }));
       return {
         clientId: cl.id,

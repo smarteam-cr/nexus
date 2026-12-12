@@ -15,7 +15,7 @@
  * ── DESPUÉS DE DESACTIVARLO ─────────────────────────────────────────────────────
  * Si el cliente paga y deja de estar en mora, Nexus propone reactivarlo. Reactivar limpia la marca.
  */
-import { DEFAULT_CREDITO_DIAS, addDaysISO, diffDays, marcaPromesa } from "./engine";
+import { DEFAULT_CREDITO_DIAS, addDaysISO, diffDays, esperaLaEntrega, inicioDelCredito, marcaPromesa } from "./engine";
 
 /** Días después del vencimiento de la factura a partir de los cuales se propone desactivar. */
 export const DIAS_DE_MORA_PARA_DESACTIVAR = 30;
@@ -25,6 +25,9 @@ export interface CobroDelConector {
   /** AAAA-MM-DD. */
   fechaEmision: string | null;
   promesaPago: string | null;
+  /** Contra entrega sin entregar: no está en mora (`esperaLaEntrega`). Ausente = no. */
+  contraEntrega?: boolean;
+  entregadoEn?: string | null;
 }
 
 export interface ConectorParaMora {
@@ -58,8 +61,9 @@ export function moraDe(c: Pick<ConectorParaMora, "cobros" | "creditoDias">, hoy:
   let dias = 0;
   let promesa: string | null = null;
   for (const x of c.cobros) {
-    if (x.estado === "COBRADO" || !x.fechaEmision) continue;
-    const d = diffDays(addDaysISO(x.fechaEmision, credito), hoy);
+    const entrega = { contraEntrega: x.contraEntrega, entregadoEnISO: x.entregadoEn ?? null };
+    if (x.estado === "COBRADO" || !x.fechaEmision || esperaLaEntrega(entrega)) continue;
+    const d = diffDays(addDaysISO(inicioDelCredito(x.fechaEmision, entrega), credito), hoy);
     if (d <= 0) continue;
     cuotas++;
     dias = Math.max(dias, d);

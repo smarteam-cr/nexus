@@ -52,6 +52,8 @@ import {
   type ResumenDeLicencia,
 } from "@/lib/finanzas/licencias";
 import { cargarLicencias } from "@/lib/finanzas/licencias-server";
+import { recurrenciaProyectada } from "@/lib/finanzas/recurrencia-proyectada";
+import { paseASmartAgroPorMes, type PaseASmartAgro } from "@/lib/finanzas/pase-a-smartagro";
 import { combinarLicencias, contratosDeLasPropuestas, resumenDeLoVendido, type ResumenDeLoVendido } from "@/lib/finanzas/lo-vendido";
 import { cargarLoVendido } from "@/lib/finanzas/lo-vendido-server";
 import { cargarGastosFinancierosDelAnio } from "@/lib/finanzas/gastos-financieros-server";
@@ -168,6 +170,10 @@ export interface CobroDTO {
   sociedadFacturadaNombre: string | null;
   promesaPago: string | null; // ISO date — fecha en que el cliente prometió pagar
   notas: string | null;
+  /** Se paga contra entrega: no se vence hasta que alguien confirma la entrega. */
+  contraEntrega: boolean;
+  entregadoEn: string | null;
+  entregaConfirmadaPor: string | null;
   /**
    * La factura de Odoo que le corresponde, si la hay. **Es un espejo, no una fuente**: nada de
    * acá cambia el estado del cobro (INV25).
@@ -209,6 +215,9 @@ export interface CuotaPlanDTO {
   valor: number;
   offsetMeses: number;
   descripcion: string | null;
+  /** El día de la cuota en el calendario, si lo tiene (manda sobre `offsetMeses`). */
+  fecha: string | null;
+  contraEntrega: boolean;
 }
 
 export interface PlanDTO {
@@ -352,6 +361,9 @@ type CobroRow = {
   sociedadFacturada?: { odooPartnerNombre: string } | null;
   promesaPago: Date | null;
   notas: string | null;
+  contraEntrega?: boolean;
+  entregadoEn?: Date | null;
+  entregaConfirmadaPor?: string | null;
 };
 
 function serializeCobro(c: CobroRow, odoo?: FacturasDeOdooPorCobro): CobroDTO {
@@ -381,6 +393,9 @@ function serializeCobro(c: CobroRow, odoo?: FacturasDeOdooPorCobro): CobroDTO {
     sociedadFacturadaNombre: c.sociedadFacturada?.odooPartnerNombre ?? null,
     promesaPago: isoDay(c.promesaPago),
     notas: c.notas,
+    contraEntrega: c.contraEntrega ?? false,
+    entregadoEn: isoDay(c.entregadoEn ?? null),
+    entregaConfirmadaPor: c.entregaConfirmadaPor ?? null,
   };
 }
 
@@ -454,6 +469,8 @@ export async function loadCartera(todayISO: string): Promise<CarteraRow[]> {
           fechaCobro: true,
           fechaEmision: true,
           monto: true,
+          contraEntrega: true,
+          entregadoEn: true,
         },
         orderBy: { fechaProgramada: "asc" },
       },
@@ -508,6 +525,8 @@ export async function loadCartera(todayISO: string): Promise<CarteraRow[]> {
           estado: c.estado,
           fechaProgramadaISO: isoDay(c.fechaProgramada)!,
           fechaEmisionISO: isoDay(c.fechaEmision),
+          contraEntrega: c.contraEntrega,
+          entregadoEnISO: isoDay(c.entregadoEn),
         })),
         todayISO,
         cuenta.creditoDias ?? undefined,
@@ -630,6 +649,8 @@ export async function getCuentaDetail(cuentaId: string): Promise<CuentaDetailDTO
               valor: num(q.valor)!,
               offsetMeses: q.offsetMeses,
               descripcion: q.descripcion,
+              fecha: isoDay(q.fecha),
+              contraEntrega: q.contraEntrega,
             })),
           }
         : null,
@@ -823,6 +844,8 @@ export async function buildCarteraEngineInput(opts: { cuentaId?: string } = {}):
           fechaCobro: true,
           fechaEmision: true,
           promesaPago: true,
+          contraEntrega: true,
+          entregadoEn: true,
         },
       },
     },
@@ -897,6 +920,8 @@ export async function buildCarteraEngineInput(opts: { cuentaId?: string } = {}):
         fechaCobroISO: isoDay(c.fechaCobro),
         fechaEmisionISO: isoDay(c.fechaEmision),
         promesaPagoISO: isoDay(c.promesaPago),
+        contraEntrega: c.contraEntrega,
+        entregadoEnISO: isoDay(c.entregadoEn),
       })),
     });
   }
@@ -922,6 +947,8 @@ export async function loadProyeccion(todayISO: string): Promise<ProyeccionIngres
       fechaEmision: true,
       monto: true,
       moneda: true,
+      contraEntrega: true,
+      entregadoEn: true,
       cuenta: { select: { creditoDias: true, client: { select: { name: true } } } },
     },
   });
@@ -937,6 +964,8 @@ export async function loadProyeccion(todayISO: string): Promise<ProyeccionIngres
     // a clasificar por fecha sola y contradecía a la cola de cobros.
     fechaEmisionISO: isoDay(c.fechaEmision),
     creditoDias: c.cuenta.creditoDias ?? DEFAULT_CREDITO_DIAS,
+    contraEntrega: c.contraEntrega,
+    entregadoEnISO: isoDay(c.entregadoEn),
   }));
   return proyectarIngresos(input, { todayISO });
 }
@@ -967,6 +996,9 @@ export interface ColaCobroRow {
   /** El número de la factura, o por qué no hay (etapa 7). Sin ninguno de los dos, la fila ofrece «Agregar número». */
   numeroFactura: string | null;
   sinNumeroFacturaMotivo: string | null;
+  /** Contra entrega: no se vence hasta que se confirma la entrega (`esperaLaEntrega`). */
+  contraEntrega: boolean;
+  entregadoEn: string | null;
   /** Resuelto (cuenta.creditoDias ?? DEFAULT_CREDITO_DIAS) — nunca null acá,
    *  para que el recálculo cliente-side del semáforo (ColaCobros.tsx) sea
    *  consistente con el servidor sin tener que importar el default. */
@@ -1037,6 +1069,8 @@ export async function loadColaCobros(todayISO: string): Promise<ColaCobroRow[]> 
       fechaEmision: true,
       numeroFactura: true,
       sinNumeroFacturaMotivo: true,
+      contraEntrega: true,
+      entregadoEn: true,
       servicio: { select: { tipoServicio: true, descripcion: true, project: { select: PROYECTO_PARA_PAUSA_SELECT } } },
       cuenta: {
         select: { clientId: true, creditoDias: true, tipo: true, client: { select: { name: true } } },
@@ -1067,6 +1101,8 @@ export async function loadColaCobros(todayISO: string): Promise<ColaCobroRow[]> 
       fechaEmision: isoDay(c.fechaEmision),
       numeroFactura: c.numeroFactura,
       sinNumeroFacturaMotivo: c.sinNumeroFacturaMotivo,
+      contraEntrega: c.contraEntrega,
+      entregadoEn: isoDay(c.entregadoEn),
       creditoDias: c.cuenta.creditoDias ?? DEFAULT_CREDITO_DIAS,
       tipoCuenta: c.cuenta.tipo,
       proyectoPausado: proyectoPausadoDe(c.servicio.project, pausados.get(c.cuenta.clientId) ?? []),
@@ -2501,6 +2537,17 @@ export interface ReporteAnualDTO extends ReporteEquilibrio {
    * cerrados, con su nota: su resultado no se lee como pérdida real.
    */
   ajustesContables?: Array<{ periodo: string; nota: string | null }>;
+  /**
+   * La recurrencia que el plan ya dice y el motor todavía no cargó (2026-12-11, lib/finanzas/recurrencia-proyectada.ts),
+   * por mes y en la moneda del reporte. NO está en `pendienteFacturar`: la pantalla la suma a la línea «Por facturar» y
+   * la nombra aparte. Ausente en un reporte armado antes del cambio.
+   */
+  recurrenciaProyectada?: Record<string, number>;
+  /**
+   * Lo que CR Smarteam le pasó a Smart Agro, por mes y en la moneda del reporte (lib/finanzas/pase-a-smartagro.ts). Es
+   * inversión en la sociedad hermana: NO está en los egresos ni en el punto de equilibrio. Ausente = sin datos.
+   */
+  paseASmartAgro?: PaseASmartAgro;
   /** La huella de cada mes del año (lib/finanzas/cierre.ts): la que guarda el cierre y contra la que se compara después. */
   huellas: Record<string, HuellaDelMes>;
   /**
@@ -2759,6 +2806,8 @@ export async function loadReporteAnual(
         fechaProgramada: true,
         fechaEmision: true,
         fechaCobro: true,
+        contraEntrega: true,
+        entregadoEn: true,
         servicio: { select: { tipoServicio: true } },
         cuenta: { select: { creditoDias: true } },
         // Solo para poner cada cobro por cobrar al lado de su factura del Excel de Alex.
@@ -2831,6 +2880,8 @@ export async function loadReporteAnual(
         fechaEmisionISO: isoDay(c.fechaEmision),
         fechaCobroISO: isoDay(c.fechaCobro),
         creditoDias: c.cuenta.creditoDias,
+        contraEntrega: c.contraEntrega,
+        entregadoEnISO: isoDay(c.entregadoEn),
       },
       hoyISO,
       { anioDeLaFactura: true },
@@ -3009,7 +3060,93 @@ export async function loadReporteAnual(
     }),
     huellas: Object.fromEntries(periodos.map((p) => [p, huellas.get(p) ?? { gastos: {}, facturas: {} }])),
     ajustesContables: filasAjustes.map((f) => ({ periodo: f.periodo, nota: f.ajustesContablesNota })),
+    recurrenciaProyectada: await cargarRecurrenciaProyectada(periodos, hoyISO, tasas, reporte.monedaPresentacion, modoLicencias === "SOLO_SERVICIO" ? licencias : null),
+    paseASmartAgro: await cargarPaseASmartAgro(periodos, tasas, reporte.monedaPresentacion),
   };
+}
+
+/**
+ * La recurrencia por cargar de las suscripciones activas, por mes del año y en la moneda del reporte. Con la tasa del
+ * mes, o la última conocida si el mes todavía no la tiene (como el pipeline en lib/finanzas/meta-server.ts); sin
+ * ninguna, ese monto no entra. Con `SOLO_SERVICIO`, de un contrato con licencias cuenta solo su parte de servicio.
+ */
+async function cargarRecurrenciaProyectada(
+  periodos: readonly string[],
+  hoyISO: string,
+  tasas: readonly TasaDeMes[],
+  moneda: MonedaEq,
+  licenciasSoloServicio: Parameters<typeof parteDeServicio>[0] | null,
+): Promise<Record<string, number>> {
+  const ultimo = periodos[periodos.length - 1]!;
+  if (ultimo < hoyISO.slice(0, 7)) return {};
+  const servicios = await prisma.servicioContratado.findMany({
+    where: { estado: "ACTIVO", planes: { some: { activo: true, template: "SUSCRIPCION" } } },
+    select: {
+      cuentaId: true, montoTotal: true, moneda: true, fechaInicioFacturacion: true, duracionMeses: true, contratoFin: true,
+      cuenta: { select: { diaCobroAncla: true } },
+      cobros: { where: { numCuota: { not: null } }, select: { numCuota: true }, orderBy: { numCuota: "desc" }, take: 1 },
+    },
+  });
+  const porTasa = new Map(tasas.map((t) => [t.periodo, t]));
+  const ultimaTasa = [...tasas].sort((a, b) => b.periodo.localeCompare(a.periodo))[0] ?? null;
+  const out: Record<string, number> = {};
+  for (const s of servicios) {
+    const cuotas = recurrenciaProyectada(
+      [{
+        montoMensual: num(s.montoTotal)!,
+        moneda: s.moneda,
+        fechaInicioFacturacion: isoDay(s.fechaInicioFacturacion),
+        duracionMeses: s.duracionMeses,
+        contratoFin: isoDay(s.contratoFin),
+        diaCobroAncla: s.cuenta.diaCobroAncla,
+        ultimaCuotaCargada: s.cobros[0]?.numCuota ?? null,
+      }],
+      { hoyISO, hastaPeriodo: ultimo },
+    );
+    for (const c of cuotas) {
+      if (!periodos.includes(c.periodo)) continue;
+      const parte = licenciasSoloServicio ? parteDeServicio(licenciasSoloServicio, s.cuentaId, c.moneda, c.periodo) : 1;
+      const r = convertir(c.monto * parte, c.moneda, moneda, porTasa.get(c.periodo) ?? ultimaTasa);
+      if (!r) continue;
+      out[c.periodo] = Math.round(((out[c.periodo] ?? 0) + r.monto) * 100) / 100;
+    }
+  }
+  return out;
+}
+
+/**
+ * Los movimientos de Smarteam con Smart Agro del año (lib/finanzas/pase-a-smartagro.ts): los de los libros de cualquier
+ * sociedad de Smarteam con Smart Agro de contraparte, vigentes. Sin la sociedad «smartagro» en el catálogo, nada.
+ * ⭐ Cualquier sociedad y no solo la principal (2026-12-11, respuesta de Alex Arrieta): lo que Smarteam LLC paga desde
+ * Mercury por Smart Agro (la compra de insumos a ABC Circle) va en los libros de la LLC, y también es inversión.
+ */
+async function cargarPaseASmartAgro(
+  periodos: readonly string[],
+  tasas: readonly TasaDeMes[],
+  moneda: MonedaEq,
+): Promise<PaseASmartAgro> {
+  const desde = new Date(`${periodos[0]}-01T00:00:00Z`);
+  const ultimo = periodos[periodos.length - 1]!;
+  const [a, m] = ultimo.split("-").map(Number) as [number, number];
+  const hasta = new Date(Date.UTC(a, m, 1));
+  const movs = await prisma.movimientoEntreSociedades.findMany({
+    where: {
+      estado: "VIGENTE",
+      fecha: { gte: desde, lt: hasta },
+      sociedad: { clave: { not: "smartagro" } },
+      contraparte: { clave: "smartagro" },
+    },
+    select: { fecha: true, monto: true, moneda: true },
+  });
+  const porTasa = new Map(tasas.map((t) => [t.periodo, t]));
+  const ultimaTasa = [...tasas].sort((x, y) => y.periodo.localeCompare(x.periodo))[0] ?? null;
+  return paseASmartAgroPorMes(
+    movs
+      .filter((x) => x.moneda === "CRC" || x.moneda === "USD")
+      .map((x) => ({ fechaISO: isoDay(x.fecha)!, monto: num(x.monto)!, moneda: x.moneda as "CRC" | "USD" })),
+    periodos,
+    (monto, de, periodo) => convertir(monto, de, moneda, porTasa.get(periodo) ?? ultimaTasa)?.monto ?? null,
+  );
 }
 
 /**

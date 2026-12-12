@@ -16,7 +16,7 @@
  * ⛔ Sin montos: lo lee el CSE, que no ve la plata de la cartera (lib/para-ti/fuentes/tus-cuentas.ts). Dice qué
  * conversación hay que tener, no cuánto se debe.
  */
-import { DEFAULT_CREDITO_DIAS, addDaysISO, diffDays, semaforoCobro } from "./engine";
+import { DEFAULT_CREDITO_DIAS, addDaysISO, diffDays, esperaLaEntrega, inicioDelCredito, semaforoCobro } from "./engine";
 
 export interface CobroParaEstado {
   numCuota: number | null;
@@ -25,7 +25,12 @@ export interface CobroParaEstado {
   fechaProgramada: string;
   fechaEmision: string | null;
   fechaCobro: string | null;
+  /** Contra entrega sin entregar: no está vencida ni cuenta para la regla de los 15 días. */
+  contraEntrega?: boolean;
+  entregadoEn?: string | null;
 }
+
+const entregaDe = (c: CobroParaEstado) => ({ contraEntrega: c.contraEntrega, entregadoEnISO: c.entregadoEn ?? null });
 
 export interface ServicioParaEstado {
   id: string;
@@ -59,8 +64,8 @@ export function primeraCuota<C extends CobroParaEstado>(cobros: readonly C[]): C
 /** Cuántos días lleva vencida la primera cuota del servicio. null = no aplica (pagada, sin factura o en plazo). */
 export function primeraCuotaVencida(s: Pick<ServicioParaEstado, "cobros" | "creditoDias">, hoy: string): number | null {
   const p = primeraCuota(s.cobros);
-  if (!p || p.estado === "COBRADO" || !p.fechaEmision) return null;
-  const dias = diffDays(addDaysISO(p.fechaEmision, s.creditoDias ?? DEFAULT_CREDITO_DIAS), hoy);
+  if (!p || p.estado === "COBRADO" || !p.fechaEmision || esperaLaEntrega(entregaDe(p))) return null;
+  const dias = diffDays(addDaysISO(inicioDelCredito(p.fechaEmision, entregaDe(p)), s.creditoDias ?? DEFAULT_CREDITO_DIAS), hoy);
   return dias > 0 ? dias : null;
 }
 
@@ -86,9 +91,12 @@ export function estadoDePago(servicios: readonly ServicioParaEstado[], hoy: stri
         if (c.fechaCobro && (!ultimoPago || c.fechaCobro > ultimoPago)) ultimoPago = c.fechaCobro;
         continue;
       }
-      if (c.fechaEmision && semaforoCobro({ estado: c.estado, fechaProgramadaISO: c.fechaProgramada, fechaEmisionISO: c.fechaEmision }, hoy, credito) === "rojo") {
+      if (
+        c.fechaEmision &&
+        semaforoCobro({ estado: c.estado, fechaProgramadaISO: c.fechaProgramada, fechaEmisionISO: c.fechaEmision, ...entregaDe(c) }, hoy, credito) === "rojo"
+      ) {
         cuotas++;
-        diasMax = Math.max(diasMax, diffDays(addDaysISO(c.fechaEmision, credito), hoy));
+        diasMax = Math.max(diasMax, diffDays(addDaysISO(inicioDelCredito(c.fechaEmision, entregaDe(c)), credito), hoy));
       }
     }
     const dias = primeraCuotaVencida(s, hoy);

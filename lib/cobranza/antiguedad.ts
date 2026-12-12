@@ -19,10 +19,13 @@
 import {
   bucketAntiguedad,
   diffDays,
+  esperaLaEntrega,
+  inicioDeLaFacturacion,
   finQuincenaISO,
   marcaPromesa,
   semaforoCobro,
   DEFAULT_CREDITO_DIAS,
+  type EntregaDelCobro,
 } from "./engine";
 
 // Reexportado para que la UI tenga un único punto de entrada (`antiguedad`) sin
@@ -83,6 +86,9 @@ export interface CobroClasificable {
   monto: number;
   moneda: string;
   creditoDias?: number;
+  /** Contra entrega: hasta que se confirma la entrega, ni se reclama ni se cuenta como atraso. */
+  contraEntrega?: boolean;
+  entregadoEn?: string | null;
 }
 
 /**
@@ -103,6 +109,10 @@ export interface CobroClasificable {
  */
 export function clasificarCobro(c: CobroClasificable, todayISO: string): GrupoCobro {
   const edad = diffDays(c.fechaProgramada, todayISO); // >0 = ya pasó
+  const entrega = { contraEntrega: c.contraEntrega, entregadoEnISO: c.entregadoEn ?? null };
+
+  /* Un contra entrega sin entregar no está atrasado: espera la entrega (Librería Internacional, 2026-12-11). */
+  if (c.estado !== "COBRADO" && esperaLaEntrega(entrega)) return "adelante";
 
   if (edad > 0 && !c.fechaEmision) return "sinFacturar";
 
@@ -113,11 +123,14 @@ export function clasificarCobro(c: CobroClasificable, todayISO: string): GrupoCo
       estado: c.estado,
       fechaProgramadaISO: c.fechaProgramada,
       fechaEmisionISO: c.fechaEmision,
+      ...entrega,
     },
     todayISO,
     c.creditoDias ?? DEFAULT_CREDITO_DIAS,
   );
-  if (sem === "rojo") return bucketAntiguedad(edad);
+  /* Un contra entrega entregado después de su fecha cuenta su antigüedad desde la entrega: si no, el día que vence ya
+     saldría en «+90 días» (revisión del 11 dic). Sin contra entrega, la fecha programada de siempre. */
+  if (sem === "rojo") return bucketAntiguedad(diffDays(inicioDeLaFacturacion(c.fechaProgramada, entrega), todayISO));
 
   return c.fechaProgramada > finQuincenaISO(todayISO) ? "adelante" : "quincena";
 }
@@ -259,7 +272,7 @@ export function resumenAntiguedad(
 export type ClaseDeCobranza = "COBRADO" | "VENCIDO" | "EN_PLAZO" | "SIN_FACTURA";
 
 export function claseDeCobranza(
-  cobro: { estado: string; fechaProgramadaISO: string; fechaEmisionISO: string | null },
+  cobro: { estado: string; fechaProgramadaISO: string; fechaEmisionISO: string | null } & EntregaDelCobro,
   todayISO: string,
   creditoDias: number = DEFAULT_CREDITO_DIAS,
 ): ClaseDeCobranza {

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { armarQuienEstuvo, type FilaDeQuienEstuvo } from "@/lib/sessions/quien-estuvo";
-import { ANTES_DE_LLENARLA, TOPE_DE_LA_LINEA, TOPE_POR_LADO, asistentesParaClaude, deQueTrato, enUnaLinea, finDelDia, inicioDelDia, nombresDeProyectos } from "./reuniones";
+import { ANTES_DE_LLENARLA, TOPE_DE_LA_LINEA, TOPE_POR_LADO, asistentesParaClaude, deQueTrato, enUnaLinea, finDelDia, inicioDelDia, nombresDeProyectos, conCualquieraDeLasPalabras, consultaParaBuscar, notasConTope, TOPE_DE_NOTAS_POR_REUNION } from "./reuniones";
 
 describe("de qué trató una reunión, en una línea y solo de lo guardado", () => {
   it("las notas de Gemini: la línea que sigue a «Resumen», sin lo que viene después del tabulador vertical", () => {
@@ -117,5 +117,39 @@ describe("antes de llenar una plantilla, Claude pregunta qué reuniones usar (10
     expect(ANTES_DE_LLENARLA).toContain("con su fecha");
     expect(ANTES_DE_LLENARLA).toContain("propones usar");
     expect(ANTES_DE_LLENARLA).toContain("Si ya dijo qué reuniones usar, no preguntes.");
+  });
+});
+
+describe("buscar en las reuniones (2026-12-11)", () => {
+  it("las comillas de Claude («…», “…”) pasan a las rectas, que la búsqueda entiende como frase", () => {
+    expect(consultaParaBuscar("«integración con el ERP»")).toBe('"integración con el ERP"');
+    expect(consultaParaBuscar("“pipeline”  de   ventas")).toBe('"pipeline" de ventas');
+  });
+
+  it("el segundo intento busca cualquiera de las palabras sueltas", () => {
+    expect(conCualquieraDeLasPalabras("presupuesto embudo marketing")).toBe("presupuesto or embudo or marketing");
+    expect(conCualquieraDeLasPalabras("ERP de la empresa")).toBe("ERP or empresa");
+  });
+
+  it("no aplica a una frase, a un «or» ya escrito, a una exclusión ni a una sola palabra", () => {
+    expect(conCualquieraDeLasPalabras("«integración con el ERP»")).toBeNull();
+    expect(conCualquieraDeLasPalabras("erp or sap")).toBeNull();
+    expect(conCualquieraDeLasPalabras("erp -sap")).toBeNull();
+    expect(conCualquieraDeLasPalabras("presupuesto")).toBeNull();
+    expect(conCualquieraDeLasPalabras("el de la")).toBeNull();
+  });
+});
+
+describe("las notas de una reunión con su tope", () => {
+  it("cortas, enteras", () => {
+    expect(notasConTope({ texto: "Decisiones: X.", esencial: 14 })).toEqual({ notas: "Decisiones: X.", recortada: false });
+  });
+
+  it("largas, cortadas en un salto de línea y marcadas", () => {
+    const linea = "Una línea de las notas de la reunión con algo de detalle.\n";
+    const r = notasConTope({ texto: linea.repeat(200), esencial: 100 });
+    expect(r.recortada).toBe(true);
+    expect(r.notas.length).toBeLessThanOrEqual(TOPE_DE_NOTAS_POR_REUNION + 4);
+    expect(r.notas.endsWith("\n[…]")).toBe(true);
   });
 });

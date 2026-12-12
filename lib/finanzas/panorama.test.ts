@@ -17,8 +17,17 @@ import {
   mesesDelRango,
   normalizarColchon,
   pisoConColchon,
+  aniosDelRango,
+  mesSinLibros,
+  moverRango,
+  pasoDeLaVentana,
+  textoDelRango,
+  tramoSinLibros,
   rangoDePreset,
+  rangoEnLosBordes,
+  rangoSeguido,
   rangoValido,
+  sumarMesesAPeriodo,
   textoDeFirmeza,
 } from "./panorama";
 
@@ -168,6 +177,80 @@ describe("el filtro de fechas", () => {
       { m: { periodo: "2026-02" }, i: 1 },
       { m: { periodo: "2026-03" }, i: 2 },
     ]);
+  });
+});
+
+describe("los meses seguidos, sin corte de año", () => {
+  it("«12 meses seguidos» arranca el mes anterior al de hoy y cruza el año", () => {
+    expect(rangoSeguido("2026-12-11")).toEqual({ desde: "2026-11", hasta: "2027-10" });
+    expect(rangoDePreset("seguidos", 2026, "2026-12-11")).toEqual({ desde: "2026-11", hasta: "2027-10" });
+    expect(rangoSeguido("2027-01-05")).toEqual({ desde: "2026-12", hasta: "2027-11" });
+  });
+
+  it("los períodos se corren sobre el cambio de año", () => {
+    expect(sumarMesesAPeriodo("2026-12", 1)).toBe("2027-01");
+    expect(sumarMesesAPeriodo("2027-01", -1)).toBe("2026-12");
+    expect(sumarMesesAPeriodo("2026-11", 14)).toBe("2028-01");
+  });
+
+  it("las flechas corren el rango sin cambiarle el ancho", () => {
+    expect(moverRango({ desde: "2026-11", hasta: "2027-10" }, 3)).toEqual({ desde: "2027-02", hasta: "2028-01" });
+    expect(moverRango({ desde: "2026-11", hasta: "2027-10" }, -1)).toEqual({ desde: "2026-10", hasta: "2027-09" });
+  });
+
+  it("dice qué años hay que traer para dibujar el rango", () => {
+    expect(aniosDelRango({ desde: "2026-11", hasta: "2027-10" })).toEqual([2026, 2027]);
+    expect(aniosDelRango({ desde: "2026-01", hasta: "2026-12" })).toEqual([2026]);
+  });
+
+  it("contra un borde conserva el ancho; al revés se da vuelta; lo ilegible cae en el borde", () => {
+    expect(rangoEnLosBordes({ desde: "2027-03", hasta: "2028-02" }, "2024-01", "2027-12")).toEqual({ desde: "2027-01", hasta: "2027-12" });
+    expect(rangoEnLosBordes({ desde: "2023-11", hasta: "2024-02" }, "2024-01", "2027-12")).toEqual({ desde: "2024-01", hasta: "2024-04" });
+    expect(rangoEnLosBordes({ desde: "2027-05", hasta: "2026-11" }, "2024-01", "2027-12")).toEqual({ desde: "2026-11", hasta: "2027-05" });
+    expect(rangoEnLosBordes({ desde: "basura", hasta: "2026-03" }, "2024-01", "2027-12")).toEqual({ desde: "2024-01", hasta: "2026-03" });
+  });
+});
+
+describe("las flechas grandes de los gráficos (Elías, 11 dic: «ver todo el año anterior»)", () => {
+  it("corren una ventana entera: desde los 12 meses de entrada, dos clics llegan al año anterior", () => {
+    const hoy = rangoSeguido("2026-12-11");
+    expect(pasoDeLaVentana(hoy)).toBe(12);
+    const unClic = moverRango(hoy, -pasoDeLaVentana(hoy));
+    expect(unClic).toEqual({ desde: "2025-11", hasta: "2026-10" });
+    const dosClics = moverRango(unClic, -pasoDeLaVentana(unClic));
+    expect(dosClics).toEqual({ desde: "2024-11", hasta: "2025-10" });
+    expect(aniosDelRango(dosClics)).toEqual([2024, 2025]);
+  });
+
+  it("con una ventana más chica, el paso es su ancho; nunca cero", () => {
+    expect(pasoDeLaVentana({ desde: "2026-07", hasta: "2026-12" })).toBe(6);
+    expect(pasoDeLaVentana({ desde: "2026-12", hasta: "2026-12" })).toBe(1);
+  });
+
+  it("dice qué meses se ven, cruzando el año", () => {
+    expect(textoDelRango({ desde: "2025-12", hasta: "2026-11" })).toBe("Dic 2025 – Nov 2026");
+    expect(textoDelRango({ desde: "2026-01", hasta: "2026-01" })).toBe("Ene 2026");
+  });
+
+  const mes = (periodo: string, x: Partial<FilaMes> = {}) =>
+    ({ periodo, futuro: false, facturado: 0, cobrado: 0, pendienteFacturar: 0, porCobrar: 0, partnership: 0, ...x }) as FilaMes;
+
+  it("un mes que pasó sin facturación, cobros, programado, por cobrar ni aliados no tiene libros en Nexus", () => {
+    // Así vienen los meses de 2025 en producción (medido el 11 dic): solo lo vendido, y algo de planilla.
+    expect(mesSinLibros(mes("2025-09", { vendido: 103_581, egresos: 0 }))).toBe(true);
+    expect(mesSinLibros(mes("2025-12", { vendido: 44_980, egresos: 11_152 }))).toBe(true);
+    // Basta un número para que el cero de los demás sea un cero de verdad.
+    expect(mesSinLibros(mes("2026-01", { facturado: 62_383 }))).toBe(false);
+    expect(mesSinLibros(mes("2026-05", { porCobrar: 3_000 }))).toBe(false);
+    expect(mesSinLibros(mes("2026-06", { pendienteFacturar: 2_000 }))).toBe(false);
+    expect(mesSinLibros(mes("2026-06", { partnership: 500 }))).toBe(false);
+    // Un mes por venir no es «sin libros»: todavía no pasó.
+    expect(mesSinLibros(mes("2027-03", { futuro: true }))).toBe(false);
+  });
+
+  it("junta los meses sin libros en un tramo para decirlo una vez", () => {
+    expect(tramoSinLibros([mes("2025-11"), mes("2025-12"), mes("2026-01", { facturado: 1 })])).toEqual({ desde: "2025-11", hasta: "2025-12" });
+    expect(tramoSinLibros([mes("2026-01", { facturado: 1 })])).toBeNull();
   });
 });
 

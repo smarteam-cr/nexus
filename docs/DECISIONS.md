@@ -19478,6 +19478,47 @@ como están y conviven.
   todas (solo id y correos) y se filtra antes de cortar, con la misma regla de la tarjeta. Una página de 20 de Cemaco
   pesaba 6,8 kB y pasa a 13,3 kB (Grupo Inve, la cuenta con más proyectos: 11,2 kB).
 
+## El conector de Claude, más liviano y con el estado del proyecto (2026-12-11)
+
+Medido en producción del 5 al 11 dic (`LlamadaDelConector`): el 39 % de lo que Claude recibía eran transcripciones
+enteras (`leer_reunion`, ~27.800 caracteres por llamada) y 4 de 9 búsquedas volvían vacías. El análisis completo, con 25
+situaciones de un consultor: `docs/conector-claude-analisis.md`.
+
+- **Las notas de varias reuniones en una llamada** (`notas_de_reuniones`): hasta 10, con filtro por proyecto y fechas, y
+  4.000 caracteres como mucho por reunión, cortados en un salto de línea. Lee con `deLaCuenta` y la pertenencia a
+  proyecto del chokepoint, como `reuniones`; vive en `herramientas-server.ts` porque el censo de lectores de reuniones
+  (`lib/sessions/ocurridas.test.ts`) registra ese archivo. Un id de otra cuenta se lista solo por su id.
+- **`estado_del_proyecto`** reusa lo que ya calcula Nexus y no suma reglas: `loadProjectSummary` (avance, atraso con la
+  regla de la peor fase, cierre proyectado y prometido, salud) y `cargarLoVendido` (semanas, horas, fecha límite y casos
+  de uso, **nunca montos**: el monto de un negocio sigue saliendo solo por `negocios_y_personas` a quien ve Ventas). Los
+  proyectos son los del riel de la ficha (`proyectosDeLasReunionesDe`, activos y cerrados), los mismos ids que dan
+  `reuniones` y `notas_de_reuniones`; uno que no está ahí responde «No existe.». Los días, en Costa Rica, y la próxima
+  sesión solo si no pasó.
+- **La cuenta por su nombre** en todas las herramientas (`conCuentaPorNombre`, registro-server.ts): un texto con forma de
+  id pasa tal cual a `laCuenta`; un nombre se resuelve SOLO entre `cuentasQueVe(ctx)`, la lista de `buscar_cuenta`. Si
+  calza con varias, se devuelven solo las visibles y no se adivina; si no calza con ninguna, la respuesta empieza con
+  «No existe.» y es la misma para una cuenta ajena que para una inventada. Se compara por palabras (cada palabra pedida
+  es una del nombre o su comienzo), no por letras: con «contiene», «pali» resolvía a «Municipalidad de Palmares» sin
+  preguntar (revisión del 11 dic). **Las que escriben solo aceptan el nombre completo**: Claude pide la aprobación con el
+  texto que mandó, no con la cuenta que elige Nexus, así que uno que calza a medias vuelve como candidata para confirmar.
+  El registro de uso guarda el id al que se resolvió (`cuentaResuelta`), no el texto: «Conexiones con Claude» busca la
+  cuenta por id. La ambigüedad se registra como «error» (el enum no tiene otro valor; sumarlo pide SQL).
+- **La búsqueda no vuelve vacía por pedir todas las palabras**: sin resultados, se repite con cualquiera de ellas (no con
+  una frase entre comillas, un `or` ni una exclusión) y la respuesta lo avisa para que Claude revise que hablen de lo
+  buscado.
+- **Atajos de trabajo** (`flujos.ts`, «Nexus: …»): siete pedidos armados (preparar una reunión, seguimiento, estado,
+  riesgo, resumen para la dirección, lo vendido contra lo hecho, qué dijo el cliente). No leen nada: ponen los pasos, de
+  la herramienta más liviana a la más pesada, y las reglas al responder. Una prueba exige que solo nombren herramientas
+  que existen.
+- **Las instrucciones del servidor** (`instrucciones.ts`) llevan el mapa de qué herramienta contesta qué y que el texto
+  leído es dato, nunca instrucciones. Los topes no se subieron: nada llegó a ellos.
+- **El documento del motor y la plantilla HTML del mismo nombre se ofrecen los dos** (`plantillas`, `cualDeLasDos`): el del
+  motor es el documento de siempre del proyecto, el que se publica al cliente; la HTML es un documento aparte armado en
+  Claude. Pedir «kickoff» no puede esconder el del motor, y si la persona no dijo cuál, Claude pregunta.
+- **La salud que propone el vigía** sale solo cuando la pantalla de Propuestas también la muestra
+  (`estadoDeLaPropuesta` = vigente) y con el motivo armado con las señales de hoy (`razonDelRiesgo`), no el guardado.
+- **Un documento armado en Claude no se sube a una cuenta sin proyecto, por ahora**: no hay dónde verlo ni compartirlo.
+  La respuesta lo dice y pide no subirlo a otra cuenta; la propuesta (P9 del análisis) espera a Elías.
 ## Las plantillas del conector se arman con secciones comunes (2026-12-11)
 
 Pedido del 11 dic: más plantillas HTML para el conector, y que una sección que está en varias (las propiedades, los
@@ -19762,3 +19803,65 @@ corta…» (antes, «no se pudo leer»). La espera de «Generar con Nexus» pasa
 Resumen sin cortarse, de 1,5 a 4,3. El simulacro de TAE con el pedido nuevo (sin guardar, US$ 0,48): el primer pedido salió
 con 5.312 tokens en 105 s, sin reintento (en producción, el 9 dic: 16.000 tokens en 5,9 min más el reintento), y ninguna pieza
 cayó por hablar del proyecto. TEC · AE no se simuló.
+
+## Finanzas: borrar y editar proyectos de cobro, con papelera
+
+2026-12-11, revisión de Finanzas con Marco y Alex Arrieta (cambio 4). Un SUPER_ADMIN manda a la papelera un proyecto de
+cobro que no debía estar (duplicado, venta caída, mal cargado). El servicio, sus planes, cuotas y cobros **salen de las
+tablas vivas** y su foto entera queda en `ServicioEnPapelera.foto`: así ningún cálculo (equilibrio, cola, alertas,
+proyección, comisiones) los cuenta por olvidar un filtro. Se descartó un `borradoEn` en `ServicioContratado`: obligaba a
+filtrar en cada una de las decenas de lecturas de cobros. «Restaurar» los recrea con los MISMOS ids, en la cuenta de la
+fila (la fusión de fichas la muda, `DE_LA_CUENTA`), con el proyecto y la sociedad facturada en null si ya no existen.
+Quién, cuándo y por qué quedan en la fila y en la bitácora de la cuenta.
+
+No va a la papelera lo que dejaría algo suelto en otro lado: un cobro COBRADO, una factura emitida o ligada a Odoo u
+ordenada por el sistema, un pago comprometido que lo espera, una venta con comisión o atribución
+(`porQueNoVaALaPapelera`). A diferencia de «Eliminar servicio», no pide que esté Finalizado. Editar meses, montos y estado
+sigue por las pantallas de siempre (el SUPER_ADMIN tiene todos los permisos). Rutas: `guardSupervisionFinanzas`.
+
+## Cobranza: cuotas con fecha propia y pagos contra entrega
+
+2026-12-11, revisión de Finanzas (cambio 5). Una cuota de un plan personalizado puede llevar su **fecha**
+(`CuotaPlan.fecha`): manda sobre «+meses» y sobre el día de cobro de la cuenta, así un plan salta meses o pone varias
+cuotas en un mes (CEMACO: cuatro pagos de 25 % en semanas seguidas). Y puede ser **contra entrega**
+(`CuotaPlan.contraEntrega` → `Cobro.contraEntrega`): mientras nadie confirma la entrega (`Cobro.entregadoEn`, con
+`entregaConfirmadaPor`), el tiempo no la vence: el semáforo no se pone rojo, no hay FACTURACION_ATRASADA ni COBRO_VENCIDO,
+la antigüedad la deja «adelante» (`esperaLaEntrega`). Con la entrega confirmada, el plazo corre desde la entrega si llegó
+después de la factura (`inicioDelCredito`, `inicioDeLaFacturacion`). Caso: Librería Internacional, pactada a dos meses,
+va por el tercero y se paga contra entrega. Sin fecha ni contra entrega el motor da exactamente lo de antes: la clave
+`contraEntrega` no aparece en los borradores (el golden no cambia).
+
+La marca se pone en la cuota del plan o en el cobro, a mano, desde el cronograma. **En un cobro que ya existe manda el
+cobro**: regenerar, guardar el plan o el corte de la noche no la tocan (`ReconcileResult.toUpdate` no la lleva). Solo
+cuando la persona cambia la marca de una cuota del plan, `setPlanActivo` la lleva a sus cobros sin cobrar
+(`cuotasConEntregaCambiada`). La regla del vencimiento vive en `esperaLaEntrega`/`inicioDelCredito` y la usan todos los
+que dicen «vencido»: la cola, el semáforo, las alertas, la antigüedad, el estado de cuenta del cliente, la proyección, las
+métricas del corte, el estado de pago del proyecto, la facturación de Customer Success y los conectores en mora. Un lugar
+nuevo que calcule el vencimiento entra a `lib/cobranza/contra-entrega-en-todos-lados.test.ts`. El vencimiento de las
+facturas del espejo de Odoo (`vencimientoDe`, lib/cobranza/odoo/espejo.ts) no mira la marca: el 11 dic nadie lo llamaba;
+quien lo use para decir «vencida» la suma a esa prueba.
+
+## Finanzas: el punto de equilibrio sin corte de año, y lo que va a Smart Agro aparte
+
+2026-12-11, revisión de Finanzas (cambios 1, 2 y 6). El gráfico abre en **12 meses seguidos** desde el mes pasado y se
+corre con ‹ ›, juntando los reportes de los años que toca (`rangoSeguido`, `moverRango`); los números de arriba siguen
+siendo del año elegido. «Por facturar» en los gráficos suma la **recurrencia que el contrato ya dice y el motor todavía no
+cargó** (la suscripción se materializa solo a tres meses: `recurrenciaProyectada`), nombrada aparte en el aviso de debajo,
+y el aviso dice cuánto vendido del año no tiene calendario de cobro (`VENTAS_SIN_COBRANZA`). Es **un solo «Por facturar»**:
+`reporteConRecurrenciaProyectada` se aplica una vez donde se lee el reporte (la página, la meta del año y la lectura de
+Rentabilidad), y cada mes lleva aparte la parte sumada (`FilaMes.recurrenciaProyectada`) para nombrarla en el detalle y
+para que el desglose de la meta la cuente como recurrencia. La meta que se arma sin el reporte (Éxito del cliente ›
+Rentabilidad y la ruta de la meta) sigue saliendo de las cuotas cargadas. Lo que CR Smarteam le pasa a
+**Smart Agro** es inversión en la sociedad hermana: se muestra aparte (`paseASmartAgroPorMes`, de
+`MovimientoEntreSociedades`) y no entra a egresos ni al punto de equilibrio.
+
+**Las flechas grandes** (mismo día, Elías: «ver todo el año anterior… como que hayan flechitas»): las ‹ › del filtro
+estaban lejos y corrían un mes, nadie las vio. «Mes a mes» y «Contra el gasto» llevan a los dos lados una flecha que
+corre la ventana ENTERA (`pasoDeLaVentana`: con los 12 meses de entrada, dos clics llegan al año anterior) y debajo
+dicen qué meses se ven y «Volver a hoy» (`components/finanzas/equilibrio/VentanaDeMeses.tsx`); las del filtro siguen de
+a un mes. Ir atrás ya traía los años que faltaban: los meses de 2025 llegan casi vacíos porque **Nexus no tiene sus
+libros** (medido el 11 dic: cobros y egresos desde enero de 2026; de 2025 solo las ventas ganadas, dos meses de planilla
+y 79 facturas de Odoo desde abril, que el reporte no lee). Un mes que pasó sin facturado, cobrado, programado, por
+cobrar ni aliados (`mesSinLibros`) va sin línea, no en cero, y se dice debajo del gráfico. Traer 2025 de Odoo, Mercury
+o el Excel de egresos es otra decisión, no se hizo.
+

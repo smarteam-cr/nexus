@@ -14,6 +14,7 @@ import type { Prisma } from "@prisma/client";
 import {
   catchUpYaNoVencidos,
   computeAlertSet,
+  cuotasConEntregaCambiada,
   materializeCobros,
   reconcileCobros,
   splitCatchUp,
@@ -422,6 +423,13 @@ export async function setPlanActivo(servicioId: string, data: z.infer<typeof pla
     }
   }
   const guardado = await prisma.$transaction(async (tx) => {
+    /* La marca «contra entrega» de cada cuota, antes de cambiar el plan: la que la persona cambió se lleva a sus cobros
+       (abajo). Las que no cambió no se tocan: en el cobro manda la marca puesta a mano (ver `ReconcileResult`). */
+    const antes = await tx.cuotaPlan.findMany({
+      where: { plan: { servicioId, activo: true } },
+      select: { orden: true, contraEntrega: true },
+    });
+    const entregaAntes = new Map(antes.map((c) => [c.orden, c.contraEntrega]));
     await tx.planDePago.updateMany({ where: { servicioId, activo: true }, data: { activo: false } });
     const plan = await tx.planDePago.create({
       data: {
@@ -440,10 +448,29 @@ export async function setPlanActivo(servicioId: string, data: z.infer<typeof pla
           valor: c.valor,
           offsetMeses: c.offsetMeses,
           descripcion: c.descripcion ?? null,
+          fecha: c.fecha ? dayUTC(c.fecha) : null,
+          contraEntrega: c.contraEntrega ?? false,
         })),
       });
     }
     const { cuentaId } = await tx.servicioContratado.findUniqueOrThrow({ where: { id: servicioId }, select: { cuentaId: true } });
+    for (const [contraEntrega, ordenes] of cuotasConEntregaCambiada(entregaAntes, data.template === "PERSONALIZADO" ? data.cuotas : [])) {
+      /* Al quitar la marca se borra también la entrega: si después alguien la vuelve a marcar, la entrega se confirma de
+         nuevo (no reaparece una vieja). Queda en la bitácora, como el botón del cronograma. */
+      const { count } = await tx.cobro.updateMany({
+        where: { servicioId, numCuota: { in: ordenes }, estado: { not: "COBRADO" } },
+        data: contraEntrega ? { contraEntrega } : { contraEntrega, entregadoEn: null, entregaConfirmadaPor: null },
+      });
+      if (count > 0) {
+        await tx.bitacoraCobro.create({
+          data: {
+            cuentaId,
+            tipo: "NOTA",
+            contenido: `Al guardar el plan, ${count === 1 ? "la cuota" : "las cuotas"} ${ordenes.join(", ")} ${contraEntrega ? "pasaron a ser contra entrega" : "dejaron de ser contra entrega"}.`,
+          },
+        });
+      }
+    }
     return { plan, cuentaId };
   });
   /* Un plan que ahora cuadra ya no es «plan descuadrado». Después de la transacción: el plan ya
@@ -546,6 +573,8 @@ export async function planificarCobros(servicioId: string, todayISO: string): Pr
       valor: Number(c.valor),
       offsetMeses: c.offsetMeses,
       descripcion: c.descripcion,
+      fechaISO: isoDay(c.fecha),
+      contraEntrega: c.contraEntrega,
     })),
   };
   const existentes: CobroExistente[] = servicio.cobros.map((c) => ({
@@ -556,6 +585,7 @@ export async function planificarCobros(servicioId: string, todayISO: string): Pr
     fechaEmision: isoDay(c.fechaEmision),
     fechaProgramadaISO: isoDay(c.fechaProgramada)!,
     monto: Number(c.monto),
+    contraEntrega: c.contraEntrega,
   }));
 
   // Guardarraíl de montos (fase 3): un plan descuadrado puede GUARDARSE (sigue
@@ -670,13 +700,18 @@ export async function generateCobros(
       moneda: servicio.moneda,
       origen,
       notas: d.descripcion ?? null,
+      contraEntrega: d.contraEntrega ?? false,
     });
     if (regulares.length) await tx.cobro.createMany({ data: regulares.map((d) => mkData(d, "PLAN")) });
     if (catchUp.length) await tx.cobro.createMany({ data: catchUp.map((d) => mkData(d, "CATCH_UP")) });
     for (const u of rec.toUpdate) {
       await tx.cobro.update({
         where: { id: u.id },
-        data: { fechaProgramada: dayUTC(u.fechaProgramadaISO), monto: u.monto, periodo: u.periodo },
+        data: {
+          fechaProgramada: dayUTC(u.fechaProgramadaISO),
+          monto: u.monto,
+          periodo: u.periodo,
+        },
       });
     }
     if (yaNoSonCatchUp.length) {
@@ -1434,13 +1469,18 @@ export async function liberarYRegenerar(
       moneda: previo.servicioInput.moneda,
       origen,
       notas: d.descripcion ?? null,
+      contraEntrega: d.contraEntrega ?? false,
     });
     if (regulares.length) await tx.cobro.createMany({ data: regulares.map((d) => mkData(d, "PLAN")) });
     if (catchUp.length) await tx.cobro.createMany({ data: catchUp.map((d) => mkData(d, "CATCH_UP")) });
     for (const u of rec.toUpdate) {
       await tx.cobro.update({
         where: { id: u.id },
-        data: { fechaProgramada: dayUTC(u.fechaProgramadaISO), monto: u.monto, periodo: u.periodo },
+        data: {
+          fechaProgramada: dayUTC(u.fechaProgramadaISO),
+          monto: u.monto,
+          periodo: u.periodo,
+        },
       });
     }
     if (yaNoSonCatchUp.length) {

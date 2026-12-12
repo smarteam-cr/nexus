@@ -36,7 +36,7 @@ import { permisoParaGenerar } from "@/lib/entregables/lanzar-server";
 import { ENTREGABLES, TOPE_INSTRUCCIONES_DEL_PEDIDO } from "@/lib/entregables/registro";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import { definir, idDeCuenta, idDeProyecto, laCuenta, noExiste, type Cuenta } from "./base-server";
-import { DEL_PROYECTO, elProyecto } from "./documentos-server";
+import { DEL_PROYECTO, SIN_PROYECTOS, elProyecto } from "./documentos-server";
 import { deLaCuenta } from "./herramientas-server";
 import { plantillaParaGenerar } from "./plantillas";
 import { guiaSinPlantilla } from "./plantillas-server";
@@ -202,6 +202,17 @@ export const GENERAR_DOCUMENTO_DESDE_CLAUDE = definir({
   },
 });
 
+/**
+ * Un prospecto sin proyecto (el Diagnóstico de rendimiento de una preventa, pedido de North Star del 11 dic): Nexus todavía
+ * no guarda un documento armado en Claude en la cuenta sin proyecto (no hay dónde verlo ni compartirlo). Se dice, para que
+ * Claude no invente un proyecto ni lo suba a otra cuenta. La propuesta: docs/conector-claude-analisis.md (P9).
+ */
+const SIN_PROYECTO_PARA_SUBIR =
+  "Esta cuenta no tiene proyectos, y por ahora Nexus guarda los documentos armados en Claude dentro de un proyecto: todavía no se pueden subir a una cuenta o preventa sin proyecto. No lo subas a otra cuenta. Déjalo aquí, en Claude, y dile a la persona que lo podrá subir cuando la cuenta tenga su proyecto.";
+
+const SIN_PROYECTO_ACTIVO_PARA_SUBIR =
+  "Esta cuenta no tiene proyectos activos. Si va en uno cerrado, pásalo en proyecto (los ids salen de estado_del_proyecto) y confírmale a la persona en cuál lo subes.";
+
 export const SUBIR_DOCUMENTO = definir({
   nombre: "subir_documento",
   titulo: "Subir un documento armado aquí",
@@ -225,7 +236,12 @@ export const SUBIR_DOCUMENTO = definir({
     const c = await laCuenta(ctx, e.cuenta);
     if (!c) return noExiste();
     const p = await elProyecto(c, e.proyecto);
-    if ("ok" in p) return p;
+    if ("ok" in p) {
+      if (e.proyecto || p.ok || p.texto !== SIN_PROYECTOS) return p;
+      // Sin proyectos a la vista: o no tiene ninguno (un prospecto), o todos están cerrados (se sube a uno nombrándolo).
+      const cerrados = await prisma.project.count({ where: { clientId: c.id } });
+      return { ok: false, texto: cerrados ? SIN_PROYECTO_ACTIVO_PARA_SUBIR : SIN_PROYECTO_PARA_SUBIR };
+    }
     const plantilla = await versionVigente(e.plantilla);
     // Con la cuenta y el proyecto ya comprobados, una plantilla mal nombrada no es «No existe.» (eso dice de una cuenta).
     if (!plantilla) return { ok: false, texto: `En plantilla va el slug de la plantilla HTML de la que partiste. ${await guiaSinPlantilla(e.plantilla, "subir")}` };

@@ -18,7 +18,7 @@
  * - ⛔ Ni la promesa de pago, ni las notas, ni quién facturó o confirmó, ni el número de depósito: son de Smarteam.
  * - Los montos son los del SERVICIO, sin impuestos (lib/cobranza/monto-neto.test.ts): la página lo dice.
  */
-import { DEFAULT_CREDITO_DIAS, addDaysISO, diffDays, semaforoCobro } from "./engine";
+import { DEFAULT_CREDITO_DIAS, addDaysISO, diffDays, esperaLaEntrega, inicioDelCredito, semaforoCobro } from "./engine";
 import { centavos } from "./montos";
 
 /**
@@ -40,6 +40,9 @@ export interface CuotaDeLaCuenta {
   monto: number;
   moneda: string;
   tipoServicio: string;
+  /** Contra entrega sin entregar: no se le dice «vencida» al cliente (`esperaLaEntrega`). */
+  contraEntrega?: boolean;
+  entregadoEn?: string | null;
 }
 
 export type EstadoDeLaFactura = "pagada" | "vencida" | "porVencer";
@@ -50,8 +53,11 @@ export interface FacturaDelEstado {
   /** "Septiembre 2026". */
   periodo: string;
   emitida: string | null;
-  /** Emisión + días de crédito. null si no hay emisión. */
+  /** Emisión (o la entrega, si es contra entrega y llegó después) + días de crédito. null si no hay emisión o si espera la
+   *  entrega (`alEntregar`). */
   vence: string | null;
+  /** Contra entrega que espera la entrega: vence al entregar, no por fecha. Ausente = no. */
+  alEntregar?: true;
   pagada: string | null;
   monto: number;
   moneda: string;
@@ -133,15 +139,28 @@ export function armarEstadoDeCuenta(
     const emitida = dia(c.fechaEmision);
     if (!pagada && !emitida) continue; // sin factura: no es deuda
 
-    const vence = emitida ? addDaysISO(emitida, creditoDias) : null;
+    /* Contra entrega: el crédito corre desde la entrega si llegó después de la factura; esperándola, no vence todavía
+       (sin fecha). La misma regla que la cola y el semáforo (`inicioDelCredito`, `esperaLaEntrega`). */
+    const entrega = { contraEntrega: c.contraEntrega, entregadoEnISO: dia(c.entregadoEn ?? null) };
+    const vence = emitida && !esperaLaEntrega(entrega) ? addDaysISO(inicioDelCredito(emitida, entrega), creditoDias) : null;
     const vencida =
-      !pagada && semaforoCobro({ estado: c.estado, fechaProgramadaISO: dia(c.fechaProgramada)!, fechaEmisionISO: emitida }, hoy, creditoDias) === "rojo";
+      !pagada && semaforoCobro(
+        {
+          estado: c.estado,
+          fechaProgramadaISO: dia(c.fechaProgramada)!,
+          fechaEmisionISO: emitida,
+          ...entrega,
+        },
+        hoy,
+        creditoDias,
+      ) === "rojo";
     const factura: FacturaDelEstado = {
       numero: c.numeroFactura?.trim() || null,
       concepto: CONCEPTO_DEL_SERVICIO[c.tipoServicio] ?? "Servicio",
       periodo: mesDelPeriodo(c.periodo),
       emitida,
       vence,
+      ...(!pagada && emitida && esperaLaEntrega(entrega) ? { alEntregar: true as const } : {}),
       pagada: pagada ? dia(c.fechaCobro) : null,
       monto: c.monto,
       moneda: c.moneda,

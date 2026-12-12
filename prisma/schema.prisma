@@ -4692,6 +4692,8 @@ model CuentaFinanciera {
   licenciasRevendidas LicenciaRevendida[]
   /// El enlace del estado de cuenta para el cliente (2026-11-13). Uno por cuenta.
   accesoAlEstadoDeCuenta AccesoAlEstadoDeCuenta?
+  /// Los proyectos de cobro que un SUPER_ADMIN mandó a la papelera (2026-12-11).
+  papelera               ServicioEnPapelera[]
 
   /// La sociedad de SMARTEAM que le cobra a este cliente (2026-11-13). No es la sociedad DEL CLIENTE a la que se factura
   /// (esa es `Cobro.sociedadFacturadaId`). nullable porque casi todas siguen la regla de su vía (`sociedadDeLaCuenta`,
@@ -4845,6 +4847,34 @@ model ServicioContratado {
   @@index([projectId])
 }
 
+/// La papelera de los proyectos de cobro (2026-12-11, cambio 4 de Finanzas): un SUPER_ADMIN manda acá un servicio viejo o
+/// duplicado. `foto` guarda el servicio entero (el servicio, sus planes con sus cuotas y sus cobros, columna por columna)
+/// y esas filas se borran de las tablas vivas: ningún cálculo los vuelve a ver sin filtrar nada. «Restaurar» los recrea
+/// con los mismos ids (lib/cobranza/papelera.ts). `servicioId` va suelto a propósito: el servicio ya no existe.
+/// SQL: scripts/sql/2026-12-11-papelera-de-servicios.sql
+model ServicioEnPapelera {
+  id            String           @id @default(cuid())
+  cuentaId      String
+  cuenta        CuentaFinanciera @relation(fields: [cuentaId], references: [id], onDelete: Cascade)
+  servicioId    String
+  /// Para leer la fila sin abrir la foto.
+  clienteNombre String
+  descripcion   String
+  montoTotal    Decimal          @db.Decimal(12, 2)
+  moneda        CobranzaMoneda
+  cobros        Int              @default(0)
+  foto          Json
+  motivo        String
+  borradoPor    String
+  borradoEn     DateTime         @default(now())
+  /// nullable porque casi ninguno se restaura; los dos van juntos.
+  restauradoPor String?
+  restauradoEn  DateTime?
+
+  @@index([cuentaId])
+  @@index([servicioId])
+}
+
 // ─── CobroDelProyecto ───────────────────────────────────────────────────────────
 // Por proyecto (2026-11-13): quién confirma su paso a producción, quién cobra, y el paso a producción mismo. El cobro de
 // un conector o de un servicio recurrente arranca cuando una persona confirma que pasó a producción (con la fecha y su
@@ -4906,6 +4936,13 @@ model CuotaPlan {
   valor       Decimal           @db.Decimal(12, 2) // 0-100 si PORCENTAJE; monto absoluto si MONTO_FIJO
   offsetMeses Int               @default(0) // 0 = mes de arranque
   descripcion String?
+  /// La fecha de la cuota en el calendario (2026-12-11, cambio 5 de Finanzas): si está, manda sobre `offsetMeses`. Así
+  /// un plan puede saltarse meses (enero y marzo) o tener varias cuotas en un mismo mes con su día (CEMACO, 4 por
+  /// semana). nullable porque casi todas siguen siendo «mes N desde el arranque».
+  /// SQL: scripts/sql/2026-12-11-cuotas-con-fecha-y-contra-entrega.sql
+  fecha         DateTime? @db.Date
+  /// La cuota se paga contra entrega: el tiempo no la vence (lib/cobranza/engine.ts › `esperaLaEntrega`).
+  contraEntrega Boolean   @default(false)
 
   @@unique([planId, orden])
 }
@@ -4965,6 +5002,14 @@ model Cobro {
   // PROMESA_INCUMPLIDA. Sin factura no cuenta. nullable porque la mayoría no tiene promesa.
   promesaPago            DateTime?
   notas                  String?             @db.Text
+
+  /// Contra entrega (2026-12-11, cambio 5 de Finanzas): sin entrega confirmada no se vence ni se atrasa por tiempo; con
+  /// la entrega, el crédito de la cuenta corre desde `entregadoEn` (lib/cobranza/engine.ts › `esperaLaEntrega`). Lo copia
+  /// el motor desde la cuota del plan, o se marca a mano en el cobro. `entregadoEn` y `entregaConfirmadaPor` son
+  /// nullable porque solo tienen valor después de la entrega.
+  contraEntrega          Boolean             @default(false)
+  entregadoEn            DateTime?           @db.Date
+  entregaConfirmadaPor   String?
 
   // Etapa 12 (2026-09-13): dónde se emitió la factura y a qué sociedad se le facturó. Los dice quien
   // marca facturado (Vilma decide factura por factura): nunca se infieren. La sociedad es una

@@ -50,7 +50,7 @@ describe("gates del sidebar congelados (espejo de los booleanos pre-migración)"
       agentes: { read: true },
       configuracion: { read: true },
       trivias: { read: true },
-      plantillas: { edit: true },
+      conectorClaude: { usar: true },
     });
     expect(visibles(c)).toEqual([
       "para-ti",
@@ -68,8 +68,10 @@ describe("gates del sidebar congelados (espejo de los booleanos pre-migración)"
       "escala",
       // Trivias (2026-11-19): por defecto solo SUPER_ADMIN (la celda trivias.read).
       "trivias",
-      // Plantillas (2026-12-05): el atajo, para quien las mantiene (plantillas.edit).
-      "templates",
+      // Conector de Claude (2026-12-11): reemplaza a «Plantillas» (que pedía plantillas.edit); lo ve quien usa el
+      // conector (conectorClaude.usar) o mantiene las plantillas. Decisión explícita: la página nueva junta cómo
+      // funciona, las plantillas y las conexiones.
+      "claude-connector",
       "agents",
       "team",
       "roles",
@@ -185,6 +187,15 @@ describe("gates del sidebar congelados (espejo de los booleanos pre-migración)"
       "documentacion",
       "escala",
     ]);
+  });
+
+  it("⭐ Conector de Claude: lo abre conectorClaude.usar, y también plantillas.edit (2026-12-11)", () => {
+    /* Antes el ítem era «Plantillas» y lo veía quien las mantiene (plantillas.edit). La página nueva junta cómo funciona el
+       conector, las plantillas y las conexiones: es para quien usa el conector, y sigue apareciendo para quien mantiene
+       las plantillas (la CSL), que no tiene por qué tener el conector encendido. */
+    expect(visibles(ctx(false, { conectorClaude: { usar: true } }))).toEqual([...UNIVERSALES, "claude-connector"]);
+    expect(visibles(ctx(false, { plantillas: { edit: true } }))).toEqual([...UNIVERSALES, "claude-connector"]);
+    expect(visibles(ctx(false, { conectorClaude: { usar: false }, plantillas: { edit: false } }))).toEqual(UNIVERSALES);
   });
 
   it("Equipo es gate DURO de SUPER_ADMIN: ningún permiso lo enciende", () => {

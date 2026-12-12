@@ -42,6 +42,9 @@ export interface MesDelReporte {
   facturado: number;
   pendienteFacturar: number;
   futuro: boolean;
+  /** La parte de `pendienteFacturar` que es recurrencia del contrato sin cargar (`conRecurrenciaProyectada`): va entera a
+   *  «recurrencia», no se reparte con las cuotas. */
+  recurrenciaProyectada?: number;
 }
 
 export interface MesDePorFacturar {
@@ -80,8 +83,10 @@ export function lineaDePorFacturar(
     const pro = delMes.filter((c) => c.modalidad === "PROYECTO").reduce((a, c) => a + c.monto, 0);
     const crudo = rec + pro;
     const linea = Math.max(0, m.pendienteFacturar);
-    const recurrencia = crudo > 0 ? (linea * rec) / crudo : 0;
-    const proyectos = crudo > 0 ? linea - recurrencia : 0;
+    const proyectada = Math.min(linea, Math.max(0, m.recurrenciaProyectada ?? 0));
+    const cargado = linea - proyectada;
+    const recurrencia = (crudo > 0 ? (cargado * rec) / crudo : 0) + proyectada;
+    const proyectos = crudo > 0 ? cargado - (cargado * rec) / crudo : 0;
     const neg = pipeline.filter((n) => n.periodo === m.periodo && n.ponderado > 0);
     const expansiones = neg.filter((n) => n.esExpansion).reduce((a, n) => a + n.ponderado, 0);
     const nuevos = neg.filter((n) => !n.esExpansion).reduce((a, n) => a + n.ponderado, 0);
@@ -97,7 +102,7 @@ export function lineaDePorFacturar(
       porFacturar: r2(linea),
       recurrencia: r2(recurrencia),
       proyectos: r2(proyectos),
-      sinDesglose: crudo > 0 ? 0 : r2(linea),
+      sinDesglose: crudo > 0 ? 0 : r2(cargado),
       expansiones: r2(expansiones),
       nuevos: r2(nuevos),
       objetivo: r2(objetivo.mensual),

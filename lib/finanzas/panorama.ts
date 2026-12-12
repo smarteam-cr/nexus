@@ -122,9 +122,10 @@ export function gastosDelAnio(
 
 // ── El filtro de fechas de los gráficos ─────────────────────────────────────────
 
-export type PresetDeRango = "anio" | "loQueVa" | "seis" | "tres";
+export type PresetDeRango = "seguidos" | "anio" | "loQueVa" | "seis" | "tres";
 
 export const PRESETS_DE_RANGO: ReadonlyArray<{ clave: PresetDeRango; etiqueta: string }> = [
+  { clave: "seguidos", etiqueta: "12 meses seguidos" },
   { clave: "anio", etiqueta: "Todo el año" },
   { clave: "loQueVa", etiqueta: "Lo que va del año" },
   { clave: "seis", etiqueta: "Últimos 6 meses" },
@@ -143,6 +144,7 @@ const periodo = (anio: number, mes: number) => `${anio}-${String(mes).padStart(2
  * en un año que ya terminó, en diciembre, y en uno que todavía no empezó, en enero.
  */
 export function rangoDePreset(preset: PresetDeRango, anio: number, hoyISO: string): RangoDeMeses {
+  if (preset === "seguidos") return rangoSeguido(hoyISO);
   const anioHoy = Number(hoyISO.slice(0, 4));
   const ultimo = anio < anioHoy ? 12 : anio > anioHoy ? 1 : Number(hoyISO.slice(5, 7));
   const n = preset === "seis" ? 6 : preset === "tres" ? 3 : null;
@@ -157,6 +159,99 @@ export function rangoValido(r: RangoDeMeses, anio: number): RangoDeMeses {
   const a = enAnio(r.desde, periodo(anio, 1));
   const b = enAnio(r.hasta, periodo(anio, 12));
   return a <= b ? { desde: a, hasta: b } : { desde: b, hasta: a };
+}
+
+// ── Los meses seguidos, sin corte de año (2026-12-11, revisión con Marco y Alex, cambio 1) ──────────────────────────
+
+/** Cuántos meses ve «12 meses seguidos». */
+export const MESES_SEGUIDOS = 12;
+
+/** Un período corrido `n` meses (n puede ser negativo): «2026-12» + 1 = «2027-01». */
+export function sumarMesesAPeriodo(p: string, n: number): string {
+  const t = Number(p.slice(0, 4)) * 12 + (Number(p.slice(5, 7)) - 1) + n;
+  return periodo(Math.floor(t / 12), (t % 12) + 1);
+}
+
+/** Cuántos meses hay de `a` a `b` (b − a). */
+export function mesesEntrePeriodos(a: string, b: string): number {
+  return (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + (Number(b.slice(5, 7)) - Number(a.slice(5, 7)));
+}
+
+/**
+ * «12 meses seguidos»: desde el mes anterior al de hoy, doce meses hacia adelante, cruzando el año sin cortarse
+ * (en diciembre de 2026: nov 2026 a oct 2027). Lo por facturar del año que viene se ve al lado de hoy.
+ */
+export function rangoSeguido(hoyISO: string): RangoDeMeses {
+  const desde = sumarMesesAPeriodo(hoyISO.slice(0, 7), -1);
+  return { desde, hasta: sumarMesesAPeriodo(desde, MESES_SEGUIDOS - 1) };
+}
+
+/** El mismo rango corrido `n` meses, con el mismo ancho (las flechas ‹ › de los gráficos). */
+export function moverRango(r: RangoDeMeses, n: number): RangoDeMeses {
+  return { desde: sumarMesesAPeriodo(r.desde, n), hasta: sumarMesesAPeriodo(r.hasta, n) };
+}
+
+/** Los años que toca un rango, del más viejo al más nuevo: los reportes que hay que tener para dibujarlo. */
+export function aniosDelRango(r: RangoDeMeses): number[] {
+  const out: number[] = [];
+  for (let a = Number(r.desde.slice(0, 4)); a <= Number(r.hasta.slice(0, 4)); a++) out.push(a);
+  return out;
+}
+
+/**
+ * Un rango que se pueda dibujar entre `primero` y `ultimo` (los meses que se pueden pedir), sin año fijo: uno al revés
+ * se da vuelta y lo que no se puede leer cae en el borde. Empujado contra un borde conserva su ancho si cabe.
+ */
+export function rangoEnLosBordes(r: RangoDeMeses, primero: string, ultimo: string): RangoDeMeses {
+  const ok = (p: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
+  let a = ok(r.desde) ? r.desde : primero;
+  let b = ok(r.hasta) ? r.hasta : ultimo;
+  if (a > b) [a, b] = [b, a];
+  const ancho = mesesEntrePeriodos(a, b);
+  if (a < primero) {
+    a = primero;
+    b = sumarMesesAPeriodo(primero, ancho);
+  }
+  if (b > ultimo) {
+    b = ultimo;
+    a = sumarMesesAPeriodo(ultimo, -ancho);
+  }
+  return { desde: a < primero ? primero : a, hasta: b };
+}
+
+/**
+ * Cuánto corren la ventana las flechas grandes de los gráficos (2026-12-11, Elías: «ver todo el año anterior… como que
+ * hayan flechitas»): una ventana entera, como pasar la página. Con los 12 meses de entrada, dos clics llegan al año
+ * anterior; con 6 meses, de a 6. Las flechas chicas del filtro siguen de a un mes.
+ */
+export function pasoDeLaVentana(r: RangoDeMeses): number {
+  return Math.max(1, mesesEntrePeriodos(r.desde, r.hasta) + 1);
+}
+
+const MES_CORTO_TITULO = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+/** Qué meses se están viendo, para decirlo debajo del gráfico: «Dic 2025 – Nov 2026». */
+export function textoDelRango(r: RangoDeMeses): string {
+  const uno = (p: string) => `${MES_CORTO_TITULO[Number(p.slice(5, 7)) - 1]} ${p.slice(0, 4)}`;
+  return r.desde === r.hasta ? uno(r.desde) : `${uno(r.desde)} – ${uno(r.hasta)}`;
+}
+
+/**
+ * Un mes que ya pasó y del que Nexus no tiene libros: ni facturado, ni cobrado, ni programado, ni por cobrar, ni
+ * aliados. Es lo que pasa antes de enero de 2026, cuando la cobranza todavía no vivía en Nexus (medido el 2026-12-11:
+ * de 2025 solo están las ventas ganadas de HubSpot y dos meses de planilla). Dibujar esos ceros diría que no se facturó
+ * nada; en los gráficos van como hueco, y se dice por qué.
+ */
+export function mesSinLibros(
+  m: Pick<FilaMes, "futuro" | "facturado" | "cobrado" | "pendienteFacturar" | "porCobrar" | "partnership">,
+): boolean {
+  return !m.futuro && m.facturado === 0 && m.cobrado === 0 && m.pendienteFacturar === 0 && m.porCobrar === 0 && m.partnership === 0;
+}
+
+/** Los meses sin libros de una lista, como un tramo para decirlo: el primero y el último. null = ninguno. */
+export function tramoSinLibros(meses: ReadonlyArray<Parameters<typeof mesSinLibros>[0] & { periodo: string }>): RangoDeMeses | null {
+  const sin = meses.filter(mesSinLibros).map((m) => m.periodo);
+  return sin.length === 0 ? null : { desde: sin[0]!, hasta: sin[sin.length - 1]! };
 }
 
 /** Los meses que caen en el rango (con sus índices originales, para leer cosas paralelas al año). */

@@ -403,6 +403,15 @@ describe("el marco en pantalla (escaneo del texto)", () => {
     expect(marco).toMatch(/export const SANDBOX_DEL_MARCO = "allow-scripts";/);
     expect(marco).toMatch(/sandbox=\{SANDBOX_DEL_MARCO\}/);
     expect(marco).not.toMatch(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals/);
+    // CADA iframe del archivo (el marco y la miniatura del listado) lleva el sandbox, no solo uno (2026-12-11).
+    const iframes = marco.split("<iframe").slice(1).map((t) => t.slice(0, t.indexOf("/>")));
+    expect(iframes.length).toBeGreaterThanOrEqual(2);
+    for (const f of iframes) expect(f).toMatch(/sandbox=\{SANDBOX_DEL_MARCO\}/);
+  });
+  it("el listado de plantillas las muestra SOLO por la miniatura aislada (Conector de Claude › Plantillas)", () => {
+    const t = leer("app/(shell)/claude-connector/templates/page.tsx");
+    expect(t).toMatch(/<MiniaturaAislada\b/);
+    expect(t).not.toMatch(/dangerouslySetInnerHTML|<iframe\b/);
   });
   it("el documento de Claude se muestra SOLO por el marco aislado, adentro y en el enlace del cliente", () => {
     for (const p of ["components/plantillas/DocumentoDeClaude.tsx", "app/external/documento/[token]/page.tsx"]) {

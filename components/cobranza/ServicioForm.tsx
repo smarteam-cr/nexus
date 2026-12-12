@@ -49,6 +49,9 @@ interface CuotaRow {
   base: string;
   valor: string;
   offsetMeses: string;
+  /** El día de la cuota (opcional): manda sobre +meses. */
+  fecha: string;
+  contraEntrega: boolean;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -115,6 +118,8 @@ export default function ServicioForm({
           base: c.base,
           valor: String(c.valor),
           offsetMeses: String(c.offsetMeses),
+          fecha: c.fecha ?? "",
+          contraEntrega: c.contraEntrega,
         }))
       : [],
   );
@@ -144,6 +149,7 @@ export default function ServicioForm({
                   base: c.base as "PORCENTAJE" | "MONTO_FIJO",
                   valor: Number(c.valor),
                   offsetMeses: Number(c.offsetMeses) || 0,
+                  fechaISO: c.fecha || null,
                 }))
             : [],
     };
@@ -203,6 +209,8 @@ export default function ServicioForm({
       base: c.base,
       valor: Number(c.valor),
       offsetMeses: Number(c.offsetMeses),
+      fecha: c.fecha || null,
+      contraEntrega: c.contraEntrega,
     }));
     if (parsed.some((c) => !c.orden || c.orden < 1 || !c.valor || c.valor <= 0 || c.offsetMeses < 0 || Number.isNaN(c.offsetMeses))) {
       toast.error("Revisa las cuotas: orden y valor positivos, offset en meses desde el arranque.");
@@ -562,16 +570,18 @@ export default function ServicioForm({
           <div className="space-y-2">
             <p className="text-[11px] text-fg-muted">{PLAN_TEMPLATE_HELP.PERSONALIZADO}</p>
             {cuotas.length > 0 && (
-              <div className="grid grid-cols-[3rem_1fr_1fr_4.5rem_1.5rem] gap-1.5 text-[10px] text-fg-muted">
+              <div className="grid grid-cols-[3rem_1fr_1fr_4.5rem_8rem_3.5rem_1.5rem] gap-1.5 text-[10px] text-fg-muted">
                 <span>Orden</span>
                 <span>Base</span>
                 <span>Valor</span>
                 <span>+meses</span>
+                <span title="Opcional: el día de la cuota. Si lo pones, manda sobre +meses.">Fecha (opcional)</span>
+                <span title="Se paga contra entrega: no se vence hasta que se confirme la entrega.">Entrega</span>
                 <span />
               </div>
             )}
             {cuotas.map((c, i) => (
-              <div key={i} className="grid grid-cols-[3rem_1fr_1fr_4.5rem_1.5rem] gap-1.5 items-center">
+              <div key={i} className="grid grid-cols-[3rem_1fr_1fr_4.5rem_8rem_3.5rem_1.5rem] gap-1.5 items-center">
                 <input
                   type="number"
                   min={1}
@@ -605,8 +615,28 @@ export default function ServicioForm({
                   onChange={(e) =>
                     setCuotas(cuotas.map((x, j) => (j === i ? { ...x, offsetMeses: e.target.value } : x)))
                   }
-                  className="px-2 py-1.5 text-xs bg-surface border border-line rounded-md text-fg focus:outline-none focus:border-brand"
+                  disabled={!!c.fecha}
+                  title={c.fecha ? "La fecha manda sobre +meses" : undefined}
+                  className="px-2 py-1.5 text-xs bg-surface border border-line rounded-md text-fg focus:outline-none focus:border-brand disabled:opacity-50"
                 />
+                <input
+                  type="date"
+                  value={c.fecha}
+                  onChange={(e) => setCuotas(cuotas.map((x, j) => (j === i ? { ...x, fecha: e.target.value } : x)))}
+                  aria-label="Fecha de la cuota"
+                  className="px-1.5 py-1.5 text-xs bg-surface border border-line rounded-md text-fg focus:outline-none focus:border-brand"
+                />
+                <label className="flex items-center justify-center" title="Contra entrega: no se vence hasta que se confirme la entrega">
+                  <input
+                    type="checkbox"
+                    checked={c.contraEntrega}
+                    onChange={(e) =>
+                      setCuotas(cuotas.map((x, j) => (j === i ? { ...x, contraEntrega: e.target.checked } : x)))
+                    }
+                    aria-label="Contra entrega"
+                    className="accent-brand"
+                  />
+                </label>
                 <button
                   type="button"
                   onClick={() => setCuotas(cuotas.filter((_, j) => j !== i))}
@@ -627,6 +657,8 @@ export default function ServicioForm({
                     base: "MONTO_FIJO",
                     valor: "",
                     offsetMeses: String(cuotas.length),
+                    fecha: "",
+                    contraEntrega: false,
                   },
                 ])
               }
