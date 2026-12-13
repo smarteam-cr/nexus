@@ -92,6 +92,7 @@ import {
   type TotalPorPartner,
 } from "./comisiones-partner";
 import { clasificarVentas } from "@/lib/ventas/clasificar-huecos";
+import { cargarGruposDeEmpresa } from "@/lib/ventas/grupo-de-empresa-server";
 import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { costosConPersonalJunto } from "@/lib/finanzas/caja/personal";
 import { auditarRespaldoDeFactura } from "@/lib/ventas/respaldo-de-factura";
@@ -3185,7 +3186,7 @@ async function armarEstadoParaAuditar(
   const hasta = dayUTC(`${anio}-12-31`);
   const inicioDelOtroAnio = dayUTC(`${anio + 1}-01-01`);
 
-  const [ventas, comisiones, serviciosCandidatos, cuentasSinEmpresa, cobrosDelAnio, cuentas, ventasTodas, portal] =
+  const [ventas, comisiones, serviciosCandidatos, cuentasSinEmpresa, cobrosDelAnio, cuentas, ventasTodas, portal, grupos] =
     await Promise.all([
     prisma.ventaGanada.findMany({
       where: { estado: "GANADA", fechaCierre: { gte: desde, lte: hasta } },
@@ -3261,6 +3262,8 @@ async function armarEstadoParaAuditar(
     // El portal del SISTEMA (el CRM de Smarteam). Un hubspotCompanyId/dealId solo tiene
     // sentido dentro de su portal: sin esto no se puede armar un link que no dé 404.
     prisma.hubspotAccount.findFirst({ where: { isSystem: true }, select: { hubspotPortalId: true } }),
+    // Las unidades de las empresas con unidades: sus ventas se respaldan con lo de todas sus cuentas (2026-12-13).
+    cargarGruposDeEmpresa(),
   ]);
 
   // Lo facturado por cliente, para poder medir el hueco por MONTO y no por un sí/no.
@@ -3362,8 +3365,9 @@ async function armarEstadoParaAuditar(
       facturado: facturadoPorCliente.get(clientId) ?? 0,
       programado: programadoPorCliente.get(clientId) ?? 0,
     })),
-    // Sin filtro de pipeline: la regla única de lo vendido (lib/ventas/regla-de-lo-vendido.ts).
-    { anio },
+    // Sin filtro de pipeline: la regla única de lo vendido (lib/ventas/regla-de-lo-vendido.ts). Una empresa con unidades
+    // se compara entera, igual que en Cobranza › Seguimiento (lib/ventas/grupo-de-empresa.ts).
+    { anio, grupos },
   );
 
   // TODAS las descubiertas, no las peores ocho. La lista es la agenda de trabajo: con
