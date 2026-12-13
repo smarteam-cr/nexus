@@ -25,6 +25,7 @@ import { sinSalariosPorPersona } from "@/lib/finanzas/equilibrio-sin-salarios";
 import { cargarSaldosDeBancos } from "@/lib/finanzas/caja/caja-server";
 import { cargarAntesYDespues, type HoyDelReporte } from "@/lib/finanzas/antes-y-despues-server";
 import AntesYDespues from "@/components/finanzas/equilibrio/AntesYDespues";
+import { ETIQUETAS_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
 import { Alert, SkeletonPanel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +63,9 @@ export default async function FinanzasEquilibrioPage() {
 
   // Quién firmó la decisión de los aliados y quién cerró cada mes (el gasto «real, confirmado por…», 2026-11-13), por
   // su nombre de pila.
-  const firmas = [reporte.decisionAliados?.decididoPor, ...reporte.cierres.map((c) => c.cerradoPor)].filter((e): e is string => !!e);
+  const firmas = [reporte.decisionAliados?.decididoPor, reporte.fuenteDelFacturado.decididoPor, ...reporte.cierres.map((c) => c.cerradoPor)].filter(
+    (e): e is string => !!e,
+  );
   const miembros = firmas.length
     ? await prisma.teamMember.findMany({
         where: { OR: firmas.map((e) => ({ email: { equals: e, mode: "insensitive" as const } })) },
@@ -77,7 +80,7 @@ export default async function FinanzasEquilibrioPage() {
         initialReporte={reporte}
         initialSiguiente={siguiente}
         hoyISO={todayISO}
-        etiquetasDeServicio={TIPO_SERVICIO_LABEL}
+        etiquetasDeServicio={{ ...TIPO_SERVICIO_LABEL, ...ETIQUETAS_CON_FACTURAS }}
         nombres={nombres}
         pagosAHubspot={pagosAHubspot}
         saldosDeBancos={saldosDeBancos}
@@ -89,14 +92,24 @@ export default async function FinanzasEquilibrioPage() {
       {/* El antes y después de lo facturado y lo cobrado con facturas (2026-12-13, plan «Finanzas sin diferencias», paso
           6): solo lectura, con los números de hoy del mismo reporte. Se carga aparte para no demorar la página. */}
       <Suspense fallback={<SkeletonPanel minH="min-h-[320px]" header className="mt-6" />}>
-        <AntesYDespuesDelAnio anio={anio} hoyISO={todayISO} reporte={completo} />
+        <AntesYDespuesDelAnio anio={anio} hoyISO={todayISO} reporte={completo} conFacturas={reporte.fuenteDelFacturado.activa === "FACTURAS"} />
       </Suspense>
     </div>
   );
 }
 
 /** El antes y después. Si falla, la página sigue y la sección lo dice. */
-async function AntesYDespuesDelAnio({ anio, hoyISO, reporte }: { anio: number; hoyISO: string; reporte: HoyDelReporte }) {
+async function AntesYDespuesDelAnio({
+  anio,
+  hoyISO,
+  reporte,
+  conFacturas,
+}: {
+  anio: number;
+  hoyISO: string;
+  reporte: HoyDelReporte;
+  conFacturas: boolean;
+}) {
   const datos = await cargarAntesYDespues(anio, hoyISO, reporte).catch((e: unknown) => {
     console.error("[equilibrio] no se pudo armar el antes y después", e);
     return null;
@@ -110,7 +123,7 @@ async function AntesYDespuesDelAnio({ anio, hoyISO, reporte }: { anio: number; h
   }
   return (
     <div className="mt-6">
-      <AntesYDespues datos={datos} />
+      <AntesYDespues datos={datos} conFacturas={conFacturas} />
     </div>
   );
 }

@@ -1300,3 +1300,55 @@ describe("V · lo vendido por área suma lo mismo que lo vendido (2026-11-13)", 
     ]);
   });
 });
+
+describe("la fuente en FACTURAS: lo facturado y lo cobrado por separado (2026-12-13, paso 8)", () => {
+  it("con las cuotas, lo facturado sigue siendo lo cobrado más lo por cobrar", () => {
+    const r = calcularEquilibrio([], [ing("2026-03", "COBRADO", 100.1), ing("2026-03", "POR_COBRAR", 50.2, { enPlazo: false })], { anio: 2026, hoyISO: HOY });
+    const m = r.meses[2]!;
+    expect(m.facturado).toBe(150.3);
+    expect(m.cobrado).toBe(100.1);
+    expect(m.porCobrar).toBe(50.2);
+    expect(m.porCobrarVencido).toBe(50.2);
+  });
+
+  it("FACTURADO suma solo a lo facturado, PAGO solo a lo cobrado y SALDO solo a lo por cobrar", () => {
+    const r = calcularEquilibrio(
+      [],
+      [
+        ing("2026-03", "FACTURADO", 1000, { tipoServicio: "FACTURAS_SERVICIO" }),
+        ing("2026-03", "SALDO", 400, { tipoServicio: "FACTURAS_SERVICIO", enPlazo: false }),
+        // Pagado en abril lo facturado en marzo: lo cobrado va en el mes del pago.
+        ing("2026-04", "PAGO", 600, { tipoServicio: "FACTURAS_SERVICIO" }),
+      ],
+      { anio: 2026, hoyISO: HOY },
+    );
+    const [mar, abr] = [r.meses[2]!, r.meses[3]!];
+    expect(mar.facturado).toBe(1000);
+    expect(mar.cobrado).toBe(0);
+    expect(mar.porCobrar).toBe(400);
+    expect(mar.porCobrarVencido).toBe(400);
+    expect(mar.facturadoPorServicio).toEqual({ FACTURAS_SERVICIO: 1000 });
+    expect(mar.ingresosTotales).toBe(1000);
+    // Un mes con pagos y sin facturas no inventa lo facturado.
+    expect(abr.facturado).toBe(0);
+    expect(abr.cobrado).toBe(600);
+    expect(abr.ingresosTotales).toBe(0);
+  });
+
+  it("lo programado, las comisiones y lo que no es venta no cambian con las facturas", () => {
+    const r = calcularEquilibrio(
+      [],
+      [
+        ing("2026-05", "FACTURADO", 300),
+        ing("2026-05", "PROGRAMADO", 200),
+        ing("2026-05", "NO_VENTA", 50, { tipoServicio: null, cobrada: true }),
+      ],
+      { anio: 2026, hoyISO: HOY },
+    );
+    const m = r.meses[4]!;
+    expect(m.facturado).toBe(300);
+    expect(m.pendienteFacturar).toBe(200);
+    expect(m.noVenta).toBe(50);
+  });
+});
+

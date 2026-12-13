@@ -868,6 +868,64 @@ Cobranza › Mercury lo dice arriba, con el botón «Actualizar desde Mercury».
 
 A mano, desde una PC con el token en su `.env` (la base es la de producción): `npx tsx scripts/mercury-sync-manual.ts`.
 
+### Las copias de los pagos de las facturas (INV66)
+
+Desde el 2026-12-13 (plan «Finanzas sin diferencias», paso 2) cada copia buena de Odoo y de Mercury copia, al final y
+con su misma sesión, los pagos de las facturas a `PagoDeFactura`: cada pago con su día y su monto. Es de lo que sale lo
+cobrado cuando la fuente de lo facturado está en FACTURAS (ver abajo). Su resultado queda en `CronJobState`, filas
+`odoo-pagos-copia` y `mercury-pagos-copia` (`lastResult`, con el error si falló). La primera carga (de octubre de 2025 a
+hoy) la hace sola la primera copia después del deploy: la del 13 dic a las 6:00 guardó 165 pagos de Odoo y 41 de Mercury.
+
+- **Nunca tumba la copia de las facturas**, a propósito: el cobro de lo pagado depende de ellas. Por eso puede fallar
+  callada, y la vigila **INV66** (`check:invariants` y `invariants-daily`): rojo si la copia de los pagos corrió y nunca
+  terminó bien, o si su última copia buena tiene más de 3 horas de atraso contra la de sus facturas.
+- **Si el error empieza con «Freno:»**: de golpe se iban a deshacer muchos pagos sin reemplazo (una lectura mala de Odoo,
+  o un contador que desconcilió de verdad). Esos pagos **siguen vigentes** (un pago de más, no un año sin cobrado), sus
+  facturas se releen cada hora y lo demás se copia igual. Lo decide una persona en **Finanzas › Pendientes › «Pagos
+  retenidos»**: mirar en Odoo o Mercury si de verdad se desconciliaron y elegir «Deshacer estos pagos» o «Dejarlos
+  vigentes». Cada decisión queda firmada en `DecisionDePagoRetenido` (append-only); «Dejarlos vigentes» se puede
+  deshacer desde la misma lista mientras sigan vigentes.
+- **Si el error es otro**: es el de la lectura (red, permiso de Odoo). La hora siguiente lo reintenta sola; si dura, el
+  mismo diagnóstico que «El espejo de Odoo no corre».
+- **La reexpresión de un mes** no se puede confirmar hasta que las dos copias terminaron bien al menos una vez: sin
+  pagos, lo cobrado con facturas saldría en cero (la pantalla lo dice junto al botón).
+
+### La fuente de lo facturado: cuotas o facturas
+
+Desde el 2026-12-13 (plan «Finanzas sin diferencias», paso 8) lo facturado y lo cobrado del punto de equilibrio salen
+de las **cuotas** (como siempre) o de las **facturas** de Odoo y Mercury, según la decisión `fuente-del-facturado` de
+`DecisionFinanzas`. Sin fila son las cuotas: **al desplegar no cambia nada**. Dirección (Super Admin) la cambia en
+Finanzas › Punto de equilibrio, en la barra debajo del título («Usar las facturas» / «Volver a las cuotas»), firmada, y
+se vuelve atrás con el mismo botón, sin deploy. Pasar a las facturas pide que las dos copias de los pagos (Odoo y
+Mercury) hayan terminado bien al menos una vez (409 si no), como la reexpresión. Vale desde 2026: un año anterior sigue
+con las cuotas (los pagos se copian desde octubre de 2025).
+
+- **Qué cambia con FACTURAS**: lo facturado (el servicio de cada factura en su mes, y la licencia si el reporte cuenta el
+  ingreso entero), lo cobrado (en el día de cada pago, de `PagoDeFactura`) y lo por cobrar (vencido con la fecha de la
+  factura más los días de crédito de la cuenta, `vencimientoDe`; a diferencia de las cuotas, no mira el contra entrega),
+  y con eso el margen, la meta comparada con lo facturado, la lectura mensual de la rentabilidad (la IA, el día 4) y la
+  huella de los meses que se cierren desde ese día (el cierre guarda `numeros.fuente`; la huella suma las comisiones
+  confirmadas). Son los números de la columna «con facturas» del antes y después, que sigue comparando contra las
+  cuotas. Una cuota programada cuyo número de factura ya está en Odoo o Mercury no va a lo por facturar. Lo pagado sin el
+  día del pago y lo que no tiene tipo de cambio no entran: la barra lo dice. En «Lo que no cuadra» salen las tres líneas
+  que con las facturas ya están en los números (lo facturado en Odoo sin cuenta, lo de Mercury sin emparejar y los
+  cobros sin fecha), y un mes cerrado con las facturas no ofrece reexpresar.
+- **Qué sigue con las cuotas**: la caja y la proyección, lo por facturar (sin las cuotas que ya tienen su factura), la
+  meta y la rentabilidad de Customer Success (se arman sin este reporte: su meta puede dar otro número), lo por cobrar
+  de años anteriores y la comparación con el Excel de Alex. «La cobranza, en cada
+  moneda» sale toda en la moneda del reporte (la tarjeta lo dice).
+- **«Cambió después del cierre»**: con las facturas, contra la última reexpresión del mes si es posterior al cierre (con
+  la huella de los documentos); si no, y siempre con las cuotas, contra el cierre, con la huella de la fuente con la que
+  se cerró.
+- **Para volver a las cuotas sin la pantalla** (escritura a producción; la hace una persona, con el flujo de los SQL del
+  cap. D de ARCHITECTURE: un `.sql` con la línea de abajo, `npm run db:sql` para el simulacro y después `--apply` con
+  `ALLOW_PROD_WRITE=1`, así queda anotado y firmado):
+  `UPDATE "DecisionFinanzas" SET valor = 'CUOTAS', "decididoPor" = '<tu correo>', "decididoEn" = now(), nota = 'Sin la pantalla' WHERE clave = 'fuente-del-facturado';`
+  La fila guarda solo la última decisión; el historial de cambios queda en el log del servidor
+  (`[equilibrio] fuente de lo facturado → …`).
+- **Para medir cómo va** (solo lectura): `npx tsx scripts/medir-finanzas-sin-diferencias.ts` da los tres números de
+  «Cómo sabemos que funcionó» por mes.
+
 ### Lo pagado no se cobró solo
 
 Desde el 2026-10-18 el job `lo-pagado-daily` cobra lo pagado y conciliado (DECISIONS «Lo pagado se cobra solo»); desde

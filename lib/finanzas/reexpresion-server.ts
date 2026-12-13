@@ -55,7 +55,9 @@ async function leerUltima(periodo: string): Promise<ReexpresionGuardada | null> 
 async function numerosDelCierre(periodo: string): Promise<NumerosReexpresados | null> {
   const cierre = await prisma.cierreMes.findUnique({ where: { periodo }, select: { estado: true, numeros: true } });
   if (cierre?.estado !== "CERRADO" || !cierre.numeros || typeof cierre.numeros !== "object") return null;
-  const n = cierre.numeros as { facturado?: unknown; cobrado?: unknown };
+  const n = cierre.numeros as { facturado?: unknown; cobrado?: unknown; fuente?: unknown };
+  // Un mes cerrado con las facturas ya tiene los números de la fuente nueva: no hay nada que reexpresar (2026-12-13).
+  if (n.fuente === "FACTURAS") return null;
   return typeof n.facturado === "number" && typeof n.cobrado === "number" ? { facturado: n.facturado, cobrado: n.cobrado } : null;
 }
 
@@ -73,14 +75,17 @@ export async function cargarReexpresion(periodo: string, hoyISO: string): Promis
     periodo,
     numeros,
     mes,
-    huella: huellaConDocumentos(periodo, documentos.documentos, reporte.huellas[periodo]?.gastos ?? {}),
+    huella: huellaConDocumentos(periodo, documentos.documentos, reporte.huellas[periodo]?.gastos ?? {}, reporte.comisionesDelMes?.[periodo] ?? {}),
     ultima,
     pagosCopiados: await pagosCopiados(),
   });
 }
 
-/** Las dos copias de los pagos (Odoo y Mercury) terminaron bien al menos una vez: lo cobrado con facturas ya es real. */
-async function pagosCopiados(): Promise<boolean> {
+/**
+ * Las dos copias de los pagos (Odoo y Mercury) terminaron bien al menos una vez: lo cobrado con facturas ya es real. La
+ * pide también el clic de la fuente de lo facturado (app/api/finanzas/decisiones).
+ */
+export async function pagosCopiados(): Promise<boolean> {
   const estados = await prisma.cronJobState.findMany({
     where: { id: { in: [CLAVE_PAGOS_DE_ODOO, CLAVE_PAGOS_DE_MERCURY] } },
     select: { id: true, lastResult: true },

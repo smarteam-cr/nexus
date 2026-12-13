@@ -33,6 +33,7 @@
  *   npx tsx scripts/seed-cobranza-demo-historia.ts --apply    # aplica
  */
 import "dotenv/config";
+import "./lib/permitir-server-only";
 import { resolverApply, assertLocalWriteOnly } from "./lib/guard";
 import { prisma } from "@/lib/db/prisma";
 import type { Prisma } from "@prisma/client";

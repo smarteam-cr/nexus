@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  cambioDelMesCerrado,
   cambioDespuesDeLaReexpresion,
   filaDeLaReexpresion,
   huellaConDocumentos,
@@ -12,6 +13,7 @@ import {
   type ReexpresionGuardada,
 } from "./reexpresion";
 import type { MesAntesYDespues } from "./antes-y-despues";
+import { numerosAlCerrar, type HuellaDelMes } from "./cierre";
 
 const doc = (fechaISO: string, neto: number, extra: { moneda?: string; clase?: "SERVICIO" | "LICENCIA" | "NO_ES_VENTA" } = {}) => ({
   fechaISO,
@@ -97,3 +99,84 @@ describe("vistaDeLaReexpresion", () => {
     expect(sigueIgual({ facturado: 1000, cobrado: 0 }, v)).toBe(false);
   });
 });
+
+describe("cambioDelMesCerrado: contra qué se compara un mes cerrado (2026-12-13, paso 8)", () => {
+  const cuotas: HuellaDelMes = { gastos: { USD: 10 }, facturas: { USD: 100 } };
+  const documentos: HuellaDelMes = { gastos: { USD: 10 }, facturas: { "USD·SERVICIO": 100 } };
+  const cerrado = (huella: HuellaDelMes, fuente?: "CUOTAS" | "FACTURAS") => ({ moneda: "USD" as const, egresos: 0, facturado: 0, cobrado: 0, ingresosTotales: 0, huella, ...(fuente ? { fuente } : {}) });
+
+  it("sin reexpresión, un cierre con las cuotas se compara con las cuotas, aunque la fuente sea otra", () => {
+    const e = { fuente: "FACTURAS" as const, cerradoEn: "2026-10-16T12:00:00Z", reexpresion: null, huellaDeCuotas: cuotas, huellaDeDocumentos: documentos };
+    expect(cambioDelMesCerrado({ ...e, guardados: cerrado(cuotas) })).toBe(false);
+    expect(cambioDelMesCerrado({ ...e, guardados: cerrado(cuotas), huellaDeCuotas: { gastos: { USD: 10 }, facturas: { USD: 120 } } })).toBe(true);
+  });
+
+  it("un cierre con las facturas se compara con los documentos, también después de volver a las cuotas", () => {
+    for (const fuente of ["FACTURAS", "CUOTAS"] as const) {
+      const e = { fuente, cerradoEn: "2026-10-16T12:00:00Z", reexpresion: null, huellaDeCuotas: { gastos: { USD: 10 }, facturas: { USD: 999 } } };
+      expect(cambioDelMesCerrado({ ...e, guardados: cerrado(documentos, "FACTURAS"), huellaDeDocumentos: documentos })).toBe(false);
+      expect(cambioDelMesCerrado({ ...e, guardados: cerrado(documentos, "FACTURAS"), huellaDeDocumentos: { ...documentos, facturas: { "USD·SERVICIO": 90 } } })).toBe(true);
+    }
+  });
+
+  it("con las facturas y una reexpresión posterior al cierre, manda la reexpresión", () => {
+    const reexpresion = { huella: documentos, en: "2026-12-13T15:00:00.000Z" };
+    const e = {
+      fuente: "FACTURAS" as const,
+      guardados: cerrado(cuotas),
+      cerradoEn: "2026-10-16T12:00:00Z",
+      reexpresion,
+      huellaDeCuotas: { gastos: { USD: 10 }, facturas: { USD: 999 } },
+    };
+    // Las cuotas cambiaron, pero la fuente de la reexpresión (los documentos) no: no cambió.
+    expect(cambioDelMesCerrado({ ...e, huellaDeDocumentos: documentos })).toBe(false);
+    expect(cambioDelMesCerrado({ ...e, huellaDeDocumentos: { ...documentos, facturas: { "USD·SERVICIO": 150 } } })).toBe(true);
+  });
+
+  it("con las cuotas, la reexpresión no manda: un cambio en una cuota del mes avisa", () => {
+    const reexpresion = { huella: documentos, en: "2026-12-13T15:00:00.000Z" };
+    const e = { fuente: "CUOTAS" as const, guardados: cerrado(cuotas), cerradoEn: "2026-10-16T12:00:00Z", reexpresion, huellaDeDocumentos: documentos };
+    expect(cambioDelMesCerrado({ ...e, huellaDeCuotas: cuotas })).toBe(false);
+    expect(cambioDelMesCerrado({ ...e, huellaDeCuotas: { gastos: { USD: 10 }, facturas: { USD: 999 } } })).toBe(true);
+  });
+
+  it("un cierre posterior a la reexpresión (se reabrió y se volvió a cerrar) manda sobre ella", () => {
+    const reexpresion = { huella: { gastos: {}, facturas: { "USD·SERVICIO": 1 } }, en: "2026-11-01T00:00:00.000Z" };
+    expect(
+      cambioDelMesCerrado({ fuente: "FACTURAS", guardados: cerrado(cuotas), cerradoEn: "2026-12-01T00:00:00Z", reexpresion, huellaDeCuotas: cuotas, huellaDeDocumentos: documentos }),
+    ).toBe(false);
+  });
+
+  it("sin huella y sin reexpresión no se sabe", () => {
+    expect(cambioDelMesCerrado({ fuente: "FACTURAS", guardados: null, cerradoEn: null, reexpresion: null, huellaDeCuotas: cuotas, huellaDeDocumentos: undefined })).toBeNull();
+  });
+});
+
+describe("huellaConDocumentos con las comisiones (2026-12-13)", () => {
+  const docs = [{ fechaISO: "2026-07-10", moneda: "USD", clase: "SERVICIO" as const, neto: 100 }];
+  it("con las comisiones, las dos monedas van siempre (la marca); confirmar una cambia la huella", () => {
+    expect(huellaConDocumentos("2026-07", docs, {}).facturas).toEqual({ "USD·SERVICIO": 100 });
+    const sinComision = huellaConDocumentos("2026-07", docs, {}, {});
+    expect(sinComision.facturas).toEqual({ "CRC·ALIADOS": 0, "USD·ALIADOS": 0, "USD·SERVICIO": 100 });
+    const conComision = huellaConDocumentos("2026-07", docs, {}, { USD: 51_000 });
+    expect(conComision.facturas).toEqual({ "CRC·ALIADOS": 0, "USD·ALIADOS": 51_000, "USD·SERVICIO": 100 });
+    expect(cambioDespuesDeLaReexpresion({ huella: sinComision }, conComision)).toBe(true);
+  });
+  it("una reexpresión guardada antes de contar las comisiones no salta por ellas", () => {
+    const vieja = huellaConDocumentos("2026-07", docs, {});
+    expect(cambioDespuesDeLaReexpresion({ huella: vieja }, huellaConDocumentos("2026-07", docs, {}, { USD: 51_000 }))).toBe(false);
+    // Pero una factura nueva del mes sí.
+    const otra = [...docs, { fechaISO: "2026-07-20", moneda: "USD", clase: "SERVICIO" as const, neto: 50 }];
+    expect(cambioDespuesDeLaReexpresion({ huella: vieja }, huellaConDocumentos("2026-07", otra, {}, { USD: 51_000 }))).toBe(true);
+  });
+});
+
+describe("numerosAlCerrar: el cierre guarda con qué fuente se cerró", () => {
+  it("guarda la fuente y la huella", () => {
+    const huella: HuellaDelMes = { gastos: { USD: 10 }, facturas: { "USD·SERVICIO": 100 } };
+    const n = numerosAlCerrar({ egresos: 10, facturado: 100, cobrado: 50, ingresosTotales: 100 }, huella, "FACTURAS");
+    expect(n).toEqual({ moneda: "USD", egresos: 10, facturado: 100, cobrado: 50, ingresosTotales: 100, huella, fuente: "FACTURAS" });
+    expect(numerosAlCerrar({ egresos: 0, facturado: 0, cobrado: 0, ingresosTotales: 0 }, huella, "CUOTAS").fuente).toBe("CUOTAS");
+  });
+});
+

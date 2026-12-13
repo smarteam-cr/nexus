@@ -26,6 +26,7 @@
  *   ALLOW_PROD_WRITE=1 npx tsx scripts/corregir-nomina-agosto-2026.ts --apply
  */
 import "dotenv/config";
+import "./lib/permitir-server-only";
 import { createScriptDb } from "./lib/db";
 import { resolverApply } from "./lib/guard";
 import { createCosto, updateCosto } from "../lib/cobranza/mutations";

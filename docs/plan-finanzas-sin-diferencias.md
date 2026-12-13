@@ -739,6 +739,23 @@ listas nuevas.
    - Con ella, el reporte, la proyección, por facturar, la caja, la meta, la huella y la rentabilidad leen de las
      funciones del paso 5.
    - Si algo sale mal, Alex vuelve a CUOTAS con el mismo clic, sin deploy.
+   - **Hecho en la tanda E (13 dic, rama `claude/finanzas-fase-1`), en parte.** El clic está (`fuente-del-facturado`, en
+     la barra debajo del título del punto de equilibrio; sin fila, CUOTAS; pasar a FACTURAS pide las dos copias de los
+     pagos al día, como la reexpresión) y con él cambian, desde 2026, el reporte (lo facturado, lo cobrado y lo por
+     cobrar, con la regla de la columna «con facturas»; lo vencido con la regla de Cobranza, la fecha de la factura más
+     el crédito de la cuenta), la huella de los meses que se cierren desde ese día (`numeros.fuente`, con las comisiones
+     confirmadas) y la rentabilidad que lee el reporte. Una cuota programada cuyo número ya está en Odoo o Mercury sale
+     de lo por facturar. El antes y después y la reexpresión siguen comparando contra las cuotas. Con las facturas,
+     «Cambió después del cierre» se mide contra la última reexpresión; con las cuotas, contra el cierre. «Lo que no
+     cuadra» deja de pedir que se sume lo que ya está en los números (lo facturado en Odoo sin cuenta, lo de Mercury sin
+     emparejar, los cobros sin fecha) y un mes cerrado con las facturas no ofrece reexpresar. Con las cuotas, el reporte
+     y el antes y después dan lo mismo que en 78477d1e byte a byte (2026 en dólares y colones, 2027), medido en solo
+     lectura. Lo pagado sin el
+     día del pago no entra en lo cobrado y la barra lo dice: medido el 13 dic, US$60.375 de 2026. **Quedan con las
+     cuotas, para otra tanda:** la proyección y la caja (`loadProyeccion`), lo por facturar («sin amarrar» en vez de «sin fecha de
+     emisión», en sus cinco lugares), la meta (lee las facturas sin clasificar y suma las comisiones dos veces) y la
+     rentabilidad por cliente; «La cobranza, en cada moneda» sale en la moneda del reporte (la tarjeta lo dice).
+     RUNBOOK › «La fuente de lo facturado».
 9. **El resto de lo que lo usa.**
    - El estado de cuenta.
    - Los textos de «Lo que no cuadra».
@@ -867,6 +884,12 @@ de 11.
 Ningún gasto puntual ni egreso se creó después del cierre con fecha de un mes cerrado. Los cambios de gasto del informe
 vienen de editar o recalcular lo que ya estaba (por ejemplo, un costo fijo o el tipo de cambio); no se separó cuál. La meta es cero: lo nuevo entra como
 ajuste en el mes abierto.
+
+**Para volver a medirlos:** `npx tsx scripts/medir-finanzas-sin-diferencias.ts` (solo lectura). La regla del script es
+la de la clase de cada factura y un plan por venta, así que no da exactamente la línea de base de arriba: medido el
+13 dic con el script, 61 facturas sin cuota por US$131.807 (60 con más de 7 días, 16 de clientes sin cuenta en Nexus);
+104 ventas con más de 7 días sin plan y 57 todavía sin plan; y los cambios en meses cerrados iguales a la tabla, salvo
+una comisión más en julio y otra en noviembre.
 
 **La señal propia de la fase 1:** el facturado de cada mes de 2026 es igual a la hoja 1 del Excel, la meta es igual al
 reporte, no hay ninguna factura de 2026 sin contar ni pagada sin fecha, y la caja de Nexus es la suma de los saldos de

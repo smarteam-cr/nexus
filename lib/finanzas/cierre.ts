@@ -512,6 +512,23 @@ export interface NumerosDelCierre {
   cobrado: number;
   ingresosTotales: number;
   huella?: HuellaDelMes;
+  /**
+   * Con qué fuente se cerró (2026-12-13, plan «Finanzas sin diferencias», paso 8): con FACTURAS, la huella es la de los
+   * documentos (`huellaConDocumentos`). Sin el campo, las cuotas: todo cierre anterior.
+   */
+  fuente?: "CUOTAS" | "FACTURAS";
+}
+
+/**
+ * Lo que guarda el cierre de un mes (2026-12-13): la foto en dólares, la huella y la fuente con la que se armó. Sin la
+ * fuente, un mes cerrado con las facturas se compararía con las cuotas y saldría «cambió» al día siguiente.
+ */
+export function numerosAlCerrar(
+  fila: { egresos: number; facturado: number; cobrado: number; ingresosTotales: number },
+  huella: HuellaDelMes,
+  fuente: "CUOTAS" | "FACTURAS",
+): NumerosDelCierre {
+  return { moneda: "USD", egresos: fila.egresos, facturado: fila.facturado, cobrado: fila.cobrado, ingresosTotales: fila.ingresosTotales, huella, fuente };
 }
 
 /** Lo que alimenta la huella, ya leído de la base (puro: sin Prisma). */

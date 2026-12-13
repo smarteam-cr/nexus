@@ -131,6 +131,8 @@ export async function numerosEnLasCopias(): Promise<Map<string, string>> {
 export interface HoyDelReporte {
   meses: ReadonlyArray<{ facturado: number; cobrado: number }>;
   licencias: { modo: string };
+  /** Con la fuente en FACTURAS, lo de las cuotas (el «hoy» del antes y después sigue siendo ese, no el de `meses`). */
+  conCuotas?: ReadonlyArray<{ facturado: number; cobrado: number }>;
 }
 
 /** El antes y después del año, con los números de hoy del reporte que ya se cargó (en dólares). */
@@ -150,7 +152,7 @@ export async function cargarAntesYDespuesConDocumentos(
   const antesYDespues = armarAntesYDespues({
     anio,
     conLicencias,
-    hoy: { facturado: reporte.meses.map((m) => m.facturado), cobrado: reporte.meses.map((m) => m.cobrado) },
+    hoy: { facturado: (reporte.conCuotas ?? reporte.meses).map((m) => m.facturado), cobrado: (reporte.conCuotas ?? reporte.meses).map((m) => m.cobrado) },
     cuotas,
     documentos,
     numerosDeOtroAnio,

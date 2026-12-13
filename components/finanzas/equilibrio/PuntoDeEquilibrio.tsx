@@ -23,6 +23,8 @@
  * recurrencia que el contrato ya dice (`recurrenciaProyectada`), y lo vendido sin calendario de cobro se dice debajo.
  */
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import FuenteDelFacturado from "./FuenteDelFacturado";
 import {
   aniosDelRango,
   gastosDelAnio,
@@ -207,6 +209,19 @@ export default function PuntoDeEquilibrio({
     }
   };
 
+  /**
+   * Después de cambiar la fuente de lo facturado: vale para todos los años, así que se sueltan los traídos y se vuelven a
+   * pedir. El refresh rehace lo que arma el servidor debajo (el antes y después).
+   */
+  const router = useRouter();
+  const recargarTodos = async () => {
+    const d = await fetchJson<{ reporte: ReporteAnualDTO }>(`/api/cobranza/costos/equilibrio?anio=${r.anio}`);
+    const soloEste = { [d.reporte.anio]: d.reporte };
+    setReportes(soloEste);
+    void traerAnios(aniosDelRango(rango), soloEste);
+    router.refresh();
+  };
+
   /** Después de decidir lo de los aliados: el reporte se vuelve a armar con la decisión (sin copiar nada de afuera). */
   const recargar = async () => {
     try {
@@ -357,6 +372,20 @@ export default function PuntoDeEquilibrio({
           </div>
         }
       />
+      {/* De dónde salen lo facturado y lo cobrado (2026-12-13, plan «Finanzas sin diferencias», paso 8): el clic de
+          dirección. Sin decidir, las cuotas. */}
+      <FuenteDelFacturado
+        fuente={r.fuenteDelFacturado.fuente}
+        activa={r.fuenteDelFacturado.activa}
+        anio={r.anio}
+        moneda={moneda}
+        pagadoSinFecha={r.fuenteDelFacturado.pagadoSinFecha}
+        sinTasa={r.fuenteDelFacturado.sinTasa}
+        decididoPor={r.fuenteDelFacturado.decididoPor ? (nombres[r.fuenteDelFacturado.decididoPor.toLowerCase()] ?? r.fuenteDelFacturado.decididoPor) : null}
+        decididoEn={r.fuenteDelFacturado.decididoEn}
+        puedeCambiar={esDireccion}
+        onCambio={recargarTodos}
+      />
 
       {sinDatos ? (
         <EmptyState
@@ -480,6 +509,7 @@ export default function PuntoDeEquilibrio({
             meses={r.meses}
             inconsistencias={r.inconsistencias}
             sinTasaDelBccr={sinTasaDelBccr}
+            conFacturas={r.fuenteDelFacturado.activa === "FACTURAS"}
             onVerExcel={() => setViendoExcel(true)}
             onAbrirLinea={setLineaAbierta}
           />

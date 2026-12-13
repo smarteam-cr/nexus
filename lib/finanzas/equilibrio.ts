@@ -144,7 +144,15 @@ export interface EgresoDeMes {
  * directo inflaba lo facturado con lo que nunca se facturó (decisión de Alex, 2026-09-12: el % de
  * cobranza cuenta solo lo facturado).
  */
-export type TipoIngreso = "COBRADO" | "POR_COBRAR" | "PROGRAMADO" | "COMISION_PARTNER" | "NO_VENTA";
+export type TipoIngreso = "COBRADO" | "POR_COBRAR" | "PROGRAMADO" | "COMISION_PARTNER" | "NO_VENTA" | TipoIngresoDeFacturas;
+
+/**
+ * Los tres de las facturas (plan «Finanzas sin diferencias», paso 8, 2026-12-13): con la fuente en FACTURAS, lo facturado
+ * va en el mes de la factura y lo cobrado en el día de cada pago, y ya no son la misma fila. FACTURADO suma solo a lo
+ * facturado (y a su desglose), PAGO solo a lo cobrado y SALDO solo a lo por cobrar. Con las cuotas no aparecen, y lo
+ * facturado sigue siendo lo cobrado más lo por cobrar, al centavo.
+ */
+export type TipoIngresoDeFacturas = "FACTURADO" | "PAGO" | "SALDO";
 
 export interface IngresoDeMes {
   periodo: string;
@@ -1110,6 +1118,8 @@ export function calcularEquilibrio(
   type AccIngreso = {
     cobrado: number;
     porCobrar: number;
+    /** Lo facturado de las facturas (FACTURADO): con las cuotas queda en cero. */
+    facturadoAparte: number;
     porCobrarVencido: number;
     pendiente: number;
     partnership: number;
@@ -1124,6 +1134,7 @@ export function calcularEquilibrio(
     ingMes.set(p, {
       cobrado: 0,
       porCobrar: 0,
+      facturadoAparte: 0,
       porCobrarVencido: 0,
       pendiente: 0,
       partnership: 0,
@@ -1138,6 +1149,8 @@ export function calcularEquilibrio(
   /** La cobranza en moneda nativa. Se anota ANTES de convertir: lo que no tiene tasa existe igual. */
   const cobranzaNativa: Array<{ moneda: string; clase: ClaseDeCobranza; monto: number }> = [];
   const deAniosAnteriores: ReporteEquilibrio["porCobrarDeAniosAnteriores"] = {};
+  /** La fuente de lo facturado son las facturas: llega al menos una fila de las suyas. */
+  const conFacturas = ingresos.some((i) => i.tipo === "FACTURADO" || i.tipo === "PAGO" || i.tipo === "SALDO");
   const cobradoDeAniosAnteriores: ReporteEquilibrio["cobradoDeAniosAnteriores"] = {};
 
   for (const i of ingresos) {
@@ -1158,11 +1171,11 @@ export function calcularEquilibrio(
       }
       continue;
     }
-    if (i.tipo === "COBRADO" || i.tipo === "POR_COBRAR") {
+    if (i.tipo === "COBRADO" || i.tipo === "POR_COBRAR" || i.tipo === "PAGO" || i.tipo === "SALDO") {
       cobranzaNativa.push({
         moneda: i.moneda,
         monto: i.monto,
-        clase: i.tipo === "COBRADO" ? "COBRADO" : i.enPlazo ? "EN_PLAZO" : "VENCIDO",
+        clase: i.tipo === "COBRADO" || i.tipo === "PAGO" ? "COBRADO" : i.enPlazo ? "EN_PLAZO" : "VENCIDO",
       });
     }
     const concepto =
@@ -1192,6 +1205,26 @@ export function calcularEquilibrio(
     }
     if (i.tipo === "PROGRAMADO") {
       acc.pendiente = round2(acc.pendiente + monto);
+      continue;
+    }
+    // Las facturas: cada fila suma a una sola cosa. El desglose por servicio es de lo facturado (FACTURADO); lo cobrado
+    // y lo por cobrar de cada línea van al desglose del año.
+    if (i.tipo === "FACTURADO" || i.tipo === "PAGO" || i.tipo === "SALDO") {
+      const k = i.tipoServicio ?? "OTRO";
+      const g = porServicioAnual.get(k) ?? { facturado: 0, cobrado: 0, porCobrar: 0 };
+      if (i.tipo === "FACTURADO") {
+        acc.facturadoAparte = round2(acc.facturadoAparte + monto);
+        acc.porServicio[k] = round2((acc.porServicio[k] ?? 0) + monto);
+        g.facturado = round2(g.facturado + monto);
+      } else if (i.tipo === "PAGO") {
+        acc.cobrado = round2(acc.cobrado + monto);
+        g.cobrado = round2(g.cobrado + monto);
+      } else {
+        acc.porCobrar = round2(acc.porCobrar + monto);
+        if (!i.enPlazo) acc.porCobrarVencido = round2(acc.porCobrarVencido + monto);
+        g.porCobrar = round2(g.porCobrar + monto);
+      }
+      porServicioAnual.set(k, g);
       continue;
     }
     if (i.tipo === "COBRADO") acc.cobrado = round2(acc.cobrado + monto);
@@ -1234,7 +1267,9 @@ export function calcularEquilibrio(
     const eg = porMes.get(periodo)!;
     const ing = ingMes.get(periodo)!;
     const egresosMes = round2(RUBROS.reduce((n, r) => n + eg.rubros[r], 0));
-    const facturado = round2(ing.cobrado + ing.porCobrar);
+    // Con las cuotas, lo facturado es lo cobrado más lo por cobrar. Con las facturas, es lo de FACTURADO: lo cobrado va en
+    // el día del pago y lo por cobrar en el mes de su factura (`TipoIngresoDeFacturas`); el llamador no mezcla las dos.
+    const facturado = conFacturas ? ing.facturadoAparte : round2(ing.cobrado + ing.porCobrar);
     const partnershipEnIngresos = cubreElPiso ? ing.partnership : 0;
     const ingresosTotales = round2(facturado + partnershipEnIngresos);
     const futuro = periodo > periodoHoy;

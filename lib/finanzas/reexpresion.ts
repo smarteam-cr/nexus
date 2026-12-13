@@ -8,8 +8,8 @@
  * y una huella hecha con documentos (`ReexpresionDelMes`).
  *
  * ⛔ `CierreMes.numeros` no se toca nunca: la reexpresión va al lado.
- * ⚠ «Cambió después del cierre» sigue comparando contra el cierre hasta el cambio de fuente (paso 8): hoy lo facturado
- * sale de las cuotas y su huella también. Desde el cambio, compara contra la reexpresión (`cambioDespuesDeLaReexpresion`).
+ * ⚠ «Cambió después del cierre» compara contra la reexpresión solo con la fuente en FACTURAS (paso 8,
+ * `cambioDelMesCerrado`): con las cuotas, los números que se ven son los de las cuotas y se compara contra el cierre.
  */
 import { cambioDespuesDelCierre, type HuellaDelMes, type NumerosDelCierre } from "./cierre";
 import type { DocumentoDelAnio } from "./documentos";
@@ -25,12 +25,25 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * La huella del mes con documentos: los gastos como hasta hoy, y las facturas por moneda y clase, por su neto (una
  * factura nueva, una anulada o una clase confirmada distinta marcan el mes). En centavos al sumar, como `huellasPorMes`.
  */
-export function huellaConDocumentos(periodo: string, documentos: readonly Pick<DocumentoDelAnio, "fechaISO" | "moneda" | "clase" | "neto">[], gastos: Record<string, number>): HuellaDelMes {
+export function huellaConDocumentos(
+  periodo: string,
+  documentos: readonly Pick<DocumentoDelAnio, "fechaISO" | "moneda" | "clase" | "neto">[],
+  gastos: Record<string, number>,
+  /** Las comisiones de aliados confirmadas del mes, por moneda (2026-12-13): confirmar una cambia el mes, como con las cuotas. */
+  comisiones?: Readonly<Record<string, number>>,
+): HuellaDelMes {
   const facturas = new Map<string, number>();
   for (const d of documentos) {
     if (d.fechaISO.slice(0, 7) !== periodo) continue;
     const k = `${d.moneda}·${d.clase}`;
     facturas.set(k, (facturas.get(k) ?? 0) + Math.round(d.neto * 100));
+  }
+  /* Con las comisiones, las dos monedas van siempre, en cero si no hay: es la marca de una huella que las cuenta. Una
+     guardada antes (sin la marca) no se compara por ellas (`sinComisionesSiEsVieja`). */
+  if (comisiones) {
+    for (const moneda of new Set(["USD", "CRC", ...Object.keys(comisiones)])) {
+      facturas.set(`${moneda}${SUFIJO_ALIADOS}`, Math.round((comisiones[moneda] ?? 0) * 100));
+    }
   }
   return { gastos: { ...gastos }, facturas: Object.fromEntries([...facturas].sort(([a], [b]) => a.localeCompare(b)).map(([k, c]) => [k, c / 100])) };
 }
@@ -75,7 +88,52 @@ export interface VistaDeLaReexpresion {
 
 /** Desde el cambio de fuente: ¿el mes cambió después de su reexpresión? Compara las huellas, como el cierre. */
 export function cambioDespuesDeLaReexpresion(guardada: Pick<ReexpresionGuardada, "huella">, hoy: HuellaDelMes): boolean {
-  return cambioDespuesDelCierre({ moneda: "USD", egresos: 0, facturado: 0, cobrado: 0, ingresosTotales: 0, huella: guardada.huella }, hoy) === true;
+  return (
+    cambioDespuesDelCierre(
+      { moneda: "USD", egresos: 0, facturado: 0, cobrado: 0, ingresosTotales: 0, huella: guardada.huella },
+      sinComisionesSiEsVieja(guardada.huella, hoy),
+    ) === true
+  );
+}
+
+const SUFIJO_ALIADOS = "·ALIADOS";
+
+/**
+ * Una huella con documentos guardada antes del 2026-12-13 no contaba las comisiones de aliados: contra ella, la de hoy
+ * se compara sin ellas (si no, todo mes con una comisión saldría «cambió» sin que nada cambiara).
+ */
+export function sinComisionesSiEsVieja(guardada: HuellaDelMes, hoy: HuellaDelMes): HuellaDelMes {
+  if (Object.keys(guardada.facturas).some((k) => k.endsWith(SUFIJO_ALIADOS))) return hoy;
+  return { gastos: hoy.gastos, facturas: Object.fromEntries(Object.entries(hoy.facturas).filter(([k]) => !k.endsWith(SUFIJO_ALIADOS))) };
+}
+
+/**
+ * ¿Cambió un mes cerrado? (lo que dice el punto de equilibrio junto al mes, 2026-12-13). Con la fuente en FACTURAS,
+ * contra la última reexpresión si es posterior al cierre (con la huella de los documentos, que es la que ella guardó).
+ * Si no, contra el cierre, con la huella de la fuente con la que se cerró: un mes cerrado con las facturas se compara con
+ * las facturas aunque después se vuelva a las cuotas, y al revés. Con las cuotas la reexpresión no manda: los números que
+ * se ven son los de las cuotas, y un cambio en una cuota tiene que avisar. null: un cierre sin huella (anterior al
+ * 2026-10-06) y sin reexpresión que mande.
+ */
+export function cambioDelMesCerrado(e: {
+  guardados: NumerosDelCierre | null;
+  cerradoEn: Date | string | null;
+  /** La fuente con la que se arma el reporte que se mira. */
+  fuente: "CUOTAS" | "FACTURAS";
+  reexpresion: { huella: HuellaDelMes; en: string } | null;
+  huellaDeCuotas: HuellaDelMes | undefined;
+  /** undefined: los documentos no se cargaron (no hizo falta). */
+  huellaDeDocumentos: HuellaDelMes | undefined;
+}): boolean | null {
+  const vacia: HuellaDelMes = { gastos: {}, facturas: {} };
+  const cerrado = e.cerradoEn ? new Date(e.cerradoEn).toISOString() : "";
+  if (e.fuente === "FACTURAS" && e.reexpresion && e.reexpresion.en >= cerrado) return cambioDespuesDeLaReexpresion(e.reexpresion, e.huellaDeDocumentos ?? vacia);
+  if (!e.guardados) return null;
+  if (e.guardados.fuente === "FACTURAS") {
+    const hoy = e.huellaDeDocumentos ?? vacia;
+    return cambioDespuesDelCierre(e.guardados, e.guardados.huella ? sinComisionesSiEsVieja(e.guardados.huella, hoy) : hoy);
+  }
+  return cambioDespuesDelCierre(e.guardados, e.huellaDeCuotas);
 }
 
 /** Lo que se ve en el cierre de un mes cerrado. */

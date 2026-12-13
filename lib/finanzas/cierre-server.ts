@@ -32,6 +32,7 @@ import {
   faltanParaCerrar,
   itemsDeCierre,
   mandaLaTasaConfirmada,
+  numerosAlCerrar,
   quincenasPorMes,
   type DatosDelMes,
   type EstadoEnElAnio,
@@ -239,14 +240,8 @@ export async function cerrarMes(periodo: string, actor: string, hoyISO: string):
   if (!fila) throw new CobranzaError("El punto de equilibrio no tiene ese mes.", 409);
   // Lo que decide después si el mes cambió (2026-10-06): sus gastos y sus facturas; cobrar no lo marca.
   const huella = reporte.huellas[periodo] ?? { gastos: {}, facturas: {} };
-  const numeros: NumerosDelCierre = {
-    moneda: "USD",
-    egresos: fila.egresos,
-    facturado: fila.facturado,
-    cobrado: fila.cobrado,
-    ingresosTotales: fila.ingresosTotales,
-    huella,
-  };
+  // Con las facturas, la huella es la de los documentos: el aviso de «cambió» la compara con la misma (2026-12-13).
+  const numeros: NumerosDelCierre = numerosAlCerrar(fila, huella, reporte.fuenteDelFacturado.activa);
   const datos = { estado: "CERRADO", cerradoPor: actor, cerradoEn: new Date(), numeros: { ...numeros, huella } };
   await prisma.cierreMes.upsert({ where: { periodo }, create: { periodo, ...datos }, update: datos });
   // «Para ti» (2026-10-04): le llega a quien registra (su trabajo de ese mes quedó cerrado) y a dirección. No lanza.

@@ -20,6 +20,12 @@ import QueMide from "../QueMide";
 const NOMBRE_DE_MONEDA: Record<string, string> = { USD: "Dólares", CRC: "Colones" };
 const OPACIDAD_DEL_PISO = [1, 0.7, 0.5, 0.35, 0.2];
 
+/** La ⓘ de la cobranza por moneda con la fuente en las facturas (2026-12-13): todavía no se separa por moneda. */
+const COBRANZA_CON_FACTURAS = {
+  queMide: "Lo facturado del año, qué parte ya se cobró y cuánto está vencido, todo en la moneda del reporte.",
+  deDondeSale: "Las facturas de Odoo y Mercury y sus pagos, convertidos con la tasa de su día. Todavía no se separa por la moneda de cada factura.",
+};
+
 export default function Firmeza({
   moneda,
   hoyISO,
@@ -29,6 +35,7 @@ export default function Firmeza({
   meses,
   inconsistencias,
   sinTasaDelBccr,
+  conFacturas = false,
   onVerExcel,
   onAbrirLinea,
 }: {
@@ -41,6 +48,8 @@ export default function Firmeza({
   inconsistencias: readonly Inconsistencia[];
   /** Los meses que ya pasaron y todavía usan la tasa cargada a mano (no la del BCCR), y esa tasa si es una sola. */
   sinTasaDelBccr: { meses: string[]; tasa: number | null };
+  /** La fuente de lo facturado son las facturas (2026-12-13): la cobranza sale en la moneda del reporte, sin separar. */
+  conFacturas?: boolean;
   onVerExcel: () => void;
   onAbrirLinea: (codigo: string) => void;
 }) {
@@ -72,8 +81,15 @@ export default function Firmeza({
       <div className="grid items-start gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))]">
         <article data-recorrido="fin.equilibrio.cobranza" className="flex flex-col gap-3 overflow-x-auto rounded-xl border border-line bg-surface p-5">
           <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-fg">
-            La cobranza, en cada moneda <QueMide explicacion={E.cobranzaPorMoneda} titulo="La cobranza, en cada moneda" />
+            La cobranza, en cada moneda{" "}
+            <QueMide explicacion={conFacturas ? COBRANZA_CON_FACTURAS : E.cobranzaPorMoneda} titulo="La cobranza, en cada moneda" />
           </span>
+          {conFacturas && (
+            <p className="text-[13px] leading-[19px] text-fg-secondary">
+              Con las facturas como fuente, la cobranza sale toda en la moneda del reporte: todavía no se separa por la moneda de
+              cada factura. La comparación con el Excel sigue con las cuotas.
+            </p>
+          )}
           <table className="w-full min-w-[320px] border-collapse text-[13px] leading-[19px] tabular-nums">
             <thead>
               <tr className="text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted">

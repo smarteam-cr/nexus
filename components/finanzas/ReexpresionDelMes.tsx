@@ -63,7 +63,7 @@ export default function ReexpresionDelMes({ v }: { v: VistaDeLaReexpresion }) {
           </span>
         </div>
         <p className="text-[13px] leading-[1.45] text-fg-secondary">
-          Cuando lo facturado y lo cobrado salgan de las facturas de Odoo y Mercury, este mes cambia. Los números con que se
+          Con lo facturado y lo cobrado de las facturas de Odoo y Mercury, este mes cambia. Los números con que se
           cerró no se tocan: la reexpresión queda al lado, con quién la confirmó y cuándo.
           {c && !v.alDia && ` La última reexpresión (${c.por}, ${fecha(crDateParts(new Date(c.en)).dateKey)}) decía ${usd(c.despues.facturado)} facturado y ${usd(c.despues.cobrado)} cobrado: el mes cambió desde entonces.`}
         </p>
@@ -74,7 +74,7 @@ export default function ReexpresionDelMes({ v }: { v: VistaDeLaReexpresion }) {
             <tr>
               <th className={`${TH} text-left`}>En dólares</th>
               <th className={TH}>Al cerrar</th>
-              <th className={TH}>Hoy</th>
+              <th className={TH}>Con cuotas</th>
               <th className={TH}>Con facturas</th>
               <th className={TH}>Contra el cierre</th>
             </tr>

@@ -125,9 +125,22 @@ import { ingresosNoVentaDelAnio, pendientesDeClasificar } from "./ingresos-no-ve
 import { facturadoEnOdooSinCuenta, porCobrarEnMercurySinEmparejar } from "@/lib/finanzas/facturado-sin-cuenta";
 import { areaDeQuienVendio } from "@/lib/finanzas/panorama";
 import { CATEGORIAS_SIN_SALARIO } from "@/lib/finanzas/gastos";
-import { cambioDespuesDelCierre, esFaltanteDePlanilla, huellasPorMes, mandaLaTasaConfirmada, type HuellaDelMes, type NumerosDelCierre } from "@/lib/finanzas/cierre";
+import { esFaltanteDePlanilla, huellasPorMes, mandaLaTasaConfirmada, type HuellaDelMes, type NumerosDelCierre } from "@/lib/finanzas/cierre";
 import { cargarTasasDelAnio, tasaFirme } from "@/lib/finanzas/tipo-cambio-server";
-import { leerDecisionAliados, leerDecisionLicencias, type DecisionAliados, type DecisionLicencias } from "@/lib/finanzas/decisiones-server";
+import {
+  leerDecisionAliados,
+  leerDecisionFuente,
+  leerDecisionLicencias,
+  type DecisionAliados,
+  type DecisionFuente,
+  type DecisionLicencias,
+  type FuenteDelFacturado,
+} from "@/lib/finanzas/decisiones-server";
+import { ingresosDeLasFacturas, pagadoSinFechaQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
+import { normalizarNumero } from "@/lib/finanzas/clase-de-factura";
+import { vencimientoDe } from "@/lib/cobranza/odoo/espejo";
+import { cambioDelMesCerrado, huellaConDocumentos } from "@/lib/finanzas/reexpresion";
+import { leerUltimasReexpresiones } from "@/lib/finanzas/reexpresion-del-reporte";
 import { calidadDeMesDeNexus, costoParaEgreso, egresoDesdeNexus, egresosDeNexus } from "@/lib/finanzas/egresos-nexus";
 import { crDateParts } from "@/lib/jobs/time";
 import type { ComparacionConExcel } from "@/lib/finanzas/cobranza-contra-excel";
@@ -2534,6 +2547,21 @@ export interface ReporteAnualDTO extends ReporteEquilibrio {
    */
   cierres: Array<{ periodo: string; cerradoEn: string; cerradoPor: string | null; cambio: boolean | null }>;
   /**
+   * De dónde salen lo facturado y lo cobrado (2026-12-13, plan «Finanzas sin diferencias», paso 8): la decisión firmada y
+   * la que se usó en este reporte (`activa`: la decisión, salvo que el llamador pida la otra para medir).
+   */
+  fuenteDelFacturado: DecisionFuente & {
+    activa: FuenteDelFacturado;
+    /** Con FACTURAS: lo pagado sin un pago con su día (en la moneda del reporte), que no entra en lo cobrado. */
+    pagadoSinFecha: number;
+    /** Con FACTURAS: cuántos montos (netos, saldos y pagos) no se sumaron por falta de tipo de cambio. */
+    sinTasa: number;
+  };
+  /** Las comisiones de aliados confirmadas de cada mes, por moneda: la huella con documentos las suma (la reexpresión también). */
+  comisionesDelMes?: Record<string, Record<string, number>>;
+  /** Con la fuente en FACTURAS, lo facturado y lo cobrado de cada mes con las cuotas (para el antes y después). */
+  conCuotas?: Array<{ facturado: number; cobrado: number }>;
+  /**
    * Los meses marcados con ajustes contables pendientes (2026-11-13, lib/sociedades/ajustes-contables.ts), abiertos o
    * cerrados, con su nota: su resultado no se lee como pérdida real.
    */
@@ -2762,6 +2790,8 @@ export async function loadReporteAnual(
     divisorAguinaldo?: number;
     /** Default `PARTNERSHIP_CUBRE_EL_PISO`. Existe para poder medir el otro criterio. */
     partnershipCubreElPiso?: boolean;
+    /** Default: la decisión de dirección (`fuente-del-facturado`). Existe para medir con la otra. */
+    fuente?: FuenteDelFacturado;
   },
 ): Promise<ReporteAnualDTO> {
   const periodos = Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, "0")}`);
@@ -2783,6 +2813,8 @@ export async function loadReporteAnual(
     licenciasAMano,
     decisionLicencias,
     loVendido,
+    decisionFuente,
+    reexpresiones,
   ] = await Promise.all([
     cargarEgresosDelAnio(anio, hoyISO, divisor),
     prisma.cobro.findMany({
@@ -2809,6 +2841,8 @@ export async function loadReporteAnual(
         fechaCobro: true,
         contraEntrega: true,
         entregadoEn: true,
+        // Con la fuente en FACTURAS, una cuota programada cuyo número ya está en Odoo o Mercury cuenta por su factura.
+        numeroFactura: true,
         servicio: { select: { tipoServicio: true } },
         cuenta: { select: { creditoDias: true } },
         // Solo para poner cada cobro por cobrar al lado de su factura del Excel de Alex.
@@ -2857,7 +2891,15 @@ export async function loadReporteAnual(
     // Lo vendido según las propuestas ganadas (2026-10-18, lib/finanzas/lo-vendido.ts). Sin filtro de año: un contrato
     // ganado el año pasado puede seguir rigiendo en éste.
     cargarLoVendido(),
+    // De dónde salen lo facturado y lo cobrado (2026-12-13, plan «Finanzas sin diferencias», paso 8): sin decidir, las cuotas.
+    leerDecisionFuente(),
+    // La última reexpresión de cada mes: desde ella, «cambió después del cierre» se mide contra ella (plan, punto 8.5).
+    leerUltimasReexpresiones(periodos),
   ]);
+  /* Las facturas valen desde 2026: los pagos se copian desde octubre de 2025, y un año anterior saldría casi sin cobrado
+     (lo pagado antes no tiene su día). Un año anterior sigue con las cuotas aunque la decisión diga FACTURAS. */
+  const fuente: FuenteDelFacturado =
+    opciones?.fuente ?? (decisionFuente.fuente === "FACTURAS" && anio >= PRIMER_ANIO_CON_FACTURAS ? "FACTURAS" : "CUOTAS");
   /* Las propuestas ganadas con el dato completo reemplazan a la carga a mano en los meses que cubren; lo demás sigue con
      la carga a mano. No cambia qué cuenta como ingreso: aplica la misma regla (`modoLicencias`). */
   const licencias = combinarLicencias(licenciasAMano, contratosDeLasPropuestas(loVendido));
@@ -2865,6 +2907,9 @@ export async function loadReporteAnual(
 
   // ── Ingresos ────────────────────────────────────────────────────────────────
   const ingresos: IngresoDeMes[] = [];
+  /** Las filas de cuotas programadas con número de factura, con ese número (normalizado): con FACTURAS, si el número está
+   *  en Odoo o Mercury, la cuota ya cuenta por su factura y no va a lo por facturar. */
+  const numeroDeLaProgramada = new Map<IngresoDeMes, string>();
   /** Lo facturado del año y sin cobrar, cobro por cobro: lo que se compara con el Excel de Alex. */
   const porCobrarDelAnio: PorCobrarParaExcel[] = [];
   let cobradosSinFecha = 0;
@@ -2905,7 +2950,7 @@ export async function loadReporteAnual(
         fechaEmision: isoDay(c.fechaEmision)!,
       });
     }
-    ingresos.push({
+    const fila: IngresoDeMes = {
       periodo: t.periodo,
       tipo: t.tipo,
       /* Con SOLO_SERVICIO, de un contrato con licencias cuenta solo su parte de servicio; con INGRESO_Y_COSTO, todo (y el
@@ -2919,7 +2964,9 @@ export async function loadReporteAnual(
       enPlazo: t.enPlazo,
       // Con la tasa del día en que entró la plata o en que se facturó. Lo programado no tiene día: va con la del mes.
       fechaISO: t.tipo === "COBRADO" ? (isoDay(c.fechaCobro) ?? undefined) : t.tipo === "POR_COBRAR" ? (isoDay(c.fechaEmision) ?? undefined) : undefined,
-    });
+    };
+    ingresos.push(fila);
+    if (t.tipo === "PROGRAMADO" && normalizarNumero(c.numeroFactura)) numeroDeLaProgramada.set(fila, normalizarNumero(c.numeroFactura));
   }
 
   for (const c of filasComision) {
@@ -2950,13 +2997,58 @@ export async function loadReporteAnual(
 
   const tasas: TasaDeMes[] = tasasDelAnio.tasas;
 
+  // ── Con la fuente en FACTURAS ───────────────────────────────────────────────
+  // Los documentos del año hacen falta para contar con las facturas, y para la huella de un mes que se cerró con las
+  // facturas. Con las cuotas la reexpresión no manda (`cambioDelMesCerrado`): no hacen falta por ella.
+  const cierresConFacturas = filasCierre.some((c) => (c.numeros as unknown as NumerosDelCierre | null)?.fuente === "FACTURAS");
+  const monedaPresentacion = opciones?.monedaPresentacion ?? "USD";
+  // Import dinámico a propósito: documentos-server lleva `server-only` (y su cadena también), y este archivo lo cargan las
+  // pruebas unitarias y scripts sin el shim. Solo se carga cuando hace falta.
+  const documentos =
+    fuente === "FACTURAS" || cierresConFacturas
+      ? await (await import("@/lib/finanzas/documentos-server")).cargarDocumentosDelAnio(anio, hoyISO, monedaPresentacion)
+      : null;
+  /* Con las facturas, lo facturado, lo cobrado y lo por cobrar del año salen de los documentos: de las cuotas quedan lo
+     programado (por facturar) y lo por cobrar de años anteriores. Una cuota programada cuyo número de factura ya está en
+     Odoo o Mercury sale: su factura ya cuenta (si no, estaría dos veces). Las comisiones y lo que no es venta no cambian. */
+  const conLicencias = modoLicencias === "INGRESO_Y_COSTO";
+  const numerosDeDocumentos = new Set(documentos?.documentos.map((d) => normalizarNumero(d.numero)) ?? []);
+  const ingresosConFacturas =
+    fuente === "FACTURAS" && documentos
+      ? [
+          ...ingresos.filter((i) => {
+            if (i.tipo === "COBRADO" || (i.tipo === "POR_COBRAR" && periodos.includes(i.periodo))) return false;
+            const numero = numeroDeLaProgramada.get(i);
+            return !(numero && numerosDeDocumentos.has(numero));
+          }),
+          ...ingresosDeLasFacturas({
+            documentos,
+            conLicencias,
+            vencimientos: await vencimientosDeLosDocumentos(documentos.documentos.filter((d) => d.porCobrar > 0)),
+            hoyISO,
+          }),
+        ]
+      : null;
+
   // La huella de cada mes para el cierre (2026-10-06): las facturas por fecha de EMISIÓN, cobradas o no, para que cobrar
   // no la mueva. Las mismas filas que el reporte: los cobros traen todo lo emitido en el año.
-  const huellas = huellasPorMes({
+  const huellasDeCuotas = huellasPorMes({
     egresos,
     facturas: filasCobro.map((c) => ({ fechaEmisionISO: isoDay(c.fechaEmision), monto: num(c.monto)!, moneda: c.moneda })),
     comisiones: filasComision.map((c) => ({ fechaISO: isoDay(c.fecha)!, monto: num(c.monto)!, moneda: c.moneda, esProyeccion: c.montoEsProyeccion })),
   });
+  /* Las comisiones confirmadas de cada mes, por moneda: entran en la huella con documentos (la del reporte y la de la
+     reexpresión) como en la de las cuotas, para que confirmar una comisión de un mes cerrado lo marque como cambiado. */
+  const comisionesDelMes: Record<string, Record<string, number>> = {};
+  for (const c of filasComision) {
+    if (c.montoEsProyeccion) continue;
+    const delMes = (comisionesDelMes[isoDay(c.fecha)!.slice(0, 7)] ??= {});
+    delMes[c.moneda] = Math.round(((delMes[c.moneda] ?? 0) + num(c.monto)!) * 100) / 100;
+  }
+  /** Con las facturas, la de cada mes es la de sus documentos (la que guarda la reexpresión), con los mismos gastos. */
+  const huellaDeDocumentos = (p: string): HuellaDelMes | undefined =>
+    documentos ? huellaConDocumentos(p, documentos.documentos, huellasDeCuotas.get(p)?.gastos ?? {}, comisionesDelMes[p] ?? {}) : undefined;
+  const huellas = fuente === "FACTURAS" ? new Map(periodos.map((p) => [p, huellaDeDocumentos(p)!])) : huellasDeCuotas;
 
   const mesesPlanillaIncompleta = periodos.filter((p) => {
     const quincenas = new Set([...planillaAcc.values()].filter((x) => x.periodo === p).map((x) => x.quincena));
@@ -2980,10 +3072,10 @@ export async function loadReporteAnual(
     }
   }
 
-  const reporte = calcularEquilibrio(egresos, ingresos, {
+  const opcionesDelMotor: Parameters<typeof calcularEquilibrio>[2] = {
     anio,
     hoyISO,
-    monedaPresentacion: opciones?.monedaPresentacion ?? "USD",
+    monedaPresentacion,
     ventana: opciones?.ventana ?? "SOLO_MEDIDOS",
     tasas,
     tasasDiarias: tasasDelAnio.tasasDiarias,
@@ -3005,7 +3097,12 @@ export async function loadReporteAnual(
         moneda: (v.montoConvertidoHubspot !== null ? "USD" : (v.moneda as MonedaEq)) as MonedaEq,
         origen: areaDeQuienVendio(v.vendedor?.roleEnum),
       })),
-  });
+  };
+  const reporte = calcularEquilibrio(egresos, ingresosConFacturas ?? ingresos, opcionesDelMotor);
+  /* Con las facturas, lo de las cuotas se sigue calculando: el antes y después y la reexpresión comparan contra eso. */
+  const conCuotas = ingresosConFacturas
+    ? calcularEquilibrio(egresos, ingresos, opcionesDelMotor).meses.map((m) => ({ facturado: m.facturado, cobrado: m.cobrado }))
+    : undefined;
 
   // ── La lista para sentarse con el CFO ───────────────────────────────────────
   // Se arma acá y no en el motor puro porque mira cosas que el reporte no toca: ventas,
@@ -3021,7 +3118,7 @@ export async function loadReporteAnual(
   });
 
   const [estadoParaAuditar, cobranzaContraExcel] = await Promise.all([
-    armarEstadoParaAuditar(anio, hoyISO, reporte, cobradosSinFecha, cobradosTotales, divisor),
+    armarEstadoParaAuditar(anio, hoyISO, reporte, cobradosSinFecha, cobradosTotales, divisor, fuente === "FACTURAS"),
     cargarEnLaCalleContraExcel(porCobrarDelAnio, hoyISO),
   ]);
   const inconsistencias = detectarInconsistencias(estadoParaAuditar);
@@ -3041,6 +3138,15 @@ export async function loadReporteAnual(
       return !!t?.bccr && !mandaLaTasaConfirmada(t.bccr, t.manual?.registradoPor);
     }),
     decisionAliados,
+    fuenteDelFacturado: {
+      ...decisionFuente,
+      activa: fuente,
+      // Lo que con las facturas no entra en lo cobrado ni en lo sumado: se dice, no se esconde.
+      pagadoSinFecha: fuente === "FACTURAS" && documentos ? pagadoSinFechaQueCuenta(documentos, conLicencias) : 0,
+      sinTasa: fuente === "FACTURAS" && documentos ? documentos.sinTasa : 0,
+    },
+    comisionesDelMes,
+    conCuotas,
     licencias: {
       modo: modoLicencias,
       decision: decisionLicencias,
@@ -3055,8 +3161,17 @@ export async function loadReporteAnual(
         cerradoEn: c.cerradoEn ? crDateParts(c.cerradoEn).dateKey : "",
         // El email de quien lo cerró: con eso el gasto del mes se lee «real, confirmado por …» (lib/finanzas/panorama.ts).
         cerradoPor: c.cerradoPor,
-        // En moneda original: se sabe en cualquier moneda del reporte.
-        cambio: guardados ? cambioDespuesDelCierre(guardados, huellas.get(c.periodo)) : null,
+        // En moneda original: se sabe en cualquier moneda del reporte. Contra la última reexpresión si es posterior al
+        // cierre y se mira con las facturas; si no, contra el cierre, con la huella de la fuente con la que se cerró
+        // (`cambioDelMesCerrado`).
+        cambio: cambioDelMesCerrado({
+          guardados,
+          cerradoEn: c.cerradoEn,
+          fuente,
+          reexpresion: reexpresiones.get(c.periodo) ?? null,
+          huellaDeCuotas: huellasDeCuotas.get(c.periodo),
+          huellaDeDocumentos: huellaDeDocumentos(c.periodo),
+        }),
       };
     }),
     huellas: Object.fromEntries(periodos.map((p) => [p, huellas.get(p) ?? { gastos: {}, facturas: {} }])),
@@ -3064,6 +3179,22 @@ export async function loadReporteAnual(
     recurrenciaProyectada: await cargarRecurrenciaProyectada(periodos, hoyISO, tasas, reporte.monedaPresentacion, modoLicencias === "SOLO_SERVICIO" ? licencias : null),
     paseASmartAgro: await cargarPaseASmartAgro(periodos, tasas, reporte.monedaPresentacion),
   };
+}
+
+/**
+ * Cuándo vence cada documento con saldo, por id, con la regla de Cobranza (`vencimientoDe`): la fecha de la factura más
+ * los días de crédito de su cuenta (15 sin cuenta o sin dato). NO la fecha de vencimiento de Odoo: casi siempre es el día
+ * de la factura, y la copia de Odoo la descarta por eso (lib/cobranza/odoo/espejo.ts).
+ */
+async function vencimientosDeLosDocumentos(
+  docs: ReadonlyArray<{ id: string; fechaISO: string; cuentaId: string | null }>,
+): Promise<Map<string, string>> {
+  const cuentaIds = [...new Set(docs.flatMap((d) => (d.cuentaId ? [d.cuentaId] : [])))];
+  const cuentas = cuentaIds.length
+    ? await prisma.cuentaFinanciera.findMany({ where: { id: { in: cuentaIds } }, select: { id: true, creditoDias: true } })
+    : [];
+  const credito = new Map(cuentas.map((c) => [c.id, c.creditoDias]));
+  return new Map(docs.map((d) => [d.id, vencimientoDe(d.fechaISO, d.cuentaId ? credito.get(d.cuentaId) : null)]));
 }
 
 /**
@@ -3181,6 +3312,11 @@ async function armarEstadoParaAuditar(
   cobradosSinFecha: number,
   cobradosTotales: number,
   divisorAguinaldo: number,
+  /**
+   * La fuente de lo facturado son las facturas (2026-12-13): lo facturado en Odoo a clientes sin cuenta y lo de Mercury
+   * sin emparejar ya están en los números, y lo cobrado sale de los pagos con su día. Esas tres líneas no salen.
+   */
+  conFacturas = false,
 ): Promise<EstadoParaAuditar> {
   const desde = dayUTC(`${anio}-01-01`);
   const hasta = dayUTC(`${anio}-12-31`);
@@ -3450,15 +3586,17 @@ async function armarEstadoParaAuditar(
   // de Nexus, así que esas facturas no entran a «Facturado»: acá se miden para que la lista lo diga con su monto.
   // Cada factura con la tasa de SU mes. ⚠ No puede tumbar el reporte: si la copia de Odoo no se puede leer, la
   // línea no sale y queda dicho en el log.
-  const facturasSinCuenta = await prisma.facturaOdoo
-    .findMany({
-      where: { estadoEspejo: "VIGENTE", cuentaId: null, moveType: "out_invoice", invoiceDate: { gte: desde, lt: inicioDelOtroAnio } },
-      select: { odooPartnerId: true, odooPartnerNombre: true, invoiceDate: true, montoNeto: true, moneda: true, moveType: true, state: true, paymentState: true },
-    })
-    .catch((e: unknown) => {
-      console.error("[equilibrio] no se pudo leer la copia de Odoo para medir lo facturado sin cuenta:", e);
-      return null;
-    });
+  const facturasSinCuenta = conFacturas
+    ? null
+    : await prisma.facturaOdoo
+        .findMany({
+          where: { estadoEspejo: "VIGENTE", cuentaId: null, moveType: "out_invoice", invoiceDate: { gte: desde, lt: inicioDelOtroAnio } },
+          select: { odooPartnerId: true, odooPartnerNombre: true, invoiceDate: true, montoNeto: true, moneda: true, moveType: true, state: true, paymentState: true },
+        })
+        .catch((e: unknown) => {
+          console.error("[equilibrio] no se pudo leer la copia de Odoo para medir lo facturado sin cuenta:", e);
+          return null;
+        });
   const facturadoSinCuenta = facturasSinCuenta
     ? facturadoEnOdooSinCuenta(
         facturasSinCuenta.map((f) => ({ ...f, invoiceDate: isoDay(f.invoiceDate)!, montoNeto: num(f.montoNeto)! })),
@@ -3472,33 +3610,35 @@ async function armarEstadoParaAuditar(
 
   // ⭐ Lo que Mercury tiene sin pagar de clientes sin emparejar (rediseño de Finanzas, 2026-10-03). Misma regla de no
   // tumbar el reporte: si la copia de Mercury no se puede leer, la línea no sale.
-  const mercurySinEmparejar = await Promise.all([
-    prisma.facturaMercury.findMany({
-      where: { estadoEspejo: "VIGENTE", invoiceDate: { gte: desde, lt: inicioDelOtroAnio }, estado: { notIn: ["Paid", "Cancelled"] } },
-      select: { mercuryCustomerId: true, clienteNombre: true, invoiceDate: true, monto: true, moneda: true, estado: true },
-    }),
-    prisma.clienteMercury.findMany({
-      where: { OR: [{ cuentaId: { not: null } }, { ignorado: true }] },
-      select: { mercuryCustomerId: true },
-    }),
-  ])
-    .then(([facturas, resueltos]) => {
-      const fuera = new Set(resueltos.map((c) => c.mercuryCustomerId));
-      return porCobrarEnMercurySinEmparejar(
-        facturas
-          .filter((f) => !fuera.has(f.mercuryCustomerId))
-          .map((f) => ({ ...f, invoiceDate: isoDay(f.invoiceDate)!, monto: num(f.monto)! })),
-        anio,
-        (monto, moneda, periodo) =>
-          moneda === "CRC" || moneda === "USD"
-            ? (convertir(monto, moneda, reporte.monedaPresentacion, tasaDeMes.get(periodo) ?? null)?.monto ?? null)
-            : null,
-      );
-    })
-    .catch((e: unknown) => {
-      console.error("[equilibrio] no se pudo leer la copia de Mercury para medir lo que está sin emparejar:", e);
-      return undefined;
-    });
+  const mercurySinEmparejar = conFacturas
+    ? undefined
+    : await Promise.all([
+        prisma.facturaMercury.findMany({
+          where: { estadoEspejo: "VIGENTE", invoiceDate: { gte: desde, lt: inicioDelOtroAnio }, estado: { notIn: ["Paid", "Cancelled"] } },
+          select: { mercuryCustomerId: true, clienteNombre: true, invoiceDate: true, monto: true, moneda: true, estado: true },
+        }),
+        prisma.clienteMercury.findMany({
+          where: { OR: [{ cuentaId: { not: null } }, { ignorado: true }] },
+          select: { mercuryCustomerId: true },
+        }),
+      ])
+        .then(([facturas, resueltos]) => {
+          const fuera = new Set(resueltos.map((c) => c.mercuryCustomerId));
+          return porCobrarEnMercurySinEmparejar(
+            facturas
+              .filter((f) => !fuera.has(f.mercuryCustomerId))
+              .map((f) => ({ ...f, invoiceDate: isoDay(f.invoiceDate)!, monto: num(f.monto)! })),
+            anio,
+            (monto, moneda, periodo) =>
+              moneda === "CRC" || moneda === "USD"
+                ? (convertir(monto, moneda, reporte.monedaPresentacion, tasaDeMes.get(periodo) ?? null)?.monto ?? null)
+                : null,
+          );
+        })
+        .catch((e: unknown) => {
+          console.error("[equilibrio] no se pudo leer la copia de Mercury para medir lo que está sin emparejar:", e);
+          return undefined;
+        });
 
   // Servicios sin cuotas por delante (etapa 14). El monto va en la moneda del reporte con la tasa del
   // mes en curso; sin tasa no se inventa una: el ítem sale sin monto y no suma. En un recurrente es
@@ -3608,7 +3748,7 @@ async function armarEstadoParaAuditar(
       })),
     },
     facturaDeGrupo: respaldo.deGrupo,
-    cobradosSinFecha: { cuantas: cobradosSinFecha, total: cobradosTotales },
+    cobradosSinFecha: { cuantas: conFacturas ? 0 : cobradosSinFecha, total: cobradosTotales },
     periodosSinTasa: [
       ...new Set([...reporte.fx.periodosSinTasa, ...porCliente.noConvertidos.map((n) => n.periodo)]),
     ].sort(),

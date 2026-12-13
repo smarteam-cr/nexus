@@ -54,16 +54,19 @@ function DetalleDelMes({ m }: { m: MesAntesYDespues }) {
   );
 }
 
-export default function AntesYDespues({ datos }: { datos: Datos }) {
+export default function AntesYDespues({ datos, conFacturas = false }: { datos: Datos; conFacturas?: boolean }) {
   const t = datos.total;
   return (
     <section aria-label="Antes y después" className="rounded-xl border border-line bg-surface">
       <div className="space-y-1 px-4 pb-3 pt-3.5">
         <h2 className="text-sm font-semibold text-fg">Antes y después: lo facturado y lo cobrado con facturas</h2>
         <p className="text-[13px] leading-[1.45] text-fg-secondary">
-          Hoy, lo facturado y lo cobrado salen de las cuotas. Con el cambio de fuente van a salir de las facturas de Odoo y
-          Mercury y de sus pagos. Las cinco piezas explican la diferencia de cada mes y suman exacto. Es solo para revisar:
-          ningún número de esta página cambia hasta que se encienda la fuente nueva. En dólares,{" "}
+          {conFacturas
+            ? "Lo facturado y lo cobrado de arriba ya salen de las facturas de Odoo y Mercury y de sus pagos. La columna «Con cuotas» es lo que dirían las cuotas. "
+            : "Hoy, lo facturado y lo cobrado salen de las cuotas. Con el cambio de fuente van a salir de las facturas de Odoo y Mercury y de sus pagos. "}
+          Las cinco piezas explican la diferencia de cada mes y suman exacto.
+          {conFacturas ? " " : " Es solo para revisar: ningún número de esta página cambia hasta que se encienda la fuente nueva. "}
+          En dólares,{" "}
           {datos.conLicencias ? "con las licencias enteras" : "solo la parte de servicio (sin licencias)"}.
         </p>
       </div>
@@ -72,7 +75,7 @@ export default function AntesYDespues({ datos }: { datos: Datos }) {
           <thead className="border-b border-line bg-surface-muted">
             <tr>
               <th className={`${TH} text-left`}>Lo facturado</th>
-              <th className={TH}>Hoy</th>
+              <th className={TH}>{conFacturas ? "Con cuotas" : "Hoy"}</th>
               <th className={TH}>Con facturas</th>
               <th className={TH}>Diferencia</th>
               {PIEZAS.map((p) => (
@@ -120,7 +123,7 @@ export default function AntesYDespues({ datos }: { datos: Datos }) {
           <thead className="border-b border-line bg-surface-muted">
             <tr>
               <th className={`${TH} text-left`}>Lo cobrado</th>
-              <th className={TH}>Hoy</th>
+              <th className={TH}>{conFacturas ? "Con cuotas" : "Hoy"}</th>
               <th className={TH}>Con el día de cada pago</th>
               <th className={TH}>Pagado sin fecha</th>
               <th className={TH}>Diferencia</th>

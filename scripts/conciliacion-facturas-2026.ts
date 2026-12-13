@@ -186,7 +186,8 @@ async function main() {
     const r = convertir(monto, moneda === "CRC" ? "CRC" : "USD", "USD", tasaDe(periodo));
     return r ? r.monto : null;
   };
-  const reporte = await loadReporteAnual(Number(ANIO), hoy, { monedaPresentacion: "USD" });
+  // Con las cuotas siempre: lo que se suma abajo es lo que cambiaría al crear o completar cuotas (2026-12-13, la fuente).
+  const reporte = await loadReporteAnual(Number(ANIO), hoy, { monedaPresentacion: "USD", fuente: "CUOTAS" });
   const seguro = loSeguro(clasificadas);
   const delta = { a: new Map<string, number>(), b: new Map<string, number>(), c: new Map<string, number>() };
   const sinTasa: string[] = [];

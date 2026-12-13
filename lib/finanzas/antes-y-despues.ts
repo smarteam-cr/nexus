@@ -95,10 +95,20 @@ export function montoConFacturas(d: Pick<DocumentoDelAnio, "facturado">, conLice
  * que es solo servicio.
  */
 export function parteQueCuenta(d: Pick<DocumentoDelAnio, "facturado">, conLicencias: boolean): number {
+  const p = partesDeLaFactura(d);
+  return p.servicio + (conLicencias ? p.licencias : 0);
+}
+
+/**
+ * Qué parte de una factura es servicio y qué parte licencia, según cómo se repartió su facturado. La regla única: la usan
+ * esta tabla y el reporte con la fuente en FACTURAS (lib/finanzas/fuente-del-facturado.ts) para repartir un saldo o lo
+ * pagado sin fecha.
+ */
+export function partesDeLaFactura(d: Pick<DocumentoDelAnio, "facturado">): { servicio: number; licencias: number } {
   const f = d.facturado;
-  if (!f) return 0;
+  if (!f) return { servicio: 0, licencias: 0 };
   const todo = f.servicio + f.licencias + f.comisiones + f.noEsVenta;
-  return todo === 0 ? 0 : (f.servicio + (conLicencias ? f.licencias : 0)) / todo;
+  return todo === 0 ? { servicio: 0, licencias: 0 } : { servicio: f.servicio / todo, licencias: f.licencias / todo };
 }
 
 const nombreDeFactura = (d: Pick<DocumentoDelAnio, "numero" | "cliente" | "esNota">) => `${d.esNota ? "Nota de crédito " : ""}${d.numero} · ${d.cliente}`;
