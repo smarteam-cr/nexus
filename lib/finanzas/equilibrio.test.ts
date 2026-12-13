@@ -565,9 +565,11 @@ describe("I · calcularEquilibrio — composición e invariantes", () => {
   });
 
   it("I5 el partnership CONFIRMADO suma a los ingresos aunque todavía no se haya cobrado", () => {
+    // Con la bandera en true (los aliados cubren el piso): lo que mide es que lo CONFIRMADO cuente, no el criterio.
     const r = calcularEquilibrio([], [ing("2026-11", "COMISION_PARTNER", 53_849.25, { tipoServicio: null, cobrada: false })], {
       anio: 2026,
       hoyISO: HOY,
+      partnershipCubreElPiso: true,
     });
     const m = r.meses[10]!;
     expect(m.partnership).toBe(53_849.25);
@@ -883,7 +885,8 @@ describe("N · una comisión estimada no es una comisión cobrada", () => {
         comision("2026-05", 45_921.72, { cobrada: true }),
         comision("2026-08", 51_000, { cobrada: false, esProyeccion: true }),
       ],
-      { anio: 2026, hoyISO: "2026-09-13" },
+      // Con la bandera en true: lo que mide es que la ESTIMADA no cuente con ningún criterio (O prueba los dos).
+      { anio: 2026, hoyISO: "2026-09-13", partnershipCubreElPiso: true },
     );
     const ago = r.meses[7]!;
     expect(ago.partnership).toBe(0);

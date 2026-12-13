@@ -271,18 +271,27 @@ export interface TasasDelAnio {
  */
 export async function cargarTasasDelAnio(anio: number, hoyISO: string): Promise<TasasDelAnio> {
   const periodos = Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, "0")}`);
-  const [dias, filasMes] = await Promise.all([
+  const desde = sumarDias(`${anio}-01-01`, -DIAS_HACIA_ATRAS);
+  const sinLaTablaDiaria = (e: unknown) => {
+    if (!esquemaDesactualizado(e)) throw e;
+    console.warn("[tipo-de-cambio] no se pudo leer el tipo de cambio diario (¿falta el SQL de 2026-10-05?): se usa el de cada mes");
+    return null;
+  };
+  const [dias, anterior, filasMes] = await Promise.all([
     prisma.tipoCambioDia
       .findMany({
-        where: { fecha: { gte: sumarDias(`${anio}-01-01`, -DIAS_HACIA_ATRAS), lte: `${anio}-12-31` } },
+        where: { fecha: { gte: desde, lte: `${anio}-12-31` } },
         select: { fecha: true, venta: true },
         orderBy: { fecha: "asc" },
       })
-      .catch((e: unknown) => {
-        if (!esquemaDesactualizado(e)) throw e;
-        console.warn("[tipo-de-cambio] no se pudo leer el tipo de cambio diario (¿falta el SQL de 2026-10-05?): se usa el de cada mes");
-        return [];
-      }),
+      .catch((e: unknown) => sinLaTablaDiaria(e) ?? []),
+    /* La última tasa conocida ANTES del año (2026-12-13, plan «Finanzas sin diferencias», regla 2). Un año que todavía
+       no empezó no tiene ningún día propio, y sus meses por venir llevan la última tasa conocida: sin esta lectura, el
+       piso de 2027 salía en US$21.632 porque los 5 costos en colones quedaban sin tasa. Solo cuenta para los meses por
+       venir: el promedio de un mes usa los días de ese mes. */
+    prisma.tipoCambioDia
+      .findFirst({ where: { fecha: { lt: desde, lte: hoyISO } }, select: { fecha: true, venta: true }, orderBy: { fecha: "desc" } })
+      .catch(sinLaTablaDiaria),
     prisma.tipoCambioMes.findMany({
       where: { periodo: { in: periodos } },
       select: { periodo: true, crcPorUsd: true, fuente: true, registradoPor: true, registradoEn: true },
@@ -290,7 +299,8 @@ export async function cargarTasasDelAnio(anio: number, hoyISO: string): Promise<
     }),
   ]);
   const diarias = dias.map((d) => ({ fecha: d.fecha, venta: Number(d.venta) }));
-  const derivadas = tasasDeMesDesdeDias(diarias, periodos, hoyISO);
+  const paraDerivar = anterior ? [{ fecha: anterior.fecha, venta: Number(anterior.venta) }, ...diarias] : diarias;
+  const derivadas = tasasDeMesDesdeDias(paraDerivar, periodos, hoyISO);
   const manualDe = new Map(filasMes.map((f) => [f.periodo, f]));
 
   const porMes = new Map<string, TasaDelMesParaReporte>();

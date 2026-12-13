@@ -71,6 +71,7 @@ import LicenciasRevendidas, { DecidirLicencias } from "./LicenciasRevendidas";
 import { DecidirAliados, DetalleDeLinea, DetalleDelMes, SimularLoQueQueda } from "./PanelesDelEquilibrio";
 import { Drawer } from "@/components/ui";
 import { reporteConRecurrenciaProyectada } from "@/lib/finanzas/recurrencia-proyectada";
+import type { SaldosDeBancos } from "@/lib/finanzas/caja/saldos-de-bancos";
 
 /** Un mes de la línea seguida, con lo que se lee de él en su propio reporte anual. */
 interface MesDeLaLinea {
@@ -95,6 +96,7 @@ export default function PuntoDeEquilibrio({
   etiquetasDeServicio,
   nombres,
   pagosAHubspot,
+  saldosDeBancos = null,
   esDireccion = false,
 }: {
   initialReporte: ReporteAnualDTO;
@@ -107,6 +109,8 @@ export default function PuntoDeEquilibrio({
   nombres: Record<string, string>;
   /** Los pagos grandes de Mercury a HubSpot del año: la evidencia de las licencias revendidas (lib/finanzas/licencias-server.ts). */
   pagosAHubspot?: { total: number; pagos: number };
+  /** Lo que hay hoy en los bancos (Caja y pagos), para «Lo que hay en caja» del año en curso. null = no se pudo leer. */
+  saldosDeBancos?: SaldosDeBancos | null;
   /**
    * Dirección (Super Admin): actualiza las fuentes, decide aliados y licencias y edita los contratos. Quien entra con
    * «Caja y pagos» solo lee: esos botones no se muestran (sus rutas son de Super Admin).
@@ -386,6 +390,7 @@ export default function PuntoDeEquilibrio({
             preliminar={lectura.preliminar}
             viene={lectura.viene}
             aliados={aliados}
+            saldosDeBancos={r.anio === Number(hoyISO.slice(0, 4)) ? saldosDeBancos : undefined}
             onSimular={() => setSimulando(true)}
             onDecidirAliados={esDireccion ? () => setDecidiendo(true) : undefined}
           />

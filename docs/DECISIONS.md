@@ -2953,14 +2953,27 @@ fabricarla.
   rotulado como proyección. **Tampoco entra un mes ocurrido con el gasto incompleto**
   (2026-09-14, `margenDeMesesCompletos`): enero a marzo sin costos fijos, agosto sin la 2ª
   quincena y septiembre sin planilla inflaban el margen entre ≈US$17.500 y ≈US$36.000. Los
-  meses que quedan fuera se nombran en el tile, y la caja usa esos mismos meses.
+  meses que quedan fuera se nombran en el tile. (La caja usaba esos mismos meses hasta el 2026-12-13: ver
+  «La caja de la tarjeta son los saldos de los bancos», abajo.)
 - **Lo facturado en años anteriores y sin cobrar sigue en la calle** (`porCobrarDeAniosAnteriores`,
   2026-09-14): por moneda, sin convertir y sin sumar al año. Sin eso, el 1 de enero una factura de
   diciembre sin pagar desaparecía de «Cuentas por cobrar».
 - **La caja se mide contra egreso de caja, no contra el egreso entero** (`egresosDeCajaTotal`).
   Sin eso, el «margen en caja» descontaba la reserva de aguinaldo —un devengo, nadie apartó
   esa plata— y los egresos de meses que no ocurrieron: medía los ingresos con criterio de
-  caja y los egresos con criterio de devengo.
+  caja y los egresos con criterio de devengo. `cajaAlDia` y `egresosDeCajaTotal` siguen en el
+  reporte, pero la tarjeta ya no muestra su resta (la entrada siguiente).
+- **La caja de la tarjeta son los saldos de los bancos** (2026-12-13, plan «Finanzas sin diferencias»,
+  aprobado por Elías como paso intermedio). La resta de lo que entró menos lo que salió daba US$319.334 y
+  los bancos, US$147.082: faltan movimientos (el BCR no es un diario de Odoo, las entradas propias en
+  Mercury, los pagos a HubSpot). «Lo que hay en caja» suma el último saldo de cada cuenta activa de Caja y
+  pagos, con la misma suma y la misma tasa que «En el banco» (`sumarSaldos` y `enDolares`,
+  lib/finanzas/caja/proyeccion.ts; una prueba compara las dos), y se ve aunque no haya margen. Una cuenta
+  sin saldo se nombra y nunca suma cero; sin tipo de cambio no hay total en dólares; un total con una
+  cuenta sin saldo, sin tasa o con saldos viejos se marca «parcial». No restaurar la resta: la caja
+  completa, con los movimientos que explican cada saldo, es la sección que firman Alex y Marco (fase 1 del
+  plan, pasos 3, 5 y 6) cuando Alex conteste sus preguntas 10, 11, 12 y 15. Lo que no es venta (Insider)
+  queda en el reporte y deja de verse en la tarjeta.
 - **El total de inconsistencias cuenta cada peso UNA vez** (`yaContadoEn`). Las líneas que
   miran la misma plata desde otro ángulo conservan su monto —sirve para dimensionarlas— y
   quedan fuera del total, marcadas «ya contado arriba» en pantalla. Sin esa marca, sumar la
@@ -3018,11 +3031,14 @@ fabricarla.
   «US$51.000 exactos, dos veces» pesaban igual que lo que entró al banco. Una comisión nueva
   POR_COBRAR nace estimada (`montoEsProyeccionPara`), salvo que quien la anota diga que el monto es el real de la
   factura del aliado (2026-10-21, ver «Comisiones de aliado: estimado, real de la factura y cero»).
-- **`PARTNERSHIP_CUBRE_EL_PISO = true`** hasta que Marco y Claudia contesten si el punto de
-  equilibrio se cubre también con lo que pagan los aliados. `true` es lo que el reporte hizo
-  siempre sin que nadie lo firmara. Vive en `lib/finanzas/equilibrio.ts`, los tests corren con
-  los dos valores y un centinela compara esta línea con el código: cambiar la decisión exige
-  cambiar las dos. La caja no depende de la bandera: una comisión cobrada entró igual.
+- **`PARTNERSHIP_CUBRE_EL_PISO = false`** desde el 2026-12-13: el punto de equilibrio NO se cubre
+  con lo que pagan los aliados. Lo decidieron Marco y Alex, y Alex lo firmó en la página el
+  2026-10-16 (`aliados-cubren-piso` = NO); hasta el 2026-12-13 este valor por defecto seguía en
+  `true`, lo que el reporte hizo siempre sin que nadie lo firmara, y una base sin la decisión (la
+  local, la de pruebas) mostraba otro número que producción (plan «Finanzas sin diferencias», regla 1).
+  Vive en `lib/finanzas/equilibrio.ts`, los tests corren con los dos valores y un centinela compara
+  esta línea con el código: cambiar la decisión exige cambiar las dos. La caja no depende de la
+  bandera: una comisión cobrada entró igual.
   **Desde el 2026-10-05 la decide dirección en la página** (Finanzas › Punto de equilibrio › «Para
   decidir»): queda en `DecisionFinanzas` (`aliados-cubren-piso`, SI · NO), firmada con quién y cuándo,
   y manda sobre la bandera. La bandera sigue siendo el valor POR DEFECTO —el que rige mientras nadie
@@ -3292,9 +3308,10 @@ fabricarla.
 > inflaba lo facturado y el % de cobranza, y como comisión de aliado sumaba al punto de equilibrio.
 
 - **Lo registrado en Ingresos variables NO ES VENTA.** El reporte de equilibrio lo lee como `NO_VENTA`:
-  suma a la caja («Margen a la fecha · en caja») y a nada más, ni a lo facturado, ni a los ingresos,
-  ni a la brecha, ni al % de cobranza, ni a «Igualar al equilibrio». La tabla de meses lo muestra en su
-  columna solo si el año tiene, y un aviso de confiabilidad dice cuánto y en qué meses. Antes de esta
+  suma a la caja del reporte (`cajaAlDia`; la tarjeta muestra los saldos de los bancos desde el
+  2026-12-13) y a nada más, ni a lo facturado, ni a los ingresos, ni a la brecha, ni al % de cobranza,
+  ni a «Igualar al equilibrio». La tabla de meses lo muestra en su columna solo si el año tiene, y un
+  aviso de confiabilidad dice cuánto y en qué meses. Antes de esta
   etapa `IngresoVariable` no entraba al reporte en absoluto (0 filas en la base al 2026-09-13), así que
   ninguna cifra existente cambia. Una venta, aunque sea suelta, va a Cobranza: el formulario dejó de
   ofrecer «venta puntual». Los pagos puntuales y rescates de la misma pantalla vienen de cobros y son venta.
@@ -5350,6 +5367,10 @@ transacciones, con su histórico a la vista (`/finanzas/tipo-de-cambio`). El 5 d
   es venta) se convierte con la tasa de SU día, o la del día anterior más cercano hasta una semana. Lo que es de un mes
   entero (una fila del Excel de egresos, un recurrente, la reserva de aguinaldo) va con el promedio de la venta de los
   días del mes; un mes por venir, con la última conocida. Convertir sigue siendo solo de lib/finanzas/equilibrio.ts.
+  **La última conocida también vale en el año siguiente** (2026-12-13, plan «Finanzas sin diferencias», regla 2): el
+  año que todavía no empezó no tiene días propios, y `cargarTasasDelAnio` lee además la última tasa de antes del año.
+  Sin eso, el piso de 2027 salía en US$21.632 con 38 de sus 43 costos: los 5 en colones quedaban sin tasa. Con ella,
+  US$34.526 con los 43 (medido el 13 de diciembre).
 - **`TipoCambioMes` no se borra ni se pisa:** queda de respaldo para los meses sin días del BCCR. El punto de equilibrio
   y el cierre leen las dos con `cargarTasasDelAnio` (lib/finanzas/tipo-cambio-server.ts).
 - **Firme** = el del BCCR con todos los días del mes, o (en un mes sin días del BCCR) uno confirmado por una persona. El

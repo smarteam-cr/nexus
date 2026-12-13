@@ -88,8 +88,10 @@ export const EXPLICACIONES_EQUILIBRIO = {
       "Los ingresos (facturado y aliados que cuentan) menos el gasto de esos meses. Un mes sin todo el gasto anotado no entra: inflaría el margen.",
   },
   caja: {
-    queMide: "Lo que entró al banco en esos mismos meses: lo cobrado, las comisiones cobradas y lo que entró sin ser venta.",
-    deDondeSale: "Cobranza, Aliados e Ingresos variables, con la fecha en que entró la plata.",
+    queMide:
+      "La plata que hay hoy en las cuentas de banco: el último saldo de cada una, sumado en dólares. No es lo que entró menos lo que salió: los movimientos del banco todavía no están completos.",
+    deDondeSale:
+      "Caja y pagos: el último saldo que se cargó en cada cuenta activa; Mercury, el de su último día. Los colones pasan a dólares con la venta del BCCR del último día que haya, como en Caja y pagos.",
   },
   loQueViene: {
     queMide: "Lo que ya está facturado o programado para lo que queda del año, contra el piso de esos meses.",

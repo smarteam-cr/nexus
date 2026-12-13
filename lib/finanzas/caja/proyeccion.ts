@@ -168,6 +168,24 @@ export function enDolares(t: TotalesMoneda, crcPorUsd: number | null): number | 
   return round2(t.USD + t.CRC / crcPorUsd);
 }
 
+/**
+ * Lo que hay hoy en los bancos, por moneda: el último saldo de cada cuenta. Una cuenta sin saldo no suma: se nombra.
+ * Es LA suma: la usan esta proyección («En el banco» de Caja y pagos) y la tarjeta del margen del punto de equilibrio
+ * (saldos-de-bancos.ts), para que las dos digan lo mismo.
+ */
+export function sumarSaldos(saldos: readonly SaldoDeCuentaInput[]): { saldoHoy: TotalesMoneda; cuentasSinSaldo: string[] } {
+  const saldoHoy = cero();
+  const cuentasSinSaldo: string[] = [];
+  for (const s of saldos) {
+    if (s.monto === null) {
+      cuentasSinSaldo.push(s.nombre);
+      continue;
+    }
+    saldoHoy[s.moneda] = round2(saldoHoy[s.moneda] + s.monto);
+  }
+  return { saldoHoy, cuentasSinSaldo };
+}
+
 /** El 31 de diciembre del año de `hoyISO`. */
 export function cierreDelAnio(hoyISO: string): string {
   return `${hoyISO.slice(0, 4)}-12-31`;
@@ -180,15 +198,7 @@ export function proyectarCaja(e: EntradaDeProyeccion): ProyeccionDeCaja {
   const llegaAlCierre = cortes.length > 0 && cortes[cortes.length - 1].hastaISO >= cierreISO;
 
   // ── Hoy ──
-  const saldoHoy = cero();
-  const cuentasSinSaldo: string[] = [];
-  for (const s of e.saldos) {
-    if (s.monto === null) {
-      cuentasSinSaldo.push(s.nombre);
-      continue;
-    }
-    saldoHoy[s.moneda] = round2(saldoHoy[s.moneda] + s.monto);
-  }
+  const { saldoHoy, cuentasSinSaldo } = sumarSaldos(e.saldos);
   const apartadoHoy = cero();
   for (const r of e.reservas) apartadoHoy[r.moneda] = round2(apartadoHoy[r.moneda] + r.monto);
   const libreHoy = restar(saldoHoy, apartadoHoy);
