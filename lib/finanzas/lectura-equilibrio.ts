@@ -84,8 +84,8 @@ export interface DesgloseDelMargen {
   margen: number;
   /** El margen sin los aliados. Solo tiene sentido si `aliados` > 0. */
   sinAliados: number;
-  /** Lo que entró al banco menos lo que salió, en los mismos meses. */
-  caja: number;
+  /* Sin «caja» desde el 2026-12-13: lo que entró menos lo que salió no cuadraba con el banco (US$319.334 contra
+     US$147.082). La tarjeta muestra los saldos de los bancos (lib/finanzas/caja/saldos-de-bancos.ts). */
 }
 
 /** De dónde sale el margen a la fecha: los mismos meses y las mismas cuentas que `margenDeMesesCompletos`. */
@@ -103,7 +103,6 @@ export function desgloseDelMargen(r: Reporte): DesgloseDelMargen | null {
     gasto: suma((m) => m.egresos),
     margen: r.indicadores.margenAlDia,
     sinAliados: round2(r.indicadores.margenAlDia - aliados),
-    caja: round2(r.indicadores.cajaAlDia - r.indicadores.egresosDeCajaTotal),
   };
 }
 

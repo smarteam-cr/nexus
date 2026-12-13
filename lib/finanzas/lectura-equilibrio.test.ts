@@ -107,9 +107,11 @@ describe("el margen a la fecha, desarmado", () => {
     expect(d.aliados).toBe(48771);
     expect(d.gasto).toBe(91225);
   });
-  it("sin los aliados es negativo, y la caja se dice aparte", () => {
+  it("sin los aliados es negativo", () => {
     expect(d.sinAliados).toBe(-5836.34);
-    expect(d.caja).toBe(36337.58);
+  });
+  it("no trae lo que entró menos lo que salió: la caja son los saldos de los bancos (plan «Finanzas sin diferencias»)", () => {
+    expect("caja" in d, "volvió la resta que no cuadraba con el banco").toBe(false);
   });
 });
 

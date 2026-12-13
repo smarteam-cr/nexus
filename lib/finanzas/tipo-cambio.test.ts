@@ -39,6 +39,8 @@ vi.mock("@/lib/db/prisma", () => ({ prisma: db }));
 
 beforeEach(() => {
   for (const tabla of Object.values(db)) for (const fn of Object.values(tabla)) fn.mockReset();
+  // Como Prisma: sin fila, una promesa con null (las tasas del año también leen la última de antes del año).
+  db.tipoCambioDia.findFirst.mockResolvedValue(null);
 });
 
 describe("leer las respuestas", () => {
@@ -372,5 +374,50 @@ describe("el candado de «Actualizar» (C6)", () => {
 
     await sincronizarTipoDeCambio();
     expect(fuentes, "el candado no se soltó al terminar").toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("la última tasa conocida también vale para el año que viene (plan «Finanzas sin diferencias», regla 2)", () => {
+  it("un año sin ningún día propio lleva en cada mes la última tasa de antes del año", async () => {
+    db.tipoCambioDia.findMany.mockResolvedValue([]);
+    db.tipoCambioDia.findFirst.mockResolvedValue({ fecha: "2026-12-12", venta: 445.79 });
+    db.tipoCambioMes.findMany.mockResolvedValue([]);
+    const r = await cargarTasasDelAnio(2027, "2026-12-13");
+    expect(r.tasas, "2027 se quedó sin tasas: los costos en colones se caen del piso").toHaveLength(12);
+    expect(r.tasas.every((t) => t.crcPorUsd === 445.79)).toBe(true);
+    expect(r.porMes.get("2027-06")?.bccr?.porVenir).toBe(true);
+    expect(r.tasasDiarias.size, "la tasa de antes del año se metió en las de cada día").toBe(0);
+  });
+
+  it("no rellena un mes que ya pasó ni le gana a la tasa más nueva del año", async () => {
+    db.tipoCambioDia.findMany.mockResolvedValue([
+      { fecha: "2026-11-30", venta: 450 },
+      { fecha: "2026-12-01", venta: 448 },
+    ]);
+    db.tipoCambioDia.findFirst.mockResolvedValue({ fecha: "2025-12-20", venta: 500 });
+    db.tipoCambioMes.findMany.mockResolvedValue([]);
+    const r = await cargarTasasDelAnio(2026, "2026-12-01");
+    const de = (p: string) => r.tasas.find((t) => t.periodo === p)?.crcPorUsd;
+    expect(de("2026-11")).toBe(450);
+    expect(de("2026-12")).toBe(448);
+    expect(de("2026-01"), "la tasa de 2025 rellenó enero de 2026").toBeUndefined();
+    /* La anterior se busca ANTES de los días que ya se leen y no después de hoy: si no, la de hoy entraría dos veces al
+       promedio del mes en curso (la base simulada no filtra, así que se mira la consulta). */
+    const desde = db.tipoCambioDia.findMany.mock.calls[0]![0].where.fecha.gte;
+    expect(desde).toBe("2025-12-25");
+    expect(db.tipoCambioDia.findFirst.mock.calls[0]![0]).toMatchObject({ where: { fecha: { lt: desde, lte: "2026-12-01" } }, orderBy: { fecha: "desc" } });
+  });
+
+  it("sin la tabla diaria sigue con las de cada mes, también en la lectura de la tasa anterior", async () => {
+    const sinTabla = Object.assign(new Error("The table `public.TipoCambioDia` does not exist in the current database."), { code: "P2021" });
+    const silencio = vi.spyOn(console, "warn").mockImplementation(() => {});
+    db.tipoCambioDia.findMany.mockRejectedValueOnce(sinTabla);
+    db.tipoCambioDia.findFirst.mockRejectedValueOnce(sinTabla);
+    db.tipoCambioMes.findMany.mockResolvedValue([
+      { periodo: "2027-01", crcPorUsd: 500, fuente: "a mano", registradoPor: "alex@smarteamcr.com", registradoEn: new Date("2026-12-01T12:00:00Z") },
+    ]);
+    const r = await cargarTasasDelAnio(2027, "2026-12-13");
+    silencio.mockRestore();
+    expect(r.tasas).toEqual([{ periodo: "2027-01", crcPorUsd: 500, fuente: "a mano" }]);
   });
 });

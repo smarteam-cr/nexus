@@ -13,10 +13,11 @@
  */
 import { cn } from "@/lib/cn";
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
-import { fmtFecha } from "@/components/cobranza/format";
+import { fmtDiaMes, fmtFecha } from "@/components/cobranza/format";
 import { usePanelFlotante } from "@/components/ui";
 import { EXPLICACIONES_EQUILIBRIO as E } from "@/lib/finanzas/explicaciones";
 import { pisoConColchon } from "@/lib/finanzas/panorama";
+import type { SaldosDeBancos } from "@/lib/finanzas/caja/saldos-de-bancos";
 import QueMide from "../QueMide";
 import {
   nombreDelMes,
@@ -43,6 +44,7 @@ export default function LaRespuesta({
   preliminar,
   viene,
   aliados,
+  saldosDeBancos,
   onSimular,
   onDecidirAliados,
 }: {
@@ -55,6 +57,8 @@ export default function LaRespuesta({
   preliminar: PorQueEsPreliminar;
   viene: LoQueViene | null;
   aliados: CriterioDeAliados;
+  /** Lo que hay hoy en los bancos. undefined = no va (otro año que el en curso); null = no se pudo leer. */
+  saldosDeBancos?: SaldosDeBancos | null;
   onSimular: () => void;
   /** Ausente = quien mira no decide (solo dirección): no hay botón. */
   onDecidirAliados?: () => void;
@@ -73,7 +77,9 @@ export default function LaRespuesta({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 text-xs text-fg-secondary">
             <span>
               Los aliados <strong className="font-semibold text-fg">{aliados.cuentan ? "cuentan" : "no cuentan"}</strong> para cubrir el piso
-              {aliados.decidido ? ` · lo decidió ${aliados.decidido.por} el ${fmtFecha(aliados.decidido.en)}` : " · sin decidir: es el valor de siempre"}
+              {aliados.decidido
+                ? ` · lo decidió ${aliados.decidido.por} el ${fmtFecha(aliados.decidido.en)}`
+                : " · sin firma en esta base: rige lo que decidió dirección"}
             </span>
             {onDecidirAliados && (
               <button type="button" onClick={onDecidirAliados} className="font-semibold text-brand hover:text-brand-light">
@@ -84,7 +90,7 @@ export default function LaRespuesta({
         </article>
 
         <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-3">
-          <Margen margen={margen} preliminar={preliminar} usd={usd} />
+          <Margen margen={margen} preliminar={preliminar} usd={usd} saldos={saldosDeBancos} />
           {viene && (
             <article className="flex flex-1 flex-col gap-1 rounded-xl border border-line bg-surface p-4">
               <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
@@ -192,7 +198,17 @@ function Barra({ respuesta: r, anio, colchonPct, usd }: { respuesta: RespuestaDe
 }
 
 /** El margen a la fecha con su cuenta, y por qué es preliminar al pasar el mouse por la marca. */
-function Margen({ margen, preliminar, usd }: { margen: DesgloseDelMargen | null; preliminar: PorQueEsPreliminar; usd: (n: number) => string }) {
+function Margen({
+  margen,
+  preliminar,
+  usd,
+  saldos,
+}: {
+  margen: DesgloseDelMargen | null;
+  preliminar: PorQueEsPreliminar;
+  usd: (n: number) => string;
+  saldos: SaldosDeBancos | null | undefined;
+}) {
   const { abierto, setAbierto, cerrar, alternar, pos, rootRef, btnRef, panelRef } = usePanelFlotante({ side: "bottom", align: "end", selectorDeItems: "a" });
   const abrir = () => {
     if (!abierto) alternar();
@@ -267,17 +283,91 @@ function Margen({ margen, preliminar, usd }: { margen: DesgloseDelMargen | null;
                 </dd>
               </div>
             )}
-            <div className="flex justify-between gap-3">
-              <dt className="inline-flex items-center gap-1">
-                Lo que quedó en caja <QueMide explicacion={E.caja} titulo="Lo que quedó en caja" />
-              </dt>
-              <dd className="tabular-nums">{usd(margen.caja)}</dd>
-            </div>
           </dl>
         </>
       ) : (
         <span className="text-sm text-fg-muted">Ningún mes tiene el gasto completo todavía: no hay margen que afirmar.</span>
       )}
+      {/* Fuera del margen: lo que hay hoy en los bancos no espera a que un mes tenga el gasto completo. */}
+      {saldos !== undefined && <LoQueHayEnCaja saldos={saldos} />}
     </article>
+  );
+}
+
+/**
+ * «Lo que hay en caja» (2026-12-13, plan «Finanzas sin diferencias»): la suma de los saldos de los bancos, con la fecha
+ * de cada uno. Ya no es lo que entró menos lo que salió: los movimientos del banco todavía no están completos y esa
+ * resta no cuadraba con el banco. Una cuenta sin saldo se nombra; nunca suma cero.
+ */
+function LoQueHayEnCaja({ saldos }: { saldos: SaldosDeBancos | null }) {
+  const fila = (valor: string, aviso: boolean) => (
+    <dl className="flex justify-between gap-3">
+      <dt className="inline-flex items-center gap-1">
+        Lo que hay en caja <QueMide explicacion={E.caja} titulo="Lo que hay en caja" />
+      </dt>
+      <dd className={cn("tabular-nums", aviso && "text-warn-ink")}>{valor}</dd>
+    </dl>
+  );
+  const marco = "flex flex-col gap-0.5 border-t border-line pt-2 text-xs leading-[17px] text-fg-secondary";
+  if (!saldos || saldos.cuentas.length === 0) {
+    return (
+      <div className={marco}>
+        {fila(saldos ? "Sin cuentas" : "No se pudo leer", true)}
+        <p className="text-fg-muted">
+          {saldos ? "Carga las cuentas y sus saldos en Caja y pagos." : "No se pudieron leer los saldos de los bancos. Recarga la página."}
+        </p>
+      </div>
+    );
+  }
+  const dosMonedas = [
+    saldos.porMoneda.CRC !== 0 ? fmtMontoLibro(Math.round(saldos.porMoneda.CRC), "CRC") : null,
+    saldos.porMoneda.USD !== 0 || saldos.porMoneda.CRC === 0 ? fmtMontoLibro(Math.round(saldos.porMoneda.USD), "USD") : null,
+  ]
+    .filter(Boolean)
+    .join(" + ");
+  const total = !saldos.fechas ? "Sin saldos" : saldos.enDolares !== null ? fmtMontoLibro(Math.round(saldos.enDolares), "USD") : dosMonedas;
+  /* Parcial: falta una cuenta, falta la tasa o hay saldos viejos. El total no puede verse firme en ninguno de los tres. */
+  const parcial = saldos.sinSaldo.length > 0 || saldos.enDolares === null || saldos.viejos.length > 0;
+  const cuando = saldos.fechas
+    ? saldos.fechas.desdeISO === saldos.fechas.hastaISO
+      ? `Al ${fmtDiaMes(saldos.fechas.desdeISO)}`
+      : `Del ${fmtDiaMes(saldos.fechas.desdeISO)} al ${fmtDiaMes(saldos.fechas.hastaISO)}`
+    : "Ninguna cuenta tiene saldo";
+  const cuentas = saldos.cuentas.length === 1 ? "1 cuenta" : `${saldos.cuentas.length} cuentas`;
+  return (
+    <div className={marco}>
+      {fila(parcial && saldos.fechas ? `${total} · parcial` : total, parcial)}
+      <details className="text-fg-muted">
+        <summary className="cursor-pointer">
+          {cuando} · {cuentas}
+        </summary>
+        <ul className="mt-1 flex flex-col gap-[2px]">
+          {saldos.cuentas.map((c) => (
+            <li key={c.id} className="flex justify-between gap-3">
+              <span className="min-w-0 truncate">{c.nombre}</span>
+              <span className="shrink-0 tabular-nums">
+                {c.saldo === null ? (
+                  <span className="text-warn-ink">sin saldo</span>
+                ) : (
+                  <>
+                    {fmtMontoLibro(Math.round(c.saldo), c.moneda)}
+                    <span className={cn(c.viejo && "text-warn-ink")}> · {fmtDiaMes(c.fechaISO)}</span>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {saldos.tasa && saldos.porMoneda.CRC !== 0 && (
+          <p className="mt-1">
+            Los colones, a ₡{saldos.tasa.crcPorUsd.toLocaleString("es-CR")} (venta del BCCR del {fmtDiaMes(saldos.tasa.fechaISO)}).
+          </p>
+        )}
+      </details>
+      {saldos.sinSaldo.length > 0 && <p className="text-warn-ink">Sin saldo: {saldos.sinSaldo.join(", ")}.</p>}
+      {saldos.viejos.length > 0 && <p className="text-warn-ink">Saldo de hace días: {saldos.viejos.join(", ")}.</p>}
+      {saldos.enDolares === null && saldos.fechas && <p className="text-warn-ink">Sin tipo de cambio: los colones no se pasan a dólares.</p>}
+      <p className="text-fg-muted">Es lo que dicen los saldos de los bancos: los movimientos todavía no están completos.</p>
+    </div>
   );
 }

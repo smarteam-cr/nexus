@@ -8,15 +8,14 @@ caja (punto 4) y las salidas de la propuesta de cobro (fase 2).*
 
 *Lo que cambió el mismo 13 de diciembre, aparte de este plan:*
 
-- *La sociedad «Flywheel» se llama «Flywheel Centroamérica», y la cuenta de cobro de ACCCSA cobra por ella (antes, por
-  CR Smarteam). No mueve ningún total de este plan: solo a qué empresa se le atribuye lo de ACCCSA (7 cuotas, US$4.562).*
+- *La sociedad «Flywheel» se llama «Flywheel Centroamérica», y el nombre se queda. Que la cuenta de cobro de ACCCSA
+  cobrara por ella se deshizo el mismo día: vuelve a cobrar por CR Smarteam. No mueve ningún total de este plan.*
 - *FACO no se fusionó: «ventas sin cobro» pasa a medir una empresa con sus unidades entera (rama
   `claude/respuestas-alex`, commit 521080f9, sin desplegar). Medido en producción en solo lectura: la lista baja de 46
   ventas por US$264.815 a 44 por US$229.515. Salen el RevOps de FACO (US$24.000) y la re-implementación de TEC · AE
   (US$8.100); «FACO - Integración Intelisis» baja de US$4.200 a US$1.000 sin cobro.*
-- *Choca con este plan: con el cambio, la empresa sale de la factura (Odoo es CR Smarteam y Mercury es la LLC). Si el
-  contrato de ACCCSA es de Flywheel pero sus facturas salen por Odoo y Mercury, hay que decidir cuál manda (pregunta 17
-  para Alex).*
+- *ACCCSA sigue la regla de este plan: la empresa sale de la factura (Odoo es CR Smarteam y Mercury es la LLC). Si Alex
+  responde que Flywheel factura por su cuenta (pregunta 17), esa fuente de facturas se agrega después.*
 
 **En pocas palabras.** Hoy lo facturado y lo cobrado de cada mes salen de las cuotas que alguien cargó en Cobranza, no
 de las facturas que se emitieron: una factura sin cuota no cuenta y una cuota sin factura sí cuenta. La fase 1 lo da
@@ -861,9 +860,10 @@ los bancos. Hoy: US$319.334 contra US$147.082.
 16. **Lo pagado sin conciliar.** Las 5 facturas pagadas sin conciliar (US$13.721, de enero a agosto), ¿por qué siguen
     así? ¿Entraron al BCR? Y los saldos chicos de las 4 pagadas en parte, ¿son comisiones o retenciones del banco que se
     cierran como gasto?
-17. **ACCCSA y Flywheel.** El contrato de ACCCSA está a nombre de Flywheel Centroamérica, pero sus facturas de 2026
-    salieron por Odoo (CR Smarteam) y 5 por Mercury (la LLC). ¿Quién factura de verdad a ACCCSA? ¿Flywheel emite
-    facturas propias, y desde dónde, para que Nexus las copie?
+17. **ACCCSA y Flywheel.** El contrato de ACCCSA está a nombre de Flywheel Centroamérica, y sus facturas de 2026
+    salieron por Odoo (CR Smarteam) y 5 por Mercury (la LLC). Nexus las atribuye así, por la factura: la cuenta de
+    cobro de ACCCSA volvió a CR Smarteam el 13 de diciembre. ¿Flywheel factura por su cuenta? Si es así, ¿desde dónde,
+    para que Nexus copie esas facturas como una fuente más?
 
 **Para Marco:**
 
@@ -903,9 +903,10 @@ líneas de cada negocio ganado (nombre, SKU, cantidad, precio y monto), junto a 
 hoy: una persona dice qué parte es licencia.
 
 La salida 3 ya tiene su primera pieza: «ventas sin cobro» mide una empresa con sus unidades entera (521080f9, sin
-desplegar), y con eso el RevOps de FACO deja de salir sin cobro. La propuesta de cobro tiene que poder decir además
-«se cobra en Flywheel» (el contrato de ACCCSA está a su nombre), y las facturas de Flywheel tienen que entrar a una
-copia: hoy Flywheel no tiene empresa en Odoo (pregunta 17).
+desplegar), y con eso el RevOps de FACO deja de salir sin cobro. Si Alex responde que Flywheel factura por su cuenta
+(pregunta 17), la propuesta de cobro tiene que poder decir además «se cobra en Flywheel», y las facturas de Flywheel
+entran como una fuente más: hoy Flywheel no tiene empresa en Odoo. Mientras tanto ACCCSA cobra por CR Smarteam y la
+empresa sale de la factura.
 
 ## Fase 3 — Que un mes cerrado no se mueva (esqueleto)
 

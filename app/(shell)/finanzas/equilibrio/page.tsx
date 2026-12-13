@@ -21,6 +21,7 @@ import MetaDelAnio from "@/components/finanzas/MetaDelAnio";
 import { cargarMetaYPorFacturar } from "@/lib/finanzas/meta-server";
 import { reporteConRecurrenciaProyectada } from "@/lib/finanzas/recurrencia-proyectada";
 import { sinSalariosPorPersona } from "@/lib/finanzas/equilibrio-sin-salarios";
+import { cargarSaldosDeBancos } from "@/lib/finanzas/caja/caja-server";
 
 export const dynamic = "force-dynamic";
 
@@ -39,10 +40,16 @@ export default async function FinanzasEquilibrioPage() {
   const anio = Number(todayISO.slice(0, 4));
   /* El año que viene también (2026-12-11, revisión con Marco y Alex): los gráficos siguen de diciembre a enero sin
      cortarse. Si falla, la página abre igual con el año en curso. */
-  const [completo, siguienteCompleto, pagosAHubspot] = await Promise.all([
+  /* «Lo que hay en caja» son los saldos de los bancos (2026-12-13, plan «Finanzas sin diferencias»): si no se pueden
+     leer, la página abre igual y la tarjeta lo dice. */
+  const [completo, siguienteCompleto, pagosAHubspot, saldosDeBancos] = await Promise.all([
     loadReporteAnual(anio, todayISO),
     loadReporteAnual(anio + 1, todayISO).catch(() => null),
     pagosGrandesAHubspot(anio),
+    cargarSaldosDeBancos(todayISO).catch((e: unknown) => {
+      console.error("[equilibrio] no se pudieron leer los saldos de los bancos", e);
+      return null;
+    }),
   ]);
   const reporte = veSalarios ? completo : sinSalariosPorPersona(completo);
   const siguiente = siguienteCompleto ? (veSalarios ? siguienteCompleto : sinSalariosPorPersona(siguienteCompleto)) : null;
@@ -69,6 +76,7 @@ export default async function FinanzasEquilibrioPage() {
         etiquetasDeServicio={TIPO_SERVICIO_LABEL}
         nombres={nombres}
         pagosAHubspot={pagosAHubspot}
+        saldosDeBancos={saldosDeBancos}
         esDireccion={esDireccion}
       />
       <div className="mt-6">

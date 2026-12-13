@@ -32,7 +32,7 @@ const { db, cargarEgresosDelAnio, cargarRevision } = vi.hoisted(() => ({
     cierreMes: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), upsert: vi.fn() },
     gastoPuntual: { findMany: vi.fn() },
     pagoPlanilla: { findMany: vi.fn() },
-    tipoCambioDia: { findMany: vi.fn() },
+    tipoCambioDia: { findMany: vi.fn(), findFirst: vi.fn() },
     tipoCambioMes: { findMany: vi.fn(), upsert: vi.fn() },
     teamMember: { findMany: vi.fn() },
   },
@@ -54,6 +54,7 @@ beforeEach(() => {
   db.gastoPuntual.findMany.mockResolvedValue([]);
   db.pagoPlanilla.findMany.mockResolvedValue([]);
   db.tipoCambioDia.findMany.mockResolvedValue([]);
+  db.tipoCambioDia.findFirst.mockResolvedValue(null);
   db.tipoCambioMes.findMany.mockResolvedValue([]);
   db.teamMember.findMany.mockResolvedValue([]);
   cargarEgresosDelAnio.mockResolvedValue({ egresos: [], filasEgreso: [], planillaAcc: new Map(), calidadDada: new Map() });

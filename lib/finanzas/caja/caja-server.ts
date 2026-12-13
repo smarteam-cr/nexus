@@ -33,6 +33,7 @@ import {
 import { ordenarPagosSiNoAlcanza, type OrdenDePagos } from "./prioridad";
 import { pagosPorSemana, type PagoDeLaSemana, type SemanaDePagos } from "./semana";
 import { corteDelDia, juntarPersonal, type PartidaDePersonal } from "./personal";
+import { resumirSaldosDeBancos, type SaldosDeBancos } from "./saldos-de-bancos";
 
 /** Un saldo cargado a mano con más días que esto se marca como viejo: lo que pasó después no está en la cuenta. */
 export const DIAS_PARA_SALDO_VIEJO = 3;
@@ -128,9 +129,58 @@ function fmtCobro(c: { fechaProgramada: Date; monto: unknown; moneda: string; cu
   return `${c.cuenta.client.name} · ${c.moneda === "USD" ? "US$" : "₡"}${monto} · ${isoDay(c.fechaProgramada)}`;
 }
 
+/** El tipo de cambio de venta del BCCR del último día que haya: con él se pasan los colones a dólares en la caja. */
+function leerUltimaTasa() {
+  return prisma.tipoCambioDia.findFirst({ orderBy: { fecha: "desc" }, select: { fecha: true, venta: true } });
+}
+
+/**
+ * Las cuentas activas con su último saldo (Mercury: el de su último día). Las leen la caja y, desde el 2026-12-13, la
+ * tarjeta del margen del punto de equilibrio (`cargarSaldosDeBancos`): las dos dicen el mismo número.
+ */
+export async function leerCuentasDeBanco(hoyISO: string): Promise<CuentaDeBancoDTO[]> {
+  const cuentas = await prisma.cuentaDeBanco.findMany({
+    where: { activa: true },
+    orderBy: [{ orden: "asc" }, { nombre: "asc" }],
+    include: { saldos: { orderBy: { fecha: "desc" }, take: 1 }, sociedad: { select: { nombre: true } } },
+  });
+  return cuentas.map((c) => {
+    const s = c.saldos[0];
+    const fechaISO = isoDay(s?.fecha);
+    const dias = fechaISO ? diasEntre(fechaISO, hoyISO) : null;
+    return {
+      id: c.id,
+      nombre: c.nombre,
+      moneda: c.moneda,
+      origen: c.origen,
+      sociedadId: c.sociedadId,
+      sociedad: c.sociedad?.nombre ?? null,
+      saldo: s ? num(s.monto) : null,
+      saldoContable: s?.montoContable != null ? num(s.montoContable) : null,
+      fechaISO,
+      diasDelSaldo: dias,
+      viejo: dias !== null && dias > DIAS_PARA_SALDO_VIEJO,
+      registradoPor: s?.registradoPor ?? null,
+    };
+  });
+}
+
+/**
+ * Lo que hay en los bancos, sumado en dólares, para «Lo que hay en caja» del punto de equilibrio (2026-12-13, plan
+ * «Finanzas sin diferencias»): reemplaza a lo que entró menos lo que salió mientras los movimientos del banco no estén
+ * completos. Solo saldos: no lee compromisos, cobros ni costos.
+ */
+export async function cargarSaldosDeBancos(hoyISO: string): Promise<SaldosDeBancos> {
+  const [cuentas, tc] = await Promise.all([leerCuentasDeBanco(hoyISO), leerUltimaTasa()]);
+  return resumirSaldosDeBancos(
+    cuentas.map((c) => ({ id: c.id, nombre: c.nombre, moneda: c.moneda, origen: c.origen, saldo: c.saldo, fechaISO: c.fechaISO, viejo: c.viejo })),
+    tc ? { fechaISO: tc.fecha, crcPorUsd: num(tc.venta) } : null,
+  );
+}
+
 export async function cargarCaja(hoyISO: string): Promise<CajaDTO> {
   const hoy = new Date(`${hoyISO}T00:00:00Z`);
-  const [entra, filasCostos, filasGastos, comisionesAliado, comisionesVendedor, tc, cuentas, compromisos, revisiones, cobrosAbiertos, sociedades] =
+  const [entra, filasCostos, filasGastos, comisionesAliado, comisionesVendedor, tc, cuentasDTO, compromisos, revisiones, cobrosAbiertos, sociedades] =
     await Promise.all([
       loadProyeccion(hoyISO),
       /* ⚠ Sin `nombre`: los salarios salen sumados y nunca con el nombre de la persona. El id de la persona solo sirve
@@ -148,12 +198,8 @@ export async function cargarCaja(hoyISO: string): Promise<CajaDTO> {
         select: { id: true, partner: true, monto: true, moneda: true, fecha: true, montoEsProyeccion: true },
       }),
       loadComisionesVendedor(),
-      prisma.tipoCambioDia.findFirst({ orderBy: { fecha: "desc" }, select: { fecha: true, venta: true } }),
-      prisma.cuentaDeBanco.findMany({
-        where: { activa: true },
-        orderBy: [{ orden: "asc" }, { nombre: "asc" }],
-        include: { saldos: { orderBy: { fecha: "desc" }, take: 1 }, sociedad: { select: { nombre: true } } },
-      }),
+      leerUltimaTasa(),
+      leerCuentasDeBanco(hoyISO),
       prisma.pagoComprometido.findMany({
         where: { OR: [{ estado: "PENDIENTE" }, { estado: "PAGADO", pagadoEl: { gte: new Date(hoy.getTime() - 30 * 86_400_000) } }] },
         orderBy: [{ createdAt: "desc" }],
@@ -328,27 +374,6 @@ export async function cargarCaja(hoyISO: string): Promise<CajaDTO> {
       });
     }
   }
-
-  // ── Las cuentas ──
-  const cuentasDTO: CuentaDeBancoDTO[] = cuentas.map((c) => {
-    const s = c.saldos[0];
-    const fechaISO = isoDay(s?.fecha);
-    const dias = fechaISO ? diasEntre(fechaISO, hoyISO) : null;
-    return {
-      id: c.id,
-      nombre: c.nombre,
-      moneda: c.moneda,
-      origen: c.origen,
-      sociedadId: c.sociedadId,
-      sociedad: c.sociedad?.nombre ?? null,
-      saldo: s ? num(s.monto) : null,
-      saldoContable: s?.montoContable != null ? num(s.montoContable) : null,
-      fechaISO,
-      diasDelSaldo: dias,
-      viejo: dias !== null && dias > DIAS_PARA_SALDO_VIEJO,
-      registradoPor: s?.registradoPor ?? null,
-    };
-  });
 
   const proyeccion = proyectarCaja({
     hoyISO,

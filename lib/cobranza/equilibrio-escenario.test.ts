@@ -47,7 +47,9 @@ function reporteBase() {
       ing("2026-03", "COBRADO", 29_238.66),
       { periodo: "2026-02", tipo: "COMISION_PARTNER", monto: 41_553.36, moneda: "USD", tipoServicio: null, cobrada: true },
     ],
-    { anio: 2026, hoyISO: HOY },
+    // Con la bandera en true: estas pruebas miden cómo simula e iguala cuando los aliados cuentan. El valor por defecto
+    // es false desde el 2026-12-13 (equilibrio.test.ts › O prueba los dos).
+    { anio: 2026, hoyISO: HOY, partnershipCubreElPiso: true },
   );
 }
 

@@ -50,8 +50,11 @@ import { tasaDelDia } from "./tipo-cambio";
 
 /**
  * ¿El punto de equilibrio se cubre también con lo que pagan los aliados, o solo con venta a
- * clientes? Lo deciden Marco y Claudia, y hasta que contesten queda en `true`, que es lo que el
- * reporte hizo siempre sin que nadie lo firmara (hallazgo H12).
+ * clientes? NO: lo decidieron Marco y Alex, y Alex lo firmó en la página el 2026-10-16
+ * (`DecisionFinanzas` «aliados-cubren-piso» = NO). Hasta el 2026-12-13 este valor por defecto
+ * seguía en `true` (lo que el reporte hizo siempre, hallazgo H12): en producción mandaba la
+ * decisión firmada, pero una base sin ella (la local, la de pruebas) mostraba otro número
+ * (plan «Finanzas sin diferencias», regla 1).
  *
  * Con `true` la comisión CONFIRMADA suma a los ingresos, a la brecha y a «Igualar al equilibrio».
  * Con `false` se sigue mostrando, pero el piso se mide solo contra lo facturado. La caja no cambia
@@ -61,7 +64,7 @@ import { tasaDelDia } from "./tipo-cambio";
  * corrigió. Moverla exige actualizar la línea de DECISIONS §El reporte anual de equilibrio; un
  * test compara las dos y se pone rojo si no coinciden.
  */
-export const PARTNERSHIP_CUBRE_EL_PISO = true;
+export const PARTNERSHIP_CUBRE_EL_PISO = false;
 
 // ── Tipos de entrada ────────────────────────────────────────────────────────────
 
