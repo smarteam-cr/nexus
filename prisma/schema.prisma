@@ -6999,6 +6999,10 @@ model FacturaOdoo {
   /// (`SociedadPropia.odooCompanyId`). nullable porque las de antes la reciben en la copia siguiente.
   odooCompanyId Int?
 
+  /// Cuándo la copia leyó por última vez los pagos de esta factura (`PagoDeFactura`, 2026-12-13). nullable porque null
+  /// es «nunca»: la primera copia la lee. Después se relee si la factura cambió en la copia o si pasó más de un día.
+  pagosLeidosEn DateTime?
+
   estadoEspejo   FacturaOdooEstadoEspejo @default(VIGENTE)
   sincronizadoEn DateTime
   createdAt      DateTime                @default(now())
@@ -7006,6 +7010,7 @@ model FacturaOdoo {
 
   cambios  FacturaOdooCambio[] @relation("CambiosDeFactura")
   vinculos CobroFacturaOdoo[]
+  pagos    PagoDeFactura[]
 
   @@index([cuentaId])
   @@index([invoiceDate])
@@ -7279,8 +7284,58 @@ model FacturaMercury {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
+  pagos PagoDeFactura[]
+
   @@index([mercuryCustomerId])
   @@index([invoiceDate])
+}
+
+/// Un pago aplicado a una factura de venta, con su día y su monto (plan «Finanzas sin diferencias», paso 2, 2026-12-13).
+/// Lo escriben solas las copias horarias: la de Odoo (cada conciliación de la línea por cobrar de la factura) y la de
+/// Mercury (el depósito con que se pagó, o el día en que la copia la vio pagada). Un pago que paga varias facturas es
+/// una fila por factura con el mismo `pagoExterno`; una factura pagada en partes, una fila por parte. Se guardan los
+/// pagos desde `PAGOS_DESDE` (2025-10-01). Los textos van con CHECK en el SQL, como `MovimientoBancoOdoo`.
+/// ⚠ Una fila no es «cobrado» por sí sola: lo decide `porQueNoEsCobrado` (lib/cobranza/pagos-de-facturas.ts). Una nota
+/// de crédito, un pago deshecho y el pago de una factura entre sociedades o en cero se guardan y no cuentan.
+model PagoDeFactura {
+  id               String          @id @default(cuid())
+  /// ODOO · MERCURY.
+  fuente           String
+  /// nullable porque la factura es de Odoo O de Mercury: exactamente una de las dos, la de su `fuente` (CHECK).
+  facturaOdooId    String?
+  facturaOdoo      FacturaOdoo?    @relation(fields: [facturaOdooId], references: [id], onDelete: Cascade)
+  /// nullable por lo mismo que `facturaOdooId`.
+  facturaMercuryId String?
+  facturaMercury   FacturaMercury? @relation(fields: [facturaMercuryId], references: [id], onDelete: Cascade)
+  /// El id de esta fila en la fuente. Odoo: la conciliación (`account.partial.reconcile`). Mercury: la factura (una
+  /// factura de Mercury se paga entera, de una vez).
+  idExterno        String
+  /// El pago entero en la fuente, el mismo para todas las facturas que paga. Odoo: el asiento de la contrapartida.
+  /// Mercury: la transacción del depósito. nullable porque una factura de Mercury pagada sin depósito (tarjeta por
+  /// Stripe, pago externo) no tiene transacción: su día es el que la copia la vio pagada.
+  pagoExterno      String?
+  /// El día del pago: el de la contrapartida en Odoo, el del depósito en Mercury.
+  fecha            DateTime        @db.Date
+  /// Lo aplicado a la factura, en la moneda de la factura.
+  monto            Decimal         @db.Decimal(14, 2)
+  moneda           String
+  /// PAGO · NOTA_DE_CREDITO · OTRO: qué saldó la factura. Solo un PAGO puede ser cobrado.
+  tipo             String
+  /// De dónde sale el día. CONCILIACION (Odoo) · DEPOSITO_POR_NOMBRE · DEPOSITO_POR_MONTO · VISTA_PAGADA (Mercury).
+  origen           String
+  /// Odoo: el diario de la contrapartida («BAC Dolares (USD)»). nullable porque en Mercury no hay diario.
+  diario           String?
+  /// VIGENTE · DESHECHO: la fuente lo deshizo (Odoo desconcilió; Mercury dejó de darla pagada). Nunca se borra.
+  estadoEspejo     String          @default("VIGENTE")
+  deshechoEn       DateTime?
+  sincronizadoEn   DateTime
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@unique([fuente, idExterno])
+  @@index([facturaOdooId])
+  @@index([facturaMercuryId])
+  @@index([fecha])
 }
 
 /// Un cliente de Mercury (`/ar/customers`) y la cuenta de Nexus a la que corresponde. Es el emparejado: sin él, las

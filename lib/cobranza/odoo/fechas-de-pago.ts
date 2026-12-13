@@ -9,58 +9,26 @@
  * se concilia días después por 0 dólares y algunos colones, y tomarla corría el día del pago al asiento de fin de mes.
  * Con varios pagos, el último: la factura quedó pagada cuando entró el último.
  *
+ * Desde el 2026-12-13 el camino vive en pagos.ts (`leerConciliacionesDeOdoo`), que también lo usa la copia de los pagos:
+ * acá solo se toma el último día de cada factura, como siempre.
+ *
  * Habla con Odoo solo por el puerto (`OdooTransport`): ni HTTP ni base acá (guardas.test.ts).
  */
 import type { OdooTransport } from "./transporte";
-
-/** De a cuántas facturas se pide (cada pedido es un `id in [...]`: un dominio enorme no lo acepta cualquier servidor). */
-const LOTE = 200;
-
-const idDe = (v: unknown): number => (Array.isArray(v) ? Number(v[0]) : Number(v));
+import { leerConciliacionesDeOdoo } from "./pagos";
 
 /**
  * odooMoveId → `YYYY-MM-DD`. Una factura sin pago encontrado no está en el mapa.
- * En lote: tres pedidos por cada `LOTE` facturas (las líneas por cobrar, sus conciliaciones, las líneas del pago), en
+ * En lote: tres pedidos por cada 200 facturas (las líneas por cobrar, sus conciliaciones, las líneas del pago), en
  * vez de tres por factura. Si Odoo falla, lanza: quien llama decide qué hacer con las facturas sin día.
  */
 export async function fechasDePagoEnOdoo(t: OdooTransport, odooMoveIds: readonly number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>();
-  const ids = [...new Set(odooMoveIds)];
-  for (let i = 0; i < ids.length; i += LOTE) {
-    const lote = ids.slice(i, i + LOTE);
-    const lineas = await t.buscarYLeer(
-      "account.move.line",
-      [["move_id", "in", lote], ["account_id.account_type", "=", "asset_receivable"]],
-      ["id", "move_id", "matched_credit_ids"],
-      {},
-    );
-    /** parcial → la factura a la que pertenece. */
-    const facturaDelParcial = new Map<number, number>();
-    for (const l of lineas) {
-      const moveId = idDe(l.move_id);
-      for (const p of Array.isArray(l.matched_credit_ids) ? (l.matched_credit_ids as number[]) : []) facturaDelParcial.set(Number(p), moveId);
-    }
-    if (!facturaDelParcial.size) continue;
-    const recs = await t.buscarYLeer("account.partial.reconcile", [["id", "in", [...facturaDelParcial.keys()]]], ["id", "credit_amount_currency", "credit_move_id"], {});
-    /** línea del pago → las facturas que paga. */
-    const facturasDelPago = new Map<number, number[]>();
-    for (const r of recs) {
-      if (!(Number(r.credit_amount_currency) > 0) || !Array.isArray(r.credit_move_id)) continue;
-      const moveId = facturaDelParcial.get(Number(r.id));
-      if (moveId === undefined) continue;
-      const pago = idDe(r.credit_move_id);
-      facturasDelPago.set(pago, [...(facturasDelPago.get(pago) ?? []), moveId]);
-    }
-    if (!facturasDelPago.size) continue;
-    const pagos = await t.buscarYLeer("account.move.line", [["id", "in", [...facturasDelPago.keys()]]], ["id", "date"], {});
-    for (const p of pagos) {
-      const d = String(p.date).slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
-      for (const moveId of facturasDelPago.get(Number(p.id)) ?? []) {
-        const antes = out.get(moveId);
-        if (!antes || d > antes) out.set(moveId, d);
-      }
-    }
+  const { conciliaciones } = await leerConciliacionesDeOdoo(t, odooMoveIds);
+  for (const c of conciliaciones) {
+    if (!c.fecha) continue;
+    const antes = out.get(c.odooMoveId);
+    if (!antes || c.fecha > antes) out.set(c.odooMoveId, c.fecha);
   }
   return out;
 }

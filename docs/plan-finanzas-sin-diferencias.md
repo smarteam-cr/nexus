@@ -224,7 +224,7 @@ Por qué:
   columnas.
 - **Junio baja y julio sube** porque una factura pagada en dos cuotas se midió con una sola fecha. INV-30 (US$3.167 en
   junio y US$3.167 en julio) e INV-36 (US$1.680 y US$1.680) quedaron enteras en julio. Con el cambio, cada pago cuenta en
-  su mes.
+  su mes (las dos son de Mercury: desde el paso 3, que reparte los depósitos entre las facturas).
 - **Octubre y noviembre dan más**: son facturas sin cuota que se pagaron (US$3.497 y US$17.714) y que hoy no son cobrado
   de nadie.
 
@@ -649,6 +649,9 @@ listas nuevas.
    - La copia horaria de Odoo suma leer las conciliaciones de cada factura, reusando el camino de `fechasDePagoEnOdoo`
      pero guardando cada pago con su monto (hoy guarda solo el último día).
    - De Mercury se guarda el día del depósito que ya se busca.
+   - Límite de este paso (13 dic): Mercury solo da el monto y el estado de la factura, así que un pago en partes no se
+     lee. INV-30 e INV-36 quedan como un pago entero en el día en que la factura quedó pagada hasta el reparto de los
+     depósitos entre las facturas (paso 3). En Odoo cada parte es su conciliación y sí se lee.
    - Un pago de una factura que no es venta (entre sociedades, en cero) se guarda, pero no es cobrado (regla 1).
    - La primera carga, octubre de 2025 a hoy, la hace la misma copia, sola. No es un script.
 3. **Los bancos, completos** (para la caja y para las reglas 1 a 3).

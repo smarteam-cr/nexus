@@ -16,6 +16,7 @@
  */
 import { prisma } from "@/lib/db/prisma";
 import { crDateParts } from "@/lib/jobs/time";
+import { copiarPagosDeMercury, type ResultadoDePagos } from "@/lib/cobranza/pagos-de-facturas-copia";
 import { mapearSaldo } from "./saldos";
 import { sociedadPorTexto } from "@/lib/sociedades/sociedades";
 import { configDesdeEntorno, crearTransporteHttp } from "./transporte-http";
@@ -53,6 +54,8 @@ export interface ResultadoSyncMercury {
   duracionMs: number;
   /** true = otra copia estaba corriendo: esta no leyó ni escribió nada, y no dejó fila. */
   enCurso?: boolean;
+  /** El pago de cada factura, con el día del depósito (`PagoDeFactura`, 2026-12-13). Ausente si la copia no llegó hasta ahí. */
+  pagos?: ResultadoDePagos;
 }
 
 export interface OpcionesDeCopiaMercury {
@@ -272,6 +275,9 @@ async function copiar(opts: OpcionesDeCopiaMercury): Promise<ResultadoSyncMercur
 
     /* ── 5. El saldo de cada cuenta, para «Dónde está la plata» (2026-11-13). Nunca tumba la copia. ── */
     await copiarSaldos(t, ahora);
+
+    /* ── 6. El pago de cada factura, con el día del depósito (2026-12-13). Lee de la base, nunca tumba la copia. ── */
+    res.pagos = await copiarPagosDeMercury(ahora);
 
     res.ok = true;
   } catch (e) {

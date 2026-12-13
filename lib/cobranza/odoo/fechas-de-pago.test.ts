@@ -63,6 +63,25 @@ describe("fechasDePagoEnOdoo", () => {
     expect(pedidos()).toBe(3);
   });
 
+  it("con varios pagos en desorden toma el más tardío, y un pago sin día no cuenta (FAC/2026/0202: enero y abril)", async () => {
+    // El día que el libro le pone al cobro es el del ÚLTIMO pago: la factura quedó pagada cuando entró el último. Con el
+    // primero, una factura pagada en dos partes quedaría cobrada en enero.
+    const { t } = odooFalso({
+      lineas: [{ id: 11, move_id: [1, "FAC/2026/0202"], matched_credit_ids: [103, 101, 102] }],
+      parciales: [
+        { id: 101, credit_amount_currency: 720.38, credit_move_id: [1001, "BNK"] },
+        { id: 102, credit_amount_currency: 100, credit_move_id: [1002, "BNK"] },
+        { id: 103, credit_amount_currency: 720.37, credit_move_id: [1003, "BNK"] },
+      ],
+      pagos: [
+        { id: 1001, date: "2026-04-17" },
+        { id: 1002, date: false }, // sin día: no cuenta, ni corre el día a otro lado
+        { id: 1003, date: "2026-01-29" },
+      ],
+    });
+    expect([...(await fechasDePagoEnOdoo(t, [1]))]).toEqual([[1, "2026-04-17"]]);
+  });
+
   it("si Odoo falla, lanza (quien llama manda esas facturas a «sin el día del pago»)", async () => {
     const t: OdooTransport = {
       async buscarYLeer() {

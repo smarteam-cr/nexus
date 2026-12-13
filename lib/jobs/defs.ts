@@ -107,6 +107,7 @@ import { retenidoHoy, turnoDeLaHora, turnoRetenido } from "./turno-por-hora";
 import { esDiaDeCorte } from "@/lib/cobranza/antiguedad";
 import { mesQueTocaFotografiar } from "@/lib/rentabilidad/foto";
 import { mesQueTocaLeer } from "@/lib/rentabilidad/lectura/estado";
+import { textoDeLaCopiaDePagos } from "@/lib/cobranza/pagos-de-facturas";
 
 /**
  * ¿Queda presupuesto de IA automático hoy? Los jobs que gastan Claude lo miran ANTES de arrancar (2026-10-18): antes,
@@ -691,7 +692,7 @@ const odooEspejoDaily: JobDef = {
       throw fallo;
     }
     console.log(
-      `[jobs/odoo-espejo] ${t.turno} —${r.facturasVistas} facturas: ${r.creadas} nuevas, ${r.actualizadas} con cambios (${r.cambios} anotados), ${r.desaparecidas} desaparecidas, ${r.sinCuenta} sin cuenta${r.rechazadas.length ? `, ${r.rechazadas.length} rechazadas` : ""} (${r.duracionMs} ms)`,
+      `[jobs/odoo-espejo] ${t.turno} —${r.facturasVistas} facturas: ${r.creadas} nuevas, ${r.actualizadas} con cambios (${r.cambios} anotados), ${r.desaparecidas} desaparecidas, ${r.sinCuenta} sin cuenta${r.rechazadas.length ? `, ${r.rechazadas.length} rechazadas` : ""}${textoDeLaCopiaDePagos(r.pagos)} (${r.duracionMs} ms)`,
     );
   },
 };
@@ -728,7 +729,7 @@ const mercuryEspejoDaily: JobDef = {
       throw fallo;
     }
     console.log(
-      `[jobs/mercury-espejo] ${t.turno} —${r.facturasVistas} facturas: ${r.creadas} nuevas, ${r.actualizadas} con cambios, ${r.desaparecidas} desaparecidas · ${r.clientesVistos} clientes (${r.clientesNuevos} nuevos) · ${r.movimientosVistos} movimientos (${r.movimientosNuevos} nuevos)${r.rechazadas.length ? `, ${r.rechazadas.length} facturas sin leer` : ""} (${r.duracionMs} ms)`,
+      `[jobs/mercury-espejo] ${t.turno} —${r.facturasVistas} facturas: ${r.creadas} nuevas, ${r.actualizadas} con cambios, ${r.desaparecidas} desaparecidas · ${r.clientesVistos} clientes (${r.clientesNuevos} nuevos) · ${r.movimientosVistos} movimientos (${r.movimientosNuevos} nuevos)${r.rechazadas.length ? `, ${r.rechazadas.length} facturas sin leer` : ""}${textoDeLaCopiaDePagos(r.pagos)} (${r.duracionMs} ms)`,
     );
   },
 };

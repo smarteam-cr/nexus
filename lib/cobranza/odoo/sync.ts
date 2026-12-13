@@ -46,6 +46,7 @@ import {
 import { cambiosDeLaLista, reatribuciones, type PartnerOdoo } from "./emparejado";
 import { copiarBancoSinConciliar, type ResultadoDelBanco } from "./banco-copia";
 import { copiarEntreSociedades, type ResultadoEntreSociedades } from "@/lib/sociedades/copia";
+import { copiarPagosDeOdoo, type ResultadoDePagos } from "@/lib/cobranza/pagos-de-facturas-copia";
 
 /** El separador del detalle de rechazos. Constante para no pelear con el escapado. */
 const SALTO = String.fromCharCode(10);
@@ -84,6 +85,8 @@ export interface ResultadoSync {
   banco?: ResultadoDelBanco;
   /** Lo que se deben las sociedades de Smarteam y los traslados (2026-11-13). Ausente si la copia no llegó hasta ahí. */
   entreSociedades?: ResultadoEntreSociedades;
+  /** Los pagos de cada factura, con su día y su monto (`PagoDeFactura`, 2026-12-13). Ausente si la copia no llegó hasta ahí. */
+  pagos?: ResultadoDePagos;
 }
 
 /* ── El candado: una sola copia a la vez ───────────────────────────────────────── */
@@ -376,6 +379,10 @@ async function copiar(opts: OpcionesDeCopia): Promise<ResultadoSync> {
           /* Solo si cambió: escribirla siempre es lo que pisaba una atribución hecha a mitad de
              la corrida (ver arriba). */
           ...(cambiaCuenta ? { cuentaId } : {}),
+          /* Una factura que cambió (estado de pago, saldo, monto) o que volvió pierde la marca de sus pagos leídos, en
+             la MISMA escritura: la copia de los pagos la relee aunque esta corrida se corte antes de llegar a ella
+             (2026-12-13, `copiarPagosDeOdoo`). Una nueva nace sin marca. */
+          ...(deltas.length || revivio ? { pagosLeidosEn: null } : {}),
           /* Sin bitácora cuando lo único que cambió es la evidencia del tipo de cambio. */
           ...(aEscribir.length
             ? {
@@ -487,6 +494,9 @@ async function copiar(opts: OpcionesDeCopia): Promise<ResultadoSync> {
     res.banco = await copiarBancoSinConciliar(t, ahora);
     /* Lo que se deben las sociedades de Smarteam (2026-11-13), con la misma sesión. ⚠ Nunca lanza, como el banco. */
     res.entreSociedades = await copiarEntreSociedades(t, ahora);
+    /* Los pagos de cada factura (2026-12-13), con la misma sesión: solo las que cambiaron (perdieron su marca arriba),
+       las nuevas y una vez por día las demás. ⚠ Nunca lanza, como el banco. */
+    res.pagos = await copiarPagosDeOdoo(t, ahora);
     res.ok = true;
   } catch (e) {
     /* El texto del error se GUARDA. Es la diferencia entre «viene fallando hace tres días

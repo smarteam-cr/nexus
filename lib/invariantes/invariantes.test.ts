@@ -27,6 +27,7 @@ import { INV55, INV55_BLOQUEA } from "./smartloop";
 import { INV51, INV56 } from "./empresa";
 import { INV64 } from "./documentos-de-la-empresa";
 import { INV65 } from "./artefactos";
+import { INV66 } from "./pagos-de-facturas";
 import { INV58, INV58_BLOQUEA } from "./tests-diagnostico";
 import { INV61 } from "./exploraciones";
 import { INV62 } from "./analizador-venta";
@@ -837,7 +838,7 @@ describe("hechos: INV45 (memoria de la cuenta, etapa 6)", () => {
 
 describe("el registro y el consumidor", () => {
 
-  it("el registro tiene los 53 solo-base, con ids únicos y en el orden del gate", () => {
+  it("el registro tiene los 54 solo-base, con ids únicos y en el orden del gate", () => {
     /* Del 28 salta al 30: INV29 lo reserva docs/database-refactoring-plan.md. 31 y 32 son las frescuras (espejo y corte);
        33 y 34, el número de factura (etapa 7); 35, la plata que no es venta (etapa 10); 36, a quién se facturó (etapa 12); 37, dos clientes con un dominio (2026-10-02). */
     expect(INVARIANTES_SOLO_BASE.map((i) => i.id)).toEqual([
@@ -851,7 +852,7 @@ describe("el registro y el consumidor", () => {
       "44", "45", "46", "47",
       // Del 49 en adelante (2026-10-25 en adelante): qué vigila cada una está en su archivo de lib/invariantes/ y en
       // la fila invariants-daily del RUNBOOK.
-      "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65",
+      "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65", "66",
     ]);
     expect(new Set(INVARIANTES_SOLO_BASE.map((i) => i.id)).size).toBe(INVARIANTES_SOLO_BASE.length);
   });
@@ -899,7 +900,7 @@ describe("el job invariants-daily (B-08)", () => {
    */
   it("con todo en verde devuelve el resumen; con algo en rojo LANZA con los ids y el mensaje acotado", async () => {
     /* La edición que lo pone en rojo: cambiar el throw por un console.error «para no ensuciar Sentry». */
-    await expect(correrJobDeInvariantes(baseFalsa({}), AHORA)).resolves.toBe("53 invariantes solo-base en verde");
+    await expect(correrJobDeInvariantes(baseFalsa({}), AHORA)).resolves.toBe("54 invariantes solo-base en verde");
 
     const promesa = correrJobDeInvariantes(baseFalsa({ cobro: 2 }), AHORA); // INV3 e INV5 cuentan cobros
     await expect(promesa).rejects.toBeInstanceOf(InvariantesVioladosError);
@@ -1215,5 +1216,35 @@ describe("el análisis de la venta: INV62 (cada confirmación entera y posterior
       expect(r.ok).toBe(false);
       expect(r.lineas.join("\n")).toContain("Camosa");
     }
+  });
+});
+
+describe("INV66 (las copias de los pagos de las facturas)", () => {
+  const facturas = [{ iniciadaEn: new Date("2026-12-13T15:00:00Z") }];
+  const pagos = (lastResult: unknown) => [{ id: "odoo-pagos-copia", lastResult }];
+
+  it("cumple sin corridas de los pagos (antes del deploy) y con la última buena al día", async () => {
+    expect((await INV66.correr(baseFalsa({ syncOdooCorrida: facturas, cronJobState: [] }), AHORA)).ok).toBe(true);
+    const alDia = pagos({ ok: true, at: "2026-12-13T15:01:00Z" });
+    expect((await INV66.correr(baseFalsa({ syncOdooCorrida: facturas, cronJobState: alDia }), AHORA)).ok).toBe(true);
+  });
+
+  it("se pone en rojo si la copia de los pagos falla callada horas detrás de la de las facturas, o nunca salió bien", async () => {
+    const atrasada = pagos({ ok: false, at: "2026-12-13T15:01:00Z", ultimaBuena: "2026-12-13T09:00:00Z", error: "Error: 7 pagos dejaron de venir de golpe" });
+    const r = await INV66.correr(baseFalsa({ syncOdooCorrida: facturas, cronJobState: atrasada }), AHORA);
+    expect(r.ok).toBe(false);
+    expect(r.lineas[0]).toContain("pagos de Odoo");
+    const nunca = pagos({ ok: false, at: "2026-12-13T15:01:00Z", ultimaBuena: null });
+    expect((await INV66.correr(baseFalsa({ syncOdooCorrida: facturas, cronJobState: nunca }), AHORA)).lineas[0]).toContain("nunca terminó bien");
+  });
+
+  it("mira también la de Mercury contra la copia de Mercury, y solo las copias de facturas que salieron bien", async () => {
+    const llamadas: Llamada[] = [];
+    const atrasada = [{ id: "mercury-pagos-copia", lastResult: { ok: false, at: "2026-12-13T15:01:00Z", ultimaBuena: "2026-12-13T08:00:00Z" } }];
+    const r = await INV66.correr(baseFalsa({ syncOdooCorrida: [], syncMercuryCorrida: facturas, cronJobState: atrasada }, llamadas), AHORA);
+    expect(r.ok).toBe(false);
+    expect(r.lineas[0]).toContain("pagos de Mercury");
+    expect(where(llamadas, "syncOdooCorrida", "findFirst")).toEqual({ ok: true });
+    expect(where(llamadas, "syncMercuryCorrida", "findFirst")).toEqual({ ok: true });
   });
 });
