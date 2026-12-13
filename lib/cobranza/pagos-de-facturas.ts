@@ -4,12 +4,11 @@
  *
  * Los escriben solas las copias horarias de Odoo y de Mercury (las dos en lib/cobranza/pagos-de-facturas-copia.ts).
  * Acá vive lo que las dos comparten: el corte de la primera carga, la comparación entre lo guardado y lo leído, el
- * freno de los deshechos en masa y la regla de qué pago es cobrado.
+ * freno de los deshechos en masa. Qué pago es cobrado lo decide `porQueNoEsCobrado` (lib/finanzas/documentos.ts), con la
+ * clase de su factura.
  *
- * ⚠ Hasta el paso 5 del plan nadie lee esta tabla para mostrar nada: lo cobrado sigue saliendo de las cuotas.
+ * ⚠ Hasta el paso 8 del plan nadie lee esta tabla para mostrar nada: lo cobrado sigue saliendo de las cuotas.
  */
-import { sociedadPorTexto, type SociedadPropiaDTO } from "@/lib/sociedades/sociedades";
-
 /**
  * El primer día de los pagos que se guardan. La primera carga va de octubre de 2025 a hoy (plan, paso 2): un pago
  * anterior no se guarda, aunque sea de una factura que todavía se paga.
@@ -96,34 +95,6 @@ export function deshechosSinReemplazo(c: CambiosDePagos, previos: readonly PagoG
   const conPago = new Set(leidos.map((l) => l.facturaId));
   const facturaDe = new Map(previos.map((p) => [p.id, p.facturaId]));
   return c.deshacer.filter((id) => !conPago.has(facturaDe.get(id) ?? ""));
-}
-
-/** Lo mínimo de la factura para decidir si su pago es cobrado. */
-export interface FacturaDelPago {
-  montoTotal: number;
-  /** El cliente de la factura, como lo da la fuente («Smarteam Consultora LLC»). */
-  nombreDelCliente: string;
-}
-
-export type PorQueNoEsCobrado = "DESHECHO" | "NO_ES_UN_PAGO" | "EN_CERO" | "ENTRE_SOCIEDADES";
-
-/**
- * Por qué un pago guardado NO es cobrado, o null si lo es (regla 1 del plan: un pago cuenta como cobrado solo si paga
- * una factura de venta). Una factura entre sociedades (el cliente es una empresa de Smarteam, reconocida por los alias
- * de `SociedadPropia`) o en cero no es venta: su pago se guarda y no cuenta. Tampoco cuenta lo que saldó una nota de
- * crédito, ni un pago que la fuente deshizo.
- * ⚠ El paso 4 del plan (`clasificarFactura`) va a decidir la clase de cada factura; cuando exista, esta regla la usa.
- */
-export function porQueNoEsCobrado(
-  pago: { tipo: string; estadoEspejo: string },
-  factura: FacturaDelPago,
-  sociedades: ReadonlyArray<Pick<SociedadPropiaDTO, "id" | "alias">>,
-): PorQueNoEsCobrado | null {
-  if (pago.estadoEspejo !== "VIGENTE") return "DESHECHO";
-  if (pago.tipo !== "PAGO") return "NO_ES_UN_PAGO";
-  if (centavos(factura.montoTotal) === 0) return "EN_CERO";
-  if (sociedadPorTexto([factura.nombreDelCliente], sociedades)) return "ENTRE_SOCIEDADES";
-  return null;
 }
 
 /** La línea del registro del job con lo que hizo la copia de los pagos («» si la copia no llegó hasta ahí). */

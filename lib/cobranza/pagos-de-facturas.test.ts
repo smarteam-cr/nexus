@@ -1,5 +1,5 @@
 /**
- * lib/cobranza/pagos-de-facturas.test.ts — qué escribe la copia de los pagos y qué pago es cobrado (2026-12-13, plan
+ * lib/cobranza/pagos-de-facturas.test.ts — qué escribe la copia de los pagos (2026-12-13, plan
  * «Finanzas sin diferencias», paso 2; las pruebas del punto 11 del plan que tocan los pagos).
  */
 import { readFileSync } from "node:fs";
@@ -9,7 +9,6 @@ import {
   cambiosDePagos,
   deshechosSinReemplazo,
   PAGOS_DESDE,
-  porQueNoEsCobrado,
   textoDeLaCopiaDePagos,
   ultimaCopiaBuenaDePagos,
   type PagoGuardado,
@@ -52,14 +51,6 @@ const FACTURAS = new Map([
   [10, { id: "f10", moneda: "USD" }],
   [11, { id: "f11", moneda: "USD" }],
 ]);
-
-/** Los alias reales de las cuatro sociedades (SociedadPropia, 2026-12-13). */
-const SOCIEDADES = [
-  { id: "cr", alias: ["cr smarteam", "smarteam sociedad anonima", "smarteam s.a"] },
-  { id: "llc", alias: ["smarteam consult", "smarteam consultora", "smarteam consultoria"] },
-  { id: "agro", alias: ["smartagro", "smart agro", "smarteam agropecuario"] },
-  { id: "fly", alias: ["flywheel", "flywheel centroamerica"] },
-];
 
 describe("cambiosDePagos", () => {
   it("crea lo nuevo y no reescribe lo que no cambió", () => {
@@ -225,29 +216,6 @@ describe("el pago de Mercury, con el día del depósito", () => {
 
   it("vista pagada entre dos meses no tiene día: no se le inventa un mes", () => {
     expect(pagosDeMercury([factura("a", { pagadaVistaEn: "2026-11-01", pagadaNoVistaEn: "2026-10-31" })], [], PAGOS_DESDE)).toEqual([]);
-  });
-});
-
-describe("porQueNoEsCobrado", () => {
-  const venta = { montoTotal: 1780, nombreDelCliente: "Visual Branding" };
-
-  it("el pago de una factura de venta es cobrado", () => {
-    expect(porQueNoEsCobrado({ tipo: "PAGO", estadoEspejo: "VIGENTE" }, venta, SOCIEDADES)).toBeNull();
-  });
-
-  it("el pago de una factura entre sociedades se guarda, pero no es cobrado (FAC/2026/0385 a la LLC, INV-81 a CR)", () => {
-    expect(porQueNoEsCobrado({ tipo: "PAGO", estadoEspejo: "VIGENTE" }, { montoTotal: 8387, nombreDelCliente: "Smarteam Consultora LLC" }, SOCIEDADES)).toBe(
-      "ENTRE_SOCIEDADES",
-    );
-    expect(
-      porQueNoEsCobrado({ tipo: "PAGO", estadoEspejo: "VIGENTE" }, { montoTotal: 15000, nombreDelCliente: "CR SMARTEAM SOCIEDAD ANONIMA" }, SOCIEDADES),
-    ).toBe("ENTRE_SOCIEDADES");
-  });
-
-  it("una factura en cero, una nota de crédito y un pago deshecho no son cobrado", () => {
-    expect(porQueNoEsCobrado({ tipo: "PAGO", estadoEspejo: "VIGENTE" }, { ...venta, montoTotal: 0 }, SOCIEDADES)).toBe("EN_CERO");
-    expect(porQueNoEsCobrado({ tipo: "NOTA_DE_CREDITO", estadoEspejo: "VIGENTE" }, venta, SOCIEDADES)).toBe("NO_ES_UN_PAGO");
-    expect(porQueNoEsCobrado({ tipo: "PAGO", estadoEspejo: "DESHECHO" }, venta, SOCIEDADES)).toBe("DESHECHO");
   });
 });
 

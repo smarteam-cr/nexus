@@ -14,11 +14,13 @@ import { medirPendientes } from "@/lib/finanzas/pendientes-server";
 import { nombreDeQuienSupervisa } from "@/lib/finanzas/vista-server";
 import { armarPendientes, type TareaPendiente } from "@/lib/finanzas/pendientes";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { EmptyState, PageHeader } from "@/components/ui";
+import { Alert, EmptyState, PageHeader } from "@/components/ui";
 import YaLoCorregi from "@/components/finanzas/YaLoCorregi";
 import LaCajaDeHoy from "@/components/finanzas/caja/LaCajaDeHoy";
 import { puedePorPersona } from "@/lib/auth/salarios-por-persona";
 import { cargarCaja, resumirCaja, type ResumenDeCaja } from "@/lib/finanzas/caja/caja-server";
+import { cargarFacturasPorConfirmar, type FacturasPorConfirmar as ListaPorConfirmar } from "@/lib/finanzas/clase-de-factura-server";
+import FacturasPorConfirmar from "@/components/finanzas/FacturasPorConfirmar";
 import { SHELL_DEFAULT } from "@/lib/ui/page-shell";
 
 export const dynamic = "force-dynamic";
@@ -62,10 +64,20 @@ export default async function PendientesPage() {
   /* La revisión diaria de la caja (2026-11-13): solo para quien tiene «Caja y pagos» en su permiso por persona. Si falla
      (el SQL de la caja sin correr, por ejemplo), Pendientes sigue sin ese bloque. */
   const veLaCaja = puedePorPersona(ctx.role, ctx.teamMember, { section: "tesoreria", action: "read" });
-  const [datos, supervisor, caja] = await Promise.all([
+  /* Las facturas por confirmar (plan «Finanzas sin diferencias», paso 4): para quien puede editar Cobranza, que es quien
+     confirma con un clic. Sin el SQL de la clase, la lista sale igual (sin nada confirmado). Si la carga falla, Pendientes
+     sigue, con el error en el registro y un aviso en la página: no se puede decir «nada pendiente» sin saberlo. */
+  const confirmaClases = await can(ctx.teamMember, "cobranza", "write");
+  const [datos, supervisor, caja, porConfirmar] = await Promise.all([
     medirPendientes(todayISO, quien),
     nombreDeQuienSupervisa(),
     veLaCaja ? cargarCaja(todayISO).then(resumirCaja).catch((): ResumenDeCaja | null => null) : Promise.resolve(null),
+    confirmaClases
+      ? cargarFacturasPorConfirmar(todayISO, new Date()).catch((e: unknown): ListaPorConfirmar | null => {
+          console.error("[finanzas/pendientes] no se pudo cargar «Facturas por confirmar»:", e);
+          return null;
+        })
+      : Promise.resolve(null),
   ]);
   const tareas = armarPendientes(datos);
   const hoy = tareas.filter((t) => t.cuando === "hoy");
@@ -86,7 +98,7 @@ export default async function PendientesPage() {
 
       <div className="flex flex-wrap items-start gap-5">
         <div data-recorrido="fin.pendientes.lista" className="flex min-w-0 flex-[2_1_560px] flex-col gap-5">
-          {tareas.length === 0 && devueltos.length === 0 ? (
+          {tareas.length === 0 && devueltos.length === 0 && !porConfirmar?.pendientes.length && !(confirmaClases && !porConfirmar) ? (
             <EmptyState
               title="No tienes nada pendiente en finanzas"
               description="Todo lo que tocaba facturar, registrar y conciliar está al día."
@@ -96,6 +108,13 @@ export default async function PendientesPage() {
               <Bloque titulo="Para hoy" tareas={hoy} />
               <Bloque titulo="Esta semana" tareas={semana} />
             </>
+          )}
+
+          {porConfirmar && <FacturasPorConfirmar pendientes={porConfirmar.pendientes} confirmadas={porConfirmar.confirmadas} />}
+          {confirmaClases && !porConfirmar && (
+            <Alert variant="danger" title="No se pudieron cargar las facturas por confirmar">
+              Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
+            </Alert>
           )}
 
           <section data-recorrido="fin.pendientes.devuelto" aria-label={`Devuelto por ${supervisor}`} className={devueltos.length ? "rounded-xl border border-warn-line bg-warn-surface" : "rounded-xl border border-dashed border-line bg-surface-muted p-4"}>

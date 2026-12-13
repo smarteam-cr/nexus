@@ -669,11 +669,22 @@ listas nuevas.
 4. **La clase de cada factura.**
    - La función `clasificarFactura`, pura y con pruebas.
    - Una tabla nueva para lo que confirma una persona.
-   - La lista «Facturas por confirmar» en Finanzas › Pendientes.
+   - La lista «Facturas por confirmar» en Finanzas › Pendientes. De enero a marzo sigue mostrando las del año que se
+     cierra, para que Alex confirme lo de diciembre antes de cerrar el año.
+   - Los contratos de licencia son los mismos que usa el punto de equilibrio: los de las propuestas ganadas primero y
+     después la carga a mano. Medido el 13 de diciembre: hoy ninguna propuesta cambia la clase de una factura.
+   - En la copia de Odoo una nota de crédito no está amarrada a su factura, así que se clasifica sola. Hoy las tres notas
+     de clientes con factura de comisión (Fruitpoint: FAC/2026/0239, FAC/2026/0240 y NC/2026/0008) quedan por confirmar.
+     Si alguna vez una nota de una comisión sale «servicio», tiene que verla el invariante «toda factura cuenta una
+     vez» (paso 7).
 5. **Una sola función de documentos, y la caja.**
    - `documentosDelAnio`, en `lib/finanzas/`, devuelve por mes lo facturado por clase, lo cobrado (de `PagoDeFactura`),
      el saldo por cobrar, lo pagado sin fecha y lo pagado sin conciliar. Es la única que lee facturas para el reporte, la
      meta, la huella, la rentabilidad y el Excel.
+   - Medido el 13 de diciembre en solo lectura: lo facturado de 2026 reproduce la tabla del punto 2 mes por mes, con las
+     licencias en US$269.679 y lo que no es venta en US$23.387. Octubre suma US$6.000 más: FAC/2026/0370, a HubSpot,
+     está por confirmar y cuenta como servicio hasta que una persona la confirme. Por confirmar quedan 24 facturas y 5
+     notas de crédito.
    - `cajaDelAnio` devuelve, por cuenta y por mes, el saldo de arranque, lo que entró y salió por clase, el saldo al
      cierre y lo que falta para cuadrar con el saldo real.
 6. **«Antes y después» en el punto de equilibrio.** En solo lectura, con cada factura o cuota por su nombre:
@@ -685,6 +696,9 @@ listas nuevas.
    - «Cobros sin factura»: las 35, con su propuesta.
    - «Cuotas con factura que no encuentro».
    - «Movimientos por confirmar», «Pagos por asignar» y «Pagadas sin conciliar».
+   - «Pagos retenidos» (decidido el 13 dic con el principio de Elías): cuando el freno de la copia de los pagos retiene
+     un lote (muchos pagos dejaron de venir de golpe), Alex ve las facturas retenidas y confirma con un clic «deshacer
+     estos pagos» o «dejarlos vigentes», con quién y cuándo. Mientras tanto quedan vigentes e INV66 avisa. Sin script.
    - La reexpresión de los meses cerrados (punto 8), con su tabla y su pantalla.
 8. **El cambio.**
    - Una decisión nueva en la página (`DecisionFinanzas`, «fuente del facturado» = FACTURAS), firmada por Alex.
@@ -695,6 +709,9 @@ listas nuevas.
    - El estado de cuenta.
    - Los textos de «Lo que no cuadra».
    - La hoja 6 del Excel (y se borran sus notas).
+   - El Excel de conciliación (`lib/cobranza/libro/facturas-sin-cobro.ts`) tiene su propia regla de «no es venta». Pasa a
+     usar `clasificarFactura` con lo confirmado: hoy FAC/2026/0370 a HubSpot sale «no es venta» ahí y «por confirmar» en
+     Pendientes, y lo que Alex confirma con el clic no llega al Excel.
    - Las sociedades por factura.
 10. **Los documentos.** DECISIONS (punto 9), GLOSSARY y RUNBOOK.
 

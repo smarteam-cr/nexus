@@ -7011,6 +7011,7 @@ model FacturaOdoo {
   cambios  FacturaOdooCambio[] @relation("CambiosDeFactura")
   vinculos CobroFacturaOdoo[]
   pagos    PagoDeFactura[]
+  clases   ClaseConfirmada[]
 
   @@index([cuentaId])
   @@index([invoiceDate])
@@ -7284,7 +7285,8 @@ model FacturaMercury {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  pagos PagoDeFactura[]
+  pagos  PagoDeFactura[]
+  clases ClaseConfirmada[]
 
   @@index([mercuryCustomerId])
   @@index([invoiceDate])
@@ -7295,7 +7297,7 @@ model FacturaMercury {
 /// Mercury (el depósito con que se pagó, o el día en que la copia la vio pagada). Un pago que paga varias facturas es
 /// una fila por factura con el mismo `pagoExterno`; una factura pagada en partes, una fila por parte. Se guardan los
 /// pagos desde `PAGOS_DESDE` (2025-10-01). Los textos van con CHECK en el SQL, como `MovimientoBancoOdoo`.
-/// ⚠ Una fila no es «cobrado» por sí sola: lo decide `porQueNoEsCobrado` (lib/cobranza/pagos-de-facturas.ts). Una nota
+/// ⚠ Una fila no es «cobrado» por sí sola: lo decide `porQueNoEsCobrado` (lib/finanzas/documentos.ts). Una nota
 /// de crédito, un pago deshecho y el pago de una factura entre sociedades o en cero se guardan y no cuentan.
 model PagoDeFactura {
   id               String          @id @default(cuid())
@@ -7336,6 +7338,29 @@ model PagoDeFactura {
   @@index([facturaOdooId])
   @@index([facturaMercuryId])
   @@index([fecha])
+}
+
+/// La clase de una factura que confirmó una persona (plan «Finanzas sin diferencias», paso 4, 2026-12-13): un clic en
+/// «Facturas por confirmar» (Finanzas › Pendientes). APPEND-ONLY: cambiar de idea es otra fila y vale la más nueva de cada
+/// factura. Gana sobre lo que propone `clasificarFactura` (lib/finanzas/clase-de-factura.ts). Textos con CHECK en el SQL.
+model ClaseConfirmada {
+  id               String          @id @default(cuid())
+  /// ODOO · MERCURY.
+  fuente           String
+  /// nullable porque la factura es de Odoo O de Mercury: exactamente una de las dos, la de su `fuente` (CHECK).
+  facturaOdooId    String?
+  facturaOdoo      FacturaOdoo?    @relation(fields: [facturaOdooId], references: [id], onDelete: Cascade)
+  /// nullable por lo mismo que `facturaOdooId`.
+  facturaMercuryId String?
+  facturaMercury   FacturaMercury? @relation(fields: [facturaMercuryId], references: [id], onDelete: Cascade)
+  /// SERVICIO · LICENCIA · COMISION · NO_ES_VENTA (los cuatro botones).
+  clase            String
+  /// El correo de quien hizo clic.
+  confirmadaPor    String
+  confirmadaEn     DateTime        @default(now())
+
+  @@index([facturaOdooId, confirmadaEn])
+  @@index([facturaMercuryId, confirmadaEn])
 }
 
 /// Un cliente de Mercury (`/ar/customers`) y la cuenta de Nexus a la que corresponde. Es el emparejado: sin él, las

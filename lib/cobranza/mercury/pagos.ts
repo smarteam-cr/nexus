@@ -15,7 +15,7 @@
  * cierto (Mercury dice que las dos están pagadas); el día de la segunda es dudoso.
  *
  * Un pago por factura, por su monto entero, el día en que quedó pagada. Pagada sin ninguno de los dos días, no hay
- * fila: no se le inventa un mes. Una en cero también se guarda (no es cobrada: `porQueNoEsCobrado`).
+ * fila: no se le inventa un mes. Una en cero también se guarda (no es cobrada: `porQueNoEsCobrado`, lib/finanzas/documentos.ts).
  *
  * ⚠ LÍMITE DE ESTE PASO: un pago en partes no se lee. Mercury solo da el monto y el estado de la factura, y un depósito
  * de una parte no calza con el monto entero. INV-30 (US$6.333, pagada en dos partes de US$3.167, junio y julio) queda
