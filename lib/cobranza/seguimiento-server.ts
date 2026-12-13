@@ -16,6 +16,7 @@ import { esquemaDesactualizado } from "@/lib/db/esquema";
 import { cargarTasasDelAnio } from "@/lib/finanzas/tipo-cambio-server";
 import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { ventasSinCobro, type VentaSinCobro } from "@/lib/ventas/ventas-sin-cobro";
+import { cargarGruposDeEmpresa } from "@/lib/ventas/grupo-de-empresa-server";
 import type { MonedaEq } from "@/lib/finanzas/equilibrio";
 import { nombresDelEquipo } from "@/lib/cuentas/encargado-server";
 import { CONFIRMA_PRODUCCION, RESPONSABLE_DE_COBRO, paraGuardar, responsablesDelProyecto } from "./responsables";
@@ -56,7 +57,7 @@ export async function cargarVentasSinCobro(hoyISO: string): Promise<VentaSinCobr
   const desde = dayUTC(`${anio}-01-01`);
   const hasta = dayUTC(`${anio}-12-31`);
   const otroAnio = dayUTC(`${anio + 1}-01-01`);
-  const [ventas, cobros, cuentas, tasas] = await Promise.all([
+  const [ventas, cobros, cuentas, tasas, grupos] = await Promise.all([
     // La regla única de lo vendido (todos los pipelines, sin las que no son venta).
     prisma.ventaGanada.findMany({
       where: { ...VENTA_QUE_CUENTA, fechaCierre: { gte: desde, lte: hasta } },
@@ -79,6 +80,8 @@ export async function cargarVentasSinCobro(hoyISO: string): Promise<VentaSinCobr
     }),
     prisma.cuentaFinanciera.findMany({ select: { id: true, clientId: true } }),
     cargarTasasDelAnio(anio, hoyISO),
+    // Las unidades de las empresas con unidades: sus ventas se respaldan con lo de todas sus cuentas (2026-12-13).
+    cargarGruposDeEmpresa(),
   ]);
   const clienteDeCuenta = new Map(cuentas.map((c) => [c.id, c.clientId]));
   return ventasSinCobro({
@@ -86,6 +89,7 @@ export async function cargarVentasSinCobro(hoyISO: string): Promise<VentaSinCobr
     hoyISO,
     monedaPresentacion: "USD",
     tasas: tasas.tasas,
+    grupos,
     ventas: ventas.map((v) => ({
       id: v.id,
       hubspotDealId: v.hubspotDealId,

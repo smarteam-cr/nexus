@@ -18,6 +18,10 @@
  * cuotas que ya estaban cargadas (FACO, Kaizen Kapital, Areyá, Almotec…). Marco esperaba unos
  * US$90.000 y Nexus decía US$218.000 el 16-oct. Ahora esas cuotas cubren la venta y la venta
  * queda «en el plan» (`EN_PLAN`): está en cobranza, le falta facturarse. No es un hueco.
+ *
+ * ⚠ UNA EMPRESA CON UNIDADES SE COMPARA ENTERA (2026-12-13). Con `grupos`, las ventas de todas las unidades (y de la
+ * empresa misma) se comparan contra lo facturado y lo programado de todas sus cuentas (lib/ventas/grupo-de-empresa.ts):
+ * primero con lo de su ficha, después con lo que sobra en las demás. Cada venta conserva su `clientId`.
  */
 
 /** Una venta ganada, en la forma mínima que hace falta para clasificar. */
@@ -95,6 +99,11 @@ export interface ResumenVentas {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** La clase de una venta con cliente, según lo que le quedó descubierto y lo que la cubre en plan. */
+function claseDeCubierta(descubierto: number, enPlan: number, tieneAlgoCargado: boolean): ClaseHueco {
+  return descubierto > 0 ? (tieneAlgoCargado ? "PARCIAL" : "SIN_COBRANZA") : enPlan > 0 ? "EN_PLAN" : "CON_COBRANZA";
+}
+
 const CLASES: ClaseHueco[] = [
   "CON_COBRANZA",
   "EN_PLAN",
@@ -116,7 +125,16 @@ const CLASES: ClaseHueco[] = [
 export function clasificarVentas(
   ventas: readonly VentaParaClasificar[],
   cobranza: readonly CobranzaDeCliente[],
-  opciones: { anio: number; pipelinesQueCuentan?: readonly string[] },
+  opciones: {
+    anio: number;
+    pipelinesQueCuentan?: readonly string[];
+    /**
+     * ficha → la llave de su grupo (`gruposDeEmpresa`). Una venta de un grupo se respalda primero con lo de SU ficha, como
+     * siempre; lo que le falte, con lo que sobra en las demás fichas del grupo. Sin ella (o con una ficha que no está),
+     * cada ficha se compara sola.
+     */
+    grupos?: ReadonlyMap<string, string>;
+  },
 ): ResumenVentas {
   const facturadoDe = new Map(cobranza.map((c) => [c.clientId, c.facturado]));
   // Lo que ya "consumió" cada cliente: una venta se respalda con la facturación que
@@ -186,9 +204,40 @@ export function clasificarVentas(
     restanteProgramado.set(v.clientId, round2(enPlanDisponible - enPlan));
     const descubierto = round2(v.monto - cubierto - enPlan);
     const tieneAlgoCargado = (facturadoDe.get(v.clientId) ?? 0) > 0 || (programadoDe.get(v.clientId) ?? 0) > 0;
-    const clase: ClaseHueco =
-      descubierto > 0 ? (tieneAlgoCargado ? "PARCIAL" : "SIN_COBRANZA") : enPlan > 0 ? "EN_PLAN" : "CON_COBRANZA";
-    clasificadas.push({ ...v, clase, descubierto, enPlan });
+    clasificadas.push({ ...v, clase: claseDeCubierta(descubierto, enPlan, tieneAlgoCargado), descubierto, enPlan });
+  }
+
+  /* Segunda vuelta, solo para las empresas con unidades (2026-12-13): lo que a una venta no le alcanzó con lo de su
+     ficha se cubre con lo que SOBRÓ en las demás fichas de su grupo, primero lo facturado y después lo programado, la
+     más grande primero. Así una venta que su ficha ya cubría nunca queda descubierta por una hermana, y cada peso
+     sigue cubriendo una sola venta. Una ficha sin grupo no pasa por acá. */
+  const grupos = opciones.grupos;
+  if (grupos && grupos.size > 0) {
+    const sobraFacturado = new Map<string, number>();
+    const sobraProgramado = new Map<string, number>();
+    const cargadoDelGrupo = new Set<string>();
+    const yaSumada = new Set<string>(); // una ficha repetida en `cobranza` no suma su sobra dos veces
+    for (const c of cobranza) {
+      const g = grupos.get(c.clientId);
+      if (!g || yaSumada.has(c.clientId)) continue;
+      yaSumada.add(c.clientId);
+      sobraFacturado.set(g, round2((sobraFacturado.get(g) ?? 0) + Math.max(0, restante.get(c.clientId) ?? 0)));
+      sobraProgramado.set(g, round2((sobraProgramado.get(g) ?? 0) + Math.max(0, restanteProgramado.get(c.clientId) ?? 0)));
+      if (c.facturado > 0 || (c.programado ?? 0) > 0) cargadoDelGrupo.add(g);
+    }
+    for (const v of clasificadas) {
+      const g = v.clientId ? grupos.get(v.clientId) : undefined;
+      if (!g || (v.clase !== "PARCIAL" && v.clase !== "SIN_COBRANZA" && v.clase !== "EN_PLAN" && v.clase !== "CON_COBRANZA")) continue;
+      if (v.descubierto > 0) {
+        const facturado = Math.min(sobraFacturado.get(g) ?? 0, v.descubierto);
+        sobraFacturado.set(g, round2((sobraFacturado.get(g) ?? 0) - facturado));
+        const programado = round2(Math.min(sobraProgramado.get(g) ?? 0, v.descubierto - facturado));
+        sobraProgramado.set(g, round2((sobraProgramado.get(g) ?? 0) - programado));
+        v.descubierto = round2(v.descubierto - facturado - programado);
+        v.enPlan = round2(v.enPlan + programado);
+      }
+      v.clase = claseDeCubierta(v.descubierto, v.enPlan, cargadoDelGrupo.has(g));
+    }
   }
 
   const porClase = Object.fromEntries(

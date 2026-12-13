@@ -8,7 +8,8 @@
  * de cualquier pipeline, no excluida), que nadie marcó como «no genera cobro», con parte de su monto sin
  * respaldo (`descubierto > 0`). El respaldo se mide por MONTO con `clasificarVentas`: primero lo facturado del cliente en
  * el año, después las cuotas cargadas que todavía no se facturan. Una venta cuyo cobro ya está cargado en cuotas deja de
- * ser pendiente: está en cobranza, y desde ahí la persigue la cola de siempre.
+ * ser pendiente: está en cobranza, y desde ahí la persigue la cola de siempre. Una empresa con unidades se mide entera
+ * (2026-12-13, lib/ventas/grupo-de-empresa.ts): lo vendido en cualquiera de sus fichas contra lo de todas sus cuentas.
  *
  * ⚠ La cuenta de lo facturado por cliente repite, paso por paso, la de `armarEstadoParaAuditar` (lib/cobranza/queries.ts)
  * con las mismas funciones puras (`tipoIngresoDeCobro`, `sumarPorClienteEnPresentacion`, `convertir`, `clasificarVentas`).
@@ -83,6 +84,8 @@ export function ventasSinCobro(input: {
   tasas: readonly TasaDeMes[];
   ventas: readonly VentaParaRevisar[];
   cobros: readonly CobroParaRespaldo[];
+  /** Las empresas con unidades (`gruposDeEmpresa`): sus ventas se respaldan con lo de todas sus cuentas. */
+  grupos?: ReadonlyMap<string, string>;
 }): VentaSinCobro[] {
   const { anio, hoyISO } = input;
   const tasaDelPeriodo = new Map(input.tasas.map((t) => [t.periodo, t]));
@@ -125,8 +128,8 @@ export function ventasSinCobro(input: {
       facturado: facturado.get(clientId) ?? 0,
       programado: programado.get(clientId) ?? 0,
     })),
-    // Sin filtro de pipeline: la regla única de lo vendido (todos los ganados).
-    { anio },
+    // Sin filtro de pipeline: la regla única de lo vendido (todos los ganados). Una empresa con unidades, entera.
+    { anio, grupos: input.grupos },
   );
 
   const porDeal = new Map(delAnio.map((v) => [v.hubspotDealId, v]));

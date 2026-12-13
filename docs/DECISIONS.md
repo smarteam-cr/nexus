@@ -15297,7 +15297,16 @@ parte 3.
 - **La página de la empresa:** `/clients/<empresa>` muestra solo «Unidades de negocio»: la empresa arriba (dominios y
   empresa de HubSpot), las unidades iguales debajo y lo que espera unidad (proyectos, negocios, contactos y correos).
   La abre quien abre alguna de sus unidades (`requireAccessToClient`, reason `empresa-de-una-unidad`). Las unidades que
-  no abre salen como «Otra ficha». Horas, rentabilidad y cobranza sumadas siguen siendo etapa futura.
+  no abre salen como «Otra ficha». Horas, rentabilidad y cobranza sumadas siguen siendo etapa futura, salvo la
+  cobertura de ventas (abajo).
+- **La cobertura de ventas mira la empresa entera** (Elías, 13 dic): una venta ganada de una unidad, o de la empresa
+  misma, se respalda con lo facturado y lo programado de las cuentas de TODAS sus fichas, como un solo grupo
+  (`lib/ventas/grupo-de-empresa.ts`, en `clasificarVentas`). Vale para «ventas sin cobro» de Cobranza › Seguimiento y
+  para la línea de Finanzas. Caso: el RevOps de FACO (US$24.000) cuelga de «Faco», sin cuenta, y se cobra en la de
+  FACO · Honda. Se eligió no fusionar las fichas. Cada venta se cubre primero con lo de su ficha, y lo que le falte,
+  con lo que sobra en las demás fichas del grupo (la más grande primero): una venta que su ficha ya cobró no queda
+  descubierta por una hermana, y un cobro sigue cubriendo una sola venta. Una ficha sin unidades se compara sola. Medido ese día: la lista pasó de 46
+  ventas (US$264.815) a 44 (US$229.515).
 - **Nada crea trabajo en una empresa:** ni preventa, ni propuesta, ni proyecto a mano, ni cuenta de cobro, ni una
   reunión asignada a mano. La guarda vive en `lib/clients/empresa.ts` (`esEmpresa`, `rechazarSiEsEmpresa`) y una
   prueba de escaneo vigila a los que crean.
