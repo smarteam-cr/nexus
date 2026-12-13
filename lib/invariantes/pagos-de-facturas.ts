@@ -52,9 +52,10 @@ export const INV66: Invariante = {
     }
     if (malos.length) {
       return viola(
-        `✗ INV66 VIOLADO: ${malos.join("; ")}.\n    Remedio: si el error empieza con «Freno:», nombra las facturas: mirar ` +
-          "en Odoo o Mercury si de verdad se desconciliaron (sus pagos siguen vigentes y lo demás se copia). Si no, el error " +
-          "de la corrida dice qué falló.",
+        `✗ INV66 VIOLADO: ${malos.join("; ")}.\n    Remedio: si el error empieza con «Freno:», los pagos retenidos están en ` +
+          "Finanzas › Pendientes › «Pagos retenidos»: mirar en Odoo o Mercury si de verdad se desconciliaron y elegir ahí " +
+          "«Deshacer estos pagos» o «Dejarlos vigentes» (mientras tanto siguen vigentes y lo demás se copia). Si no, el " +
+          "error de la corrida dice qué falló.",
       );
     }
     return cumple(

@@ -38,6 +38,8 @@ import { esBorradoMasivo } from "@/lib/cobranza/odoo/espejo";
 import { facturasPorLeer, leerConciliacionesDeOdoo, pagosDeLasConciliaciones } from "@/lib/cobranza/odoo/pagos";
 import type { OdooTransport } from "@/lib/cobranza/odoo/transporte";
 import {
+  CLAVE_PAGOS_DE_MERCURY,
+  CLAVE_PAGOS_DE_ODOO,
   cambiosDePagos,
   deshechosSinReemplazo,
   PAGOS_DESDE,
@@ -47,9 +49,8 @@ import {
   type PagoLeido,
 } from "@/lib/cobranza/pagos-de-facturas";
 
-/** Las filas de `CronJobState` con el resultado de la última copia de los pagos. */
-export const CLAVE_PAGOS_DE_ODOO = "odoo-pagos-copia";
-export const CLAVE_PAGOS_DE_MERCURY = "mercury-pagos-copia";
+/** Las filas de `CronJobState` con el resultado de la última copia de los pagos (viven en el módulo puro, sin imports). */
+export { CLAVE_PAGOS_DE_MERCURY, CLAVE_PAGOS_DE_ODOO };
 
 /** Las facturas de Odoo que se pagan: las de venta y los recibos. Una nota de crédito no se paga, se aplica. */
 const TIPOS_QUE_SE_PAGAN = ["out_invoice", "out_receipt"];
@@ -112,6 +113,7 @@ function guardados(
   filas: Array<{
     id: string; idExterno: string; facturaOdooId: string | null; facturaMercuryId: string | null; pagoExterno: string | null;
     fecha: Date; monto: Prisma.Decimal; moneda: string; tipo: string; origen: string; diario: string | null; estadoEspejo: string;
+    mantenerVigente: boolean;
   }>,
 ): PagoGuardado[] {
   return filas.map((f) => ({
@@ -126,12 +128,13 @@ function guardados(
     origen: f.origen as PagoLeido["origen"],
     diario: f.diario,
     estadoEspejo: f.estadoEspejo,
+    mantenerVigente: f.mantenerVigente,
   }));
 }
 
 const SELECT_GUARDADO = {
   id: true, idExterno: true, facturaOdooId: true, facturaMercuryId: true, pagoExterno: true, fecha: true, monto: true,
-  moneda: true, tipo: true, origen: true, diario: true, estadoEspejo: true,
+  moneda: true, tipo: true, origen: true, diario: true, estadoEspejo: true, mantenerVigente: true,
 } as const;
 
 /** Lo que retuvo el freno: los pagos que no se deshicieron, sus facturas y contra cuántos vigentes se midió. */
@@ -176,6 +179,9 @@ async function escribir(
     diario: p.diario,
     estadoEspejo: "VIGENTE",
     deshechoEn: null,
+    // La fuente lo da: ni retenido ni hace falta mantenerlo (2026-12-13, «Pagos retenidos»).
+    retenidoEn: null,
+    mantenerVigente: false,
     sincronizadoEn: ahora,
   });
   if (c.crear.length) {
@@ -191,10 +197,30 @@ async function escribir(
   if (deshacer.length) {
     res.deshechos = (
       await prisma.pagoDeFactura.updateMany({
-        where: { id: { in: deshacer }, estadoEspejo: "VIGENTE" },
-        data: { estadoEspejo: "DESHECHO", deshechoEn: ahora, sincronizadoEn: ahora },
+        // Si dirección dijo «dejarlos vigentes» entre la lectura y esta escritura, el que no tiene reemplazo se respeta.
+        where: { id: { in: deshacer }, estadoEspejo: "VIGENTE", NOT: { id: { in: sinReemplazo }, mantenerVigente: true } },
+        data: { estadoEspejo: "DESHECHO", deshechoEn: ahora, retenidoEn: null, mantenerVigente: false, sincronizadoEn: ahora },
       })
     ).count;
+  }
+  /* «Pagos retenidos» (2026-12-13, plan, paso 7): lo que el freno retuvo queda marcado para que una persona decida en
+     Finanzas › Pendientes (la primera vez que se retuvo: la marca no se corre cada hora). Lo que la fuente vuelve a dar
+     ya no está retenido ni hace falta mantenerlo: los que cambiaron se limpian al reescribirse (`datos`), y estos son
+     los que vinieron iguales. */
+  if (retenidos.pagos.length) {
+    // Solo lo que sigue retenible: lo que alguien decidió mientras la copia corría no vuelve a la lista.
+    await prisma.pagoDeFactura.updateMany({
+      where: { id: { in: retenidos.pagos }, retenidoEn: null, estadoEspejo: "VIGENTE", mantenerVigente: false },
+      data: { retenidoEn: ahora },
+    });
+  }
+  const vistos = new Set(leidos.map((l) => l.idExterno));
+  const yaNoRetenidos = previos.filter((p) => vistos.has(p.idExterno)).map((p) => p.id);
+  if (yaNoRetenidos.length) {
+    await prisma.pagoDeFactura.updateMany({
+      where: { id: { in: yaNoRetenidos }, OR: [{ retenidoEn: { not: null } }, { mantenerVigente: true }] },
+      data: { retenidoEn: null, mantenerVigente: false },
+    });
   }
   return retenidos;
 }
@@ -221,7 +247,7 @@ async function deshacerLosDeFacturasFuera(fuente: FuenteDePago, ahora: Date): Pr
   return (
     await prisma.pagoDeFactura.updateMany({
       where,
-      data: { estadoEspejo: "DESHECHO", deshechoEn: ahora, sincronizadoEn: ahora },
+      data: { estadoEspejo: "DESHECHO", deshechoEn: ahora, retenidoEn: null, mantenerVigente: false, sincronizadoEn: ahora },
     })
   ).count;
 }

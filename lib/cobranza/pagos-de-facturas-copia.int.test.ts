@@ -11,6 +11,8 @@ vi.mock("server-only", () => ({}));
 import { prisma } from "@/lib/db/prisma";
 import type { OdooDominio, OdooTransport } from "@/lib/cobranza/odoo/transporte";
 import { CLAVE_PAGOS_DE_ODOO, copiarPagosDeOdoo, copiarPagosDeMercury } from "./pagos-de-facturas-copia";
+import { cargarPagosRetenidos, decidirPagosRetenidos, deshacerLosQueSeDejaronVigentes } from "./pagos-retenidos-server";
+import { CobranzaError } from "./mutations";
 import { sincronizarOdoo } from "./odoo/sync";
 
 const AHORA = new Date("2026-12-13T15:00:00Z");
@@ -344,5 +346,141 @@ describe("la copia de los pagos de Mercury", () => {
     await copiarPagosDeMercury(AHORA);
     expect((await prisma.pagoDeFactura.findMany({ where: { pagoExterno: "tx-1" } })).map((p) => p.facturaMercuryId)).toEqual([a.id]);
     expect(await prisma.pagoDeFactura.count({ where: { facturaMercuryId: b.id } })).toBe(0);
+  });
+});
+
+describe("«Pagos retenidos»: lo que el freno retuvo y el clic de una persona (plan, paso 7)", () => {
+  const ids = [1, 2, 3, 4, 5, 6];
+  /** Seis facturas pagadas, y una relectura en la que vuelven sin pagos: el freno las retiene. */
+  async function retener() {
+    for (const id of ids) await factura(id);
+    await copiarPagosDeOdoo(odooFalso(Object.fromEntries(ids.map((id) => [id, [{ partial: id * 10, monto: 1000, fecha: "2026-03-02", pago: 70 + id }]]))).t, AHORA);
+    const vacia = odooFalso(Object.fromEntries(ids.map((id) => [id, []])));
+    await cambio(...ids);
+    expect(await copiarPagosDeOdoo(vacia.t, enHoras(1))).toMatchObject({ ok: false, deshechos: 0 });
+    return vacia;
+  }
+
+  it("la copia marca lo retenido una vez (la marca no se corre cada hora) y la lista lo muestra", async () => {
+    const vacia = await retener();
+    const marcados = await prisma.pagoDeFactura.findMany({ where: { retenidoEn: { not: null } } });
+    expect(marcados).toHaveLength(6);
+    expect(marcados.every((p) => p.retenidoEn!.getTime() === enHoras(1).getTime() && p.estadoEspejo === "VIGENTE")).toBe(true);
+    await copiarPagosDeOdoo(vacia.t, enHoras(2));
+    expect((await prisma.pagoDeFactura.findMany({ where: { retenidoEn: enHoras(1) } }))).toHaveLength(6);
+    const lista = await cargarPagosRetenidos(enHoras(2));
+    expect(lista.pagos.map((p) => p.numero).sort()).toEqual(ids.map((id) => `FAC/2026/${id}`).sort());
+    expect(lista.pagos[0]).toMatchObject({ fuente: "ODOO", monto: 1000, fecha: "2026-03-02", cliente: "Cliente" });
+  });
+
+  it("«dejarlos vigentes»: siguen vigentes, la copia vuelve a estar bien y ya no los retiene; si Odoo los vuelve a dar, la marca se apaga", async () => {
+    const vacia = await retener();
+    const retenidos = (await cargarPagosRetenidos(enHoras(1))).pagos.map((p) => p.id);
+    expect(await decidirPagosRetenidos(retenidos, "DEJAR_VIGENTE", "alex@smarteam.test", enHoras(1))).toEqual({ pagos: 6 });
+    const filasDecididas = await prisma.pagoDeFactura.findMany();
+    expect(filasDecididas.every((p) => p.mantenerVigente && p.retenidoEn === null)).toBe(true);
+    const firmas = await prisma.decisionDePagoRetenido.findMany();
+    expect(firmas).toHaveLength(6);
+    expect(firmas.every((f) => f.decision === "DEJAR_VIGENTE" && f.decididaPor === "alex@smarteam.test" && f.decididaEn.getTime() === enHoras(1).getTime())).toBe(true);
+    // La hora siguiente: Odoo sigue sin darlos, pero ya no se deshacen ni frenan.
+    expect(await copiarPagosDeOdoo(vacia.t, enHoras(2))).toMatchObject({ ok: true, deshechos: 0, error: null });
+    expect(await prisma.pagoDeFactura.count({ where: { estadoEspejo: "VIGENTE" } })).toBe(6);
+    expect(await prisma.facturaOdoo.count({ where: { pagosLeidosEn: null } })).toBe(0);
+    expect((await cargarPagosRetenidos(enHoras(2))).decididos).toMatchObject([{ decision: "DEJAR_VIGENTE", por: "alex@smarteam.test", pagos: 6 }]);
+    // Odoo los vuelve a dar: ya no hace falta mantenerlos.
+    await cambio(...ids);
+    await copiarPagosDeOdoo(odooFalso(Object.fromEntries(ids.map((id) => [id, [{ partial: id * 10, monto: 1000, fecha: "2026-03-02", pago: 70 + id }]]))).t, enHoras(3));
+    expect(await prisma.pagoDeFactura.count({ where: { mantenerVigente: true } })).toBe(0);
+    // Y si después Odoo los desconcilia de a uno, se deshacen como siempre.
+    await cambio(1);
+    expect(await copiarPagosDeOdoo(odooFalso({ 1: [] }).t, enHoras(4))).toMatchObject({ ok: true, deshechos: 1 });
+  });
+
+  it("uno dejado vigente se deshace si su factura trae otro pago, y el resto se puede deshacer después con «Deshacerlos»", async () => {
+    const vacia = await retener();
+    const retenidos = (await cargarPagosRetenidos(enHoras(1))).pagos.map((p) => p.id);
+    await decidirPagosRetenidos(retenidos, "DEJAR_VIGENTE", "alex@smarteam.test", enHoras(1));
+    expect((await cargarPagosRetenidos(enHoras(1))).decididos[0]!.siguenVigentes).toHaveLength(6);
+    // El contador rehízo la conciliación de la 1 (otro id): el pago viejo se deshace, no cuenta dos veces.
+    await cambio(1);
+    await copiarPagosDeOdoo(odooFalso({ ...Object.fromEntries(ids.map((id) => [id, []])), 1: [{ partial: 99, monto: 1000, fecha: "2026-03-09", pago: 199 }] }).t, enHoras(2));
+    expect(await filas()).toContainEqual(["10", "2026-03-02", 1000, "PAGO", "71", "DESHECHO"]);
+    expect(await filas()).toContainEqual(["99", "2026-03-09", 1000, "PAGO", "199", "VIGENTE"]);
+    expect((await prisma.pagoDeFactura.findFirstOrThrow({ where: { idExterno: "10" } })).mantenerVigente).toBe(false);
+    // «Deshacerlos»: los otros cinco, firmados; la lista se arma de nuevo y un clic viejo da 409.
+    const siguen = (await cargarPagosRetenidos(enHoras(2))).decididos.find((d) => d.decision === "DEJAR_VIGENTE")!.siguenVigentes;
+    expect(siguen).toHaveLength(5);
+    expect(await deshacerLosQueSeDejaronVigentes(siguen, "marco@smarteam.test", enHoras(3))).toEqual({ pagos: 5 });
+    const deshechos = await prisma.pagoDeFactura.findMany({ where: { id: { in: siguen } } });
+    expect(deshechos.every((p) => p.estadoEspejo === "DESHECHO" && !p.mantenerVigente)).toBe(true);
+    // Append-only: la firma de quien los dejó vigentes sigue, y la de quien los deshizo se suma.
+    const firmas = await prisma.decisionDePagoRetenido.findMany({ where: { pagoId: { in: siguen } }, orderBy: { decididaEn: "asc" } });
+    expect(firmas.map((f) => `${f.decision}|${f.decididaPor}`)).toEqual([
+      ...Array(5).fill("DEJAR_VIGENTE|alex@smarteam.test"),
+      ...Array(5).fill("DESHACER|marco@smarteam.test"),
+    ]);
+    const decididos = (await cargarPagosRetenidos(enHoras(3))).decididos;
+    expect(decididos.find((d) => d.decision === "DEJAR_VIGENTE")).toMatchObject({ por: "alex@smarteam.test", pagos: 6, siguenVigentes: [] });
+    expect(decididos.find((d) => d.decision === "DESHACER")).toMatchObject({ por: "marco@smarteam.test", pagos: 5 });
+    const e = await deshacerLosQueSeDejaronVigentes(siguen, "marco@smarteam.test", enHoras(3)).catch((x: unknown) => x);
+    expect((e as CobranzaError).status).toBe(409);
+    expect(await copiarPagosDeOdoo(vacia.t, enHoras(4))).toMatchObject({ ok: true });
+  });
+
+  it("«deshacer estos pagos»: quedan DESHECHO con quién y cuándo, y la copia sigue bien", async () => {
+    const vacia = await retener();
+    const retenidos = (await cargarPagosRetenidos(enHoras(1))).pagos.map((p) => p.id);
+    await decidirPagosRetenidos(retenidos, "DESHACER", "alex@smarteam.test", enHoras(1));
+    const filasDecididas = await prisma.pagoDeFactura.findMany();
+    expect(filasDecididas.every((p) => p.estadoEspejo === "DESHECHO" && p.retenidoEn === null)).toBe(true);
+    expect(await prisma.decisionDePagoRetenido.count({ where: { decision: "DESHACER", decididaPor: "alex@smarteam.test" } })).toBe(6);
+    expect(await copiarPagosDeOdoo(vacia.t, enHoras(2))).toMatchObject({ ok: true, deshechos: 0 });
+    expect((await cargarPagosRetenidos(enHoras(2))).pagos).toEqual([]);
+  });
+
+  it("si la lista cambió entre que se abrió y el clic, responde 409 y no toca nada", async () => {
+    await retener();
+    const retenidos = (await cargarPagosRetenidos(enHoras(1))).pagos.map((p) => p.id);
+    const otro = await prisma.pagoDeFactura.findFirstOrThrow({ where: { id: retenidos[0] } });
+    await prisma.pagoDeFactura.update({ where: { id: otro.id }, data: { retenidoEn: null } });
+    const e = await decidirPagosRetenidos(retenidos, "DESHACER", "alex@smarteam.test", enHoras(1)).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(CobranzaError);
+    expect((e as CobranzaError).status).toBe(409);
+    expect(await prisma.pagoDeFactura.count({ where: { estadoEspejo: "DESHECHO" } })).toBe(0);
+    expect(await prisma.decisionDePagoRetenido.count()).toBe(0);
+  });
+
+  it("un lote dejado vigente se sigue listando pasados los 30 días mientras tenga pagos mantenidos; uno deshecho, no", async () => {
+    await retener();
+    const retenidos = (await cargarPagosRetenidos(enHoras(1))).pagos.map((p) => p.id);
+    await decidirPagosRetenidos(retenidos.slice(0, 3), "DEJAR_VIGENTE", "alex@smarteam.test", enHoras(1));
+    await decidirPagosRetenidos(retenidos.slice(3), "DESHACER", "alex@smarteam.test", enHoras(1));
+    // Uno de los tres se deshace después: el lote viejo se sigue viendo entero (3 pagos), con dos por deshacer.
+    await deshacerLosQueSeDejaronVigentes([retenidos[0]!], "marco@smarteam.test", enHoras(2));
+    const despues = (await cargarPagosRetenidos(enHoras(31 * 24))).decididos;
+    expect(despues).toHaveLength(1);
+    expect(despues[0]).toMatchObject({ decision: "DEJAR_VIGENTE", por: "alex@smarteam.test", pagos: 3 });
+    expect([...despues[0]!.siguenVigentes].sort()).toEqual([retenidos[1], retenidos[2]].sort());
+    // Sin pagos mantenidos, el lote viejo ya no se lista.
+    await deshacerLosQueSeDejaronVigentes([retenidos[1]!, retenidos[2]!], "marco@smarteam.test", enHoras(3));
+    expect((await cargarPagosRetenidos(enHoras(31 * 24))).decididos).toEqual([]);
+  });
+
+  it("un lote viejo cuyos pagos volvió a decidir otro lote no se lista: sale el lote que los mantiene", async () => {
+    const vacia = await retener();
+    const primeros = (await cargarPagosRetenidos(enHoras(1))).pagos.map((p) => p.id);
+    await decidirPagosRetenidos(primeros, "DEJAR_VIGENTE", "alex@smarteam.test", enHoras(1));
+    // Odoo los vuelve a dar (la marca se apaga) y después vuelven a faltar: el freno los retiene de nuevo.
+    await cambio(...ids);
+    await copiarPagosDeOdoo(odooFalso(Object.fromEntries(ids.map((id) => [id, [{ partial: id * 10, monto: 1000, fecha: "2026-03-02", pago: 70 + id }]]))).t, enHoras(2));
+    await cambio(...ids);
+    expect(await copiarPagosDeOdoo(vacia.t, enHoras(3))).toMatchObject({ ok: false });
+    const segundos = (await cargarPagosRetenidos(enHoras(3))).pagos.map((p) => p.id);
+    expect([...segundos].sort()).toEqual([...primeros].sort());
+    await decidirPagosRetenidos(segundos, "DEJAR_VIGENTE", "marco@smarteam.test", enHoras(3));
+    const despues = (await cargarPagosRetenidos(enHoras(31 * 24))).decididos;
+    expect(despues).toHaveLength(1);
+    expect(despues[0]).toMatchObject({ por: "marco@smarteam.test", pagos: 6 });
+    expect(despues[0]!.siguenVigentes).toHaveLength(6);
   });
 });

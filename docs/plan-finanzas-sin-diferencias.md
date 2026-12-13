@@ -692,6 +692,13 @@ listas nuevas.
      vivo;
    - la caja: la de hoy, la de los bancos y las partes de la diferencia, como la tabla del punto 4.
    Alex lo revisa antes del cambio.
+   - Hecho el 13 de diciembre (tanda D), sin la caja, que espera el paso 3. Medido en solo lectura: lo facturado de 2026
+     es US$471.633 hoy y US$519.349 con las facturas (+47.716): cuotas sin factura −75.958, facturas sin cuota
+     +116.800, lo que cambia de mes ∓152.736 y montos distintos +6.875. El redondeo contra el reporte de hoy da cero en
+     todos los meses.
+   - Lo cobrado con facturas sale en cero en todos los meses hasta que la copia de los pagos (paso 2) corra en
+     producción. Lo pagado sin fecha se cuenta en la proporción de la factura que es venta (sin las licencias cuando el
+     reporte las saca) y va en su columna, fuera de la diferencia.
 7. **Las listas que preparan el cambio.**
    - «Cobros sin factura»: las 35, con su propuesta.
    - «Cuotas con factura que no encuentro».
@@ -700,6 +707,33 @@ listas nuevas.
      un lote (muchos pagos dejaron de venir de golpe), Alex ve las facturas retenidas y confirma con un clic «deshacer
      estos pagos» o «dejarlos vigentes», con quién y cuándo. Mientras tanto quedan vigentes e INV66 avisa. Sin script.
    - La reexpresión de los meses cerrados (punto 8), con su tabla y su pantalla.
+   - Hecho el 13 de diciembre (tanda D):
+     - «Cobros sin factura» y «Cuotas con factura que no encuentro» son una sola lista en Pendientes, con el porqué de
+       cada una. Medido: 40 cuotas de 2026 por US$75.958: 36 sin número (35 cobradas y una por cobrar) y 4 con un número que no está en Odoo
+       ni en Mercury (`INVOICE NO.INV-48`, `IINV-78`…). La propuesta es la factura de la misma cuenta y moneda con el
+       número anotado adentro, o con el monto (sin o con IVA, ±US$1) más cercano en fecha; con un empate no propone.
+       El número anotado se propone antes que el monto, así una cuota sin número no le quita a otra la factura que esa
+       nombra. Una factura propuesta va a una sola cuota, pero a mano se puede elegir también una que ya anota otra
+       cuota (una factura puede cubrir varias). «Amarrar» pasa por el único escritor del número (`cambiarEstadoCobroTx`,
+       con la cuota bloqueada) y responde 409 si la cuota cambió de número desde que se abrió la lista. «No tiene factura» es una tabla propia (`CuotaSinFactura`, append-only),
+       porque la marca vieja `sinNumeroFacturaMotivo` quiere decir «no tengo el número»; solo se marca una cuota que
+       cuenta (cobrada, emitida o con número), que ya frena la papelera.
+     - «Pagos retenidos»: la copia marca con `retenidoEn` lo que el freno retiene, y cada lote (la fuente y la hora en que
+       se retuvo) se decide por separado. Lo decide dirección (la ruta pide `guardSupervisionFinanzas`); quien edita
+       Cobranza ve la lista sin los botones. «Dejarlos vigentes» (`mantenerVigente`) protege el pago mientras su factura
+       no traiga ningún pago: si trae otro (la conciliación rehecha con otro id), el viejo se deshace como siempre, y la
+       marca se apaga si la fuente lo vuelve a dar. «Deshacer estos pagos» los deja DESHECHO. Cada decisión es una fila
+       de `DecisionDePagoRetenido` (append-only, con quién y cuándo), y un «dejarlos vigentes» equivocado se deshace
+       después desde lo decidido («Deshacerlos») sin borrar la firma de quien los dejó vigentes. Un lote con pagos
+       todavía mantenidos se sigue listando pasados los 30 días. INV66 dice dónde está el clic.
+     - La reexpresión: en el cierre de cada mes cerrado, «Con la fuente nueva» muestra al cerrar, hoy y con facturas,
+       con las cinco piezas, y «Reexpresar con la fuente nueva» guarda una fila en `ReexpresionDelMes` con el antes, el
+       después, la huella con documentos, quién y cuándo. Nunca toca `CierreMes.numeros`. No se puede confirmar hasta
+       que las copias de los pagos de Odoo y de Mercury terminaron bien una vez: antes, lo cobrado con facturas sale en
+       cero. Que el aviso de «cambió después del cierre» compare contra la reexpresión es del paso 8.
+     - Quedan para después: «Movimientos por confirmar» y «Pagos por asignar» (necesitan el paso 3) y «Pagadas sin
+       conciliar».
+     - SQL: `scripts/sql/2026-12-13-listas-del-cambio.sql`, antes del deploy.
 8. **El cambio.**
    - Una decisión nueva en la página (`DecisionFinanzas`, «fuente del facturado» = FACTURAS), firmada por Alex.
    - Con ella, el reporte, la proyección, por facturar, la caja, la meta, la huella y la rentabilidad leen de las

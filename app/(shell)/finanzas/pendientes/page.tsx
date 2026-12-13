@@ -21,6 +21,12 @@ import { puedePorPersona } from "@/lib/auth/salarios-por-persona";
 import { cargarCaja, resumirCaja, type ResumenDeCaja } from "@/lib/finanzas/caja/caja-server";
 import { cargarFacturasPorConfirmar, type FacturasPorConfirmar as ListaPorConfirmar } from "@/lib/finanzas/clase-de-factura-server";
 import FacturasPorConfirmar from "@/components/finanzas/FacturasPorConfirmar";
+import { cargarCuotasSinFactura } from "@/lib/finanzas/cuotas-sin-factura-server";
+import type { ListaDeCuotasSinFactura } from "@/lib/finanzas/cuotas-sin-factura";
+import CuotasSinFactura from "@/components/finanzas/CuotasSinFactura";
+import { cargarPagosRetenidos, type PagosRetenidos as DatosRetenidos } from "@/lib/cobranza/pagos-retenidos-server";
+import PagosRetenidos from "@/components/finanzas/PagosRetenidos";
+import { isCostosRole } from "@/lib/auth/cobranza-roles";
 import { SHELL_DEFAULT } from "@/lib/ui/page-shell";
 
 export const dynamic = "force-dynamic";
@@ -68,7 +74,13 @@ export default async function PendientesPage() {
      confirma con un clic. Sin el SQL de la clase, la lista sale igual (sin nada confirmado). Si la carga falla, Pendientes
      sigue, con el error en el registro y un aviso en la página: no se puede decir «nada pendiente» sin saberlo. */
   const confirmaClases = await can(ctx.teamMember, "cobranza", "write");
-  const [datos, supervisor, caja, porConfirmar] = await Promise.all([
+  /* Las listas que preparan el cambio de fuente (plan, paso 7, 2026-12-13): «Cobros sin factura» y «Pagos retenidos»,
+     para la misma gente. Si una falla, Pendientes sigue con el aviso de esa lista. */
+  const conError = <T,>(cual: string) => (e: unknown): T | null => {
+    console.error(`[finanzas/pendientes] no se pudo cargar «${cual}»:`, e);
+    return null;
+  };
+  const [datos, supervisor, caja, porConfirmar, sinFactura, retenidos] = await Promise.all([
     medirPendientes(todayISO, quien),
     nombreDeQuienSupervisa(),
     veLaCaja ? cargarCaja(todayISO).then(resumirCaja).catch((): ResumenDeCaja | null => null) : Promise.resolve(null),
@@ -78,6 +90,8 @@ export default async function PendientesPage() {
           return null;
         })
       : Promise.resolve(null),
+    confirmaClases ? cargarCuotasSinFactura(todayISO).catch(conError<ListaDeCuotasSinFactura>("Cobros sin factura")) : Promise.resolve(null),
+    confirmaClases ? cargarPagosRetenidos().catch(conError<DatosRetenidos>("Pagos retenidos")) : Promise.resolve(null),
   ]);
   const tareas = armarPendientes(datos);
   const hoy = tareas.filter((t) => t.cuando === "hoy");
@@ -98,7 +112,12 @@ export default async function PendientesPage() {
 
       <div className="flex flex-wrap items-start gap-5">
         <div data-recorrido="fin.pendientes.lista" className="flex min-w-0 flex-[2_1_560px] flex-col gap-5">
-          {tareas.length === 0 && devueltos.length === 0 && !porConfirmar?.pendientes.length && !(confirmaClases && !porConfirmar) ? (
+          {tareas.length === 0 &&
+          devueltos.length === 0 &&
+          !porConfirmar?.pendientes.length &&
+          !sinFactura?.pendientes.length &&
+          !retenidos?.pagos.length &&
+          !(confirmaClases && (!porConfirmar || !sinFactura || !retenidos)) ? (
             <EmptyState
               title="No tienes nada pendiente en finanzas"
               description="Todo lo que tocaba facturar, registrar y conciliar está al día."
@@ -113,6 +132,19 @@ export default async function PendientesPage() {
           {porConfirmar && <FacturasPorConfirmar pendientes={porConfirmar.pendientes} confirmadas={porConfirmar.confirmadas} />}
           {confirmaClases && !porConfirmar && (
             <Alert variant="danger" title="No se pudieron cargar las facturas por confirmar">
+              Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
+            </Alert>
+          )}
+          {/* Los ve quien edita Cobranza; los decide dirección (la ruta pide guardSupervisionFinanzas). */}
+          {retenidos && <PagosRetenidos datos={retenidos} decide={isCostosRole(ctx.role)} />}
+          {confirmaClases && !retenidos && (
+            <Alert variant="danger" title="No se pudieron cargar los pagos retenidos">
+              Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
+            </Alert>
+          )}
+          {sinFactura && <CuotasSinFactura lista={sinFactura} />}
+          {confirmaClases && !sinFactura && (
+            <Alert variant="danger" title="No se pudieron cargar los cobros sin factura">
               Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
             </Alert>
           )}

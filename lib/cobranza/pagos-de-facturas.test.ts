@@ -75,6 +75,19 @@ describe("cambiosDePagos", () => {
     expect(cambiosDePagos(previos, [], new Set(["f1"])).deshacer).toEqual(["n-1"]);
   });
 
+  it("no deshace el que una persona mandó mantener vigente en «Pagos retenidos», ni lo cuenta para el freno", () => {
+    const previos = [guardado("1", { mantenerVigente: true }), guardado("2")];
+    const c = cambiosDePagos(previos, [], new Set(["f1"]));
+    expect(c.deshacer).toEqual(["n-2"]);
+    expect(deshechosSinReemplazo(c, previos, [])).toEqual(["n-2"]);
+    // Si su factura trae otro pago (la conciliación rehecha, con otro id), se deshace: si no, contaría dos veces.
+    const conReemplazo = cambiosDePagos([guardado("1", { mantenerVigente: true })], [pago("2")], new Set(["f1"]));
+    expect(conReemplazo.deshacer).toEqual(["n-1"]);
+    expect(deshechosSinReemplazo(conReemplazo, [guardado("1", { mantenerVigente: true })], [pago("2")])).toEqual([]);
+    // Si la fuente lo vuelve a dar igual, no hay nada que reescribir (la copia apaga la marca aparte).
+    expect(cambiosDePagos([guardado("1", { mantenerVigente: true })], [pago("1")], new Set(["f1"]))).toEqual({ crear: [], actualizar: [], deshacer: [] });
+  });
+
   it("leer otra vez la misma conciliación no escribe nada (una «in_payment» que pasa a «paid» conserva su pago y su día)", () => {
     // Lo que prueba es la otra mitad: que una relectura sin cambios no reescribe ni deshace. Que el día sea el del pago y
     // no el del banco lo prueban las de abajo: el día sale del asiento del pago (la contrapartida), y la conciliación del

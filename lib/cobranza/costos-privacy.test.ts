@@ -732,6 +732,10 @@ describe("P6 · el cierre, la revisión y las decisiones: guardSupervisionFinanz
     "app/api/finanzas/cierre/tipo-cambio/route.ts",
     "app/api/finanzas/revision/route.ts",
     "app/api/finanzas/decisiones/route.ts",
+    // 2026-12-13 (plan «Finanzas sin diferencias», paso 7): la reexpresión de un mes cerrado lee el punto de equilibrio y
+    // firma por dirección; la decisión sobre los pagos retenidos hace contar (o no) un pago como cobrado.
+    "app/api/finanzas/cierre/reexpresion/route.ts",
+    "app/api/finanzas/pagos-retenidos/route.ts",
   ];
 
   for (const rel of RUTAS) {

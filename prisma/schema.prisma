@@ -5024,6 +5024,8 @@ model Cobro {
   updatedAt         DateTime           @updatedAt
   cobroFacturaOdoos CobroFacturaOdoo[]
   ordenesDelSistema OrdenDelSistema[]
+  /// «No tiene factura» (plan «Finanzas sin diferencias», paso 7): las marcas de una persona, la más nueva manda.
+  sinFactura        CuotaSinFactura[]
   /// Pagos a proveedores que esperan a que este cobro entre (escenario A de la política de pagos, 2026-11-13).
   pagosQueEsperan   PagoComprometido[]
 
@@ -7330,6 +7332,14 @@ model PagoDeFactura {
   /// VIGENTE · DESHECHO: la fuente lo deshizo (Odoo desconcilió; Mercury dejó de darla pagada). Nunca se borra.
   estadoEspejo     String          @default("VIGENTE")
   deshechoEn       DateTime?
+  /// Cuándo lo retuvo el freno de la copia (muchos pagos dejaron de venir de golpe y no se deshicieron). nullable porque
+  /// casi ninguno lo está: se limpia cuando la fuente lo vuelve a dar, cuando se deshace o cuando una persona decide.
+  retenidoEn       DateTime?
+  /// Una persona dijo «dejarlos vigentes» en «Pagos retenidos»: la copia no lo deshace mientras su factura no traiga
+  /// ningún pago (si trae otro, la conciliación rehecha, se deshace como siempre). Se apaga cuando la fuente lo vuelve a
+  /// dar o cuando se deshace. Quién lo decidió y cuándo: `decisiones`.
+  mantenerVigente  Boolean         @default(false)
+  decisiones       DecisionDePagoRetenido[]
   sincronizadoEn   DateTime
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
@@ -7338,6 +7348,66 @@ model PagoDeFactura {
   @@index([facturaOdooId])
   @@index([facturaMercuryId])
   @@index([fecha])
+  @@index([retenidoEn])
+}
+
+/// Lo que decidió una persona sobre un pago retenido por el freno de la copia (Finanzas › Pendientes › «Pagos retenidos»,
+/// plan «Finanzas sin diferencias», paso 7, 2026-12-13). APPEND-ONLY: deshacer después un «dejarlos vigentes» es otra
+/// fila, y la de quien los dejó vigentes queda. Lo vigente del pago está en `PagoDeFactura` (estadoEspejo,
+/// mantenerVigente).
+model DecisionDePagoRetenido {
+  id          String        @id @default(cuid())
+  pagoId      String
+  pago        PagoDeFactura @relation(fields: [pagoId], references: [id], onDelete: Cascade)
+  /// DESHACER · DEJAR_VIGENTE (CHECK en la base).
+  decision    String
+  decididaPor String
+  decididaEn  DateTime      @default(now())
+
+  @@index([pagoId])
+  @@index([decididaEn])
+}
+
+/// Una cuota que una persona marcó «no tiene factura» en «Cobros sin factura» (Finanzas › Pendientes, plan «Finanzas sin
+/// diferencias», paso 7, 2026-12-13). APPEND-ONLY: quitar la marca es otra fila (QUITADA) y vale la más nueva de cada
+/// cuota. Con el cambio de fuente (paso 8), una cuota marcada queda como cobrado sin factura, en una línea aparte. Una
+/// cuota cuyo número está en las copias está amarrada aunque tenga la marca. Textos con CHECK en el SQL.
+model CuotaSinFactura {
+  id          String   @id @default(cuid())
+  cobroId     String
+  cobro       Cobro    @relation(fields: [cobroId], references: [id], onDelete: Cascade)
+  /// NO_TIENE_FACTURA · QUITADA.
+  decision    String
+  /// Lo que la persona quiso dejar escrito. nullable porque el clic no lo pide.
+  nota        String?
+  /// El correo de quien hizo clic.
+  decididaPor String
+  decididaEn  DateTime @default(now())
+
+  @@index([cobroId, decididaEn])
+}
+
+/// La reexpresión de un mes cerrado con la fuente nueva (las facturas), confirmada por una persona en el cierre del mes
+/// (plan «Finanzas sin diferencias», punto 8 y paso 7, 2026-12-13). APPEND-ONLY: vale la más nueva de cada mes.
+/// ⛔ `CierreMes.numeros` no se toca nunca: esto va al lado. Guarda los números de antes y de después y la huella hecha
+/// con documentos; desde el cambio de fuente (paso 8), «cambió después del cierre» se compara contra ella.
+model ReexpresionDelMes {
+  id             String   @id @default(cuid())
+  /// `YYYY-MM` (CHECK).
+  periodo        String
+  /// «Cambio de fuente: facturas».
+  motivo         String
+  /// Lo que se guardó al cerrar (`CierreMes.numeros`): facturado y cobrado, en dólares.
+  antes          Json
+  /// Lo facturado y lo cobrado con la fuente nueva, y las cinco piezas que explican la diferencia.
+  despues        Json
+  /// La huella del mes hecha con documentos (lib/finanzas/reexpresion.ts › `huellaConDocumentos`).
+  huella         Json
+  /// El correo de quien confirmó.
+  reexpresadaPor String
+  reexpresadaEn  DateTime @default(now())
+
+  @@index([periodo, reexpresadaEn])
 }
 
 /// La clase de una factura que confirmó una persona (plan «Finanzas sin diferencias», paso 4, 2026-12-13): un clic en

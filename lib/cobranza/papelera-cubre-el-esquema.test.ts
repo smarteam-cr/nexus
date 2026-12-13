@@ -44,7 +44,8 @@ const LAS_PONE_LA_RESTAURACION: Record<string, string[]> = {
 
 /**
  * Lo que cuelga de estos modelos: o viaja en la foto, o su existencia impide mandar el servicio a la papelera
- * (`porQueNoVaALaPapelera`): borrarlo por cascada perdería una factura, una comisión o un pago comprometido.
+ * (`porQueNoVaALaPapelera`): borrarlo por cascada perdería una factura, una comisión o un pago comprometido. La
+ * excepción, escrita con su porqué: lo que solo vale mientras la cuota cuenta, porque esas cuotas ya frenan la papelera.
  */
 const COLGANTES: Record<string, string> = {
   "ServicioContratado.planes": "viaja en la foto",
@@ -56,6 +57,10 @@ const COLGANTES: Record<string, string> = {
   "Cobro.cobroFacturaOdoos": "frena la papelera (ligado al ERP)",
   "Cobro.ordenesDelSistema": "frena la papelera (ligado al ERP)",
   "Cobro.pagosQueEsperan": "frena la papelera (pago comprometido)",
+  // 2026-12-13 (plan «Finanzas sin diferencias», paso 7): la marca «no tiene factura» solo cuenta en una cuota cobrada,
+  // facturada o con número, y esas ya frenan la papelera. Frenar por una marca vieja de una cuota que dejó de contar
+  // trabaría el servicio con algo que ninguna lista muestra.
+  "Cobro.sinFactura": "se va con la cuota (solo vale en una cuota que ya frena la papelera)",
 };
 
 test.each(["ServicioContratado", "PlanDePago", "CuotaPlan", "Cobro"])("%s: cada columna viaja en la foto y vuelve al restaurar", (modelo) => {

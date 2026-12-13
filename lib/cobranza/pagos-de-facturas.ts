@@ -43,6 +43,12 @@ export interface PagoLeido {
 export interface PagoGuardado extends PagoLeido {
   id: string;
   estadoEspejo: string;
+  /**
+   * Una persona dijo «dejarlos vigentes» en «Pagos retenidos» (2026-12-13, plan, paso 7): no se deshace mientras su
+   * factura no traiga ningún pago (lo que retiene el freno). Si la factura trae otro pago, se deshace como siempre: si no,
+   * la factura contaría dos veces lo cobrado. Se apaga cuando la fuente lo vuelve a dar.
+   */
+  mantenerVigente?: boolean;
 }
 
 export interface CambiosDePagos {
@@ -63,7 +69,9 @@ function huella(p: PagoLeido): string {
 /**
  * Qué escribir. `leidas` son las facturas (ids de Nexus) cuya lectura fue completa: solo de ellas se deshace un pago
  * vigente que no vino. De una factura que la fuente no devolvió no se concluye nada: el silencio no deshace un pago.
- * Nunca se borra una fila: se marca DESHECHO, y si la fuente lo vuelve a dar, vuelve a VIGENTE.
+ * Nunca se borra una fila: se marca DESHECHO, y si la fuente lo vuelve a dar, vuelve a VIGENTE. Un pago que una persona
+ * mandó mantener vigente (`mantenerVigente`) no se deshace mientras su factura no traiga ningún pago; con un pago de
+ * reemplazo, sí (la conciliación rehecha en Odoo, con otro id).
  */
 export function cambiosDePagos(
   previos: readonly PagoGuardado[],
@@ -80,8 +88,10 @@ export function cambiosDePagos(
     if (!previo) out.crear.push(l);
     else if (previo.estadoEspejo !== "VIGENTE" || huella(previo) !== huella(l)) out.actualizar.push({ id: previo.id, pago: l });
   }
+  const conPago = new Set(leidos.map((l) => l.facturaId));
   for (const p of previos) {
-    if (p.estadoEspejo === "VIGENTE" && !vistos.has(p.idExterno) && leidas.has(p.facturaId)) out.deshacer.push(p.id);
+    const protegido = p.mantenerVigente === true && !conPago.has(p.facturaId);
+    if (p.estadoEspejo === "VIGENTE" && !protegido && !vistos.has(p.idExterno) && leidas.has(p.facturaId)) out.deshacer.push(p.id);
   }
   return out;
 }
@@ -105,6 +115,13 @@ export function textoDeLaCopiaDePagos(
   if (!r.ok) return ` · pagos: FALLÓ (${r.error ?? "?"})`;
   return ` · pagos: ${r.facturasLeidas} facturas leídas en ${r.pedidos} llamadas, ${r.nuevos} nuevos, ${r.actualizados} cambiados, ${r.deshechos} deshechos`;
 }
+
+/**
+ * Las filas de `CronJobState` con el resultado de la última copia de los pagos. Acá, en el módulo sin imports, para que
+ * las pantallas (la reexpresión del cierre) las lean sin traer el código de la copia horaria.
+ */
+export const CLAVE_PAGOS_DE_ODOO = "odoo-pagos-copia";
+export const CLAVE_PAGOS_DE_MERCURY = "mercury-pagos-copia";
 
 /**
  * El día de la última copia buena de los pagos, desde el resultado que guardó en `CronJobState` (`ultimaBuena`, o `at`

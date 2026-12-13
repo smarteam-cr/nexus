@@ -1234,6 +1234,7 @@ describe("INV66 (las copias de los pagos de las facturas)", () => {
     const r = await INV66.correr(baseFalsa({ syncOdooCorrida: facturas, cronJobState: atrasada }), AHORA);
     expect(r.ok).toBe(false);
     expect(r.lineas[0]).toContain("pagos de Odoo");
+    expect(r.lineas.join("\n")).toContain("Finanzas › Pendientes › «Pagos retenidos»");
     const nunca = pagos({ ok: false, at: "2026-12-13T15:01:00Z", ultimaBuena: null });
     expect((await INV66.correr(baseFalsa({ syncOdooCorrida: facturas, cronJobState: nunca }), AHORA)).lineas[0]).toContain("nunca terminó bien");
   });

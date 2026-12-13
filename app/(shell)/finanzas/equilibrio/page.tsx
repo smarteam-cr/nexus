@@ -6,6 +6,7 @@
  * hereda el candado de lo más sensible que mezcla. Los paneles SUPER_ADMIN ya se habían mudado a /finanzas/* por esa
  * misma razón, y esta carpeta es la que el escaneo estructural de privacidad vigila.
  */
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { requireInternalUser } from "@/lib/auth/supabase";
 import { isCostosRole } from "@/lib/auth/cobranza-roles";
@@ -22,6 +23,9 @@ import { cargarMetaYPorFacturar } from "@/lib/finanzas/meta-server";
 import { reporteConRecurrenciaProyectada } from "@/lib/finanzas/recurrencia-proyectada";
 import { sinSalariosPorPersona } from "@/lib/finanzas/equilibrio-sin-salarios";
 import { cargarSaldosDeBancos } from "@/lib/finanzas/caja/caja-server";
+import { cargarAntesYDespues, type HoyDelReporte } from "@/lib/finanzas/antes-y-despues-server";
+import AntesYDespues from "@/components/finanzas/equilibrio/AntesYDespues";
+import { Alert, SkeletonPanel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +86,31 @@ export default async function FinanzasEquilibrioPage() {
       <div className="mt-6">
         <MetaDelAnio datos={meta} conLinea puedeEditar={esDireccion} />
       </div>
+      {/* El antes y después de lo facturado y lo cobrado con facturas (2026-12-13, plan «Finanzas sin diferencias», paso
+          6): solo lectura, con los números de hoy del mismo reporte. Se carga aparte para no demorar la página. */}
+      <Suspense fallback={<SkeletonPanel minH="min-h-[320px]" header className="mt-6" />}>
+        <AntesYDespuesDelAnio anio={anio} hoyISO={todayISO} reporte={completo} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** El antes y después. Si falla, la página sigue y la sección lo dice. */
+async function AntesYDespuesDelAnio({ anio, hoyISO, reporte }: { anio: number; hoyISO: string; reporte: HoyDelReporte }) {
+  const datos = await cargarAntesYDespues(anio, hoyISO, reporte).catch((e: unknown) => {
+    console.error("[equilibrio] no se pudo armar el antes y después", e);
+    return null;
+  });
+  if (!datos) {
+    return (
+      <Alert variant="danger" title="No se pudo armar el antes y después de lo facturado" className="mt-6">
+        Lo de arriba está bien. Vuelve a abrir la página en un rato.
+      </Alert>
+    );
+  }
+  return (
+    <div className="mt-6">
+      <AntesYDespues datos={datos} />
     </div>
   );
 }
