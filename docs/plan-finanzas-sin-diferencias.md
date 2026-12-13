@@ -3,7 +3,10 @@
 *Plan escrito el 13 de diciembre de 2026 solo leyendo: no se cambió nada en Nexus, en producción, en Odoo, en Mercury
 ni en HubSpot. Los números salen de consultas a la base de producción hechas ese día en modo solo lectura y del código
 de `main` (commit b717e297). Sigue al informe [Por qué Finanzas no cuadra](por-que-finanzas-no-cuadra.md). Montos en
-dólares, redondeados. No hay salarios por persona.*
+dólares, redondeados. No hay salarios por persona. Ampliado el mismo día con tres reglas de lo cobrado (punto 3), la
+caja (punto 4) y las salidas de la propuesta de cobro (fase 2). Los números son de antes de juntar las cuentas de FACO
+(el 13 de diciembre siguen siendo cuatro: Faco, FACO · Honda, FACO · Leapmotor y Grupo FACO) y de que Flywheel
+Centroamérica facture: ninguna de las dos cosas había cambiado al terminar.*
 
 **En pocas palabras.** Hoy lo facturado y lo cobrado de cada mes salen de las cuotas que alguien cargó en Cobranza, no
 de las facturas que se emitieron: una factura sin cuota no cuenta y una cuota sin factura sí cuenta. La fase 1 lo da
@@ -18,6 +21,11 @@ del año sale de dos cosas:
 
 Mes a mes las diferencias son más grandes, porque hoy un cobro cuenta en el mes en que se cobró y, con facturas,
 cuenta en el mes de la factura.
+
+La caja también cambia. Hoy «lo que quedó en caja» (**US$319.334**) es una resta de registros de Nexus, sin saldo de
+arranque y sin ningún banco. Los bancos tenían unos **US$147.082** el 8 de diciembre. Con el cambio, la caja es el saldo
+real de cada cuenta. El punto 4 explica la diferencia por partes: con lo que Nexus ve hoy quedan entre US$236.000 y
+US$281.000 sin explicar, casi todo en el Banco de Costa Rica, que no está en Odoo.
 
 **El principio de todo el programa** (de Elías): Nexus propone y una persona confirma con un clic. Nada se carga con
 un script que corre él. En la fase 1 eso quiere decir tres cosas:
@@ -41,6 +49,9 @@ un script que corre él. En la fase 1 eso quiere decir tres cosas:
 | **La empresa sale de la factura** | La empresa se decide por la cuenta (`sociedadDeLaCuenta`). ACCCSA cobra por Odoo, pero 5 de sus facturas de 2026 salieron por Mercury, y hoy se atribuyen a la sociedad de la cuenta. | Una factura de Odoo es de CR Smarteam y una de Mercury es de la LLC. Las 5 de ACCCSA en Mercury van a la LLC. |
 | **Lo facturado en tres líneas** | La parte de licencia se quita de cada cuota según el mes de la cuota y no se muestra en ningún lado. La factura FAC/2026/0411 a Alpiña (₡153.000) es la de una comisión de aliado: la comisión cuenta y la factura queda en la lista de «sin cuota». | Tres líneas: servicio, licencias revendidas y comisiones de aliados. Las licencias de kölbi, que se facturan a Publimark y McCann, dan US$269.679 en 2026. La factura de Alpiña se reconoce como la de su comisión y cuenta una sola vez. |
 | **Las comisiones no cubren el piso** | En producción ya no lo cubren: Alex lo decidió en la página el 16 de octubre. Pero el valor por defecto del código dice que sí, y DECISIONS dice que es «hasta que Marco y Claudia contesten». En una base sin esa decisión (la local o la de pruebas), noviembre muestra ingresos de unos US$86.561 (32.024 facturados + 54.537 de comisiones de aliados) en vez de US$32.024. | El código, DECISIONS y la base dicen lo mismo: las comisiones suben la rentabilidad, pero no cubren el gasto fijo. |
+| **El dinero propio no es cobrado** | Hoy nada se cuela en lo cobrado, porque sale de las cuotas. Pero el 11 de diciembre CR le pasó US$10.970 a la LLC en Mercury «para pagar planillas Ontop», y en 2026 son US$65.407 de CR a Mercury. Si lo cobrado saliera de los depósitos sin esta regla, contarían como venta. | Un pago entre empresas o cuentas propias es un traslado: no es cobrado y en la caja se anula entre las dos cuentas. Nexus lo propone y una persona lo confirma. |
+| **Un pago parcial cuenta por lo que entró** | Multiquímica pagó el 15 de octubre US$5.007 por dos facturas, y el 4 de diciembre US$3.380 que no calzan con ninguna. Las cuotas dicen otra fecha y los 3.380 no cuentan en ningún lado. | Cada pago se reparte entre las facturas que paga, con su día. Lo que falta queda por cobrar y lo que no calza queda «por asignar», a la vista. |
+| **La caja es el saldo de los bancos** | «Lo que quedó en caja» es entradas menos gasto: US$319.334. Los bancos tenían US$147.082 el 8 de diciembre. | La caja es la suma de los saldos de cada cuenta, y lo que entró y salió explica cada saldo. |
 | **Los meses futuros usan la última tasa** | El piso de 2027 sale en **US$21.632,15**. De 43 costos fijos solo entran 38, porque los 5 en colones no tienen tasa de 2027. `cargarTasasDelAnio` solo busca tasas desde el 1 de enero de ese año. | El piso de 2027 sale en unos **US$33.773**, el mismo de hoy (US$33.772,68). La última tasa conocida vale para todo mes por venir, también en el año siguiente. |
 
 ### 2. 2026 de las dos formas: lo facturado
@@ -213,7 +224,250 @@ depósito. Es el primer paso de la construcción. Ya existe el lector: `lib/cobr
 conciliación hasta la línea del pago, pero hoy se usa solo a pedido y guarda el último día, no cada pago. Mientras falte
 la fecha, la factura pagada aparece en «pagadas sin fecha». No se le inventa un mes.
 
-### 4. Cómo se clasifica cada factura
+#### Las tres reglas de lo cobrado (de Elías, 13 de diciembre)
+
+Ninguna cambia los totales de la tabla de arriba: la tabla ya deja fuera las dos facturas entre sociedades, ya cuenta
+cada pago en su mes y ya toma como pagada una factura «pagada sin conciliar». Lo que cambian es cómo se construye.
+
+**Regla 1 · El dinero que se mueve entre las propias empresas o cuentas no es cobrado.**
+
+Cómo lo distingue hoy Nexus:
+
+- `MovimientoEntreSociedades` sale solo de los libros de CR Smarteam en Odoo (`lib/sociedades/entre-sociedades.ts`).
+  Una línea es de otra empresa propia por su cuenta contable (por ejemplo «Cuentas por Cobrar Flywheel»), y es un
+  traslado entre cuentas de CR cuando va contra la cuenta de transferencia interna. Los libros de la LLC no se leen. Se
+  usa solo en Finanzas › Sociedades y en el pase a Smart Agro.
+- En Mercury, `esEntradaDeCliente` (`lib/cobranza/mercury/espejo.ts`) descarta los traslados entre cuentas de Mercury,
+  lo de tarjeta y lo que trae «smarteam» en el nombre. Se usa solo para fechar el cobro de una factura de Mercury.
+
+¿Se cuela hoy algo en lo cobrado? **No.** Lo cobrado sale de las cuotas, y ninguna cuenta de cobro es de Smarteam,
+Flywheel ni Smart Agro. Donde sí se cuela es en la meta del año: INV-81 (US$15.000, la LLC le factura a CR) y
+FAC/2026/0385 (US$8.387, CR le factura a la LLC), US$23.387 (punto 2).
+
+Con el cambio importa, porque lo cobrado pasa a salir de pagos y en 2026 se movió mucho dinero propio:
+
+| Movimiento en 2026 | Monto | Dónde se ve |
+|---|---|---|
+| CR → la LLC en Mercury, 7 transferencias (nómina, Ontop, la tarjeta de Mercury; la del 28 de octubre, US$14.970, paga INV-81) | US$65.407 | Mercury, «CR SMARTEAM SOCIEDAD ANONIMA» |
+| Entradas a Mercury con el nombre de la propia LLC («SMARTEAM CONSULT»), 8 | US$53.562 | Mercury. **No se sabe si son traslados o pagos de clientes** (pregunta 12) |
+| La LLC → CR, 3 | US$10.000 | Mercury y BAC dólares |
+| Entre cuentas de Mercury | ±US$105.769: se anulan | Mercury |
+| Entre cuentas de CR (BAC, BCR, VISA), 68 líneas | ₡58,8 M y US$176.520 de un lado; ₡37,1 M y US$199.024 del otro | libros de CR |
+| CR → Flywheel, como cuenta por cobrar | US$47.077 y ₡545.000 | libros de CR |
+| CR y la LLC → Smart Agro | US$7.664 y ₡1,8 M | libros de CR |
+
+Dos problemas encontrados:
+
+- **Un pago a un proveedor registrado como traslado.** El 13 de noviembre, dos pagos de licencias a HubSpot (US$6.556,50
+  y US$2.160) se registraron en Odoo contra la cuenta de transferencia interna, y Nexus los lista como «traslado dentro
+  de CR». Si la regla mirara solo la cuenta contable, los sacaría de la caja como si fueran dinero propio.
+- **Mitades sin su par.** De las 68 líneas de traslado dentro de CR, 56 no tienen su otra mitad en Odoo: el BCR no es un
+  diario de Odoo (DECISIONS «La caja y los pagos»). Nexus no puede confirmar que esa plata llegó a otra cuenta propia.
+
+La regla con el cambio:
+
+1. Un pago cuenta como cobrado solo si paga una factura de venta. Una factura entre sociedades no es venta (punto 5), así
+   que su pago tampoco: los US$14.970 del 28 de octubre pagan INV-81 y no cuentan.
+2. Un depósito o una línea del banco sin factura no es cobrado nunca. Va a la caja con su clase.
+3. Nexus propone «traslado propio» cuando la contraparte es una empresa propia, por el nombre o por la otra mitad, y una
+   persona lo confirma. Un pago a un tercero (HubSpot, Hacienda) nunca se propone como traslado, aunque Odoo lo tenga
+   contra la cuenta de transferencia.
+4. Lo que Nexus no puede decidir («SMARTEAM CONSULT») va a la lista «Movimientos por confirmar».
+
+**Regla 2 · Una factura pagada en varias partes cuenta como cobrada por lo que entró. El resto queda pendiente.**
+
+Multiquímica paga por partes y sus facturas no calzan con sus cuotas. Sus facturas son de la LLC (Mercury), pero el
+dinero entra al BAC dólares de CR.
+
+Hoy pasa esto:
+
+| Factura de Mercury | Monto | La cuota en Nexus | Lo que dice el banco |
+|---|---|---|---|
+| INV-37 | 3.400 | cobrada el 28 jul | depósito en Mercury el 28 jul por 3.400 |
+| INV-38 | 3.400 | cobrada el 9 sep | no está en las copias (es de antes del 25 de octubre) |
+| INV-55 | 1.627 | cobrada el 17 sep | no está en las copias |
+| INV-52 | 3.400 | cobrada el 29 oct | 15 oct: **un solo depósito de 5.007** en el BAC dólares = 3.400 + 1.626,67 − 20 de comisión del banco. Por los montos, INV-52 e INV-56 (las dos que Mercury marcó pagadas el 29 oct, sin depósito) |
+| INV-56 | 1.626,67 | cobrada el 29 oct | (el mismo depósito) |
+| INV-61 | 3.400 | cobrada el 21 oct | 21 oct: **3.380** en el BAC (3.400 − 20) |
+| INV-74 | 1.626,66 | por cobrar | — |
+| INV-76 | 3.400 | — | anulada el 15 nov |
+| INV-99 (1 dic) | 3.253,34 | **no tiene cuota** | — |
+| — | — | — | 4 dic: **3.380** en el BAC, **sin conciliar**. No calza con ninguna factura abierta |
+
+- Quien dice cuándo se cobró es la cuota, no el banco: INV-52 e INV-56 cuentan el 29 de octubre, dos semanas después de
+  que entró el dinero.
+- INV-99 no cuenta en ningún lado: ni facturada ni por cobrar.
+- Los US$3.380 del 4 de diciembre no son cobrado de nadie.
+- En Odoo, los depósitos del 15 y del 21 de octubre se registraron contra FAC/2026/0385 (CR a la LLC): CR recibió dinero
+  de facturas de la LLC, y eso es deuda entre las dos empresas.
+
+Con el cambio pasaría esto:
+
+- Cada depósito es un pago con su monto y las facturas que paga. El de 5.007 se reparte: 3.400 a INV-52 y 1.626,67 a
+  INV-56, y los 20 van a gasto financiero como comisión del banco. Nexus lo propone porque los montos calzan; una
+  persona lo confirma con un clic.
+- Los 3.380 del 4 de diciembre quedan **«por asignar»**, a la vista, con las facturas candidatas. Una opción: INV-99
+  entera (3.253,34) y 126,66 a cuenta de INV-74, que queda pagada en parte con unos US$1.500 pendientes. Otra: el cliente
+  pagó el monto de INV-76, la anulada, y hay que avisarle. Nexus no lo decide.
+- INV-99 cuenta como facturada en diciembre (US$3.253) desde que existe, tenga cuota o no.
+- Lo cobrado de Multiquímica en 2026 da el mismo total, US$16.854, pero repartido distinto: US$11.827 con el día del
+  banco (28 jul, 15 oct y 21 oct) y US$5.027 de INV-38 e INV-55 en «pagadas sin fecha», hasta que la copia completa del
+  banco o una persona dé el día. Aparte, US$3.380 por asignar en diciembre.
+
+En Odoo ya existe el estado «pagada en parte»: 4 facturas de 2026 (FAC/2026/0330, 0370, 0379 y 0382). Sus saldos son
+chicos (₡14.091, US$20, ₡500 y ₡124.167) y parecen comisiones o retenciones del banco. Con el cambio, Nexus propone
+cerrarlos como gasto financiero con un clic, en vez de dejarlos por cobrar para siempre.
+
+**Regla 3 · Lo cobrado de Costa Rica y la conciliación del banco en Odoo.**
+
+En Odoo, una factura pasa a «pagada sin conciliar» (`in_payment`) cuando se registra el pago, y a «pagada» (`paid`)
+cuando ese pago se cruza con el extracto del banco. Qué depende hoy de esa conciliación:
+
+- **Que una factura de Odoo cuente como pagada: nada.** Nexus toma `in_payment` como pagada desde la decisión 2 del 16
+  de octubre (`PAGADA_EN_ODOO`, `lib/cobranza/libro/hechos.ts`).
+- **El día del pago: tampoco.** `fechasDePagoEnOdoo` toma la fecha del asiento del pago registrado, no la del extracto.
+- **Las comisiones de aliados, HubSpot incluido: nada de Odoo.** Las marca una persona en Comisiones de aliados, sin
+  mirar el banco.
+- **La copia del banco sí depende.** `MovimientoBancoOdoo` guarda solo lo que ve sin conciliar, desde el 25 de octubre.
+  Una línea que Alex concilia antes de que pase la copia no entra nunca. Ejemplo: los ₡11.000.000 que salieron del BAC
+  colones el 30 de noviembre a una cuenta ••3383 están en los libros de CR, pero no en la copia del banco.
+
+Medido hoy, facturas de clientes de Odoo de 2026, sin IVA:
+
+| Estado en Odoo | US$ | Detalle |
+|---|---|---|
+| Pagada y conciliada | 411.095 | |
+| **Pagada sin conciliar** | **13.721** (3 % de lo pagado) | 5 facturas: FAC/2026/0196 (US$60, enero), 0211 y 0223 a Publimark (US$6.738 cada una, febrero y marzo), 0274 (US$120, abril) y 0326 (US$65, agosto). De septiembre a diciembre, ninguna |
+| Pagada en parte | 20.191 (el monto entero) | las 4 de arriba |
+| Sin pagar | 115.759 | |
+
+- Entradas del banco sin conciliar en 2026: una sola, los US$3.380 de Multiquímica del 4 de diciembre (regla 2).
+- Salidas sin conciliar en 2026: VISA colones de abril a septiembre (unos ₡2,2 M), VISA dólares (US$1.403) y, en
+  diciembre, BAC colones ₡538.935 y BAC dólares US$24.030. No son cobrado, pero sí son caja (punto 4).
+- **El BCR no está en Odoo como diario.** Lo que entra al BCR solo aparece en Odoo si alguien registra a mano el pago
+  contra la factura. Por eso no se puede medir cuánto de lo cobrado entró por el BCR.
+- **La comisión de HubSpot de noviembre** está como cobrada por US$53.060,02 el 15 de noviembre. El banco dice
+  US$52.684,30 el 12 de noviembre (BAC dólares, conciliada), y además cobró US$40 por recibirla. Hoy cuenta US$375,72 de
+  más y tres días tarde.
+
+Con el cambio:
+
+- Una factura de Odoo cuenta como cobrada cuando se registra el pago (`in_payment` o `paid`), con el día del pago, como
+  hoy. Conciliar no mueve ningún mes: si mañana Alex concilia FAC/2026/0211, nada cambia.
+- «Pagadas sin conciliar» pasa a ser una lista de Finanzas › Pendientes, con cuánto tiempo llevan así.
+- Una comisión de aliado cuenta por la línea del banco que la recibe: su monto y su día. Nexus propone el cruce
+  (HubSpot, monto parecido, días cerca) y una persona lo confirma.
+- Para eso, la copia del banco tiene que guardar también lo conciliado (paso 3).
+
+### 4. La caja: el saldo real de cada cuenta
+
+**Hoy.** «Lo que quedó en caja» del punto de equilibrio (`components/finanzas/equilibrio/LaRespuesta.tsx`) es
+`cajaAlDia − egresosDeCajaTotal` (`lib/finanzas/lectura-equilibrio.ts`, línea 106). Suma solo los meses completos, de
+enero a noviembre (`margenDeMesesCompletos`, `lib/finanzas/equilibrio.ts`):
+
+| Pieza | US$ | De dónde sale |
+|---|---|---|
+| Entradas | **598.340** | Cuotas cobradas, por `fechaCobro`, solo la parte de servicio y sin IVA (379.699) + comisiones de aliados cobradas, por su `fecha` (207.315) + ingresos que no son venta: los fondos de mercadeo de Insider y de HubSpot (11.327). Cada una con la tasa de su día. |
+| Gasto pagado | **279.006** | Planilla por periodo (231.643) + herramientas (22.008) + fijos de operación (25.068) + gastos financieros (287), sin la reserva de aguinaldo (17.130). De enero a septiembre sale del Excel (`EgresoMensual`) y desde octubre del catálogo de costos de Nexus: es el costo del mes, no lo que salió del banco (un costo anual pesa un doceavo cada mes). |
+| Lo que quedó en caja | **319.334** | La resta. Sin saldo de arranque y sin ningún movimiento de banco. |
+
+No entran: el saldo del 1 de enero, la parte de licencia que se cobra y lo que se le paga a HubSpot por ella (la
+decisión «solo servicio» de Alex, del 11 de noviembre), el IVA, los impuestos, lo que sale a Smart Agro y a Flywheel, ni
+los traslados.
+
+**Con el cambio.** La caja es la suma de los saldos reales de cada cuenta. Lo que entró y salió explica cómo se llegó a
+cada saldo, línea por línea y con su clase. Un traslado entre cuentas propias se ve en las dos y se anula en el total.
+Sí cuentan como salida las licencias pagadas a HubSpot, el IVA y los demás impuestos, y lo que se pasa a Smart Agro y a
+Flywheel.
+
+**Qué saldo real tiene Nexus hoy** (`CuentaDeBanco` y `SaldoDeCuenta`; la tabla de saldos existe desde el 13 de
+noviembre):
+
+| Cuenta | Saldo del 8 dic | US$ (a 445,79) | Desde cuándo y de dónde |
+|---|---|---|---|
+| Banco de Costa Rica, colones | ₡23.126.343 | 51.878 | un solo saldo, del 8 dic, cargado a mano por Alex |
+| «Cuenta en dólares» (sin empresa asignada) | US$73.065 | 73.065 | un solo saldo, del 8 dic, a mano |
+| BAC colones (CR) | ₡1.811.853 | 4.064 | un solo saldo, del 8 dic, a mano |
+| BAC dólares (CR) | US$15.962 | 15.962 | un solo saldo, del 8 dic, a mano |
+| Mercury Checking ••6736 (LLC) | US$2.112 | 2.112 | uno por día desde el 13 nov, de Mercury (el 12 dic: US$12.294) |
+| Mercury Savings ••8685 (LLC) | US$1 | 1 | uno por día desde el 13 nov |
+| Mercury Checking ••0982 (licencia del Ministerio de Economía de El Salvador) | US$0 | 0 | uno por día desde el 13 nov |
+| **Total** | | **147.082** | Calza con los unos US$147.000 que mostró Alex |
+
+Lo que no existe en Nexus:
+
+- **Ningún saldo al 1 de enero, de ninguna cuenta.** El de Mercury se puede reconstruir con sus movimientos (US$18.753),
+  y la reconstrucción cuadra: da los US$3.528 del 30 de noviembre y los US$2.112 del 8 de diciembre que dice Mercury.
+- **Ninguna cuenta de ahorro**, salvo Mercury Savings, con US$1. Si el ahorro está en otra cuenta, Nexus no la tiene.
+  Puede ser la ••3383, a la que salieron ₡11.000.000 del BAC el 30 de noviembre como traslado propio (pregunta 10).
+- **Los movimientos del BCR y de la «Cuenta en dólares».** No están en Odoo como diario ni en ninguna copia.
+- **Los movimientos del BAC antes del 25 de octubre**, y los que se concilian antes de que pase la copia.
+
+**La diferencia, por partes.** Nexus dice 319.334; los bancos, 147.082: Nexus está 172.253 arriba. Esto es lo que se
+puede medir hoy, en las dos direcciones. No está cuadrado a la fuerza: lo que falta queda como «sin explicar».
+
+| # | Parte | Frente a Nexus, el saldo real… | US$ | Cómo se midió |
+|---|---|---|---|---|
+| | **Lo que quedó en caja según Nexus** | | **319.334** | |
+| 1 | Saldo de arranque del 1 de enero | sube | +18.753, solo Mercury. BCR y BAC: no existe | movimientos de Mercury |
+| 2 | Parte de licencia de lo cobrado a kölbi (Publimark y McCann): entró al banco y Nexus la quita | sube | +211.633 | cuotas cobradas de enero a noviembre × (1 − % de servicio) |
+| 3 | IVA de las facturas de Odoo pagadas: entró al banco y Nexus cuenta sin IVA | sube | +55.741 | `FacturaOdoo.montoImpuesto` |
+| 4 | Licencias pagadas a HubSpot | baja | −79.241 seguros (BAC dólares: 70.524 el 28 oct, 6.556,50 y 2.160 el 13 nov). Hasta −44.790 más desde Mercury (35.457 en marzo), si no son la suscripción propia que ya está en herramientas | copia del banco y Mercury |
+| 5 | Lo que CR le pasó a Flywheel, como cuenta por cobrar | baja | −48.200 (US$47.077 y ₡545.000; el más grande, US$28.300 el 5 de enero) | libros de CR |
+| 6 | Pase a Smart Agro, de enero a noviembre | baja | −8.311 | `paseASmartAgro` |
+| 7 | Impuestos pagados a Hacienda | baja | −18.749 medidos: solo el pago del 10 de noviembre (₡8.428.064). Los otros meses salen del BCR | copia del banco |
+| 8 | Del 1 al 8 de diciembre (Nexus llega a noviembre y el saldo es del 8 de diciembre) | baja | −22.761 medidos: BAC dólares +4.035 y −24.050, BAC colones −1.330, Mercury −1.416. Falta el BCR | copia del banco y Mercury |
+| 9 | Tasa de cambio: los colones guardados valen más en dólares (497,94 en enero; 445,79 el 8 de diciembre) | sube | sin medir: con ₡25 millones serían unos +5.900 | — |
+| 10 | Pagos de facturas de 2025 que entraron en 2026 | sube | sin medir: hasta 54.544 (28 facturas de octubre a diciembre de 2025, pagadas sin fecha, punto 3) | — |
+| 11 | Adelantos de clientes | — | 0: ninguna cuota de diciembre o después se cobró antes de diciembre | cuotas |
+| 12 | Traslados entre cuentas propias | 0 en el total | Se anulan, si las dos cuentas están en el total. Las de Flywheel y Smart Agro no están: son las partes 5 y 6 | — |
+| | **Lo que daría con lo medido** | | **428.199** (383.409 si todo lo de HubSpot en Mercury es licencia) | |
+| | **Saldo real del 8 de diciembre** | | **147.082** | |
+| | **Sin explicar** | | **281.117** (236.327) | |
+
+Lo sin explicar es lo que salió por donde Nexus no ve. Lo más probable, sin poder medirlo: lo que salió del BCR y de la
+«Cuenta en dólares» (los pagos a HubSpot por las licencias de kölbi antes de octubre, los impuestos de los otros meses)
+y gastos que no están en el catálogo (viajes, contratistas, eventos pagados desde Mercury). Para cerrarlo hacen falta el
+saldo de cada cuenta al 1 de enero y los movimientos del BCR (preguntas 10 y 11).
+
+**Un mes real: noviembre de 2026.**
+
+*Hoy pasa esto.* Noviembre suma +34.724 a «lo que quedó en caja»: 20.999 de cuotas cobradas + 53.287 de comisiones de
+aliados − 39.562 de gasto (41.143 menos 1.581 de aguinaldo). Nexus no sabe que en noviembre CR le pagó US$8.716,50 a
+HubSpot por licencias, ₡8.428.064 a Hacienda (unos US$18.749), le pasó US$23.500 a la LLC y mandó ₡11.000.000 a la
+cuenta ••3383.
+
+*Con el cambio pasaría esto.* Noviembre se ve cuenta por cuenta. Mercury (la LLC), que Nexus ya tiene completo:
+
+| Mercury ••6736 y ••8685 | US$ |
+|---|---|
+| Saldo al 1 de noviembre | 4.841 |
+| Entró de CR (traslado propio: 3.975 el 12 nov y 19.467 el 27 nov) | +23.442 |
+| Entró de clientes y otros (Corp para Promo, Área y Ambientación, Navis One Lab, devolución de Mercury) | +8.688 |
+| Salió a Wells Fargo, 2 pagos (¿la planilla de Ontop? pregunta 12) | −27.024 |
+| Pago de la tarjeta de Mercury | −3.884 |
+| Otras salidas (Bersot, comisiones de Mercury) | −2.535 |
+| **Saldo al 30 de noviembre** | **3.528**, lo mismo que dice Mercury |
+
+BAC dólares (CR), con lo que vio la copia (21 líneas):
+
+- +52.684,30 de HubSpot, la comisión (12 nov), menos US$40 del banco. Hoy Nexus cuenta 53.060,02 el 15 de noviembre.
+- −8.716,50 de licencias a HubSpot (13 nov). Hoy no cuentan en ningún lado, y Odoo las tiene como traslado (regla 1).
+- −23.500 a la LLC (4.000 el 10 nov y 19.500 el 26 nov). Es el mismo dinero que entra a Mercury: en el total se anula,
+  salvo las comisiones de las transferencias.
+- −43.100 a la cuenta …462944 (13 y 16 nov) y −16.480 a la cuenta …484085 (10 y 13 nov): Odoo los registra como
+  traslados propios, sin la otra mitad. ¿Son el BCR? (pregunta 10). Los US$10.000 que vinieron de …462944 el 11 de
+  noviembre están en los libros de CR, pero no en la copia.
+- +2.373 de FACO («Pago FACO fact: 351») y +655,40 de una sociedad, por SINPE.
+
+BAC colones (CR): ₡8.428.064 a Hacienda y ₡124.614 a la CCSS (10 nov), ₡1.479.104 de B B Consultores (2 nov). Y faltan
+líneas: los ₡11.000.000 del 30 de noviembre, ₡3.521.790 y ₡7.237.225 a otra cuenta de CR y ₡5.000.000 que entraron de
+la cuenta …330763 están en los libros de CR, pero no en la copia del banco.
+
+BCR colones y «Cuenta en dólares»: sin movimientos en Nexus. Con el cambio, hasta que estén, Nexus muestra su saldo y
+«movimientos: no disponibles», nunca un cero.
+
+### 5. Cómo se clasifica cada factura
 
 En la copia no hay líneas de producto: una factura no dice sola si es servicio, licencia o comisión. El detalle se puede
 leer de Odoo a pedido, y el código dice expresamente que no se clasifica solo (`lib/cobranza/detalle-de-factura.ts`). Por
@@ -252,7 +506,7 @@ Dos reglas para no contar dos veces:
 2. Las comisiones de HubSpot no tienen una factura amarrada en Nexus: siguen saliendo de Comisiones de aliados, como
    hoy.
 
-### 5. Qué pasa con lo que hoy depende de la cuota
+### 6. Qué pasa con lo que hoy depende de la cuota
 
 La regla que impide contar dos veces: **una cuota nunca suma a lo facturado ni a lo cobrado**. Solo dice qué se espera
 facturar. Una cuota está **amarrada** cuando su número de factura existe en las copias. INV33 ya impide que un número
@@ -266,7 +520,7 @@ esté en dos cuentas.
 | **«Lo que no cuadra»** | «Factura sin cobro» se lista y el texto dice «Nexus no las cuenta». | Se sigue listando, pero ya cuenta; el texto pasa a decir que falta su cuota para la proyección. El arreglo lo propone la fase 2. |
 | **Estado de cuenta del cliente** | Solo cuotas. El cliente no ve la factura FAC/2026/0394 de Electrocaribe, impaga. | Las facturas de su cuenta con su saldo, más las próximas cuotas sin factura. Solo facturas con cuenta confirmada (pregunta a Alex). |
 | **Reportes y Excel para Finanzas** | La hoja 1 (facturación) sale de facturas y la hoja 6 (equilibrio), de cuotas, con notas que explican por qué no coinciden. | Las dos salen de lo mismo y se borran esas notas. |
-| **Cierre y huella** | La huella de «facturas» son las cuotas con emisión, por el monto entero. | Los documentos del mes (ver el punto 7). |
+| **Cierre y huella** | La huella de «facturas» son las cuotas con emisión, por el monto entero. | Los documentos del mes (ver el punto 8). |
 | **Meta del año** | Ya sale de facturas, pero suma las facturas entre sociedades (US$23.387) y la factura de un aliado junto con su comisión. | La misma función del reporte, sin esas dos cosas. |
 | **Rentabilidad por cliente** | Cuotas, y Odoo de respaldo. Ese respaldo no excluye las anuladas. | Los documentos de la cuenta (firma Marco). |
 | **Sociedades** | Por cuenta. | Por factura. Lo proyectado sigue por cuenta. |
@@ -282,7 +536,7 @@ lista «Cobros sin factura»:
 - elegir otra factura;
 - o «no tiene factura»: queda como cobrado sin factura, en una línea aparte, visible. No se pierde en silencio.
 
-### 6. Las dos reglas
+### 7. Las dos reglas
 
 **Las comisiones de HubSpot y de los aliados no cubren el piso.** Lo decidieron Marco y Alex. La base ya lo dice: la
 decisión `aliados-cubren-piso` = NO, firmada por Alex el 16 de octubre. Falta alinear dos cosas:
@@ -309,7 +563,7 @@ Resultado medido hoy:
 | 2027, hoy | US$21.632,15 | 38 |
 | 2027, con el arreglo | unos US$33.773 | 43 |
 
-### 7. Los meses cerrados
+### 8. Los meses cerrados
 
 De enero a noviembre están cerrados, y ya hoy ninguno muestra el número con que se cerró (informe, pregunta 6). El
 cambio de fuente los mueve todos:
@@ -344,7 +598,7 @@ Se descartó mostrar los meses cerrados con la fuente vieja y los abiertos con l
 definiciones y nada cuadraría con Odoo. La fase 3 parte de aquí: desde la reexpresión confirmada, un mes cerrado ya no
 se mueve, y lo que llegue después entra como ajuste en el mes abierto.
 
-### 8. DECISIONS que cambian y quién firma
+### 9. DECISIONS que cambian y quién firma
 
 Firma quiere decir que esa persona confirma la regla de dinero. Lo que es solo de cómo funciona Nexus lo aprueba Elías.
 
@@ -359,57 +613,80 @@ Firma quiere decir que esa persona confirma la regla de dinero. Lo que es solo d
 | «Planilla al día y "Usar el monto de la factura"» (5749) | La huella del cierre se arma con documentos. | Alex |
 | «El libro financiero: lo pagado, las licencias revendidas…» (9560) y «Licencias y servicios separados…» (9844) | La parte de licencia se aplica a la factura, según el mes de la factura, y se muestra como línea propia. | Alex |
 | «Lo pagado se cobra solo…» (10226) y «Lo pagado: por qué una factura pagada en Odoo seguía pendiente» (10288) | El puente sigue (para la cuota y el estado de cuenta), pero el reporte ya no depende de él. | Elías |
-| «Comisiones de aliado: estimado, real de la factura y cero» (11141) | La factura a un aliado y su comisión cuentan una sola vez. | Alex |
+| *Nueva:* «La caja es el saldo de los bancos» | La caja es la suma de los saldos de cada cuenta, con su saldo de arranque. Lo que entró y salió explica cada saldo, con su clase. Los traslados propios se anulan; salen las licencias de HubSpot, los impuestos, Smart Agro y Flywheel. Una cuenta sin movimientos lo dice, no muestra cero. | Alex y Marco |
+| *Nueva:* «Lo cobrado de un pago» | Un pago cuenta como cobrado solo si paga una factura de venta, por lo que entró y el día en que entró. Un pago entre empresas o cuentas propias no es cobrado. Lo que no calza queda «por asignar». Conciliar en Odoo no mueve lo cobrado. | Alex |
+| «El banco de Odoo sin conciliar se revisa en Nexus (2026-10-26, U15)» (11206) | La copia guarda también lo conciliado, con la cuenta de la contrapartida, para explicar la caja. | Elías |
+| «Comisiones de aliado: estimado, real de la factura y cero» (11141) | La factura a un aliado y su comisión cuentan una sola vez. La comisión cobrada es la línea del banco que la recibe: su monto y su día. | Alex |
 | «Mercury: el día del pago cuando no hay depósito» (11340) | Ese día pasa a ser el día del cobro en el reporte. | Alex |
 | «Lo que no cuadra, por documento» (11376) | La factura sin cuota ya cuenta: cambia el texto. Hay una lista nueva de cuotas con factura que no se encuentra. | Elías |
 | «Cobranza — el estado de cuenta compartido» (15887) | El cliente ve sus facturas, no solo sus cuotas. | Alex |
-| «Las sociedades de Smarteam y lo que se deben» (16028) | La empresa sale de la factura. | Alex |
-| «La caja y los pagos…» (16083) | La caja futura suma las facturas por cobrar sin cuota. | Alex |
+| «Las sociedades de Smarteam y lo que se deben» (16028) | La empresa sale de la factura. Un pago a un tercero registrado contra la cuenta de transferencia no es un traslado. Un cliente que paga una factura de la LLC en una cuenta de CR (Multiquímica) deja una deuda entre las dos empresas. | Alex |
+| «La caja y los pagos…» (16083) | La caja de hoy es el saldo de cada cuenta con sus movimientos, no una resta de registros. La caja futura suma las facturas por cobrar sin cuota. | Alex |
 | «La carga de Customer Success y la rentabilidad por cuenta» (5929) y «Rentabilidad es de dirección…» (6010) | La rentabilidad lee los documentos. | Marco |
 
 También cambian el GLOSSARY (facturado, cobrado, por facturar, amarrada) y el RUNBOOK (la copia de pagos de Odoo).
 
-### 9. Los pasos de construcción
+### 10. Los pasos de construcción
 
-Cada paso es una rama con sus pruebas y se puede desplegar solo. Hasta el paso 7 nada cambia lo que se ve, salvo las
+Cada paso es una rama con sus pruebas y se puede desplegar solo. Hasta el paso 8 nada cambia lo que se ve, salvo las
 listas nuevas.
 
 1. **Las dos reglas.** La tasa futura (con la última tasa antes del año) y `PARTNERSHIP_CUBRE_EL_PISO = false`, con su
    línea de DECISIONS. Es independiente del resto y se puede hacer primero.
 2. **Los pagos de las facturas.**
-   - Una tabla nueva, `PagoDeFactura`: documento, fuente, día, monto, moneda e id en Odoo o Mercury. SQL aditivo con
-     RLS.
+   - Una tabla nueva, `PagoDeFactura`: documento, fuente, día, monto aplicado, moneda e id en Odoo o Mercury. Un pago que
+     paga varias facturas es una fila por factura, con el mismo id de pago; una factura pagada en partes tiene una fila
+     por parte. SQL aditivo con RLS.
    - La copia horaria de Odoo suma leer las conciliaciones de cada factura, reusando el camino de `fechasDePagoEnOdoo`
-     pero guardando cada pago con su monto.
+     pero guardando cada pago con su monto (hoy guarda solo el último día).
    - De Mercury se guarda el día del depósito que ya se busca.
+   - Un pago de una factura que no es venta (entre sociedades, en cero) se guarda, pero no es cobrado (regla 1).
    - La primera carga, octubre de 2025 a hoy, la hace la misma copia, sola. No es un script.
-3. **La clase de cada factura.**
+3. **Los bancos, completos** (para la caja y para las reglas 1 a 3).
+   - La copia del banco de Odoo guarda todas las líneas de BAC y de las VISA, conciliadas o no, con la cuenta contable
+     de su contrapartida. Hoy guarda solo lo que ve sin conciliar.
+   - Cada línea de banco y cada movimiento de Mercury lleva una clase: pago de cliente, comisión de aliado, traslado
+     propio, otra empresa propia, licencia de HubSpot, impuesto, gasto, Smart Agro o por confirmar. Nexus la propone;
+     una persona confirma lo dudoso en «Movimientos por confirmar».
+   - Un depósito que paga facturas se reparte entre ellas; uno que no calza queda en «Pagos por asignar» (Multiquímica,
+     4 de diciembre).
+   - El saldo de arranque de cada cuenta (al 1 de enero de 2026) lo carga Alex en la pantalla que ya existe para los
+     saldos a mano.
+   - BCR colones y la «Cuenta en dólares»: sus movimientos entran como Alex decida (pregunta 11). Mientras tanto, la
+     cuenta muestra su saldo y «movimientos: no disponibles».
+4. **La clase de cada factura.**
    - La función `clasificarFactura`, pura y con pruebas.
    - Una tabla nueva para lo que confirma una persona.
    - La lista «Facturas por confirmar» en Finanzas › Pendientes.
-4. **Una sola función de documentos.** `documentosDelAnio`, en `lib/finanzas/`, devuelve por mes lo facturado por
-   clase, lo cobrado (de `PagoDeFactura`), el saldo por cobrar y lo pagado sin fecha. Es la única que lee facturas para
-   el reporte, la meta, la huella, la rentabilidad y el Excel.
-5. **«Antes y después» en el punto de equilibrio.** Dos columnas por mes, en solo lectura, con las cinco piezas de la
-   diferencia y cada factura o cuota por su nombre. Es la tabla del punto 2 en vivo, para que Alex la revise antes del
-   cambio.
-6. **Las listas que preparan el cambio.**
+5. **Una sola función de documentos, y la caja.**
+   - `documentosDelAnio`, en `lib/finanzas/`, devuelve por mes lo facturado por clase, lo cobrado (de `PagoDeFactura`),
+     el saldo por cobrar, lo pagado sin fecha y lo pagado sin conciliar. Es la única que lee facturas para el reporte, la
+     meta, la huella, la rentabilidad y el Excel.
+   - `cajaDelAnio` devuelve, por cuenta y por mes, el saldo de arranque, lo que entró y salió por clase, el saldo al
+     cierre y lo que falta para cuadrar con el saldo real.
+6. **«Antes y después» en el punto de equilibrio.** En solo lectura, con cada factura o cuota por su nombre:
+   - lo facturado y lo cobrado: dos columnas por mes y las cinco piezas de la diferencia. Es la tabla del punto 2 en
+     vivo;
+   - la caja: la de hoy, la de los bancos y las partes de la diferencia, como la tabla del punto 4.
+   Alex lo revisa antes del cambio.
+7. **Las listas que preparan el cambio.**
    - «Cobros sin factura»: las 35, con su propuesta.
    - «Cuotas con factura que no encuentro».
-   - La reexpresión de los meses cerrados (punto 7), con su tabla y su pantalla.
-7. **El cambio.**
+   - «Movimientos por confirmar», «Pagos por asignar» y «Pagadas sin conciliar».
+   - La reexpresión de los meses cerrados (punto 8), con su tabla y su pantalla.
+8. **El cambio.**
    - Una decisión nueva en la página (`DecisionFinanzas`, «fuente del facturado» = FACTURAS), firmada por Alex.
-   - Con ella, el reporte, la proyección, por facturar, la caja, la meta, la huella y la rentabilidad leen de la función
-     del paso 4.
+   - Con ella, el reporte, la proyección, por facturar, la caja, la meta, la huella y la rentabilidad leen de las
+     funciones del paso 5.
    - Si algo sale mal, Alex vuelve a CUOTAS con el mismo clic, sin deploy.
-8. **El resto de lo que lo usa.**
+9. **El resto de lo que lo usa.**
    - El estado de cuenta.
    - Los textos de «Lo que no cuadra».
    - La hoja 6 del Excel (y se borran sus notas).
    - Las sociedades por factura.
-9. **Los documentos.** DECISIONS (punto 8), GLOSSARY y RUNBOOK.
+10. **Los documentos.** DECISIONS (punto 9), GLOSSARY y RUNBOOK.
 
-### 10. Las pruebas
+### 11. Las pruebas
 
 - **Clasificar** (`clasificarFactura`): cada clase. La factura de un aliado con su comisión. Una sin cuenta queda por
   confirmar. Lo confirmado por una persona gana sobre la propuesta.
@@ -430,6 +707,20 @@ listas nuevas.
   - la proyección no cuenta la cuota amarrada y sí el saldo de la factura.
 - **Las dos reglas:** 2027 usa la última tasa de 2026 y el piso no pierde costos; el valor por defecto de aliados con su
   centinela contra DECISIONS.
+- **Las tres reglas de lo cobrado:**
+  - un depósito de una empresa propia no es cobrado, y un pago a HubSpot registrado contra la cuenta de transferencia no
+    es un traslado;
+  - el pago de una factura entre sociedades no es cobrado;
+  - un depósito que paga dos facturas se reparte, y la comisión del banco va a gasto financiero;
+  - un depósito sin factura que calce queda por asignar y no suma a lo cobrado;
+  - una factura pagada en partes cuenta lo que entró y deja el resto por cobrar;
+  - conciliar en Odoo una factura `in_payment` no mueve ningún mes;
+  - una comisión de aliado cuenta por el monto y el día de su línea de banco.
+- **La caja:**
+  - el saldo de cada cuenta es su arranque más sus movimientos, y Mercury reproduce el saldo de cada día;
+  - un traslado entre dos cuentas propias suma cero en el total;
+  - una cuenta sin movimientos se muestra como tal, nunca en cero;
+  - lo que no tiene clase queda por confirmar y se ve en el total.
 - **Meses cerrados:** reexpresar no toca `CierreMes.numeros`; la huella nueva se compara contra la reexpresión.
 - **Fijas nuevas:** el mundo `fx-` suma facturas, notas y pagos, y se hace una fija nueva del reporte con documentos. Las
   fijas que ya existen no se regeneran.
@@ -437,7 +728,7 @@ listas nuevas.
   todas las pantallas a la vez.
 - **`check:invariants`:** uno nuevo, «toda factura de 2026 cuenta una sola vez y tiene clase o está por confirmar».
 
-### 11. Cómo se verifica en producción
+### 12. Cómo se verifica en producción
 
 Después del deploy y antes del clic de Alex, todo en solo lectura:
 
@@ -451,6 +742,12 @@ Después del deploy y antes del clic de Alex, todo en solo lectura:
 6. El piso de 2027 sale en unos US$33.773.
 7. «Pagadas sin fecha» de 2026 está vacía (o cada una tiene su porqué).
 8. `CierreMes.numeros` de enero a noviembre está igual que antes del deploy.
+9. La caja de Mercury da, para cada día desde el 13 de noviembre, el saldo que dice Mercury (medido hoy: cuadra el 30 de
+   noviembre y el 8 de diciembre).
+10. Con los saldos de arranque que cargue Alex, la caja de BAC dólares y BAC colones desde el 25 de octubre cuadra con el
+    saldo que él carga, con menos de US$100 de diferencia o con la diferencia explicada.
+11. Los US$3.380 de Multiquímica del 4 de diciembre aparecen en «Pagos por asignar», y los pagos a HubSpot del 13 de
+    noviembre como licencias, no como traslado.
 
 Después del clic de Alex:
 
@@ -458,7 +755,7 @@ Después del clic de Alex:
 - `check:invariants` en verde;
 - Alex reexpresa los meses cerrados, uno por uno o todos juntos.
 
-### 12. Cómo sabemos que funcionó: tres números, medidos hoy
+### 13. Cómo sabemos que funcionó: tres números, medidos hoy
 
 Los dos primeros los mueve la fase 2 y el tercero la fase 3. Se miden ahora como línea de base, con la regla de este
 plan.
@@ -509,9 +806,10 @@ vienen de editar o recalcular lo que ya estaba (por ejemplo, un costo fijo o el 
 ajuste en el mes abierto.
 
 **La señal propia de la fase 1:** el facturado de cada mes de 2026 es igual a la hoja 1 del Excel, la meta es igual al
-reporte, y no hay ninguna factura de 2026 sin contar ni pagada sin fecha.
+reporte, no hay ninguna factura de 2026 sin contar ni pagada sin fecha, y la caja de Nexus es la suma de los saldos de
+los bancos. Hoy: US$319.334 contra US$147.082.
 
-### 13. Preguntas que solo pueden contestar Alex o Marco
+### 14. Preguntas que solo pueden contestar Alex o Marco
 
 **Para Alex:**
 
@@ -533,6 +831,26 @@ reporte, y no hay ninguna factura de 2026 sin contar ni pagada sin fecha.
 8. **Las facturas sin cuenta.** Para las 23 facturas a clientes que no existen en Nexus (US$29.268): ¿se crea la cuenta
    o quedan como «servicio sin cuenta»?
 9. **La reexpresión.** ¿Prefieres confirmar los meses cerrados uno por uno o todos juntos?
+10. **Las cuentas y sus saldos.** ¿Cuál era el saldo de cada cuenta al 1 de enero de 2026 (o al 31 de diciembre de 2025),
+    y cuál el 8 de diciembre? ¿La «Cuenta en dólares» es la del BCR? ¿En qué cuenta está el ahorro? ¿Qué son las
+    cuentas ••3383 (₡11.000.000 el 30 de noviembre), …462944, …484085 y …330763, que Odoo registra como traslados
+    propios? ¿Hay alguna cuenta que no esté entre las siete de Nexus?
+11. **El BCR.** No es un diario de Odoo y Nexus no ve sus movimientos. ¿Se puede sumar como diario en Odoo, o prefieres
+    subir su extracto del mes? Sin eso, la mitad de la caja no se puede explicar.
+12. **El dinero propio en Mercury.** Las 8 entradas a nombre de «SMARTEAM CONSULT» (US$53.562; la más grande, US$26.678
+    el 29 de enero), ¿son traslados de otra cuenta de la LLC o pagos de clientes? Y las salidas a Wells Fargo (US$78.232
+    de julio a noviembre) y a Deel (US$78.317 de enero a julio), ¿son la planilla?
+13. **Flywheel.** CR le pasó US$47.077 y ₡545.000 en 2026 como cuenta por cobrar (US$28.300 el 5 de enero). ¿Es un
+    préstamo que vuelve o un gasto de Smarteam? ¿Flywheel tiene cuentas que deban entrar a la caja?
+14. **Multiquímica.** ¿A qué factura van los US$3.380 del 4 de diciembre? ¿Y por qué paga facturas de la LLC en el BAC
+    de CR?
+15. **HubSpot.** Los cargos de HubSpot en Mercury (US$44.790 de enero a noviembre, 35.457 en marzo), ¿son licencias
+    revendidas o la suscripción propia? ¿Desde qué cuenta se pagaron las licencias de kölbi antes de octubre? Los dos
+    pagos del 13 de noviembre (US$6.556,50 y US$2.160), ¿por qué están contra la cuenta de transferencia? Y la comisión
+    de noviembre, ¿vale lo del banco (US$52.684,30, el 12) o lo anotado (US$53.060,02, el 15)?
+16. **Lo pagado sin conciliar.** Las 5 facturas pagadas sin conciliar (US$13.721, de enero a agosto), ¿por qué siguen
+    así? ¿Entraron al BCR? Y los saldos chicos de las 4 pagadas en parte, ¿son comisiones o retenciones del banco que se
+    cierran como gasto?
 
 **Para Marco:**
 
@@ -542,7 +860,8 @@ reporte, y no hay ninguna factura de 2026 sin contar ni pagada sin fecha.
 3. **Comisiones de vendedores.** Siguen saliendo del cobro de las cuotas en la fase 1. ¿Una factura sin cuota que se
    cobra debe generar comisión? Hoy no la genera.
 
-**Para los dos:** la firma de la regla nueva, «lo facturado y lo cobrado salen de las facturas».
+**Para los dos:** la firma de las reglas nuevas: «lo facturado y lo cobrado salen de las facturas» y «la caja es el
+saldo de los bancos».
 
 ---
 
@@ -551,6 +870,28 @@ reporte, y no hay ninguna factura de 2026 sin contar ni pagada sin fecha.
 Cada venta propone su plan de cobro, con aviso a Alex a los 7 días y la lista de líderes a los 15. Cada factura sin
 cuota propone su arreglo. Lo recurrente pasa a suscripción en tres tipos: implementación recurrente, hosting web y
 smartflows. Las licencias no cuentan como recurrente.
+
+**Las salidas de la propuesta de cobro** (de Elías, 13 de diciembre). Toda venta termina en una de seis, y ninguna queda
+sin salida:
+
+1. se cobra en 2026;
+2. se cobra en 2027, con sus meses;
+3. se cobra bajo otra cuenta del mismo cliente, y dice cuál. Ejemplo: el RevOps de FACO de US$24.000 hoy aparece sin
+   cobro, pero se cobra en la cuenta FACO · Honda;
+4. es licencia;
+5. no genera cobro, con su razón;
+6. está en disputa.
+
+**Servicio y licencia desde las líneas de la venta en HubSpot.** Cuando el negocio de HubSpot tiene líneas de detalle
+(line items), la propuesta las usa para separar servicio y licencia. Hoy Nexus **no las copia**: el schema no tiene una
+tabla de líneas. Solo existe una ruta que las lee en vivo de HubSpot (`app/api/clients/[id]/deal-line-items/route.ts`),
+y ninguna pantalla la llama (búsqueda en `app`, `components`, `lib` y `hooks`). Habría que traerlas: una copia de las
+líneas de cada negocio ganado (nombre, SKU, cantidad, precio y monto), junto a la venta. Un negocio sin líneas queda como
+hoy: una persona dice qué parte es licencia.
+
+Cuando se junten las cuentas de FACO y Flywheel facture, la propuesta de cobro tiene que poder decir «se cobra en
+Flywheel» (el contrato de ACCCSA está a su nombre), y las facturas de Flywheel tienen que entrar a una copia: hoy
+Flywheel no tiene empresa en Odoo.
 
 ## Fase 3 — Que un mes cerrado no se mueva (esqueleto)
 
