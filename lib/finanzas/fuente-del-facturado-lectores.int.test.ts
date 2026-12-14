@@ -57,7 +57,9 @@ async function sembrar() {
   await prisma.comisionPartner.create({
     data: { partner: "Alpiña", monto: 300, moneda: "USD", fecha: new Date("2026-03-01T00:00:00Z"), facturaAliado: "INV-3", registradoPor: "alex@smarteam.test" },
   });
-  await mercury("INV-3", 300, "Alpiña", "2026-03-01");
+  const deLaComision = await mercury("INV-3", 300, "Alpiña", "2026-03-01");
+  // Nexus la deja por confirmar con «Comisión» primero (está en facturaAliado); Alex confirmó la propuesta.
+  await prisma.claseConfirmada.create({ data: { fuente: "MERCURY", facturaMercuryId: deLaComision.id, clase: "COMISION", confirmadaPor: "alex@smarteam.test" } });
   // Una estimación de HubSpot que ya entró (cuenta) y otra que todavía no (no cuenta).
   const estimacion = (monto: number, fecha: string, estado: "COBRADO" | "POR_COBRAR") =>
     prisma.comisionPartner.create({

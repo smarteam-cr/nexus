@@ -8,16 +8,26 @@
  *  1. Lo que confirmó una persona (`ClaseConfirmada`, con los botones de «Facturas por confirmar»).
  *  2. En cero → no es venta.
  *  3. El cliente es una sociedad de Smarteam (los alias de `SociedadPropia`) → no es venta: entre sociedades.
- *  4. Su número está en una comisión de aliado (`ComisionPartner.facturaAliado`) → comisión. Cuenta una vez, como
- *     comisión: la factura y la comisión son la misma plata.
+ *  4. Su número está en una comisión de aliado (`ComisionPartner.facturaAliado`, o escrito entero en su `concepto`) o en
+ *     un ingreso variable (Cobranza › Ingresos variables: el MDF de un aliado, un reembolso; su referencia o su concepto)
+ *     → por confirmar, con «Comisión» o «No es venta» en el primer botón y el porqué («Está en la comisión de B B
+ *     Consultores de enero de 2026»). Esa plata ya la cargó una persona en otro lado, y Nexus propone y una persona
+ *     confirma con un clic (Elías, 13 dic: «toda factura cuenta una vez»). Hasta entonces la de `facturaAliado` salía sola
+ *     como comisión, y las demás (las cargadas desde las respuestas de Alex traen el número en el concepto, «Comisión ·
+ *     factura FAC/2026/0202») contaban solo como servicio: US$24.026 de 2026 que con las facturas contaban dos veces.
  *  5. El cliente se llama como un aliado y la factura no está en ninguna comisión → por confirmar («¿comisión?»).
- *  6. Sin cuenta en Nexus → por confirmar.
+ *  6. Sin cuenta en Nexus → por confirmar. Si otra factura del mismo cliente en la fuente es de una comisión (o de un
+ *     ingreso variable), la propuesta es esa: es lo dudoso, sin el número exacto.
  *  7. La cuenta tiene un contrato de licencia vigente en el mes de la factura y en su moneda → servicio + licencia, con
  *     la proporción del contrato (`parteDeServicioDe`).
  *  8. Lo demás → servicio.
  *
+ * Un número se compara ENTERO (`numerosEnElTexto` + `normalizarNumero`): «INV-2» no es «INV-26» ni «FAC/2026/02021».
+ *
  * Mientras nadie confirme, una factura por confirmar CUENTA COMO SERVICIO (`parteDeServicio` = 1) y se rotula: el total
- * del mes es verdad desde el primer día, y lo único pendiente es en qué línea va.
+ * del mes es verdad desde el primer día, y lo único pendiente es en qué línea va. La excepción es la de la regla 4: esa
+ * plata ya está en una comisión o un ingreso variable, y cuenta dos veces hasta que alguien la confirme. Por eso hay que
+ * confirmarlas antes de usar las facturas, e INV67 se pone en rojo si lo facturado ya sale de ellas.
  *
  * Una nota de crédito se clasifica con las mismas reglas y resta en la línea de su clase.
  */
@@ -43,8 +53,8 @@ export const NOMBRE_DE_LA_CLASE: Record<ClaseDeFactura, string> = {
 /** Por qué no es venta: lo decidió Nexus (en cero, entre sociedades) o una persona. */
 export type MotivoNoEsVenta = "EN_CERO" | "ENTRE_SOCIEDADES" | "CONFIRMADO";
 
-/** Por qué Nexus no la clasificó solo. */
-export type MotivoPorConfirmar = "SIN_CUENTA" | "A_UN_ALIADO";
+/** Por qué Nexus no la clasificó solo: sin cuenta, a un aliado, o su número ya está en una comisión o un ingreso variable. */
+export type MotivoPorConfirmar = "SIN_CUENTA" | "A_UN_ALIADO" | "EN_UNA_COMISION" | "EN_INGRESO_VARIABLE";
 
 export type FuenteDeFactura = "ODOO" | "MERCURY";
 
@@ -59,6 +69,8 @@ export interface FacturaParaClasificar {
   cuentaId: string | null;
   /** El cliente como lo da la fuente («Smarteam Consultora LLC»). */
   nombreDelCliente: string;
+  /** El cliente en la fuente (`claveDelCliente`): el contacto de Odoo o el cliente de Mercury. Null si no lo trae. */
+  clienteClave: string | null;
 }
 
 export interface ClaseQueConfirmoUnaPersona {
@@ -70,8 +82,16 @@ export interface ClaseQueConfirmoUnaPersona {
 
 export interface ContextoDeLasClases {
   sociedades: ReadonlyArray<Pick<SociedadPropiaDTO, "id" | "alias">>;
-  /** Los números de las facturas de las comisiones de aliado, con `normalizarNumero`. */
-  facturasDeComisiones: ReadonlySet<string>;
+  /**
+   * Los números de las facturas de las comisiones de aliado (`facturaAliado` y los escritos en el concepto), con
+   * `normalizarNumero` → la comisión, para el porqué («la comisión de B B Consultores de enero de 2026»).
+   */
+  facturasDeComisiones: ReadonlyMap<string, string>;
+  /** Los números de los ingresos variables (su referencia y los escritos en el concepto) → el ingreso, para el porqué. */
+  facturasDeIngresosVariables: ReadonlyMap<string, string>;
+  /** Los clientes (`claveDelCliente`) con alguna factura de una comisión o de un ingreso variable: la propuesta de lo dudoso. */
+  clientesConComisiones: ReadonlySet<string>;
+  clientesConIngresosVariables: ReadonlySet<string>;
   /** Los aliados (`PartnerComercial`), con su nombre para mostrar. */
   aliados: ReadonlyArray<{ nombre: string }>;
   licencias: ReadonlyArray<Pick<LicenciaDeContrato, "cuentaId" | "moneda" | "desde" | "hasta" | "montoContrato" | "montoServicio">>;
@@ -93,6 +113,24 @@ export interface Clasificacion {
 /** El número de una factura para compararlo: sin espacios y en mayúscula («fac/2026/0222 » = «FAC/2026/0222»). */
 export function normalizarNumero(numero: string | null | undefined): string {
   return (numero ?? "").replace(/\s+/g, "").toUpperCase();
+}
+
+/** El cliente de una factura en su fuente, para juntar las facturas del mismo cliente: `ODOO:56`, `MERCURY:<id>`. */
+export function claveDelCliente(fuente: FuenteDeFactura, id: string | number | null | undefined): string | null {
+  return id === null || id === undefined || id === "" ? null : `${fuente}:${id}`;
+}
+
+// Las dos formas de número que hay (lib/cobranza/numero-factura.ts): Odoo `PREFIJO/AÑO/SECUENCIA` y Mercury `INV-N`
+// o `INV-N-M`. Sin letras ni dígitos pegados a los lados: un número se toma entero o no se toma. La parte `-M` va pegada:
+// en «INV-82 - 15 nov» el guion con espacios separa una fecha, no continúa el número (la revisión del 13 dic).
+const NUMERO_EN_TEXTO = /(?<![\p{L}\p{N}])(?:[a-z]{2,6}\s*\/\s*\d{4}\s*\/\s*\d{3,}|inv\s*-\s*\d+(?:-\d+)*)(?![\p{L}\p{N}])/giu;
+
+/**
+ * Los números de factura escritos en un texto, enteros y con `normalizarNumero` («Comisión · factura FAC/2026/0202» →
+ * FAC/2026/0202). Solo los que tienen la forma de Odoo o de Mercury: «15-feb» o «quincena 15-08» no son números.
+ */
+export function numerosEnElTexto(texto: string | null | undefined): string[] {
+  return [...(texto ?? "").matchAll(NUMERO_EN_TEXTO)].map((m) => normalizarNumero(m[0]));
 }
 
 /** El aliado que nombra el cliente de la factura, palabra por palabra («HubSpot, Inc.» nombra a «HubSpot»). */
@@ -141,8 +179,25 @@ export function clasificarFactura(
       motivoNoEsVenta: "ENTRE_SOCIEDADES",
     };
   }
-  if (ctx.facturasDeComisiones.has(normalizarNumero(f.numero))) {
-    return { ...base, clase: "COMISION", parteDeServicio: 0, porque: "Es la factura de una comisión de aliado: cuenta una vez, como comisión." };
+  const numero = normalizarNumero(f.numero);
+  const enIngreso = ctx.facturasDeIngresosVariables.get(numero);
+  const enComision = ctx.facturasDeComisiones.get(numero);
+  if (enIngreso !== undefined || enComision !== undefined) {
+    // En los dos a la vez (Insider: su MDF también está en una comisión) es un doble de los datos: se dicen los dos y se
+    // propone el ingreso variable, que una persona cargó como plata que no es venta.
+    return {
+      ...base,
+      clase: "POR_CONFIRMAR",
+      parteDeServicio: 1,
+      porque:
+        enIngreso !== undefined && enComision !== undefined
+          ? `Está en ${enIngreso} y en ${enComision}: si es la misma plata, está cargada dos veces y sobra una; la factura no es venta.`
+          : enIngreso !== undefined
+            ? `Está en ${enIngreso}: si es la misma plata, no es venta.`
+            : `Está en ${enComision}: si es la misma plata, es una comisión.`,
+      motivoPorConfirmar: enIngreso !== undefined ? "EN_INGRESO_VARIABLE" : "EN_UNA_COMISION",
+      propuesta: enIngreso !== undefined ? "NO_ES_VENTA" : "COMISION",
+    };
   }
   const aliado = aliadoQueNombra(f.nombreDelCliente, ctx.aliados);
   if (aliado) {
@@ -156,13 +211,20 @@ export function clasificarFactura(
     };
   }
   if (!f.cuentaId) {
+    const cliente = f.clienteClave;
+    const deComision = !!cliente && ctx.clientesConComisiones.has(cliente);
+    const deIngreso = !deComision && !!cliente && ctx.clientesConIngresosVariables.has(cliente);
     return {
       ...base,
       clase: "POR_CONFIRMAR",
       parteDeServicio: 1,
-      porque: `«${f.nombreDelCliente}» no tiene cuenta en Nexus.`,
+      porque: deComision
+        ? `«${f.nombreDelCliente}» no tiene cuenta en Nexus y otra factura suya es de una comisión de aliado: ¿es una comisión?`
+        : deIngreso
+          ? `«${f.nombreDelCliente}» no tiene cuenta en Nexus y otra factura suya está en Ingresos variables: ¿no es venta?`
+          : `«${f.nombreDelCliente}» no tiene cuenta en Nexus.`,
       motivoPorConfirmar: "SIN_CUENTA",
-      propuesta: "SERVICIO",
+      propuesta: deComision ? "COMISION" : deIngreso ? "NO_ES_VENTA" : "SERVICIO",
     };
   }
   const licencia = ctx.licencias.find((l) => l.cuentaId === f.cuentaId && l.moneda === f.moneda && rigeEn(l, f.periodo));
@@ -205,6 +267,31 @@ export interface FacturaPorConfirmar {
   propuesta: ClaseConfirmable | null;
   /** La clase que confirmó una persona (en las ya confirmadas). */
   confirmada: ClaseQueConfirmoUnaPersona | null;
+}
+
+/** Las clases que cuentan como venta (servicio o licencia). */
+const CLASES_DE_VENTA: ReadonlySet<ClaseDeFactura> = new Set<ClaseDeFactura>(["SERVICIO", "SERVICIO_Y_LICENCIA", "LICENCIA"]);
+
+/**
+ * Las facturas que cuentan dos veces (INV67, «toda factura cuenta una vez»): cuentan como venta y su número está además
+ * en una comisión o en un ingreso variable (`yaCargadas`: número → dónde). Una por confirmar cuenta como servicio
+ * mientras nadie la confirme: es doble si lo facturado ya sale de las facturas (`contarLasPorConfirmar`); con las
+ * cuotas, es lo que hay que confirmar antes del clic. `clasificarFactura` deja esas por confirmar (regla 4) con la
+ * propuesta correcta; lo demás es una persona que la confirmó como venta, o una regla que se rompa.
+ */
+export function facturasQueCuentanDosVeces<T extends { numero: string; clasificacion: Pick<Clasificacion, "clase"> }>(
+  docs: readonly T[],
+  yaCargadas: ReadonlyMap<string, string>,
+  { contarLasPorConfirmar }: { contarLasPorConfirmar: boolean },
+): Array<T & { tambienEn: string; porConfirmar: boolean }> {
+  const out: Array<T & { tambienEn: string; porConfirmar: boolean }> = [];
+  for (const d of docs) {
+    const donde = yaCargadas.get(normalizarNumero(d.numero));
+    if (!donde) continue;
+    const porConfirmar = d.clasificacion.clase === "POR_CONFIRMAR";
+    if (CLASES_DE_VENTA.has(d.clasificacion.clase) || (porConfirmar && contarLasPorConfirmar)) out.push({ ...d, tambienEn: donde, porConfirmar });
+  }
+  return out;
 }
 
 /** Las cuatro líneas de lo facturado. Lo por confirmar va en servicio (y se cuenta aparte en `porConfirmar`). */

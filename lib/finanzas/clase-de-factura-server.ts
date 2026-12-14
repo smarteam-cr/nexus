@@ -17,10 +17,11 @@ import { cargarSociedades } from "@/lib/sociedades/server";
 import { cargarLicencias } from "./licencias-server";
 import { combinarLicencias, contratosDeLasPropuestas } from "./lo-vendido";
 import { cargarLoVendido } from "./lo-vendido-server";
+import { numerosYaCargados } from "./numeros-ya-cargados";
 import {
+  claveDelCliente,
   clasificarFactura,
   desdeQueAnioLaLista,
-  normalizarNumero,
   type ClaseConfirmable,
   type ClaseQueConfirmoUnaPersona,
   type Clasificacion,
@@ -41,21 +42,43 @@ const SIN_SQL = "Falta aplicar el SQL de la clase de las facturas (2026-12-13-cl
 export type DocumentoClasificado = DocumentoDeVenta & { clasificacion: Clasificacion; deNexus: Clasificacion };
 
 /**
- * Lo que Nexus sabe para clasificar: sociedades, facturas de comisiones, aliados y contratos de licencia vivos. Los
- * contratos son los mismos que usa el punto de equilibrio (lib/cobranza/queries.ts): los de las propuestas ganadas
- * primero y después la carga a mano (`combinarLicencias`), y manda el primero que rige en el mes.
+ * Lo que Nexus sabe para clasificar: sociedades, facturas de comisiones y de ingresos variables (y sus clientes),
+ * aliados y contratos de licencia vivos. Los contratos son los mismos que usa el punto de equilibrio
+ * (lib/cobranza/queries.ts): los de las propuestas ganadas primero y después la carga a mano (`combinarLicencias`), y
+ * manda el primero que rige en el mes.
  */
 export async function cargarContextoDeLasClases(): Promise<ContextoDeLasClases> {
-  const [sociedades, comisiones, aliados, aMano, loVendido] = await Promise.all([
+  const [sociedades, numeros, aliados, aMano, loVendido] = await Promise.all([
     cargarSociedades(),
-    prisma.comisionPartner.findMany({ where: { facturaAliado: { not: null } }, select: { facturaAliado: true } }),
+    numerosYaCargados(prisma),
     prisma.partnerComercial.findMany({ select: { nombre: true } }),
     cargarLicencias(),
     cargarLoVendido(),
   ]);
+  // Los clientes de esas facturas, en su fuente: la propuesta de sus otras facturas por confirmar.
+  const clientesDe = async (deNumeros: Iterable<string>): Promise<Set<string>> => {
+    const numero = { in: [...deNumeros] };
+    if (!numero.in.length) return new Set();
+    const [odoo, mercury] = await Promise.all([
+      prisma.facturaOdoo.findMany({ where: { numero }, select: { odooPartnerId: true } }),
+      prisma.facturaMercury.findMany({ where: { numero }, select: { mercuryCustomerId: true } }),
+    ]);
+    return new Set(
+      [...odoo.map((f) => claveDelCliente("ODOO", f.odooPartnerId)), ...mercury.map((f) => claveDelCliente("MERCURY", f.mercuryCustomerId))].filter(
+        (c): c is string => !!c,
+      ),
+    );
+  };
+  const [clientesConComisiones, clientesConIngresosVariables] = await Promise.all([
+    clientesDe(numeros.deComisiones.keys()),
+    clientesDe(numeros.deIngresosVariables.keys()),
+  ]);
   return {
     sociedades,
-    facturasDeComisiones: new Set(comisiones.map((c) => normalizarNumero(c.facturaAliado)).filter(Boolean)),
+    facturasDeComisiones: numeros.deComisiones,
+    facturasDeIngresosVariables: numeros.deIngresosVariables,
+    clientesConComisiones,
+    clientesConIngresosVariables,
     aliados,
     licencias: combinarLicencias(aMano, contratosDeLasPropuestas(loVendido)),
   };
@@ -119,6 +142,7 @@ export async function leerDocumentosDeVenta(
         montoResidual: true,
         moneda: true,
         cuentaId: true,
+        odooPartnerId: true,
         odooPartnerNombre: true,
       },
     }),
@@ -144,7 +168,16 @@ export async function leerDocumentosDeVenta(
     const pagado = esNota ? 0 : f.paymentState === "paid" || f.paymentState === "in_payment" ? montos.montoNeto : f.paymentState === "partial" ? round2(montos.montoNeto - porCobrar) : 0;
     const fechaISO = dia(f.invoiceDate);
     const neto = signo * montos.montoNeto;
-    const datos = { fuente: "ODOO", numero: f.numero, periodo: fechaISO.slice(0, 7), moneda: f.moneda, monto: neto, cuentaId: f.cuentaId, nombreDelCliente: f.odooPartnerNombre } as const;
+    const datos = {
+      fuente: "ODOO",
+      numero: f.numero,
+      periodo: fechaISO.slice(0, 7),
+      moneda: f.moneda,
+      monto: neto,
+      cuentaId: f.cuentaId,
+      nombreDelCliente: f.odooPartnerNombre,
+      clienteClave: claveDelCliente("ODOO", f.odooPartnerId),
+    } as const;
     out.push({
       fuente: "ODOO",
       id: f.id,
@@ -168,7 +201,16 @@ export async function leerDocumentosDeVenta(
     const monto = Number(f.monto);
     const fechaISO = dia(f.invoiceDate);
     const cuentaId = cuentaDeCliente.get(f.mercuryCustomerId) ?? null;
-    const datos = { fuente: "MERCURY", numero: f.numero, periodo: fechaISO.slice(0, 7), moneda: f.moneda, monto, cuentaId, nombreDelCliente: f.clienteNombre } as const;
+    const datos = {
+      fuente: "MERCURY",
+      numero: f.numero,
+      periodo: fechaISO.slice(0, 7),
+      moneda: f.moneda,
+      monto,
+      cuentaId,
+      nombreDelCliente: f.clienteNombre,
+      clienteClave: claveDelCliente("MERCURY", f.mercuryCustomerId),
+    } as const;
     out.push({
       fuente: "MERCURY",
       id: f.id,
@@ -222,10 +264,15 @@ export async function cargarFacturasPorConfirmar(hoyISO: string, ahora: Date): P
     confirmada: d.clasificacion.confirmada,
   });
   const orden = (a: FacturaPorConfirmar, b: FacturaPorConfirmar) => a.fechaISO.localeCompare(b.fechaISO) || a.numero.localeCompare(b.numero);
+  // Una persona la confirmó como venta y Nexus decía que está en una comisión o un ingreso variable: cuenta dos veces
+  // (INV67 la tiene en rojo). Se lista siempre, sin importar cuándo se confirmó, para que un clic la corrija.
+  const cuentaDosVeces = (d: DocumentoClasificado) =>
+    (d.deNexus.motivoPorConfirmar === "EN_UNA_COMISION" || d.deNexus.motivoPorConfirmar === "EN_INGRESO_VARIABLE") &&
+    (d.clasificacion.clase === "SERVICIO" || d.clasificacion.clase === "LICENCIA");
   return {
     pendientes: docs.filter((d) => d.clasificacion.clase === "POR_CONFIRMAR").map(fila).sort(orden),
     confirmadas: docs
-      .filter((d) => d.clasificacion.confirmada && +new Date(d.clasificacion.confirmada.en) >= desdeConfirmadas)
+      .filter((d) => d.clasificacion.confirmada && (+new Date(d.clasificacion.confirmada.en) >= desdeConfirmadas || cuentaDosVeces(d)))
       .map(fila)
       .sort(orden),
   };

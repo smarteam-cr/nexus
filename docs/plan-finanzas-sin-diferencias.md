@@ -487,7 +487,7 @@ crédito):
 |---|---|---|
 | **No es venta: entre sociedades** | El cliente es una empresa de Smarteam. | 2 facturas: INV-81 (US$15.000) y FAC/2026/0385 (US$8.387) |
 | **No es venta: en cero** | Monto cero. | 1: FAC/2026/0393 de Cemaco |
-| **Comisión de aliado** | El número de la factura está en una comisión de aliado (`ComisionPartner.facturaAliado`). Cuenta una vez, como comisión. | 3: FAC/2026/0222 Fruitpoint, INV-88 Duorentan y FAC/2026/0411 Alpiña |
+| **Comisión de aliado** | El número de la factura está en una comisión de aliado (`ComisionPartner.facturaAliado`). Cuenta una vez, como comisión. Desde el 13 dic ya no la decide sola: queda por confirmar con «Comisión» primero (ver «Arreglo del 13 de diciembre», abajo). | 3: FAC/2026/0222 Fruitpoint, INV-88 Duorentan y FAC/2026/0411 Alpiña |
 | **Servicio + licencia** | La cuenta tiene un contrato de licencia vigente en el mes de la factura y en su moneda. Se parte con la proporción del contrato. | 22: Publimark y McCann (kölbi) |
 | **Servicio** | La factura tiene cuenta y la cuenta no tiene contrato de licencia. | 231 |
 | **Por confirmar** | Todo lo demás. | 24 |
@@ -497,6 +497,48 @@ Las 24 por confirmar son de dos tipos:
 - **23 facturas sin cuenta en Nexus, por US$29.268.** Son de clientes que no existen en Nexus: Atom Chat, Insider
   Digital, Navis, Agrikova, Finca Muelle, CTA, Carrillo, B B Consultores, entre otros.
 - **1 factura a HubSpot, Inc.** (FAC/2026/0370, US$6.000, pagada en parte) que no está amarrada a ninguna comisión.
+
+**Arreglo del 13 de diciembre: toda factura cuenta una vez** (rama `claude/finanzas-fase-1`, después de la tanda F). La
+regla de la comisión solo miraba `facturaAliado`, que tienen 3 comisiones; las cargadas desde las respuestas de Alex
+traen el número en el concepto («Comisión · factura FAC/2026/0202»). Esas facturas, y las del MDF ya cargado en
+Ingresos variables, contaban como servicio además de en su comisión o su ingreso variable: con las facturas, dos veces.
+Elías pidió que siga el principio «Nexus propone y una persona confirma con un clic». Ahora, antes de la regla del aliado:
+
+- su número está en una **comisión** (`facturaAliado` o escrito en el concepto) o en un **ingreso variable** (la
+  referencia o escrito en el concepto) → **por confirmar**, con «Comisión» o «No es venta» en el primer botón y el
+  porqué: «Está en la comisión de B B Consultores Artavia de enero de 2026: si es la misma plata, es una comisión.» Si
+  está en las dos (Insider), se dicen las dos y se propone «No es venta»;
+- también las tres de `facturaAliado` (FAC/2026/0222, INV-88 y FAC/2026/0411), que desde la tanda C salían solas como
+  comisión: ahora piden el clic, con «Comisión» primero;
+- el número se compara **entero** (`numerosEnElTexto`): FAC/2026/03831 no nombra a FAC/2026/0383, ni INV-266 a INV-26;
+- lo **dudoso** (sin el número exacto) sigue por confirmar, y si otra factura del mismo cliente en la fuente es de una
+  comisión (o de un ingreso variable), el primer botón es «Comisión» (o «No es venta»);
+- mientras nadie la confirme, cuenta como servicio, como toda por confirmar. Por eso **hay que confirmarlas antes del
+  clic de «Usar las facturas»** (lo dice el cuadro del clic) y las vigila **INV67** («toda factura cuenta una vez»,
+  `lib/invariantes/facturas.ts`, en `check:invariants` y `invariants-daily`): rojo si una factura confirmada como
+  servicio o licencia está en una comisión o un ingreso variable con su número, y, con lo facturado saliendo de las
+  facturas, también si sigue por confirmar. Con las cuotas, el verde dice cuántas faltan. Mira las mismas fechas que la
+  lista, y la lista muestra siempre, entre las confirmadas, las que una persona confirmó como venta estando en una
+  comisión o un ingreso variable: todo rojo se corrige con un clic;
+- el número se busca también dentro de `facturaAliado` y de la referencia del ingreso variable («Factura FAC/2026/0202»),
+  y un guion con espacios no lo continúa («INV-82 - 15 nov» es INV-82).
+
+Medido el 13 de diciembre en solo lectura (producción sigue con las cuotas):
+
+- **Por confirmar:** 32 (eran 29; se suman las tres de `facturaAliado`). Por propuesta:
+  - 12 con su número en una comisión, «Comisión» primero: FAC/2026/0202, 0220, 0222, 0297, 0358, 0371, 0374, 0378,
+    0389 y 0411, INV-82 e INV-88;
+  - 3 con su número en Ingresos variables, «No es venta» primero: INV-26 e INV-27 (Insider, también en una comisión) y
+    FAC/2026/0370 (HubSpot);
+  - 10 dudosas con «Comisión» primero: INV-11 e INV-21 (Atom Chat, comisiones de quincena sin número), INV-44 (Navis),
+    la nota FAC/2026/0239 de Fruitpoint (−US$1.110) y tres pares que se anulan (Fruitpoint 0219/0240 y 0296/NC 0008,
+    CTA 0372/NC 0029);
+  - 7 con «Servicio» primero: US$9.370 de servicio real (Larce, Plastimex y CIPS) y un par de US$1 que se anula.
+- **Servicio de 2026 con las facturas:** hoy US$522.053 (las por confirmar cuentan como servicio). Si una persona
+  acepta cada propuesta, **US$495.323**; comisiones US$15.383 y no es venta US$34.734. Lo cobrado de servicio baja de
+  US$344.711 a US$319.549: los pagos del MDF dejan de contar como cobrado.
+- **INV67 en producción:** verde, «15 por confirmar están en una comisión o un ingreso variable: confirmarlas antes de
+  usar las facturas».
 
 **El clic.** En Finanzas › Pendientes aparece una lista nueva, «Facturas por confirmar». Cada fila trae:
 
@@ -676,7 +718,8 @@ listas nuevas.
    - En la copia de Odoo una nota de crédito no está amarrada a su factura, así que se clasifica sola. Hoy las tres notas
      de clientes con factura de comisión (Fruitpoint: FAC/2026/0239, FAC/2026/0240 y NC/2026/0008) quedan por confirmar.
      Si alguna vez una nota de una comisión sale «servicio», tiene que verla el invariante «toda factura cuenta una
-     vez» (paso 7).
+     vez» (paso 7). Ese invariante es INV67 desde el 13 dic, y mira el número: una nota sin número que nombre su factura
+     (FAC/2026/0239) no la ve. Para esas está la propuesta «Comisión» en el primer botón.
 5. **Una sola función de documentos, y la caja.**
    - `documentosDelAnio`, en `lib/finanzas/`, devuelve por mes lo facturado por clase, lo cobrado (de `PagoDeFactura`),
      el saldo por cobrar, lo pagado sin fecha y lo pagado sin conciliar. Es la única que lee facturas para el reporte, la

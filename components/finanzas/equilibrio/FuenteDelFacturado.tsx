@@ -131,7 +131,7 @@ export default function FuenteDelFacturado({
           <div className="flex flex-col gap-2.5">
             <p className="text-[13px] leading-[19px] text-fg-secondary">
               {otra === "FACTURAS"
-                ? "Los números serán los de la columna «con facturas» del antes y después, más abajo. Se vuelve atrás con el mismo botón, sin esperar a nadie."
+                ? "Los números serán los de la columna «con facturas» del antes y después, más abajo. Antes, confirma en Pendientes las «Facturas por confirmar»: mientras nadie las confirma cuentan como servicio, y las que ya están en una comisión o un ingreso variable contarían dos veces. Se vuelve atrás con el mismo botón, sin esperar a nadie."
                 : "Los números vuelven a ser los de las cuotas, como antes. Se puede volver a las facturas con el mismo botón."}
             </p>
             <label className="flex flex-col gap-1.5">

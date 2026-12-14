@@ -87,7 +87,9 @@ describe("la clase de las facturas y los documentos del año, con filas reales",
     // Mercury: pagada sin pago guardado (sin día), anulada, y la de una comisión.
     await mercury("INV-1");
     await mercury("INV-2", { estado: "Cancelled" });
-    await mercury("INV-3", { monto: 300 });
+    const deLaComision = await mercury("INV-3", { monto: 300 });
+    // Nexus la deja por confirmar con «Comisión» primero (está en facturaAliado); Alex confirmó la propuesta.
+    await prisma.claseConfirmada.create({ data: { fuente: "MERCURY", facturaMercuryId: deLaComision.id, clase: "COMISION", confirmadaPor: "alex@smarteam.test" } });
 
     const r = await cargarDocumentosDelAnio(2026, "2026-12-13");
     const m = (n: number) => r.meses[n - 1];

@@ -4,7 +4,8 @@
  * components/finanzas/FacturasPorConfirmar.tsx — la lista «Facturas por confirmar» de Finanzas › Pendientes (plan
  * «Finanzas sin diferencias», paso 4, 2026-12-13).
  *
- * Las facturas que Nexus no pudo clasificar solo (sin cuenta en Nexus, o a un aliado sin comisión), con su propuesta y
+ * Las facturas que Nexus no clasifica solo (sin cuenta en Nexus, a un aliado sin comisión, o con su número ya en una
+ * comisión o un ingreso variable: «toda factura cuenta una vez», 13 dic), con su propuesta y
  * cuatro botones: Servicio, Licencia, Comisión y No es venta. Un clic guarda la clase con quién y cuándo
  * (/api/finanzas/facturas/clase). Mientras nadie confirme, la factura cuenta como servicio.
  * Abajo, plegadas, las que se confirmaron en los últimos 30 días: un clic equivocado se corrige con otro clic.
