@@ -13,11 +13,11 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
 | Servicio facturado en 2026, con las facturas | US$522.053; unos US$493.000 cuando Alex confirme las propuestas de comisión y MDF | Facturas de Odoo y Mercury, sin licencias ni comisiones |
 | Facturado y cobrado en pantalla hoy | US$471.633 facturado y US$386.009 cobrado | Las cuotas: el interruptor «Usar las facturas» sigue apagado |
 | Cobrado de servicio en 2026, con las facturas | US$319.549, si Alex confirma las propuestas | Pagos de cada factura; quedan fuera unos US$60.000 pagados sin día |
-| Piso de diciembre de 2026 | US$33.772 | Gasto fijo con la planilla de hoy |
-| Piso de enero de 2027 | US$34.530 hoy; US$35.979 con los salarios nuevos | Simulacro del 14 dic, sin aplicar (falta confirmar un salario) |
+| Piso de diciembre de 2026 | US$34.988 | Gasto fijo con la planilla nueva desde el 15 dic y Ontop aparte |
+| Piso de enero de 2027 | US$35.746 | Igual; falta un salario por confirmar, que lo subiría entre US$250 y US$1.000 |
 | Caja | US$147.082 | Saldos de los bancos que carga Alex (8 dic); los movimientos del BCR no están. El pago a Tilajari no está descontado y su monto no está en Nexus |
-| Lo comprometido de 2027 (servicio) | US$277.304 si kölbi sigue después de marzo; US$131.504 si no | Plan de 2027 (14 dic), sin los US$10.200 de Kaizen, que Alex dio por incobrable |
-| Piso de 2027 en el año | US$414.312; unos US$431.700 con los salarios nuevos | Lo comprometido cubre el 64 % con kölbi y el 30 % sin kölbi, ya con los salarios nuevos |
+| Lo comprometido de 2027 (servicio) | US$277.304 si kölbi sigue después de marzo; US$131.504 si no | Plan de 2027 (14 dic), sin RC y sin los US$10.200 de Kaizen, que Alex dio por incobrable (en Nexus sus cuotas siguen hasta que exista el estado «Incobrable») |
+| Piso de 2027 en el año | Unos US$428.950 | Lo comprometido cubre el 65 % con kölbi y el 31 % sin kölbi |
 
 ## Decisiones de dinero ya tomadas
 
@@ -130,17 +130,30 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   - Publimark 0332 y 0334 quedaron cobradas;
   - las cuotas de Multiquímica quedaron ordenadas;
   - Flywheel se llama «Flywheel Centroamérica» (ACCCSA sigue cobrando por CR Smarteam).
+- **Aplicado el 14 dic, con las respuestas de Alex y el sí de Elías:**
+  - los salarios nuevos desde el 15 dic de tres personas (falta uno, por confirmar);
+  - el cargo de Ontop salió de cada salario y quedó como un gasto aparte: «Ontop · comisión de plataforma», US$140 al
+    mes desde diciembre (US$20 por 7 personas);
+  - RC Inmobiliaria: queda la cuota de noviembre (US$2.800) y una última de US$1.000 por diciembre, el 5 de enero;
+    se borraron las de enero a marzo de 2027.
+  - Los traslados «SMARTEAM CONSULT» de Mercury ya no contaban como cobrado: no hubo que cambiar nada.
+  - Las copias de cómo estaba todo antes están en `backups/2026-12-11-respaldo-json/`.
 
 ## En curso
 
 - **Tanda 2: kölbi y la ganancia sobre licencias.** Trae el costo de cada licencia, la ganancia en su línea y cada venta
-  amarrada a su servicio. Está construida en su rama, sin guardar: la sesión se cortó mientras corría las pruebas.
-  Falta terminar las pruebas, revisarla, aplicar su SQL y desplegarla.
+  amarrada a su servicio. La sesión se cortó mientras corría las pruebas y se retomó el 14 dic, con los datos de kölbi
+  de Alex y los dos meses de crédito de HubSpot. Falta terminarla, revisarla, aplicar su SQL y desplegarla.
+- **Lo que conviene construir después** (de la comprobación del 14 dic): copiar de Odoo la factura de origen de cada
+  nota; que Nexus proponga amarrar cada cobro sin factura con la factura que ya existe; el estado «Incobrable» (primero
+  Kaizen); los plazos reales de cobro y de pago en la caja; separar licencia y servicio de Fundauna; y Finanzas en el
+  conector de Claude cuando el interruptor esté encendido.
 
 ## Pendiente, y de quién
 
 - **Alex** (las preguntas que dejó la comprobación del 14 dic):
-  - un salario donde su dato y el de Elías no coinciden;
+  - un salario donde su dato y el de Elías no coinciden, y si el salario de María José en Nexus ya incluye el cargo de
+    Ontop;
   - kölbi: si los US$48.000 son el servicio de enero a marzo de 2027; las fechas y las cuotas del anexo 2.0; si la
     FAC/2026/0210 se debe;
   - HubSpot: si los US$16.920 de marzo son de kölbi o del Ministerio; qué es la entrada de US$52.684,30 del 12 nov; qué
