@@ -114,6 +114,14 @@ describe("detectarSenales: lo que no progresa", () => {
     expect(UMBRALES.margenBajo).toBe(0.15);
   });
 
+  it("con la fuente en las facturas, la señal dice «facturó» y «de lo facturado» (tanda F)", () => {
+    const conFacturas = entradaDesdeLosDatos({ rentabilidad: { ...datosConMarcas(), fuentesDelIngreso: ["Facturas"] }, meses: MESES_EQ, piso: 40_000, meta: null });
+    const s = detectarSenales(conFacturas).find((x) => x.tipo === "margen-cuenta")!;
+    expect(s.resumen).toMatch(/facturó US\$/);
+    expect(s.resumen).toMatch(/de lo facturado\.$/);
+    expect(senales.find((x) => x.tipo === "margen-cuenta")!.resumen).toMatch(/cobró .* de lo cobrado\.$/);
+  });
+
   it("horas sin facturar: una cuenta con 10 h o más y sin cobro", () => {
     expect(senales.filter((x) => x.tipo === "horas-sin-facturar").map((x) => x.clienteId)).toEqual(["c-sin"]);
   });

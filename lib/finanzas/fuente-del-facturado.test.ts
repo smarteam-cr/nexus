@@ -8,6 +8,7 @@ import { calcularEquilibrio } from "./equilibrio";
 import { parteQueCuenta } from "./antes-y-despues";
 import {
   estaVencida,
+  facturadoQueCuenta,
   ingresosDeLasFacturas,
   LICENCIAS_CON_FACTURAS,
   pagadoSinFechaQueCuenta,
@@ -125,5 +126,18 @@ describe("saldoQueCuenta y estaVencida", () => {
     expect(estaVencida({ fechaISO: "2026-12-01" }, null, "2026-12-13")).toBe(true);
     expect(estaVencida({ fechaISO: "2026-12-13" }, null, "2026-12-13")).toBe(false);
     expect(estaVencida({ fechaISO: "2026-12-01" }, "2026-12-20", "2026-12-13")).toBe(false);
+  });
+});
+
+describe("facturadoQueCuenta: lo facturado de un documento que es venta (tanda F)", () => {
+  const doc = (servicio: number, licencias: number, comisiones = 0, noEsVenta = 0) => ({ facturado: { servicio, licencias, comisiones, noEsVenta } });
+  it("el servicio y, si cuentan, las licencias; nunca las comisiones ni lo que no es venta", () => {
+    expect(facturadoQueCuenta(doc(600, 400), false)).toBe(600);
+    expect(facturadoQueCuenta(doc(600, 400), true)).toBe(1000);
+    expect(facturadoQueCuenta(doc(0, 0, 300), true)).toBe(0);
+    expect(facturadoQueCuenta(doc(0, 0, 0, 500), true)).toBe(0);
+  });
+  it("de otro año o sin tasa, null", () => {
+    expect(facturadoQueCuenta({ facturado: null }, true)).toBeNull();
   });
 });

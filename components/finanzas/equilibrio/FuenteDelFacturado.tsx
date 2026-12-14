@@ -20,7 +20,7 @@ import { crDateParts } from "@/lib/jobs/time";
 type Fuente = "CUOTAS" | "FACTURAS";
 
 const QUE_CAMBIA =
-  "Cambia lo facturado, lo cobrado y lo por cobrar de cada mes del punto de equilibrio desde 2026, y con eso el margen, la meta comparada con lo facturado, el cierre de los meses que se cierren desde ahora y la lectura mensual de la rentabilidad. Lo por facturar sigue saliendo de las cuotas, sin las que ya tienen su factura. La caja, la proyección y la rentabilidad de Customer Success siguen con las cuotas.";
+  "Cambia lo facturado, lo cobrado y lo por cobrar de cada mes del punto de equilibrio desde 2026, y con eso el margen, la meta comparada con lo facturado, el cierre de los meses que se cierren desde ahora y la lectura mensual de la rentabilidad. Con el mismo clic, la barra de la meta del año y el ingreso de cada cuenta en la rentabilidad de Customer Success leen las mismas facturas, y dan el mismo número. La barra de la meta recalcula también los años anteriores con la misma regla: la base de la meta del año que viene puede bajar. Lo por facturar sigue saliendo de las cuotas, sin las que ya tienen su factura. La caja y la proyección siguen con las cuotas, y los meses del margen que ya tienen foto no cambian hasta volver a tomarla.";
 
 export default function FuenteDelFacturado({
   fuente,

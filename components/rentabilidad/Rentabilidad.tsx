@@ -20,7 +20,17 @@ import { cn } from "@/lib/cn";
 import { ETIQUETA_DE_TRATO, type ConfigCarga } from "@/lib/carga/config";
 import { ETIQUETA_DE_ESCENARIO, PROBABILIDAD_MINIMA, proyectarDemanda, type Escenario, type TratoParaProyectar } from "@/lib/carga/contratacion";
 import { RUTA_DE_LA_CARGA, RUTA_DE_LA_RENTABILIDAD, RUTA_DE_LOS_SUPUESTOS, RUTA_DE_TU_CARGA, rutaDelMargenDeLaCuenta } from "@/lib/carga/rutas";
-import { ETIQUETA_DEL_MODO, ETIQUETA_DEL_PERIODO, margenPorPersona, tablaDeMargen, type FilaDeMargen, type ModoDeCosto, type Periodo } from "@/lib/rentabilidad/margen";
+import {
+  ETIQUETA_DEL_MODO,
+  ETIQUETA_DEL_PERIODO,
+  fuentesDelPeriodo,
+  margenPorPersona,
+  rotuloDelIngreso,
+  tablaDeMargen,
+  type FilaDeMargen,
+  type ModoDeCosto,
+  type Periodo,
+} from "@/lib/rentabilidad/margen";
 import type { DatosDeRentabilidad } from "@/lib/rentabilidad/queries";
 import type { DecisionDeContratacion } from "@/lib/rentabilidad/decisiones";
 import OrigenDeLosMeses from "./OrigenDeLosMeses";
@@ -254,6 +264,8 @@ function MargenPorCuenta({ datos }: { datos: DatosDeRentabilidad }) {
   const [modo, setModo] = useState<ModoDeCosto>("persona");
   const tarifa = datos.costoDeLaHora.cargado ?? 0;
   const { conIngreso, sinIngreso } = useMemo(() => tablaDeMargen(datos.cuentas, tarifa, datos.totales.horasPorSesion, modo), [datos, tarifa, modo]);
+  // Con las facturas, el ingreso es lo facturado: la columna no puede decir «Cobrado» (tanda F).
+  const rotulo = useMemo(() => rotuloDelIngreso(fuentesDelPeriodo(datos)), [datos]);
   return (
     <section className="space-y-3 rounded-xl border border-line bg-surface py-4">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4">
@@ -279,7 +291,7 @@ function MargenPorCuenta({ datos }: { datos: DatosDeRentabilidad }) {
           <thead>
             <tr className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted">
               <th className="px-4 py-2">Cuenta</th>
-              <th className="px-3 py-2 text-right">Cobrado</th>
+              <th className="px-3 py-2 text-right">{rotulo.columna}</th>
               <th className="px-3 py-2 text-right">Horas reales</th>
               <th className="px-3 py-2 text-right">Costo</th>
               <th className="px-3 py-2 text-right">Margen real</th>
@@ -295,7 +307,7 @@ function MargenPorCuenta({ datos }: { datos: DatosDeRentabilidad }) {
             {sinIngreso.length > 0 && (
               <tr className="border-b border-line bg-surface-muted">
                 <td colSpan={8} className="px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted">
-                  Sin cobros en el período · {sinIngreso.length}
+                  {rotulo.sinIngreso} · {sinIngreso.length}
                 </td>
               </tr>
             )}
@@ -305,7 +317,7 @@ function MargenPorCuenta({ datos }: { datos: DatosDeRentabilidad }) {
             {sinIngreso.length > SIN_COBRO_A_LA_VISTA && (
               <tr>
                 <td colSpan={8} className="px-4 py-2.5 text-xs text-fg-muted">
-                  Y {sinIngreso.length - SIN_COBRO_A_LA_VISTA} cuentas más sin cobros, con {miles(sinIngreso.slice(SIN_COBRO_A_LA_VISTA).reduce((a, f) => a + f.horas, 0))} h entre todas (
+                  Y {sinIngreso.length - SIN_COBRO_A_LA_VISTA} cuentas más {rotulo.sin}, con {miles(sinIngreso.slice(SIN_COBRO_A_LA_VISTA).reduce((a, f) => a + f.horas, 0))} h entre todas (
                   {usd(sinIngreso.slice(SIN_COBRO_A_LA_VISTA).reduce((a, f) => a + f.costo, 0))} de costo): {sinIngreso.slice(SIN_COBRO_A_LA_VISTA).map((f) => f.nombre).join(", ")}.
                 </td>
               </tr>
@@ -314,6 +326,11 @@ function MargenPorCuenta({ datos }: { datos: DatosDeRentabilidad }) {
         </table>
       </div>
       <div className="space-y-1 px-4 text-xs text-fg-muted">
+        {rotulo.nota && (
+          <p>
+            <b className="text-fg-secondary">{rotulo.columna}</b>: {rotulo.nota}
+          </p>
+        )}
         <p>
           <b className="text-fg-secondary">Horas reales</b> = reuniones del calendario, con y sin Meet (cada persona invitada que no la rechazó × la duración) +{" "}
           {datos.preparacionMin} min de preparación por persona y reunión + entrega del cronograma (lo respondido en «¿Cuánto te tomó?»; si no, lo estimado) +
@@ -342,7 +359,7 @@ function Fila({ f }: { f: FilaDeMargen }) {
           {f.fuenteDelIngreso === "Odoo" && " · facturado en Odoo"}
         </span>
       </td>
-      <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{f.ingreso > 0 ? usd(f.ingreso) : "—"}</td>
+      <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{f.ingreso !== 0 ? usd(f.ingreso) : "—"}</td>
       <td className="min-w-[230px] px-3 py-2.5 text-right tabular-nums">
         {f.horas < 0.5 ? (
           <span className="block text-xs text-fg-muted">Sin reuniones ni tareas en el período</span>

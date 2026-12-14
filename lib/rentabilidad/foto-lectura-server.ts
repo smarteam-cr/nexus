@@ -82,7 +82,7 @@ export async function leerFotos(meses: string[]): Promise<Map<string, FotoGuarda
           nombre: c.nombre,
           cse: c.cse,
           ingreso: n(c.ingreso),
-          fuenteIngreso: (c.fuenteIngreso === "Cobranza" || c.fuenteIngreso === "Odoo" ? c.fuenteIngreso : null) as FotoDeCuenta["fuenteIngreso"],
+          fuenteIngreso: (c.fuenteIngreso === "Cobranza" || c.fuenteIngreso === "Odoo" || c.fuenteIngreso === "Facturas" ? c.fuenteIngreso : null) as FotoDeCuenta["fuenteIngreso"],
           horasCalendario: n(c.horasCalendario),
           horasPreparacion: n(c.horasPreparacion),
           horasEntrega: n(c.horasEntrega),

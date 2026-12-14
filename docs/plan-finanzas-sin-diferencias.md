@@ -752,10 +752,35 @@ listas nuevas.
      y el antes y después dan lo mismo que en 78477d1e byte a byte (2026 en dólares y colones, 2027), medido en solo
      lectura. Lo pagado sin el
      día del pago no entra en lo cobrado y la barra lo dice: medido el 13 dic, US$60.375 de 2026. **Quedan con las
-     cuotas, para otra tanda:** la proyección y la caja (`loadProyeccion`), lo por facturar («sin amarrar» en vez de «sin fecha de
-     emisión», en sus cinco lugares), la meta (lee las facturas sin clasificar y suma las comisiones dos veces) y la
-     rentabilidad por cliente; «La cobranza, en cada moneda» sale en la moneda del reporte (la tarjeta lo dice).
-     RUNBOOK › «La fuente de lo facturado».
+     cuotas, por decisión de Elías** («las cuotas quedan solo para lo que esperamos facturar»): lo por facturar y la
+     proyección; la caja espera a Alex (paso 3). «La cobranza, en cada moneda» sale en la moneda del reporte (la tarjeta
+     lo dice). RUNBOOK › «La fuente de lo facturado».
+   - **Hecho en la tanda F (13 dic, rama `claude/finanzas-fase-1`).** Con el mismo clic, la meta, la rentabilidad por
+     cliente y el Excel para Finanzas leen las facturas (`cargarFacturadoPorAnio`, la misma regla y la misma tasa del
+     mes que el reporte). Medido el 13 dic en solo lectura:
+     - la meta: lo de Odoo y Mercury de 2026 da US$519.349, lo mismo que lo facturado del reporte (diferencia 0). Baja de
+       US$815.119 porque deja afuera las licencias (US$269.679, no cuentan), lo que no es venta (US$23.387) y las
+       facturas de comisiones (US$2.703). 2025, la base de la meta de 2027, pasa de US$148.401 a US$114.651 (US$33.750
+       de licencias) y el crecimiento pedido, de 1450 % a 1906 %. 2021, 2022 y 2024 no cambian. Las comisiones de
+       aliados siguen la regla del reporte (una estimación cuenta solo si ya se cobró) y difieren en US$10 de las del
+       reporte (US$210.008 contra US$210.018): las 6 comisiones en colones de 2026 (₡1,89 M) van con la tasa del mes en
+       la meta y con la del día en el reporte;
+     - la rentabilidad de septiembre a noviembre: las cuentas suman US$176.468 con las facturas (US$295.590 con las
+       cuotas, que cuentan la cuota entera con las licencias); con los US$16.633 de 12 facturas que no son de ninguna
+       cuenta, da lo facturado del reporte en esos meses (US$193.101). Esos tres meses tienen foto: no cambian hasta
+       volver a tomarla;
+     - lo cobrado en 2026 por facturas de 2025: US$9.492 (7 facturas, todo servicio; 8.017 en enero). Con las cuotas, el
+       reporte no muestra nada aparte hoy (`cobradoDeAniosAnteriores` vacío);
+     - el Excel con `--fuente facturas`: la hoja 6 da US$519.349 facturado y US$344.711 cobrado; el pie de la hoja 1
+       difiere de sus líneas en 8 meses por las facturas reversadas y sus notas en meses distintos (la hoja no suma
+       ninguna de las dos; las líneas cuentan cada una en su mes);
+     - con las cuotas, la meta y la rentabilidad (enero a noviembre de 2026, y octubre y noviembre de 2025) dan lo mismo
+       que el código de main, cuenta por cuenta. Con las facturas, el año da US$462.268 en las cuentas y US$30.286 en 27
+       facturas que no son de ninguna (US$492.554, lo facturado de enero a noviembre); una cuenta queda en negativo en el
+       año (US$550, una nota de crédito). La rentabilidad del año y la meta tardan unos 5 s cada una.
+     - **Trae un SQL**: `2026-12-13-foto-del-margen-con-facturas.sql`, la regla de la foto del margen que acepta «Facturas».
+       Va antes del clic (no antes del deploy): sin él, la foto del mes falla con la fuente en las facturas. La columna de
+       Rentabilidad y la lectura con IA dicen «Facturado» y «facturó» con las facturas.
 9. **El resto de lo que lo usa.**
    - El estado de cuenta.
    - Los textos de «Lo que no cuadra».

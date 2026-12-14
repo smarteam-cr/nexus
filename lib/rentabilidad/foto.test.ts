@@ -172,6 +172,19 @@ describe("juntarMeses: un período es la suma de sus meses", () => {
     expect(junto.fuentes.map((f) => f.mes)).toEqual(rango.meses);
   });
 
+  it("un período que junta un mes con las facturas y otros con las cuotas tiene las dos fuentes (tanda F)", () => {
+    const conFacturas = { ...mes(rango.meses[2], { cuentas: [cuenta("a", { fuenteDelIngreso: "Facturas" })] }), fuentesDelIngreso: ["Facturas" as const] };
+    const juntos = juntarMeses(rango, [mes(rango.meses[0]), mes(rango.meses[1]), conFacturas], origenes);
+    expect(new Set(juntos.fuentesDelIngreso)).toEqual(new Set(["Cobranza", "Facturas"]));
+    // La cuenta se queda con una sola: la de las facturas manda.
+    expect(juntos.cuentas.find((c) => c.clienteId === "a")!.fuenteDelIngreso).toBe("Facturas");
+  });
+
+  it("el ingreso de una cuenta se junta a centavos: tres meses que se anulan dan 0, no un resto de coma flotante", () => {
+    const tres = [0.1, 0.2, -0.3].map((ingreso, i) => mes(rango.meses[i], { cuentas: [cuenta("a", { ingreso, fuenteDelIngreso: "Facturas" })] }));
+    expect(juntarMeses(rango, tres, origenes).cuentas.find((c) => c.clienteId === "a")!.ingreso).toBe(0);
+  });
+
   it("un mes solo, junto, es el mismo mes", () => {
     const uno = juntarMeses(rangoDelMes("2026-08"), [mes("2026-08")]);
     const d = mes("2026-08");

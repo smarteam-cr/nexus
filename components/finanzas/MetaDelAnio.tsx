@@ -83,10 +83,19 @@ export default function MetaDelAnio({
           {datos.sinConvertir.map((s) => `${s.anio}: ${s.moneda === "CRC" ? "₡" : `${s.moneda} `}${miles(s.monto)}`).join(" · ")}.
         </p>
       )}
-      <p className="text-xs text-fg-muted">
-        Lo facturado es lo de Odoo (facturas publicadas menos notas de crédito) y Mercury (no canceladas), sin IVA, más las comisiones de aliados con monto
-        confirmado. Los cobros de Cobranza no se suman: son las mismas facturas. Cada mes en colones va a dólares con su tipo de cambio.
-      </p>
+      {datos.fuenteDelFacturado === "FACTURAS" ? (
+        <p className="text-xs text-fg-muted">
+          Lo facturado de Odoo y Mercury sale de las facturas con la regla del punto de equilibrio: sin IVA, sin las facturas entre sociedades ni lo que
+          no es venta, sin la factura de un aliado (ya está en su comisión) y con las licencias solo si cuentan. Se le suman las comisiones de aliados con
+          monto confirmado. Cada mes en colones va a dólares con su tipo de cambio. Desde 2026 da lo mismo que el punto de equilibrio; los años
+          anteriores usan la misma regla, pero su punto de equilibrio sigue con las cuotas y puede dar otro número.
+        </p>
+      ) : (
+        <p className="text-xs text-fg-muted">
+          Lo facturado es lo de Odoo (facturas publicadas menos notas de crédito) y Mercury (no canceladas), sin IVA, más las comisiones de aliados con
+          monto confirmado. Los cobros de Cobranza no se suman: son las mismas facturas. Cada mes en colones va a dólares con su tipo de cambio.
+        </p>
+      )}
     </section>
   );
 }

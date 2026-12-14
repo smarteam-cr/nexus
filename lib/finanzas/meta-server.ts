@@ -16,6 +16,11 @@ import { cargarLicencias } from "@/lib/finanzas/licencias-server";
 import { parteDeServicio } from "@/lib/finanzas/licencias";
 import { PIPELINES_VENTA_PROPIA } from "@/lib/ventas/pipelines";
 import { CobranzaError } from "@/lib/cobranza/mutations";
+import { leerDecisionFuente, leerDecisionLicencias, type FuenteDelFacturado } from "@/lib/finanzas/decisiones-server";
+import { MODO_LICENCIAS_POR_DEFECTO } from "@/lib/finanzas/licencias";
+import { normalizarNumero } from "@/lib/finanzas/clase-de-factura";
+import { facturadoQueCuenta } from "@/lib/finanzas/fuente-del-facturado";
+import { cargarFacturadoPorAnio } from "@/lib/finanzas/documentos-server";
 import {
   aniosDeLaBarra,
   facturadoPorMes,
@@ -64,7 +69,45 @@ export async function guardarMeta(anio: number, montoUsd: number, nota: string |
   }
 }
 
-/** Lo facturado en Odoo y Mercury y las comisiones de aliados confirmadas, de todos los años. */
+/** Las comisiones de aliados con el monto confirmado, de todos los años. */
+async function comisionesParaLaMeta(): Promise<DocumentoParaLaMeta[]> {
+  // La regla del punto de equilibrio: una estimación no suma, salvo que ya se cobró (si entró, alguien la confirmó).
+  const comisiones = await prisma.comisionPartner.findMany({
+    where: { OR: [{ montoEsProyeccion: false }, { estado: "COBRADO" }] },
+    select: { fecha: true, monto: true, moneda: true },
+  });
+  return comisiones.map((c) => ({ fuente: "aliados" as const, diaISO: dia(c.fecha), moneda: c.moneda, monto: Number(c.monto) }));
+}
+
+/**
+ * Con la fuente en las facturas (tanda F, 2026-12-13): lo facturado de cada año con la regla del punto de equilibrio, en
+ * dólares con la tasa de su mes. Sin las facturas entre sociedades ni lo que no es venta, sin la factura de un aliado (ya
+ * está en su comisión) y con las licencias solo si cuentan. Para todos los años: lo que deja a los años anteriores a 2026
+ * con las cuotas en el reporte es lo cobrado, no lo facturado. Un documento sin tasa va en su moneda: no se convierte y
+ * sale en «sin convertir», como hasta ahora (entero: sin tasa no se reparte la licencia).
+ */
+async function facturasParaLaMeta(anio: number, hoyISO: string): Promise<{ docs: DocumentoParaLaMeta[]; numerosDelAnio: Set<string> }> {
+  const [anios, decisionLicencias] = await Promise.all([cargarFacturadoPorAnio(null, anio, hoyISO, "USD"), leerDecisionLicencias()]);
+  const conLicencias = (decisionLicencias?.modo ?? MODO_LICENCIAS_POR_DEFECTO) === "INGRESO_Y_COSTO";
+  const docs: DocumentoParaLaMeta[] = [];
+  const numerosDelAnio = new Set<string>();
+  for (const a of anios) {
+    for (const d of a.documentos) {
+      if (a.anio === anio) numerosDelAnio.add(normalizarNumero(d.numero));
+      const fuente = d.fuente === "ODOO" ? ("odoo" as const) : ("mercury" as const);
+      const usd = facturadoQueCuenta(d, conLicencias);
+      if (usd !== null) {
+        if (usd !== 0) docs.push({ fuente, diaISO: d.fechaISO, moneda: "USD", monto: usd });
+        continue;
+      }
+      const cuenta = d.clase !== "COMISION" && d.clase !== "NO_ES_VENTA" && (conLicencias || d.clase !== "LICENCIA");
+      if (cuenta && d.fechaISO.startsWith(`${a.anio}-`)) docs.push({ fuente, diaISO: d.fechaISO, moneda: d.moneda, monto: d.neto });
+    }
+  }
+  return { docs, numerosDelAnio };
+}
+
+/** Lo facturado en Odoo y Mercury y las comisiones de aliados confirmadas, de todos los años (con la fuente en las cuotas). */
 async function documentosParaLaMeta(): Promise<DocumentoParaLaMeta[]> {
   const [odoo, mercury, comisiones] = await Promise.all([
     prisma.facturaOdoo.findMany({
@@ -89,8 +132,12 @@ async function documentosParaLaMeta(): Promise<DocumentoParaLaMeta[]> {
   ];
 }
 
-/** Las cuotas de un año que todavía no tienen factura, con su modalidad, en dólares (para la proporción de cada mes). */
-async function cuotasPorFacturar(anio: number, hoyISO: string, tasas: Map<string, TasaDeMes>): Promise<CuotaPorFacturar[]> {
+/**
+ * Las cuotas de un año que todavía no tienen factura, con su modalidad, en dólares (para la proporción de cada mes). Con
+ * las facturas, `amarradas` son los números de las facturas del año: una cuota cuyo número ya está ahí no se cuenta dos
+ * veces (la misma regla que el reporte).
+ */
+async function cuotasPorFacturar(anio: number, hoyISO: string, tasas: Map<string, TasaDeMes>, amarradas?: ReadonlySet<string>): Promise<CuotaPorFacturar[]> {
   const desde = new Date(`${anio}-01-01T00:00:00Z`);
   const hasta = new Date(`${anio + 1}-01-01T00:00:00Z`);
   const [cobros, licencias] = await Promise.all([
@@ -105,6 +152,7 @@ async function cuotasPorFacturar(anio: number, hoyISO: string, tasas: Map<string
         fechaEmision: true,
         fechaCobro: true,
         cuentaId: true,
+        numeroFactura: true,
         servicio: { select: { modalidad: true } },
         cuenta: { select: { creditoDias: true } },
       },
@@ -114,6 +162,7 @@ async function cuotasPorFacturar(anio: number, hoyISO: string, tasas: Map<string
   const aDolares = aDolaresCon(tasas);
   const out: CuotaPorFacturar[] = [];
   for (const c of cobros) {
+    if (amarradas && c.numeroFactura && amarradas.has(normalizarNumero(c.numeroFactura))) continue;
     const t = tipoIngresoDeCobro(
       {
         estado: c.estado,
@@ -183,16 +232,34 @@ async function pipelinePonderado(tasas: Map<string, TasaDeMes>, hoyISO: string):
 /**
  * Todo lo de la meta y la línea de «por facturar». `reporte` es el del año en curso (`loadReporteAnual`): de ahí salen
  * lo facturado y lo programado de cada mes, y el piso. Sin él (Rentabilidad no lo pide), la línea no se arma y lo por
- * facturar del año sale de las cuotas.
+ * facturar del año sale de las cuotas. `opciones.fuente` fuerza la fuente (para medir sin cambiar la decisión); sin ella,
+ * la decisión de Alex.
  */
-export async function cargarMetaYPorFacturar(hoyISO: string, reporte?: ReporteEquilibrio | null): Promise<MetaYPorFacturar> {
+export async function cargarMetaYPorFacturar(
+  hoyISO: string,
+  reporte?: ReporteEquilibrio | null,
+  opciones?: { fuente?: FuenteDelFacturado },
+): Promise<MetaYPorFacturar> {
   const anio = Number(hoyISO.slice(0, 4));
-  const [docs, historial] = await Promise.all([documentosParaLaMeta(), leerMetas()]);
+  // La fuente de lo facturado (tanda F): con las facturas, lo de Odoo y Mercury sale de los documentos clasificados,
+  // como en el punto de equilibrio. Con las cuotas, la meta sigue leyendo las facturas como siempre.
+  const fuente = opciones?.fuente ?? (await leerDecisionFuente()).fuente;
+  const conFacturas = fuente === "FACTURAS";
+  const [facturas, aliados, historial] = await Promise.all([
+    conFacturas ? facturasParaLaMeta(anio, hoyISO) : null,
+    conFacturas ? comisionesParaLaMeta() : Promise.resolve([]),
+    leerMetas(),
+  ]);
+  const docs = facturas ? [...facturas.docs, ...aliados] : await documentosParaLaMeta();
   const meses = facturadoPorMes(docs);
   const aniosConDatos = [...new Set(meses.map((m) => Number(m.periodo.slice(0, 4))))].filter((a) => a <= anio);
   const tasas = await tasasDe([...aniosConDatos, anio], hoyISO);
   const anios = aniosDeLaBarra(meses, hoyISO, aDolaresCon(tasas));
-  const [cuotas, pipeline, recurrencia] = await Promise.all([cuotasPorFacturar(anio, hoyISO, tasas), pipelinePonderado(tasas, hoyISO), recurrenciaDeLosUltimosMeses(hoyISO, tasas)]);
+  const [cuotas, pipeline, recurrencia] = await Promise.all([
+    cuotasPorFacturar(anio, hoyISO, tasas, facturas?.numerosDelAnio),
+    pipelinePonderado(tasas, hoyISO),
+    recurrenciaDeLosUltimosMeses(hoyISO, tasas),
+  ]);
 
   const vigentes = metasVigentes(historial);
   const delAnioEnCurso = vigentes.get(anio) ?? null;
@@ -208,6 +275,7 @@ export async function cargarMetaYPorFacturar(hoyISO: string, reporte?: ReporteEq
 
   return {
     hoyISO,
+    fuenteDelFacturado: fuente,
     anios,
     historial,
     meta: proxima ? leerLaMeta(anios, proxima, porFacturarDelAnio) : null,

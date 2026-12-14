@@ -4237,7 +4237,7 @@ model FotoMargenCuenta {
   // nullable porque una cuenta puede no tener CSE.
   cse               String?
   ingreso           Decimal       @db.Decimal(12, 2)
-  /// Cobranza | Odoo | null
+  /// Cobranza | Odoo | Facturas | null
   fuenteIngreso     String?
   horasCalendario   Decimal       @db.Decimal(10, 2)
   horasPreparacion  Decimal       @db.Decimal(10, 2)

@@ -910,10 +910,25 @@ con las cuotas (los pagos se copian desde octubre de 2025).
   día del pago y lo que no tiene tipo de cambio no entran: la barra lo dice. En «Lo que no cuadra» salen las tres líneas
   que con las facturas ya están en los números (lo facturado en Odoo sin cuenta, lo de Mercury sin emparejar y los
   cobros sin fecha), y un mes cerrado con las facturas no ofrece reexpresar.
-- **Qué sigue con las cuotas**: la caja y la proyección, lo por facturar (sin las cuotas que ya tienen su factura), la
-  meta y la rentabilidad de Customer Success (se arman sin este reporte: su meta puede dar otro número), lo por cobrar
-  de años anteriores y la comparación con el Excel de Alex. «La cobranza, en cada
-  moneda» sale toda en la moneda del reporte (la tarjeta lo dice).
+- **La meta, la rentabilidad por cliente y el Excel para Finanzas siguen el mismo clic** (tanda F):
+  - la meta lee lo facturado de cada año con la regla del punto de equilibrio (`cargarFacturadoPorAnio`), más las
+    comisiones de aliados confirmadas: lo de Odoo y Mercury de 2026 da lo mismo que lo facturado del reporte;
+  - la rentabilidad toma el ingreso de cada cuenta de sus facturas desde 2026, y avisa lo que no es de ninguna cuenta y
+    la cuenta que queda en negativo por una nota de crédito cuya factura es de otro mes. La columna dice «Facturado» (o
+    «Facturado o cobrado» si el período junta meses de las dos fuentes), y la lectura con IA, «facturó»;
+  - ⛔ **el mismo día del clic**, volver a tomar la foto de los meses que la tienen con las cuotas (septiembre a
+    noviembre de 2026; Customer Success › Rentabilidad › «Volver a tomar la foto»). Mientras tanto, «En el año» junta
+    meses de las dos fuentes y una factura de agosto cobrada en septiembre cuenta dos veces; la tabla lo avisa;
+  - ⛔ **antes del clic**, `scripts/sql/2026-12-13-foto-del-margen-con-facturas.sql` (la regla de la foto del margen
+    acepta «Facturas»). Sin él, la foto del mes (la tarea del día 3 y «Volver a tomar la foto») falla en cuanto la fuente
+    son las facturas. Con la fuente en las cuotas no hace falta;
+  - el Excel (`scripts/reportes-para-finanzas.ts`) dice en el pie de la hoja 1 en qué líneas se reparte cada mes, y
+    `--fuente facturas` lo arma como quedaría sin cambiar la decisión.
+- **Qué sigue con las cuotas**: la caja y la proyección, lo por facturar (sin las cuotas que ya tienen su factura) y lo
+  por cobrar de años anteriores; antes de 2026, todo. Las **fotos del margen** de los meses ya cerrados (septiembre a
+  noviembre de 2026) se tomaron con las cuotas y no cambian con el clic: para verlas con las facturas, Rentabilidad ›
+  volver a tomar la foto de ese mes (pide un motivo). «La cobranza, en cada moneda» sale toda en la moneda del reporte
+  (la tarjeta lo dice).
 - **«Cambió después del cierre»**: con las facturas, contra la última reexpresión del mes si es posterior al cierre (con
   la huella de los documentos); si no, y siempre con las cuotas, contra el cierre, con la huella de la fuente con la que
   se cerró.

@@ -61,6 +61,11 @@ export interface EntradaDeLasSenales {
   piso: number | null;
   meses: readonly MesDeSolvencia[];
   cuentas: readonly CuentaParaLeer[];
+  /**
+   * Cómo se llama el ingreso de las cuentas (tanda F): «cobró» y «lo cobrado» con las cuotas, «facturó» y «lo facturado»
+   * con las facturas. Sin el campo, lo cobrado.
+   */
+  ingreso?: { verbo: string; loQue: string };
   /** horas con clientes ÷ horas pagadas, de 0 a 1. */
   parteAClientes: number | null;
   costoHoraCargado: number | null;
@@ -122,7 +127,7 @@ export function detectarSenales(e: EntradaDeLasSenales): Senal[] {
       clave: `margen-cuenta:${c.clienteId}:${e.mes}`,
       clienteId: c.clienteId,
       cuenta: c.nombre,
-      resumen: `${c.nombre}: cobró ${usd(c.ingreso)} en ${e.periodo} y sus ${r0(c.horas)} h costaron ${usd(c.costoCargado)} (costo cargado): margen ${usd(c.margenCargado)}, ${Math.round(pct * 100)} % de lo cobrado.`,
+      resumen: `${c.nombre}: ${e.ingreso?.verbo ?? "cobró"} ${usd(c.ingreso)} en ${e.periodo} y sus ${r0(c.horas)} h costaron ${usd(c.costoCargado)} (costo cargado): margen ${usd(c.margenCargado)}, ${Math.round(pct * 100)} % de ${e.ingreso?.loQue ?? "lo cobrado"}.`,
       datos: { ingreso: r0(c.ingreso), horas: r0(c.horas), costo: r0(c.costoCargado), margen: r0(c.margenCargado), margenPct: Math.round(pct * 100) },
     });
   }

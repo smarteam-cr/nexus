@@ -13,7 +13,7 @@
  * con una herramienta (`proponer_acciones`), una propuesta por señal, y el código descarta lo que no calza.
  */
 import { z } from "zod";
-import { tablaDeMargen } from "@/lib/rentabilidad/margen";
+import { fuentesDelPeriodo, rotuloDelIngreso, tablaDeMargen } from "@/lib/rentabilidad/margen";
 import type { DatosDeRentabilidad } from "@/lib/rentabilidad/tipos";
 import type { MetaYPorFacturar } from "@/lib/finanzas/meta";
 import type { EntradaDeLasSenales, MesDeSolvencia, Senal } from "./senales";
@@ -72,6 +72,7 @@ export function entradaDesdeLosDatos(o: {
       costoCargado: f.costo,
       margenCargado: f.margen,
     })),
+    ingreso: (({ verbo, loQue }) => ({ verbo, loQue }))(rotuloDelIngreso(fuentesDelPeriodo(r))),
     parteAClientes: r.costoDeLaHora.parteAClientes,
     costoHoraCargado: r.costoDeLaHora.cargado,
     meta: camino

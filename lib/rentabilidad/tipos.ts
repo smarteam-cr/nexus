@@ -6,7 +6,7 @@
  *
  * ⛔ Lleva el costo de la hora de cada persona: solo lo leen las pantallas de dirección (lib/rentabilidad/acceso.ts).
  */
-import type { CostoDeLaHora, CuentaParaMargen, FuenteDelCosto, Periodo, TotalesDelPeriodo } from "./margen";
+import type { CostoDeLaHora, CuentaParaMargen, FuenteDelCosto, FuenteDelIngreso, Periodo, TotalesDelPeriodo } from "./margen";
 
 export interface CostoDeUnaPersona {
   id: string;
@@ -103,4 +103,9 @@ export interface DatosDeRentabilidad {
   origenDeLosMeses?: OrigenDelMes[];
   /** Qué se leyó del calendario y de las tareas (solo en lo calculado en vivo). */
   fuentesDeHoras?: LecturaDeFuentes;
+  /**
+   * De dónde salió el ingreso del período (tanda F): las facturas, Cobranza, Odoo. Sin el campo (una foto), sale de las
+   * cuentas. Lo lee `rotuloDelIngreso` para no llamar «Cobrado» a lo facturado.
+   */
+  fuentesDelIngreso?: FuenteDelIngreso[];
 }

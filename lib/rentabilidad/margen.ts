@@ -164,13 +164,75 @@ export interface HorasDeUnaCuenta {
 /** Todas las horas de una cuenta: reuniones + preparación + entrega del cronograma + tareas internas. */
 export const horasDeLaCuenta = (h: HorasDeUnaCuenta) => h.reuniones + h.preparacion + h.entrega + (h.tareas ?? 0);
 
+/**
+ * De dónde sale el ingreso de una cuenta: las cuotas de Cobranza, Odoo de respaldo (una cuenta sin cuotas en el período)
+ * o, con la fuente en las facturas (tanda F, 2026-12-13), sus facturas de Odoo y Mercury.
+ */
+export type FuenteDelIngreso = "Cobranza" | "Odoo" | "Facturas";
+
+/**
+ * Las fuentes del ingreso de un período: las que dice el cálculo o, sin el campo (una foto), las de sus cuentas con
+ * ingreso.
+ */
+export function fuentesDelPeriodo(d: {
+  fuentesDelIngreso?: readonly FuenteDelIngreso[];
+  cuentas: ReadonlyArray<Pick<CuentaParaMargen, "ingreso" | "fuenteDelIngreso">>;
+}): FuenteDelIngreso[] {
+  if (d.fuentesDelIngreso) return [...d.fuentesDelIngreso];
+  return [...new Set(d.cuentas.filter((c) => c.ingreso !== 0 && c.fuenteDelIngreso).map((c) => c.fuenteDelIngreso as FuenteDelIngreso))];
+}
+
+/** Cómo se llama el ingreso en la pantalla y en la lectura, según de dónde salió en el período. */
+export interface RotuloDelIngreso {
+  /** El encabezado de la columna: «Cobrado», «Facturado» o «Facturado o cobrado». */
+  columna: string;
+  /** El grupo de las cuentas con horas y sin ingreso. */
+  sinIngreso: string;
+  /** «sin cobros», «sin facturas» o «sin ingreso». */
+  sin: string;
+  /** El verbo de una cuenta: «cobró», «facturó» o «facturó o cobró». */
+  verbo: string;
+  /** «lo cobrado», «lo facturado» o «lo facturado o cobrado». */
+  loQue: string;
+  /** Lo que falta en una fila vacía: «Sin horas ni cobros», «… ni facturas», «… ni facturas ni cobros». */
+  cosas: string;
+  /** Solo si el período mezcla fuentes: por qué la columna dice las dos cosas. */
+  nota: string | null;
+}
+
+/**
+ * El rótulo del ingreso con las fuentes que entraron en el período (tanda F): con las facturas el ingreso es lo
+ * facturado, no lo cobrado, y la pantalla no puede llamarlo «Cobrado». Un período que junta meses con facturas y meses
+ * con cuotas (un mes con foto tomada con las cuotas, o antes de 2026) dice las dos cosas.
+ */
+export function rotuloDelIngreso(fuentes: Iterable<FuenteDelIngreso | null>): RotuloDelIngreso {
+  const hay = new Set(fuentes);
+  const facturas = hay.has("Facturas");
+  const cuotas = hay.has("Cobranza") || hay.has("Odoo");
+  if (facturas && cuotas) {
+    return {
+      columna: "Facturado o cobrado",
+      sinIngreso: "Sin ingreso en el período",
+      sin: "sin ingreso",
+      verbo: "facturó o cobró",
+      loQue: "lo facturado o cobrado",
+      cosas: "facturas ni cobros",
+      nota:
+        "Los meses que salen de las facturas cuentan lo facturado; los demás, lo cobrado en Cobranza (o lo facturado en Odoo). " +
+        "Una factura cobrada al mes siguiente puede contar en los dos: vuelve a tomar la foto de los meses con cuotas.",
+    };
+  }
+  if (facturas) return { columna: "Facturado", sinIngreso: "Sin facturas en el período", sin: "sin facturas", verbo: "facturó", loQue: "lo facturado", cosas: "facturas", nota: null };
+  return { columna: "Cobrado", sinIngreso: "Sin cobros en el período", sin: "sin cobros", verbo: "cobró", loQue: "lo cobrado", cosas: "cobros", nota: null };
+}
+
 export interface CuentaParaMargen {
   clienteId: string;
   nombre: string;
   cse: string | null;
   /** Cobrado o facturado en el período, en dólares. */
   ingreso: number;
-  fuenteDelIngreso: "Cobranza" | "Odoo" | null;
+  fuenteDelIngreso: FuenteDelIngreso | null;
   /**
    * `declarada` es la parte de `entrega` que respondió quien hizo la tarea (el resto de la entrega es estimado).
    * `reunionesSinMeet` es la parte de `reuniones` que salió del calendario y no de Meet. `tareas` son las tareas internas
@@ -228,7 +290,7 @@ export interface FilaDeMargen {
   nombre: string;
   cse: string | null;
   ingreso: number;
-  fuenteDelIngreso: "Cobranza" | "Odoo" | null;
+  fuenteDelIngreso: FuenteDelIngreso | null;
   horas: number;
   desglose: HorasDeUnaCuenta;
   /** Lo que costó una hora de esta cuenta con el modo elegido (costo ÷ horas). */
@@ -302,7 +364,9 @@ export function tablaDeMargen(
   const filas = cuentas.map((c) => filaDeMargen(c, tarifa, horasPorSesion, modo));
   return {
     conIngreso: filas.filter((f) => f.ingreso > 0).sort((a, b) => b.ingreso - a.ingreso),
-    sinIngreso: filas.filter((f) => f.ingreso <= 0 && f.horas >= 1).sort((a, b) => b.horas - a.horas),
+    // Una cuenta en negativo (con las facturas: una nota de crédito sola en el período) sale aunque no tenga horas: el
+    // total del período la resta y la tabla tiene que mostrarla.
+    sinIngreso: filas.filter((f) => f.ingreso < 0 || (f.ingreso === 0 && f.horas >= 1)).sort((a, b) => a.ingreso - b.ingreso || b.horas - a.horas),
   };
 }
 

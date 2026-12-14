@@ -22,7 +22,7 @@
  * ⛔ Lleva el costo de la hora de cada persona (sacado de la planilla): solo dirección (lib/rentabilidad/acceso.ts).
  * ⛔ No convierte monedas: todo llega en dólares.
  */
-import { costoDeLaHora, filaDeMargen, type CuentaParaMargen, type FuenteDelCosto, type RangoDelPeriodo } from "./margen";
+import { costoDeLaHora, filaDeMargen, fuentesDelPeriodo, type CuentaParaMargen, type FuenteDelCosto, type FuenteDelIngreso, type RangoDelPeriodo } from "./margen";
 import type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeUnMes, OrigenDelMes } from "./tipos";
 
 /** La forma de lo guardado. Subirla si cambia lo que significa una columna o un JSON. */
@@ -69,7 +69,7 @@ export interface FotoDeCuenta {
   nombre: string;
   cse: string | null;
   ingreso: number;
-  fuenteIngreso: "Cobranza" | "Odoo" | null;
+  fuenteIngreso: FuenteDelIngreso | null;
   /** Reuniones del calendario. */
   horasCalendario: number;
   horasPreparacion: number;
@@ -316,8 +316,10 @@ export function juntarMeses(rango: RangoDelPeriodo, meses: DatosDeRentabilidad[]
       x.nombre = c.nombre;
       x.cse = c.cse;
       x.factor = c.factor ?? x.factor;
-      x.ingreso += c.ingreso;
-      x.fuenteDelIngreso = x.fuenteDelIngreso === "Cobranza" || c.fuenteDelIngreso === "Cobranza" ? "Cobranza" : (x.fuenteDelIngreso ?? c.fuenteDelIngreso);
+      x.ingreso = Math.round((x.ingreso + c.ingreso) * 100) / 100;
+      // Las facturas mandan sobre las cuotas, y las cuotas sobre Odoo de respaldo (un mes con cada una dice la más firme).
+      const orden = (f: FuenteDelIngreso | null) => (f === "Facturas" ? 3 : f === "Cobranza" ? 2 : f === "Odoo" ? 1 : 0);
+      x.fuenteDelIngreso = orden(c.fuenteDelIngreso) > orden(x.fuenteDelIngreso) ? c.fuenteDelIngreso : x.fuenteDelIngreso;
       x.horas.reuniones += c.horas.reuniones;
       x.horas.preparacion += c.horas.preparacion;
       x.horas.entrega += c.horas.entrega;
@@ -420,6 +422,9 @@ export function juntarMeses(rango: RangoDelPeriodo, meses: DatosDeRentabilidad[]
     avisos,
     preparacionMin: meses.at(-1)?.preparacionMin ?? 0,
     fuentes: meses.flatMap((d) => d.fuentes),
+    // Un período que junta un mes con las facturas y otro con las cuotas tiene las dos fuentes, aunque cada cuenta se
+    // quede con una sola.
+    fuentesDelIngreso: [...new Set(meses.flatMap((d) => fuentesDelPeriodo(d)))],
     origenDeLosMeses: origenes,
   };
 }

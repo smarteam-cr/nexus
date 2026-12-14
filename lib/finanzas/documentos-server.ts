@@ -46,3 +46,24 @@ export async function cargarDocumentosDelAnio(anio: number, hoyISO: string, mone
   });
   return armarDocumentosDelAnio({ anio, moneda, documentos, pagos, tasas: new Map(tasas.tasas.map((t) => [t.periodo, t])) });
 }
+
+/**
+ * Lo facturado de los documentos de cada año, sin los pagos (2026-12-13, tanda F): la meta y la rentabilidad por cliente
+ * no miran lo cobrado. La misma lectura, la misma clase y la misma tasa del mes que `cargarDocumentosDelAnio`, así que lo
+ * facturado de un año da lo mismo que en el reporte; lo cobrado y lo por cobrar salen en cero (no se leen los pagos).
+ * Con `desdeAnio` null, desde la primera factura; solo vuelven los años que tienen alguna.
+ */
+export async function cargarFacturadoPorAnio(desdeAnio: number | null, hastaAnio: number, hoyISO: string, moneda: MonedaEq = "USD"): Promise<DocumentosDelAnio[]> {
+  const documentos = await leerDocumentosDeVenta(new Date(`${desdeAnio ?? 2000}-01-01T00:00:00Z`), new Date(`${hastaAnio + 1}-01-01T00:00:00Z`));
+  const anios = [...new Set(documentos.map((d) => Number(d.fechaISO.slice(0, 4))))].sort((a, b) => a - b);
+  const tasas = await Promise.all(anios.map((a) => cargarTasasDelAnio(a, hoyISO)));
+  return anios.map((anio, i) =>
+    armarDocumentosDelAnio({
+      anio,
+      moneda,
+      documentos: documentos.filter((d) => d.fechaISO.startsWith(`${anio}-`)),
+      pagos: [],
+      tasas: new Map(tasas[i]!.tasas.map((t) => [t.periodo, t])),
+    }),
+  );
+}

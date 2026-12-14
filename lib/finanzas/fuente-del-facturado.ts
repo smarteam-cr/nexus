@@ -42,6 +42,17 @@ export function estaVencida(d: Pick<DocumentoDelAnio, "fechaISO">, venceISO: str
   return (venceISO ?? d.fechaISO) < hoyISO;
 }
 
+/**
+ * Lo facturado de un documento que cuenta como venta: el servicio y, si las licencias cuentan, la licencia. Sin las
+ * comisiones con factura (son la comisión de aliados) ni lo que no es venta. null: es de otro año o su mes no tiene tasa.
+ * La misma regla que las filas FACTURADO del reporte, para que la meta y la rentabilidad den lo mismo (tanda F).
+ */
+export function facturadoQueCuenta(d: Pick<DocumentoDelAnio, "facturado">, conLicencias: boolean): number | null {
+  if (!d.facturado) return null;
+  // Sin redondear: la suma de un mes se redondea una sola vez, como en el reporte.
+  return d.facturado.servicio + (conLicencias ? d.facturado.licencias : 0);
+}
+
 /** Lo que falta cobrar de una factura, repartido en servicio y licencia con la parte que cuenta. */
 export function saldoQueCuenta(d: Pick<DocumentoDelAnio, "facturado" | "porCobrar">, conLicencias: boolean): { servicio: number; licencias: number } {
   if (d.porCobrar <= 0) return { servicio: 0, licencias: 0 };

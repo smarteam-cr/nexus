@@ -158,6 +158,12 @@ export function leerLaMeta(anios: readonly AnioDeLaBarra[], meta: MetaVigente, p
 
 export interface MetaYPorFacturar {
   hoyISO: string;
+  /**
+   * La fuente de lo facturado (tanda F, 2026-12-13). Con FACTURAS, lo de Odoo y Mercury es lo facturado del punto de
+   * equilibrio (sin entre sociedades, sin lo que no es venta, sin la factura de un aliado y con las licencias solo si
+   * cuentan). Con CUOTAS, las facturas enteras, como siempre. Opcional: una meta armada antes no lo trae.
+   */
+  fuenteDelFacturado?: "CUOTAS" | "FACTURAS";
   anios: AnioDeLaBarra[];
   /** Todas las metas definidas, de la más vieja a la más nueva (la historia). */
   historial: MetaVigente[];

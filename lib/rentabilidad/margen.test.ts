@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { conAguinaldo, costoDeLaHora, costoDelMes, filaDeMargen, horasPagadas, rangoDelPeriodo, tablaDeMargen, type CuentaParaMargen } from "./margen";
+import {
+  conAguinaldo,
+  costoDeLaHora,
+  costoDelMes,
+  filaDeMargen,
+  fuentesDelPeriodo,
+  horasPagadas,
+  rangoDelPeriodo,
+  rotuloDelIngreso,
+  tablaDeMargen,
+  type CuentaParaMargen,
+} from "./margen";
 
 const HOY = new Date("2026-10-05T22:00:00Z");
 
@@ -117,5 +128,37 @@ describe("D · los tres costos de la hora (2026-10-07)", () => {
     const { costos: _sin, ...vieja } = c;
     void _sin;
     expect(filaDeMargen(vieja, 28, 1.5, "persona")).toMatchObject({ costo: 1400, tarifa: 28 });
+  });
+});
+
+describe("F · el ingreso con la fuente en las facturas (tanda F, 2026-12-13)", () => {
+  it("el rótulo: con las cuotas, cobrado; con las facturas, facturado; con las dos, las dos y por qué", () => {
+    expect(rotuloDelIngreso(["Cobranza", "Odoo"])).toMatchObject({ columna: "Cobrado", sinIngreso: "Sin cobros en el período", verbo: "cobró", nota: null });
+    expect(rotuloDelIngreso([])).toMatchObject({ columna: "Cobrado" });
+    expect(rotuloDelIngreso(["Facturas", null])).toMatchObject({ columna: "Facturado", sin: "sin facturas", verbo: "facturó", loQue: "lo facturado", nota: null });
+    const mezcla = rotuloDelIngreso(["Facturas", "Cobranza"]);
+    expect(mezcla.columna).toBe("Facturado o cobrado");
+    expect(mezcla.nota).toMatch(/facturas/);
+    // La mezcla avisa que puede contar dos veces y qué hacer (la segunda revisión del 13 dic).
+    expect(mezcla.nota).toMatch(/puede contar en los dos: vuelve a tomar la foto/);
+    // La fila vacía dice lo que falta con la misma palabra; con las cuotas, lo de antes.
+    expect([rotuloDelIngreso(["Cobranza"]).cosas, rotuloDelIngreso(["Facturas"]).cosas, mezcla.cosas]).toEqual(["cobros", "facturas", "facturas ni cobros"]);
+  });
+
+  it("las fuentes del período: las del cálculo o, sin el campo, las de las cuentas con ingreso", () => {
+    const cuentas = [cuenta({ clienteId: "a", fuenteDelIngreso: "Facturas" }), cuenta({ clienteId: "b", ingreso: 0, fuenteDelIngreso: "Cobranza" })];
+    expect(fuentesDelPeriodo({ cuentas })).toEqual(["Facturas"]);
+    expect(fuentesDelPeriodo({ cuentas, fuentesDelIngreso: ["Facturas", "Cobranza"] })).toEqual(["Facturas", "Cobranza"]);
+  });
+
+  it("una cuenta en negativo (una nota de crédito sola) sale en la tabla aunque no tenga horas, primero la más negativa", () => {
+    const sinHoras = { reuniones: 0, preparacion: 0, entrega: 0 };
+    const t = tablaDeMargen(
+      [cuenta({ clienteId: "nota", ingreso: -4600, horas: sinHoras }), cuenta({ clienteId: "horas", ingreso: 0 }), cuenta({ clienteId: "nota-chica", ingreso: -10, horas: sinHoras })],
+      10,
+      2,
+    );
+    expect(t.conIngreso).toEqual([]);
+    expect(t.sinIngreso.map((f) => f.clienteId)).toEqual(["nota", "nota-chica", "horas"]);
   });
 });

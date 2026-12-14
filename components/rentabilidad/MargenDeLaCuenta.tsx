@@ -14,6 +14,7 @@ import { ROLE_LABEL } from "@/lib/auth/roles";
 import { RUTA_DE_LA_RENTABILIDAD } from "@/lib/carga/rutas";
 import { formatoMinutos } from "@/lib/tiempos/reglas";
 import type { MargenDeLaCuenta as Datos } from "@/lib/rentabilidad/queries";
+import { rotuloDelIngreso } from "@/lib/rentabilidad/margen";
 import OrigenDeLosMeses from "./OrigenDeLosMeses";
 
 const miles = (n: number) => String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -28,6 +29,17 @@ const fecha = (iso: string) => {
 
 export default function MargenDeLaCuenta({ datos, contenedor }: { datos: Datos; contenedor: string }) {
   const t = datos.total;
+  // Con las facturas, el ingreso es lo facturado (tanda F); un trimestre que junta meses de las dos fuentes dice las dos.
+  // Las fuentes son las del trimestre, como en la tabla: una cuenta sin facturas no vuelve a decir «Cobrado».
+  const rotulo = rotuloDelIngreso(datos.fuentesDelIngreso);
+  const deDonde =
+    rotulo.columna === "Facturado"
+      ? "Facturas de Odoo y Mercury"
+      : rotulo.columna === "Facturado o cobrado"
+        ? "Facturas y Cobranza"
+        : t?.fuenteDelIngreso === "Odoo"
+          ? "Facturado en Odoo"
+          : "Cobranza";
   return (
     <div className={cn(contenedor, "space-y-6")}>
       <PageHeader
@@ -48,17 +60,30 @@ export default function MargenDeLaCuenta({ datos, contenedor }: { datos: Datos; 
       />
 
       {!t ? (
-        <EmptyState title="Sin horas ni cobros en el trimestre" description="Esta cuenta no tuvo reuniones, tareas del cronograma ni cobros en los últimos tres meses cerrados." />
+        <EmptyState
+          title={`Sin horas ni ${rotulo.cosas} en el trimestre`}
+          description={`Esta cuenta no tuvo reuniones, tareas del cronograma ni ${rotulo.cosas} en los últimos tres meses cerrados.`}
+        />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Cifra rotulo="Cobrado" valor={t.ingreso > 0 ? usd(t.ingreso) : "—"} nota={t.fuenteDelIngreso === "Odoo" ? "Facturado en Odoo" : "Cobranza"} />
+            <Cifra
+              rotulo={rotulo.columna}
+              valor={t.ingreso !== 0 ? usd(t.ingreso) : "—"}
+              nota={deDonde}
+            />
             <Cifra rotulo="Horas reales" valor={`${miles(t.horas)} h`} nota={`${miles(t.desglose.reuniones)} reun. · ${miles(t.desglose.preparacion)} prep. · ${miles(t.desglose.entrega)} entrega`} />
             <Cifra
               rotulo="Margen real · por persona"
-              valor={t.ingreso > 0 ? usd(t.margen) : usd(-t.costo)}
+              valor={t.ingreso !== 0 ? usd(t.margen) : usd(-t.costo)}
               alerta={t.margen < 0}
-              nota={t.ingreso > 0 ? `${pct(t.margenPct)} · costo ${usd(t.costo)}` : `${usd(t.costo)} de costo sin cobros`}
+              nota={
+                t.ingreso > 0
+                  ? `${pct(t.margenPct)} · costo ${usd(t.costo)}`
+                  : t.ingreso < 0
+                    ? `${usd(t.ingreso)} de ${rotulo.loQue} · costo ${usd(t.costo)}`
+                    : `${usd(t.costo)} de costo ${rotulo.sin}`
+              }
             />
             <Cifra
               rotulo="Margen real · cargado"
@@ -74,7 +99,7 @@ export default function MargenDeLaCuenta({ datos, contenedor }: { datos: Datos; 
                 <thead>
                   <tr className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted">
                     <th className="px-4 py-2">Mes</th>
-                    <th className="px-3 py-2 text-right">Cobrado</th>
+                    <th className="px-3 py-2 text-right">{rotulo.columna}</th>
                     <th className="px-3 py-2 text-right">Horas reales</th>
                     <th className="px-3 py-2 text-right">Costo</th>
                     <th className="px-3 py-2 text-right">Margen real</th>
@@ -88,17 +113,17 @@ export default function MargenDeLaCuenta({ datos, contenedor }: { datos: Datos; 
                       <td className="px-4 py-2.5 font-semibold text-fg">{m.etiqueta}</td>
                       {m.fila ? (
                         <>
-                          <td className="px-3 py-2.5 text-right tabular-nums">{m.fila.ingreso > 0 ? usd(m.fila.ingreso) : "—"}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums">{m.fila.ingreso !== 0 ? usd(m.fila.ingreso) : "—"}</td>
                           <td className="px-3 py-2.5 text-right tabular-nums">{miles(m.fila.horas)} h</td>
                           <td className="px-3 py-2.5 text-right tabular-nums">{usd(m.fila.costo)}</td>
                           <td className={cn("px-3 py-2.5 text-right font-semibold tabular-nums", m.fila.margen < 0 && "text-danger-ink")}>
-                            {m.fila.ingreso > 0 ? `${usd(m.fila.margen)} · ${pct(m.fila.margenPct)}` : "—"}
+                            {m.fila.ingreso > 0 ? `${usd(m.fila.margen)} · ${pct(m.fila.margenPct)}` : m.fila.ingreso < 0 ? usd(m.fila.margen) : "—"}
                           </td>
                           <td className="px-3 py-2.5 text-right tabular-nums">{m.fila.horasPlaneadas !== null ? `${miles(m.fila.horasPlaneadas)} h` : "—"}</td>
                         </>
                       ) : (
                         <td colSpan={5} className="px-3 py-2.5 text-xs text-fg-muted">
-                          Sin horas ni cobros ese mes
+                          Sin horas ni {rotulo.cosas} ese mes
                         </td>
                       )}
                       <td className={cn("px-4 py-2.5 text-xs", m.origen.origen === "foto" ? "text-fg-muted" : "text-warn-ink")}>

@@ -14,12 +14,15 @@
  *     igual que ahí, con el total del mes contra el de la pantalla y el piso.
  *  5. Planilla: cada salario de Nexus (CostoRecurrente SALARIO), lo pagado en 2026 por el libro de planilla y las
  *     comisiones. ⚠ LLEVA SALARIOS: el archivo va a backups/ (gitignoreado) y no se commitea ni se sube a ningún lado.
- *  6. Punto de equilibrio: la tabla «Mes a mes» de la pantalla.
+ *  6. Punto de equilibrio: la tabla «Mes a mes» de la pantalla. Sigue la fuente de lo facturado que eligió Alex (tanda F,
+ *     2026-12-13): con las facturas, lo facturado de la hoja 6 sale de las mismas facturas de la hoja 1, y el pie de la
+ *     hoja 1 dice en qué líneas se reparte; con las cuotas, las notas dicen por qué no coinciden.
  *  + «Cómo se armó»: de dónde sale cada hoja, qué no incluye y qué no cuadra todavía.
  *
  * Uso (en la carpeta del proyecto):
  *   npx tsx scripts/reportes-para-finanzas.ts                                  (del 1 de enero a hoy)
  *   npx tsx scripts/reportes-para-finanzas.ts --desde 2026-01-01 --hasta 2026-12-31 --salida backups/reportes.xlsx
+ *   npx tsx scripts/reportes-para-finanzas.ts --fuente facturas      (cómo se vería con las facturas, sin cambiar la decisión)
  */
 import "dotenv/config";
 import "./lib/permitir-server-only";
@@ -119,6 +122,15 @@ async function main() {
   const hasta = arg("--hasta") ?? hoy;
   if (!DIA.test(desde) || !DIA.test(hasta) || desde > hasta) throw new Error("--desde y --hasta van como AAAA-MM-DD, y --desde no puede ir después de --hasta.");
   const salida = resolve(arg("--salida") ?? `backups/reportes-finanzas-${hoy}.xlsx`);
+  /* La fuente de lo facturado: la que eligió Alex, o la que se pide para ver cómo quedaría (no cambia la decisión). */
+  const fuentePedida = arg("--fuente");
+  if (fuentePedida !== null && fuentePedida !== "facturas" && fuentePedida !== "cuotas") throw new Error("--fuente va como facturas o cuotas.");
+  const { PRIMER_ANIO_CON_FACTURAS } = await import("@/lib/finanzas/fuente-del-facturado");
+  /* Antes de 2026 son siempre las cuotas, como en la pantalla. */
+  const opcionesDelReporte = (anio: number) => ({
+    monedaPresentacion: "USD" as const,
+    ...(fuentePedida ? { fuente: fuentePedida === "facturas" && anio >= PRIMER_ANIO_CON_FACTURAS ? ("FACTURAS" as const) : ("CUOTAS" as const) } : {}),
+  });
   console.error(`Base: ${describirDestino(process.env.DATABASE_URL)} · SOLO LECTURA · del ${desde} al ${hasta} · hoy ${hoy}`);
 
   const periodoDesde = desde.slice(0, 7);
@@ -137,7 +149,19 @@ async function main() {
   /* ── Lo que se cruza entre hojas ── */
   const conciliacion = await cargarFacturasSinCobro({ hoy, desde, hasta });
   /* El reporte del punto de equilibrio de cada año del período: el mismo que la pantalla. */
-  const reportes = new Map(await Promise.all(anios.map(async (a) => [a, await loadReporteAnual(a, hoy, { monedaPresentacion: "USD" })] as const)));
+  const reportes = new Map(await Promise.all(anios.map(async (a) => [a, await loadReporteAnual(a, hoy, opcionesDelReporte(a))] as const)));
+  /* La fuente de lo facturado de cada año (la decisión de Alex; antes de 2026, siempre las cuotas) y, con las facturas,
+     lo facturado de cada mes por línea: lo mismo que suma el reporte. */
+  const conFacturas = anios.filter((a) => reportes.get(a)!.fuenteDelFacturado.activa === "FACTURAS");
+  const conCuotas = anios.filter((a) => !conFacturas.includes(a));
+  const { cargarFacturadoPorAnio } = await import("@/lib/finanzas/documentos-server");
+  const lineasDelMes = new Map(
+    (conFacturas.length ? await cargarFacturadoPorAnio(Math.min(...conFacturas), Math.max(...conFacturas), hoy, "USD") : [])
+      .filter((d) => conFacturas.includes(d.anio))
+      .flatMap((d) => d.meses.map((m) => [m.periodo, m.facturado] as const)),
+  );
+  const licenciasCuentan = [...reportes.values()][0]?.licencias.modo === "INGRESO_Y_COSTO";
+  const decisionFuente = [...reportes.values()][0]?.fuenteDelFacturado ?? null;
   const { entrada } = conciliacion;
   const [facturasOdooDb, sociedades, vinculosDb, cobrosDb, cuentasDb] = await Promise.all([
     prisma.facturaOdoo.findMany({
@@ -265,7 +289,16 @@ async function main() {
     const fact = sumaFacturado.get(`${p}|factura`) ?? 0;
     const nota = sumaFacturado.get(`${p}|nota`) ?? 0;
     const enPantalla = reportes.get(Number(p.slice(0, 4)))?.meses.find((m) => m.periodo === p)?.facturado ?? null;
-    return [`Total ${nombreDelMes(p)} (US$, sin las reversadas ni sus notas)`, null, null, null, null, null, null, null, null, null, r2(fact + nota), null, null, `facturas ${r2(fact)} · notas ${r2(nota)}`, null, null, null, enPantalla === null ? "" : `«Facturado» en el punto de equilibrio: ${r2(enPantalla)}`];
+    const l = lineasDelMes.get(p);
+    // Con las facturas, en qué líneas se reparten estas facturas: el punto de equilibrio suma el servicio y, si cuentan, las licencias.
+    const reparto = l
+      ? ` = servicio ${r2(l.servicio)} + licencias ${r2(l.licencias)}${licenciasCuentan ? "" : " (no cuentan)"} · aparte: comisiones con factura ${r2(l.comisiones)} (están en Aliados), no es venta ${r2(l.noEsVenta)}${
+          Math.abs(l.servicio + l.licencias + l.comisiones + l.noEsVenta - (fact + nota)) > 1
+            ? ` · ⚠ las líneas suman ${r2(l.servicio + l.licencias + l.comisiones + l.noEsVenta)}: una factura reversada y su nota caen en meses distintos (las líneas cuentan cada una en su mes; esta hoja no suma ninguna de las dos), o hay un monto sin tasa`
+            : ""
+        }`
+      : "";
+    return [`Total ${nombreDelMes(p)} (US$, sin las reversadas ni sus notas)`, null, null, null, null, null, null, null, null, null, r2(fact + nota), null, null, `facturas ${r2(fact)} · notas ${r2(nota)}`, null, null, null, enPantalla === null ? "" : `«Facturado» en el punto de equilibrio: ${r2(enPantalla)}${reparto}`];
   });
   const hoja1: Hoja = {
     nombre: "1 Facturación",
@@ -724,9 +757,22 @@ async function main() {
     ["General", "Empresa que emite", `Odoo es ${[...sociedadOdoo.values()].join(", ") || "sin dato"} (por odooCompanyId). Mercury es ${sociedadMercury}. Smart Agro y Flywheel no facturan desde ninguno de los dos.`],
     ["1 Facturación", "De dónde sale", "FacturaOdoo (out_invoice y out_refund, publicadas, vigentes en la copia) y FacturaMercury (no canceladas). El tipo de servicio sale de la cuota de Nexus que anota el número de la factura."],
     ["1 Facturación", "Qué no incluye", "Facturas anuladas (cancel), facturas que desaparecieron de Odoo y las canceladas de Mercury. Mercury no lleva IVA: el total es el monto."],
-    ["1 Facturación", "Qué no cuadra todavía", `«¿Tiene su cobro en Nexus?» es la conciliación de hoy (docs/conciliacion-2026-12-11.md): A ${porGrupo("A")}, A con duda ${porGrupo("A_DUDA")}, B ${porGrupo("B")}, C ${porGrupo("C")}, D ${porGrupo("D")}. Una factura reversada y la nota de crédito que la anula se marcan y no suman al total del mes (por ejemplo FAC/2026/0232, ₡11,5 M cargada como dólares, la anula la 0243). Odoo no copia qué nota anula qué factura: se emparejan por cliente, moneda y monto. Lo facturado del punto de equilibrio (hoja 6, y al pie de esta hoja mes a mes) no es la suma de estas facturas: cuenta las cuotas de Nexus, sin las facturas que no tienen la suya (grupos B y C) ni las que no son venta (D); una cuota cobrada cuenta en el mes del pago y no en el de la factura; y de los contratos con licencias revendidas cuenta solo la parte de servicio (${[...reportes.values()][0]?.licencias.modo === "SOLO_SERVICIO" ? "así está decidido hoy" : "hoy se cuenta el ingreso entero"}).`],
+    ["1 Facturación", "Qué no cuadra todavía", `«¿Tiene su cobro en Nexus?» es la conciliación de hoy (docs/conciliacion-2026-12-11.md): A ${porGrupo("A")}, A con duda ${porGrupo("A_DUDA")}, B ${porGrupo("B")}, C ${porGrupo("C")}, D ${porGrupo("D")}. Una factura reversada y la nota de crédito que la anula se marcan y no suman al total del mes (por ejemplo FAC/2026/0232, ₡11,5 M cargada como dólares, la anula la 0243). Odoo no copia qué nota anula qué factura: se emparejan por cliente, moneda y monto. ${[
+      conFacturas.length
+        ? `${conCuotas.length ? `En ${conFacturas.join(", ")}, l` : "L"}o facturado del punto de equilibrio (hoja 6, y al pie de esta hoja mes a mes) sale de estas mismas facturas, en el mes de la factura: el servicio y, ${licenciasCuentan ? "como las licencias cuentan, las licencias" : "si contaran, las licencias (hoy no cuentan: solo la parte de servicio)"}. Las comisiones con factura van en Aliados (son la misma plata que la comisión) y lo que no es venta (entre sociedades) no cuenta. El pie dice cuánto va a cada línea.`
+        : "",
+      conCuotas.length
+        ? `${conFacturas.length ? `En ${conCuotas.join(", ")}, l` : "L"}o facturado del punto de equilibrio (hoja 6, y al pie de esta hoja mes a mes) no es la suma de estas facturas: cuenta las cuotas de Nexus, sin las facturas que no tienen la suya (grupos B y C) ni las que no son venta (D); una cuota cobrada cuenta en el mes del pago y no en el de la factura; y de los contratos con licencias revendidas cuenta solo la parte de servicio (${[...reportes.values()][0]?.licencias.modo === "SOLO_SERVICIO" ? "así está decidido hoy" : "hoy se cuenta el ingreso entero"}).`
+        : "",
+    ].filter(Boolean).join(" ")}`],
     ["2 Pagos recibidos", "De dónde sale", `Odoo: el pago con que se concilió cada factura (día y diario), leído de Odoo por XML-RPC, como «Lo pagado».${avisoOdoo ? ` ⚠ ${avisoOdoo}` : ""} Mercury: el día del cobro en Nexus; si no hay, el día en que la copia de Mercury la vio pagada (aproximado: no entra al promedio). Nexus: los cobros marcados cobrados que no tienen factura en Odoo o Mercury.`],
-    ["2 Pagos recibidos", "Por qué suma más que «Cobrado»", "Los pagos son lo que entró al banco: con IVA, también de facturas que no tienen su cuota en Nexus (los grupos A a D de la conciliación, sobre todo kölbi y JUDESUR) y de facturas de 2025. El «Cobrado» del punto de equilibrio cuenta solo las cuotas de Nexus, sin IVA. La columna «Sin IVA en US$» quita el IVA en la proporción de la factura."],
+    [
+      "2 Pagos recibidos",
+      "Por qué suma más que «Cobrado»",
+      conFacturas.length
+        ? `Los pagos son lo que entró al banco, con IVA. ${conCuotas.length ? `En ${conFacturas.join(", ")}, e` : "E"}l «Cobrado» del punto de equilibrio son estos mismos pagos de Odoo y Mercury, en el día de cada pago y sin IVA (la columna «Sin IVA en US$»), también los de facturas de 2025; sin los de las comisiones con factura (van en Aliados) ni los de lo que no es venta${licenciasCuentan ? "" : ", y sin la parte de licencias"}. Los cobros de Nexus sin factura no entran, y lo que Odoo o Mercury da por pagado sin un pago con su día tampoco: no se le inventa un mes.${conCuotas.length ? ` En ${conCuotas.join(", ")}, el «Cobrado» cuenta solo las cuotas de Nexus, sin IVA.` : ""}`
+        : "Los pagos son lo que entró al banco: con IVA, también de facturas que no tienen su cuota en Nexus (los grupos A a D de la conciliación, sobre todo kölbi y JUDESUR) y de facturas de 2025. El «Cobrado» del punto de equilibrio cuenta solo las cuotas de Nexus, sin IVA. La columna «Sin IVA en US$» quita el IVA en la proporción de la factura.",
+    ],
     ["2 Pagos recibidos", "Qué no incluye", "Pagos de facturas de Odoo anteriores al año previo al período. Una factura aplicada con nota de crédito aparece, pero no es plata: no suma al total ni al promedio."],
     ["2 Pagos recibidos", "Qué no cuadra todavía", "El banco de Mercury es la cuenta de la LLC (no se sabe cuál de sus cuentas sin cruzar el depósito). La hoja 2c trae las entradas de banco para cruzarlas; la copia de Odoo solo trae líneas de extracto desde agosto de 2026."],
     ["2b Días de cobro", "Cómo se calcula", "Días entre la fecha de la factura y la del pago, por pago. Promedio simple y ponderado por el monto en US$. Solo pagos con fecha exacta y que son plata."],
@@ -740,6 +786,17 @@ async function main() {
     ["5 Planilla", "De dónde sale", "CostoRecurrente de la categoría Salario (lo que Nexus usa para el piso), con su persona del equipo. Lo pagado sale del libro de planilla (PagoPlanilla) y las comisiones de CuotaComisionVendedor."],
     ["5 Planilla", "Qué no se sabe", "Ningún salario trae el salario base ni el factor de cargas: el monto es el total estimado que usa Nexus («sin dato» en esas columnas). La vía de pago (planilla CR, Ontop o LLC) no está anotada en Nexus: la columna «probable» la deduce del país de las notas y hay que confirmarla. «Hasta» es la fecha de baja (Andrés y Liz: 2026-12-10)."],
     ["6 Punto de equilibrio", "De dónde sale", "El mismo reporte que la pantalla (loadReporteAnual) con la recurrencia por cargar sumada a «Por facturar». Gasto del mes: real si el mes se cerró, registrado si pasó sin cerrar, proyectado desde el día 1 del mes en curso."],
+    [
+      "6 Punto de equilibrio",
+      "Fuente de lo facturado",
+      `${conFacturas.length ? `${conFacturas.join(", ")}: lo facturado, lo cobrado y lo por cobrar salen de las facturas de Odoo y Mercury y de sus pagos` : ""}${conFacturas.length && conCuotas.length ? "; " : ""}${conCuotas.length ? `${conCuotas.join(", ")}: salen de las cuotas de Nexus` : ""}. «Por facturar» son siempre las cuotas programadas que todavía no tienen factura; antes de 2026 todo sale de las cuotas. ${
+        fuentePedida
+          ? `⚠ Este Excel se armó con --fuente ${fuentePedida} para ver cómo quedaría: en Nexus la fuente es ${decisionFuente?.fuente === "FACTURAS" ? "las facturas" : "las cuotas"}.`
+          : decisionFuente?.decididoPor
+            ? `La fuente la eligió ${decisionFuente.decididoPor} el ${decisionFuente.decididoEn?.slice(0, 10)}, en Finanzas › Punto de equilibrio.`
+            : "Nadie la cambió todavía: son las cuotas, como siempre."
+      }`,
+    ],
   ];
   const hojaComo: Hoja = { nombre: "Cómo se armó", nota: "De dónde sale cada hoja, qué no incluye y qué no cuadra todavía.", columnas: [{ titulo: "Hoja", ancho: 22 }, { titulo: "Tema", ancho: 24 }, { titulo: "Detalle", ancho: 140 }], filas: como };
 

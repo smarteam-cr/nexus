@@ -47,6 +47,7 @@ import {
   EQUIPO_DEL_ROL,
   filaDeMargen,
   horasDeLaCuenta,
+  fuentesDelPeriodo,
   horasPagadas,
   rangoDelMes,
   rangoDelPeriodo,
@@ -55,12 +56,17 @@ import {
   type RangoDelPeriodo,
   type CuentaParaMargen,
   type FuenteDelCosto,
+  type FuenteDelIngreso,
   type Periodo,
   type TotalesDelPeriodo,
 } from "./margen";
 import { datosDesdeLaFoto, juntarMeses } from "./foto";
 import { leerHorasDeTareas, leerReunionesDelCalendario } from "./fuentes-de-horas-server";
 import { leerFotos } from "./foto-lectura-server";
+import { leerDecisionFuente, leerDecisionLicencias, type FuenteDelFacturado } from "@/lib/finanzas/decisiones-server";
+import { cargarFacturadoPorAnio } from "@/lib/finanzas/documentos-server";
+import { facturadoQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
+import { MODO_LICENCIAS_POR_DEFECTO } from "@/lib/finanzas/licencias";
 import type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeUnMes, HorasPorOrigen, LecturaDeFuentes, OrigenDelMes } from "./tipos";
 export type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeUnMes, HorasPorOrigen, OrigenDelMes } from "./tipos";
 
@@ -121,17 +127,77 @@ export async function cargarRentabilidadConFotos(periodo: Periodo, ahora = new D
   return juntarMeses(rango, meses.map((m) => m.datos), meses.map((m) => m.origen));
 }
 
+/** Lo facturado a cada cuenta con la fuente en las facturas, en los meses que la usan. */
+interface IngresoDeLasFacturas {
+  /** Los meses del rango que salen de las facturas (desde 2026). */
+  meses: Set<string>;
+  porCliente: Map<string, { usd: number; nombre: string }>;
+  /** Lo facturado que no es de ninguna cuenta de la cartera: sin cuenta en Nexus o de una ficha que no es cliente. */
+  fueraDeLaCartera: { cuantas: number; usd: number };
+  /** Documentos que no se sumaron por falta de tasa de su mes. */
+  sinTasa: number;
+}
+
+/**
+ * Con la fuente en las facturas (tanda F, 2026-12-13), lo facturado a cada cuenta en los meses del rango desde 2026: los
+ * documentos clasificados, en el mes de la factura, con la regla y la tasa del mes del punto de equilibrio (sin entre
+ * sociedades, sin lo que no es venta, sin la factura de un aliado y con las licencias solo si cuentan). La suma de las
+ * cuentas más `fueraDeLaCartera` es lo facturado del punto de equilibrio en esos meses. Null con las cuotas.
+ */
+async function ingresoDeLasFacturas(meses: readonly string[], hoyISO: string, fuenteDada?: FuenteDelFacturado): Promise<IngresoDeLasFacturas | null> {
+  const fuente = fuenteDada ?? (await leerDecisionFuente()).fuente;
+  if (fuente !== "FACTURAS") return null;
+  const conFacturas = new Set(meses.filter((m) => Number(m.slice(0, 4)) >= PRIMER_ANIO_CON_FACTURAS));
+  if (!conFacturas.size) return null;
+  const anios = [...conFacturas].map((m) => Number(m.slice(0, 4)));
+  const [porAnio, decisionLicencias] = await Promise.all([
+    cargarFacturadoPorAnio(Math.min(...anios), Math.max(...anios), hoyISO, "USD"),
+    leerDecisionLicencias(),
+  ]);
+  const conLicencias = (decisionLicencias?.modo ?? MODO_LICENCIAS_POR_DEFECTO) === "INGRESO_Y_COSTO";
+  const docs = porAnio.flatMap((a) => a.documentos).filter((d) => conFacturas.has(d.fechaISO.slice(0, 7)));
+  const cuentaIds = [...new Set(docs.flatMap((d) => (d.cuentaId ? [d.cuentaId] : [])))];
+  const cuentas = cuentaIds.length
+    ? await prisma.cuentaFinanciera.findMany({ where: { id: { in: cuentaIds } }, select: { id: true, clientId: true, client: { select: { name: true, kind: true } } } })
+    : [];
+  const cuentaDe = new Map(cuentas.map((c) => [c.id, c]));
+  const out: IngresoDeLasFacturas = { meses: conFacturas, porCliente: new Map(), fueraDeLaCartera: { cuantas: 0, usd: 0 }, sinTasa: 0 };
+  for (const d of docs) {
+    const usd = facturadoQueCuenta(d, conLicencias);
+    if (usd === null) {
+      if (d.clase !== "COMISION" && d.clase !== "NO_ES_VENTA") out.sinTasa++;
+      continue;
+    }
+    if (usd === 0) continue;
+    const cuenta = d.cuentaId ? cuentaDe.get(d.cuentaId) : undefined;
+    if (!cuenta || cuenta.client.kind !== "CLIENTE") {
+      out.fueraDeLaCartera.cuantas++;
+      out.fueraDeLaCartera.usd += usd;
+      continue;
+    }
+    const x = out.porCliente.get(cuenta.clientId) ?? { usd: 0, nombre: cuenta.client.name };
+    x.usd += usd;
+    out.porCliente.set(cuenta.clientId, x);
+  }
+  return out;
+}
+
 /**
  * El margen de las cuentas en un rango de meses cerrados. Cada cobro, factura y quincena de planilla en colones se pasa
  * a dólares con el tipo de cambio de SU DÍA (`tasaDelDia`, hasta una semana atrás); sin el del día, con el del mes. Un
- * monto sin ninguna de las dos no se adivina: se avisa.
+ * monto sin ninguna de las dos no se adivina: se avisa. `opciones.fuente` fuerza la fuente de lo facturado (para medir sin
+ * cambiar la decisión); sin ella, la decisión de Alex.
  */
-export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora = new Date()): Promise<DatosDeRentabilidad> {
+export async function cargarRentabilidadDelRango(
+  rango: RangoDelPeriodo,
+  ahora = new Date(),
+  opciones?: { fuente?: FuenteDelFacturado },
+): Promise<DatosDeRentabilidad> {
   const periodo = rango.periodo;
   const hoyISO = new Date(+ahora - 6 * 3_600_000).toISOString().slice(0, 10);
   const anios = [...new Set(rango.meses.map((m) => Number(m.slice(0, 4))))];
 
-  const [configuracion, miembros, { reuniones }, cronogramasDb, cuentasDb, pagos, salarios, cobros, facturas, tasasPorAnio, declarados] = await Promise.all([
+  const [configuracion, miembros, { reuniones }, cronogramasDb, cuentasDb, pagos, salarios, cobros, facturas, tasasPorAnio, declarados, deLasFacturas] = await Promise.all([
     cargarConfigCarga(),
     leerEquipo(),
     leerReuniones(rango.desde, rango.hasta),
@@ -170,6 +236,7 @@ export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora =
     }),
     Promise.all(anios.map((a) => cargarTasasDelAnio(a, hoyISO))),
     leerTiemposDeclarados(),
+    ingresoDeLasFacturas(rango.meses, hoyISO, opciones?.fuente),
   ]);
   const config = configuracion.config;
   const tasaDe = new Map<string, TasaDeMes>(tasasPorAnio.flatMap((t) => t.tasas).map((t) => [t.periodo, t]));
@@ -311,9 +378,11 @@ export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora =
   };
 
   // ── Lo cobrado o facturado ──
+  // Con la fuente en las facturas, los meses desde 2026 salen de los documentos: las cuotas y Odoo de respaldo quedan
+  // para los meses de antes (tanda F).
   const ingresoCobranza = new Map<string, number>();
   const nombreDe = new Map<string, string>();
-  const meses = new Set(rango.meses);
+  const meses = new Set(rango.meses.filter((m) => !deLasFacturas?.meses.has(m)));
   for (const c of cobros) {
     if (c.cuenta.client.kind !== "CLIENTE") continue;
     const imp = tipoIngresoDeCobro(
@@ -339,6 +408,8 @@ export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora =
   for (const f of facturas) {
     const id = f.cuenta?.clientId;
     if (!id || f.cuenta?.client.kind !== "CLIENTE" || ingresoCobranza.has(id)) continue;
+    // Un mes que sale de las facturas ya trae esta (la fecha de la factura es un día, como en los documentos).
+    if (deLasFacturas?.meses.has(f.invoiceDate.toISOString().slice(0, 7))) continue;
     const usd = aDolares(Number(f.montoNeto), f.moneda, periodoCr(f.invoiceDate), diaCr(f.invoiceDate));
     if (usd === null) continue;
     ingresoOdoo.set(id, (ingresoOdoo.get(id) ?? 0) + usd);
@@ -350,6 +421,21 @@ export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora =
         ? "1 cuenta sin cobros en Nexus en el período toma lo facturado en Odoo."
         : `${ingresoOdoo.size} cuentas sin cobros en Nexus en el período toman lo facturado en Odoo.`,
     );
+  }
+  const ingresoFacturas = new Map<string, number>();
+  for (const [id, x] of deLasFacturas?.porCliente ?? []) {
+    // A centavos: una factura y su nota suman 0 y no un resto de coma flotante que la tabla leería como ingreso.
+    ingresoFacturas.set(id, Math.round(x.usd * 100) / 100);
+    nombreDe.set(id, x.nombre);
+  }
+  if (deLasFacturas && deLasFacturas.fueraDeLaCartera.cuantas > 0) {
+    const { cuantas, usd } = deLasFacturas.fueraDeLaCartera;
+    avisos.push(
+      `${cuantas === 1 ? "1 factura" : `${cuantas} facturas`} por US$${Math.round(usd).toLocaleString("es-CR")} no ${cuantas === 1 ? "es" : "son"} de una cuenta de la cartera (sin cuenta en Nexus o de una ficha que no es cliente): ${cuantas === 1 ? "está" : "están"} en lo facturado del punto de equilibrio y en ninguna fila.`,
+    );
+  }
+  if (deLasFacturas && deLasFacturas.sinTasa > 0) {
+    avisos.push(`${deLasFacturas.sinTasa === 1 ? "1 factura sin el tipo de cambio de su mes no se sumó" : `${deLasFacturas.sinTasa} facturas sin el tipo de cambio de su mes no se sumaron`}.`);
   }
 
   // ── Las cuentas ──
@@ -363,6 +449,7 @@ export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora =
     ...tiempo.porCuenta.keys(),
     ...ingresoCobranza.keys(),
     ...ingresoOdoo.keys(),
+    ...ingresoFacturas.keys(),
     ...entregaPorCliente.keys(),
     ...deTareas.porCuenta.keys(),
   ]);
@@ -422,13 +509,13 @@ export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora =
     const db = cuentaDb.get(id);
     const cse = db ? cseDeLaCuenta(db, deBaja) : null;
     const p = plan.get(id);
-    const ingreso = ingresoCobranza.get(id) ?? ingresoOdoo.get(id) ?? 0;
+    const ingreso = (ingresoCobranza.get(id) ?? ingresoOdoo.get(id) ?? 0) + (ingresoFacturas.get(id) ?? 0);
     return {
       clienteId: id,
       nombre: nombreDe.get(id) ?? "Cuenta",
       cse: cse?.nombre ?? (cse?.deBaja ? `Sin CSE (era de ${cse.deBaja})` : null),
       ingreso,
-      fuenteDelIngreso: ingresoCobranza.has(id) ? "Cobranza" : ingresoOdoo.has(id) ? "Odoo" : null,
+      fuenteDelIngreso: ingresoFacturas.has(id) ? "Facturas" : ingresoCobranza.has(id) ? "Cobranza" : ingresoOdoo.has(id) ? "Odoo" : null,
       horas: { reuniones: reunionesH, preparacion, entrega: entregaH, declarada, reunionesSinMeet: sinMeet, tareas: tareasH, tareasAgenda },
       reuniones: vista?.reuniones ?? 0,
       plan: p && (p.sesiones > 0 || p.horasTareas > 0) ? p : null,
@@ -492,6 +579,19 @@ export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora =
     guardadaEn: configuracion.guardadaEn,
     guardadaPor: configuracion.guardadaPor,
   };
+  // Una cuenta en negativo con las facturas: una nota de crédito en el período cuya factura es de otro mes.
+  const negativas = cuentas.filter((c) => c.ingreso < -0.005 && ingresoFacturas.has(c.clienteId));
+  if (negativas.length) {
+    const usd = negativas.reduce((s, c) => s + c.ingreso, 0);
+    avisos.push(
+      `${negativas.length === 1 ? "1 cuenta queda" : `${negativas.length} cuentas quedan`} en negativo (−US$${Math.round(-usd).toLocaleString("es-CR")}), casi siempre por una nota de crédito cuya factura es de otro mes: ${negativas.map((c) => c.nombre).join(", ")}. ${negativas.length === 1 ? "Está" : "Están"} en el último grupo de la tabla y el total del período ${negativas.length === 1 ? "la" : "las"} resta.`,
+    );
+  }
+  const fuentesDelIngreso: FuenteDelIngreso[] = [
+    ...(deLasFacturas?.meses.size ? (["Facturas"] as const) : []),
+    ...([...ingresoCobranza.values()].some((v) => v !== 0) ? (["Cobranza"] as const) : []),
+    ...(ingresoOdoo.size ? (["Odoo"] as const) : []),
+  ];
   const fuentesDelCalculo: FuenteDeUnMes[] = rango.meses.map((mes) => {
     const t = tasaDe.get(mes);
     return { mes, supuestos, tasa: t ? { crcPorUsd: t.crcPorUsd, fuente: t.fuente } : null };
@@ -508,6 +608,7 @@ export async function cargarRentabilidadDelRango(rango: RangoDelPeriodo, ahora =
     avisos,
     preparacionMin: config.preparacionMin,
     fuentes: fuentesDelCalculo,
+    fuentesDelIngreso,
     fuentesDeHoras: {
       calendario: {
         estado: delCalendario.estado,
@@ -581,6 +682,8 @@ export interface MargenDeLaCuenta {
   avisos: string[];
   /** De dónde sale cada mes del trimestre: su foto o en vivo. */
   origenDeLosMeses: OrigenDelMes[];
+  /** Las fuentes del ingreso del trimestre (`fuentesDelPeriodo`): el rótulo de la página, el mismo de la tabla. */
+  fuentesDelIngreso: FuenteDelIngreso[];
 }
 
 /** El margen de una cuenta en el último trimestre cerrado, mes a mes, y quién la atendió. Null si la cuenta no existe. */
@@ -644,5 +747,6 @@ export async function cargarMargenDeLaCuenta(clienteId: string, ahora = new Date
     })),
     avisos: total.avisos,
     origenDeLosMeses: origenes,
+    fuentesDelIngreso: fuentesDelPeriodo(total),
   };
 }
