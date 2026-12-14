@@ -18,6 +18,7 @@
  * `MODO_LICENCIAS_POR_DEFECTO`. ⚠ Con INGRESO_Y_COSTO, un contrato sin costo cargado cuenta el ingreso entero sin su
  * gasto: el reporte lo avisa contrato por contrato.
  */
+import { fmtMontoLibro } from "@/lib/cobranza/montos";
 
 export type ModoLicencias = "SOLO_SERVICIO" | "INGRESO_Y_COSTO";
 export const MODOS_LICENCIAS: readonly ModoLicencias[] = ["SOLO_SERVICIO", "INGRESO_Y_COSTO"];
@@ -179,4 +180,125 @@ export function problemasDeLicencia(d: DatosDeLicencia): string[] {
   if (d.desde && d.hasta && d.desde > d.hasta) out.push("«Desde» va antes de «hasta».");
   if (!d.fuente.trim()) out.push("Di de dónde salen los números (el anexo, la propuesta).");
   return out;
+}
+
+// ── El contrato que propone Nexus (plan «Finanzas para 2027», tanda 1.3, 2026-12-14) ─────────────────────────────────
+// Un servicio de la cartera que es reventa de licencias y no tiene contrato: el caso que lo abrió es el «Licenciamiento
+// Mensual» de Fundauna (₡1.037.001 al mes, de septiembre de 2026 a agosto de 2027), que hoy cuenta como servicio en lo
+// facturado, en lo por facturar y en la proyección. Nexus propone su contrato y una persona lo confirma con un clic
+// (la misma ruta que «Agregar contrato»); con el contrato, `parteDeServicio` hace el resto sin otro cambio.
+//
+// Un contrato es por cuenta y moneda (uno vivo por par): no sabe de qué servicio es cada cuota ni cada factura. Por eso
+// la propuesta rige solo en los meses en que el servicio de licencias es el único de la cuenta en esa moneda, y ahí la
+// parte de servicio es cero. Los meses de antes, en que las facturas juntan los dos (Fundauna, septiembre a noviembre:
+// ₡2.302.601 = ₡1.265.600 de servicio + ₡1.037.001 de licencias), siguen como hoy y el porqué lo dice. Si en todos los
+// meses hay otro servicio, la propuesta cubre todo el período con la parte de servicio de esos otros servicios.
+
+/** Las palabras de una descripción que dicen «reventa de licencias». */
+const ES_LICENCIA = /\blicenci/i;
+
+export interface ServicioParaProponer {
+  id: string;
+  descripcion: string;
+  cuentaId: string;
+  cuentaNombre: string;
+  moneda: string;
+  /** Sus cuotas: el mes (`YYYY-MM`) y el monto, en la moneda del servicio. */
+  cuotas: ReadonlyArray<{ periodo: string; monto: number }>;
+}
+
+export interface LicenciaPropuesta {
+  /** `servicio:<id>`: la clave de su «No es licencia» (RevisionDeFinanzas). */
+  clave: string;
+  servicioId: string;
+  servicioDescripcion: string;
+  cuentaNombre: string;
+  /** Lo que se guarda al confirmar (POST /api/cobranza/licencias). */
+  datos: DatosDeLicencia;
+  porque: string;
+}
+
+const fmt = (monto: number, moneda: string) => fmtMontoLibro(Math.abs(monto), moneda);
+const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const mesLargo = (periodo: string) => `${MESES_LARGOS[Number(periodo.slice(5, 7)) - 1]} de ${periodo.slice(0, 4)}`;
+
+/**
+ * Los contratos que propone Nexus. `servicios` son todos los servicios vivos de las cuentas (los de licencias y los
+ * demás, para saber en qué meses se mezclan); `contratos`, los vivos (a mano y de las propuestas ganadas): una cuenta y
+ * moneda con contrato no recibe propuesta. `descartadas`: las claves con «No es licencia».
+ */
+export function proponerLicencias(
+  servicios: readonly ServicioParaProponer[],
+  contratos: ReadonlyArray<Pick<LicenciaDeContrato, "cuentaId" | "moneda">>,
+  descartadas: ReadonlySet<string>,
+): LicenciaPropuesta[] {
+  const out: LicenciaPropuesta[] = [];
+  for (const s of servicios) {
+    const clave = `servicio:${s.id}`;
+    if (!ES_LICENCIA.test(s.descripcion) || descartadas.has(clave)) continue;
+    if (contratos.some((c) => c.cuentaId === s.cuentaId && c.moneda === s.moneda)) continue;
+    const cuotas = [...s.cuotas].filter((c) => c.monto > 0).sort((a, b) => a.periodo.localeCompare(b.periodo));
+    if (!cuotas.length) continue;
+    // Lo que facturan los otros servicios de la cuenta en la misma moneda, mes por mes.
+    const otros = new Map<string, number>();
+    for (const o of servicios) {
+      if (o.id === s.id || o.cuentaId !== s.cuentaId || o.moneda !== s.moneda) continue;
+      for (const c of o.cuotas) if (c.monto > 0) otros.set(c.periodo, round2((otros.get(c.periodo) ?? 0) + c.monto));
+    }
+    // El contrato rige DESPUÉS del último mes en que la cuenta factura otro servicio (mirando todos los meses, no solo los
+    // de la licencia: una licencia trimestral con un servicio mensual no tiene un solo mes «solo»). Ahí la parte de
+    // servicio es cero de verdad: un contrato es de toda la cuenta y su proporción se aplica a todos sus meses.
+    const ultimaLicencia = cuotas.at(-1)!.periodo;
+    const mesesDeOtros = [...otros.keys()].filter((p) => p <= ultimaLicencia).sort();
+    const ultimoOtro = mesesDeOtros.at(-1) ?? null;
+    const solos = cuotas.filter((c) => !ultimoOtro || c.periodo > ultimoOtro);
+    const mezclados = cuotas.filter((c) => !!ultimoOtro && c.periodo <= ultimoOtro);
+    if (!solos.length) {
+      // Sin meses solos, una sola proporción sirve solo si el otro servicio factura exactamente los mismos meses que la
+      // licencia, en la misma proporción cada mes (±2 %). Si no, ningún contrato cuenta bien y Nexus no propone.
+      const enElRango = mesesDeOtros.filter((p) => p >= cuotas[0]!.periodo);
+      const mismosMeses = enElRango.length === cuotas.length && cuotas.every((c) => otros.has(c.periodo));
+      const partes = cuotas.map((c) => (otros.get(c.periodo) ?? 0) / (c.monto + (otros.get(c.periodo) ?? 0)));
+      if (!mismosMeses || partes.some((p) => Math.abs(p - partes[0]!) > 0.02)) continue;
+    }
+    const rigen = solos.length ? solos : cuotas;
+    const licencia = round2(rigen.reduce((t, c) => t + c.monto, 0));
+    const servicio = solos.length ? 0 : round2(rigen.reduce((t, c) => t + (otros.get(c.periodo) ?? 0), 0));
+    const desde = `${rigen[0]!.periodo}-01`;
+    const hasta = `${rigen.at(-1)!.periodo}-01`;
+    const enLosMezclados = round2(mezclados.reduce((t, c) => t + c.monto, 0));
+    const porque =
+      `«${s.descripcion}» de ${s.cuentaNombre} es reventa de licencias y cuenta hoy como servicio ` +
+      `(${fmt(cuotas[0]!.monto, s.moneda)} al mes, de ${mesLargo(cuotas[0]!.periodo)} a ${mesLargo(cuotas.at(-1)!.periodo)}). ` +
+      (solos.length
+        ? `Nexus propone su contrato de licencias de ${mesLargo(solos[0]!.periodo)} a ${mesLargo(solos.at(-1)!.periodo)}, con la parte de servicio en cero.` +
+          (mezclados.length
+            ? ` De ${mesLargo(mezclados[0]!.periodo)} a ${mesLargo(mezclados.at(-1)!.periodo)} la cuenta tiene otro servicio en ${s.moneda} y las facturas juntan los dos: ` +
+              `esos meses siguen contando enteros como servicio (${fmt(enLosMezclados, s.moneda)} de licencias), porque un contrato es de toda la cuenta.`
+            : "")
+        : `Todos sus meses tienen otro servicio de la cuenta en ${s.moneda}, en la misma proporción: Nexus propone el contrato de todo el período con la parte de servicio de esos otros servicios (${fmt(servicio, s.moneda)}).`) +
+      " Después lo puedes editar como cualquier contrato.";
+    out.push({
+      clave,
+      servicioId: s.id,
+      servicioDescripcion: s.descripcion,
+      cuentaNombre: s.cuentaNombre,
+      datos: {
+        cuentaId: s.cuentaId,
+        moneda: s.moneda,
+        montoContrato: round2(licencia + servicio),
+        montoServicio: servicio,
+        proveedor: "HubSpot",
+        costoMonto: null,
+        costoMoneda: null,
+        costoCadaMeses: null,
+        desde,
+        hasta,
+        fuente: `Propuesta de Nexus: las cuotas de «${s.descripcion}» (Cobranza).`,
+        notas: null,
+      },
+      porque,
+    });
+  }
+  return out.sort((a, b) => a.cuentaNombre.localeCompare(b.cuentaNombre));
 }

@@ -14,6 +14,13 @@
  *     después de la cuota, y que ninguna otra cuota anote. La más cercana en fecha; si dos empatan, ninguna: elegir
  *     ahí es adivinar.
  * Una factura se propone a una sola cuota.
+ *
+ * Las PROGRAMADAS (plan «Finanzas para 2027», tanda 1.2, 2026-12-14): una cuota programada o por cobrar sin número ni
+ * fecha de emisión todavía no cuenta como facturada, pero su factura puede existir ya (Ferretería Noelito: la cuota de
+ * diciembre de US$289 y INV-98 del 1 de diciembre). Entran solo con una factura propuesta, y después de las que ya
+ * cuentan: una cobrada o emitida nunca pierde su factura por una programada. Su clic es el mismo («Amarrar», que le
+ * escribe el número y la fecha de la factura); en vez de «No tiene factura», «No es esta factura»: esa factura no se le
+ * vuelve a proponer (`descartadas`).
  */
 import { normalizarNumero } from "./clase-de-factura";
 import type { FuenteDeFactura } from "./clase-de-factura";
@@ -22,6 +29,12 @@ import type { FuenteDeFactura } from "./clase-de-factura";
 export const TOLERANCIA_DEL_MONTO = 1;
 /** De cuántos días antes a cuántos después de la cuota se busca la factura probable. */
 export const VENTANA_DE_LA_PROPUESTA = { antes: 186, despues: 31 } as const;
+/**
+ * Lo mismo para una cuota PROGRAMADA o por cobrar: todavía no se facturó, así que su factura es de su mes (con margen).
+ * Los seis meses de arriba sirven a las cobradas, que se pagan meses después de facturarse; a una programada le
+ * amarrarían una factura de julio y lo facturado cambiaría de mes.
+ */
+export const VENTANA_DE_LA_PROGRAMADA = { antes: 45, despues: 31 } as const;
 /** Cuántos caracteres tiene que tener un número para buscarlo dentro de otro. */
 const LARGO_MINIMO_DEL_NUMERO = 4;
 /** Cuántas facturas de la cuenta se ofrecen para «elegir otra». */
@@ -39,7 +52,12 @@ export interface CuotaQueRevisar {
   fechaEmisionISO: string | null;
   fechaCobroISO: string | null;
   numeroFactura: string | null;
+  /** Programada o por cobrar, sin número ni emisión: todavía no cuenta como facturada. Entra solo con propuesta. */
+  programada?: boolean;
 }
+
+/** La factura que una persona dijo que no es la de esa cuota. */
+export const claveDeCuotaYFactura = (cobroId: string, numero: string) => `cuota:${cobroId}|factura:${normalizarNumero(numero)}`;
 
 export interface FacturaDeLaCopia {
   fuente: FuenteDeFactura;
@@ -77,6 +95,8 @@ export interface CuotaSinFactura {
   cuenta: string;
   periodo: string;
   cobrada: boolean;
+  /** Todavía no cuenta como facturada (`CuotaQueRevisar.programada`): solo está porque su factura ya existe. */
+  programada: boolean;
   /** La de emisión, o la del cobro si no tiene. */
   fechaISO: string | null;
   monto: number;
@@ -133,7 +153,10 @@ export function armarCuotasSinFactura(e: {
   anotados: ReadonlySet<string>;
   /** Las marcas de cada cuota, en el orden en que se hicieron. */
   marcas: ReadonlyMap<string, readonly MarcaSinFactura[]>;
+  /** `claveDeCuotaYFactura` de las facturas que una persona dijo que no son de esa cuota: no se le vuelven a proponer. */
+  descartadas?: ReadonlySet<string>;
 }): ListaDeCuotasSinFactura {
+  const descartada = (c: CuotaQueRevisar, f: FacturaDeLaCopia) => !!e.descartadas?.has(claveDeCuotaYFactura(c.cobroId, f.numero));
   const yaAnotada = (f: FacturaDeLaCopia) => e.anotados.has(normalizarNumero(f.numero));
   const deCuenta = e.facturas.filter((f) => !f.esNota && f.cuentaId);
   // Para proponer, solo las libres (una factura propuesta a una sola cuota). Para elegir a mano, todas las de la cuenta.
@@ -147,7 +170,11 @@ export function armarCuotasSinFactura(e: {
   const clave = (f: FacturaDeLaCopia) => `${f.fuente}:${f.id}`;
 
   // Las más viejas primero: una factura se propone a la cuota que la tiene más cerca en el tiempo de las que van antes.
-  const enOrden = [...e.cuotas].sort((a, b) => fechaDeReferencia(a).localeCompare(fechaDeReferencia(b)) || a.cobroId.localeCompare(b.cobroId));
+  // Las programadas van después de todas las que ya cuentan: solo se quedan con lo que esas no usan.
+  const enOrden = [...e.cuotas].sort(
+    (a, b) =>
+      Number(!!a.programada) - Number(!!b.programada) || fechaDeReferencia(a).localeCompare(fechaDeReferencia(b)) || a.cobroId.localeCompare(b.cobroId),
+  );
   const marcaDe = (c: CuotaQueRevisar) => {
     const ultima = e.marcas.get(c.cobroId)?.at(-1);
     return ultima?.decision === "NO_TIENE_FACTURA" ? ultima : null;
@@ -161,7 +188,7 @@ export function armarCuotasSinFactura(e: {
   // esa nombra (la de julio sin número y la de agosto con «IINV-78», las dos de 900).
   const porNumero = new Map<string, FacturaPropuesta & { f: FacturaDeLaCopia }>();
   for (const c of enOrden) {
-    const f = porElNumero(c, (porCuenta.get(c.cuentaId) ?? []).filter((x) => !usadas.has(clave(x))));
+    const f = porElNumero(c, (porCuenta.get(c.cuentaId) ?? []).filter((x) => !usadas.has(clave(x)) && !descartada(c, x)));
     if (!f) continue;
     porNumero.set(c.cobroId, { ...comoPropuesta(f, `El número anotado (${c.numeroFactura}) es el de esta factura con algo de más.`), f });
     reservar(c, f);
@@ -180,9 +207,12 @@ export function armarCuotasSinFactura(e: {
       propuesta = p;
     } else {
       const cercanas = (porCuenta.get(c.cuentaId) ?? [])
-        .filter((f) => !usadas.has(clave(f)) && f.moneda === c.moneda && mismoMonto(c, f))
+        .filter((f) => !usadas.has(clave(f)) && !descartada(c, f) && f.moneda === c.moneda && mismoMonto(c, f))
         .map((f) => ({ f, d: dias(f.fechaISO, ref) }))
-        .filter(({ d }) => d >= -VENTANA_DE_LA_PROPUESTA.antes && d <= VENTANA_DE_LA_PROPUESTA.despues)
+        .filter(({ d }) => {
+          const v = c.programada ? VENTANA_DE_LA_PROGRAMADA : VENTANA_DE_LA_PROPUESTA;
+          return d >= -v.antes && d <= v.despues;
+        })
         .sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
       const [primera, segunda] = cercanas;
       if (primera && (!segunda || Math.abs(segunda.d) !== Math.abs(primera.d))) {
@@ -192,7 +222,9 @@ export function armarCuotasSinFactura(e: {
         reservar(c, elegida);
       }
     }
-    const ultima = marcaDe(c);
+    // Una programada sin factura propuesta no es un pendiente: todavía no se factura.
+    if (c.programada && !propuesta) continue;
+    const ultima = c.programada ? null : marcaDe(c);
     const otras = (todasPorCuenta.get(c.cuentaId) ?? [])
       .filter((f) => !elegida || clave(f) !== clave(elegida))
       .sort((a, b) => Math.abs(dias(a.fechaISO, ref)) - Math.abs(dias(b.fechaISO, ref)))
@@ -204,6 +236,7 @@ export function armarCuotasSinFactura(e: {
       cuenta: c.cuenta,
       periodo: c.periodo,
       cobrada: c.cobrada,
+      programada: !!c.programada,
       fechaISO: c.fechaEmisionISO ?? c.fechaCobroISO,
       monto: c.montoEnSuMoneda,
       moneda: c.moneda,

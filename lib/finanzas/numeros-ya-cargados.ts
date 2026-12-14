@@ -16,6 +16,11 @@ export interface NumerosYaCargados {
   deComisiones: Map<string, string>;
   /** Número de factura → el ingreso variable que lo nombra. */
   deIngresosVariables: Map<string, string>;
+  /**
+   * Número de factura → los aliados de las comisiones que lo nombran (2026-12-14, plan «Finanzas para 2027», tanda
+   * 1.2): si la factura es a otro nombre (INV-82, a Navis One Lab, en la comisión de Cooby), el porqué lo dice.
+   */
+  aliadosDeComisiones: Map<string, string[]>;
 }
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -34,6 +39,20 @@ const delCampo = (texto: string | null): string[] => {
   return adentro.length ? adentro : [normalizarNumero(texto)];
 };
 
+/**
+ * Los números de factura que nombra una comisión: `facturaAliado` es texto libre, entero («FAC/2026/0222») o con números
+ * adentro («Factura FAC/2026/0202 y 0203»), y el concepto puede traer el número escrito. Sin repetidos ni vacíos. Lo usa
+ * también «Cuenta dos veces» (lib/finanzas/cuenta-dos-veces.ts): un solo lugar dice qué factura nombra una comisión.
+ */
+export function numerosDeLaComision(c: { facturaAliado: string | null; concepto: string | null }): string[] {
+  return [...new Set([...delCampo(c.facturaAliado), ...numerosEnElTexto(c.concepto)])].filter(Boolean);
+}
+
+/** Los números de factura que nombra un ingreso variable: su referencia (entera o con números adentro) y su concepto. */
+export function numerosDelIngreso(v: { referenciaExterna: string | null; concepto: string | null }): string[] {
+  return [...new Set([...delCampo(v.referenciaExterna), ...numerosEnElTexto(v.concepto)])].filter(Boolean);
+}
+
 function anotar(lugares: Map<string, string[]>, numeros: string[], donde: string) {
   for (const n of new Set(numeros)) {
     if (!n) continue;
@@ -49,15 +68,14 @@ export async function numerosYaCargados(db: Pick<PrismaClient, "comisionPartner"
     db.ingresoVariable.findMany({ select: { concepto: true, fecha: true, referenciaExterna: true }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
   ]);
   const deComisiones = new Map<string, string[]>();
+  const aliadosDeComisiones = new Map<string, string[]>();
   for (const c of comisiones) {
-    // `facturaAliado` es texto libre: entero («FAC/2026/0222») o con números adentro («Factura FAC/2026/0202 y 0203»).
-    const numeros = [...delCampo(c.facturaAliado), ...numerosEnElTexto(c.concepto)];
-    anotar(deComisiones, numeros, `la comisión de ${c.partner} de ${mesDe(c.fecha)}`);
+    anotar(deComisiones, numerosDeLaComision(c), `la comisión de ${c.partner} de ${mesDe(c.fecha)}`);
+    anotar(aliadosDeComisiones, numerosDeLaComision(c), c.partner);
   }
   const deIngresosVariables = new Map<string, string[]>();
   for (const v of ingresos) {
-    const numeros = [...delCampo(v.referenciaExterna), ...numerosEnElTexto(v.concepto)];
-    anotar(deIngresosVariables, numeros, `el ingreso variable «${v.concepto}» de ${mesDe(v.fecha)}`);
+    anotar(deIngresosVariables, numerosDelIngreso(v), `el ingreso variable «${v.concepto}» de ${mesDe(v.fecha)}`);
   }
-  return { deComisiones: juntar(deComisiones), deIngresosVariables: juntar(deIngresosVariables) };
+  return { deComisiones: juntar(deComisiones), deIngresosVariables: juntar(deIngresosVariables), aliadosDeComisiones };
 }

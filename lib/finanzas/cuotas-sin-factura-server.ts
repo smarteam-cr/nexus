@@ -5,12 +5,16 @@
  * Las cuotas son las que cuentan hoy en lo facturado del año (`leerCuotasQueCuentan`, la misma lectura que el antes y
  * después), y de enero a marzo también las del año que se cierra (`desdeQueAnioLaLista`, como «Facturas por confirmar»).
  *
- * Las dos escrituras:
+ * Más las PROGRAMADAS cuya factura ya existe (plan «Finanzas para 2027», tanda 1.2): programadas o por cobrar, sin número
+ * ni emisión, de los meses que se miran hasta el que viene. Entran solo si `armarCuotasSinFactura` les encuentra factura.
+ *
+ * Las escrituras:
  *  · `amarrarCuota`: escribe el número por el chokepoint de siempre (`cambiarEstadoCobroTx`, con la cuota bloqueada),
  *    con su bitácora y el 409 si el número está en otra cuenta o si la cuota cambió de número desde que se abrió la lista. Una cuota cobrada sin fecha de emisión recibe la de la factura, como al ordenar «Lo
  *    que no cuadra» (lib/cobranza/libro/ordenar-server.ts). Solo facturas de la copia y de la misma cuenta.
  *  · `marcarSinFactura` / `quitarMarcaSinFactura`: una fila en `CuotaSinFactura` (append-only) y una línea en la
  *    bitácora de la cuota, en la misma transacción.
+ *  · `descartarPropuesta`: «No es esta factura» de una programada, una fila en `RevisionDeFinanzas` (tipo CUOTA_Y_FACTURA).
  * ⛔ No escribe en Odoo ni en Mercury. ⛔ No cambia el estado, el monto ni las fechas de cobro de ninguna cuota.
  */
 import "server-only";
@@ -21,9 +25,35 @@ import { normalizarNumeroFactura } from "@/lib/cobranza/numero-factura";
 import { desdeQueAnioLaLista, normalizarNumero } from "./clase-de-factura";
 import { leerDocumentosDeVenta } from "./clase-de-factura-server";
 import { leerCuotasQueCuentan, numerosEnLasCopias, type CuotaQueCuenta } from "./antes-y-despues-server";
-import { armarCuotasSinFactura, type FacturaDeLaCopia, type ListaDeCuotasSinFactura, type MarcaSinFactura } from "./cuotas-sin-factura";
+import {
+  armarCuotasSinFactura,
+  claveDeCuotaYFactura,
+  type CuotaQueRevisar,
+  type FacturaDeLaCopia,
+  type ListaDeCuotasSinFactura,
+  type MarcaSinFactura,
+} from "./cuotas-sin-factura";
 
 const SIN_SQL = "Falta aplicar el SQL de las listas del cambio (2026-12-13-listas-del-cambio.sql).";
+const SIN_SQL_DOBLES = "Falta aplicar el SQL de «Cuenta dos veces» (2026-12-14-cuenta-dos-veces-y-pagos-a-hubspot.sql).";
+
+/** Las facturas que una persona dijo que no son de esa cuota. Sin la tabla, ninguna. */
+async function leerDescartadas(): Promise<Set<string>> {
+  if (!modeloDisponible(prisma.revisionDeFinanzas)) return new Set();
+  try {
+    const filas = await prisma.revisionDeFinanzas.findMany({ where: { tipo: "CUOTA_Y_FACTURA", decision: "SON_DISTINTAS" }, select: { clave: true } });
+    return new Set(filas.map((f) => f.clave));
+  } catch (e) {
+    if (!esquemaDesactualizado(e)) throw e;
+    return new Set();
+  }
+}
+
+/** El mes siguiente a `hoyISO`, `YYYY-MM`. */
+const mesQueViene = (hoyISO: string) => {
+  const [a, m] = [Number(hoyISO.slice(0, 4)), Number(hoyISO.slice(5, 7))];
+  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`;
+};
 
 /** Las marcas de cada cuota, en orden. Sin la tabla (el SQL sin aplicar), ninguna. */
 async function leerMarcas(cobroIds: string[]): Promise<Map<string, MarcaSinFactura[]>> {
@@ -51,13 +81,31 @@ export async function cargarCuotasSinFactura(hoyISO: string): Promise<ListaDeCuo
   const anio = Number(hoyISO.slice(0, 4));
   const desde = desdeQueAnioLaLista(hoyISO);
   const anios = Array.from({ length: anio - desde + 1 }, (_, i) => desde + i);
-  const [porAnio, enLasCopias, documentos, anotadas] = await Promise.all([
+  const [porAnio, enLasCopias, documentos, anotadas, programadas, descartadas] = await Promise.all([
     Promise.all(anios.map((a) => leerCuotasQueCuentan(a, hoyISO, false))),
     numerosEnLasCopias(),
     // Las facturas que se pueden proponer: desde el año antes del primero que se mira (una cuota de enero puede ser de
     // una factura de diciembre).
     leerDocumentosDeVenta(new Date(`${desde - 1}-01-01T00:00:00Z`), new Date(`${anio + 1}-01-01T00:00:00Z`)),
     prisma.cobro.findMany({ where: { numeroFactura: { not: null } }, select: { numeroFactura: true } }),
+    // Las programadas o por cobrar sin número ni emisión, hasta el mes que viene: las que todavía no cuentan.
+    prisma.cobro.findMany({
+      where: {
+        estado: { in: ["PROGRAMADO", "POR_COBRAR"] },
+        fechaEmision: null,
+        OR: [{ numeroFactura: null }, { numeroFactura: "" }],
+        periodo: { gte: `${desde}-01`, lte: mesQueViene(hoyISO) },
+      },
+      select: {
+        id: true,
+        cuentaId: true,
+        periodo: true,
+        monto: true,
+        moneda: true,
+        cuenta: { select: { client: { select: { name: true } } } },
+      },
+    }),
+    leerDescartadas(),
   ]);
   const vistas = new Set<string>();
   const sinFactura: CuotaQueCuenta[] = [];
@@ -67,6 +115,22 @@ export async function cargarCuotasSinFactura(hoyISO: string): Promise<ListaDeCuo
     if (c.numeroFactura && enLasCopias.has(normalizarNumero(c.numeroFactura))) continue;
     sinFactura.push(c);
   }
+  const deLasProgramadas: CuotaQueRevisar[] = programadas
+    .filter((c) => !vistas.has(c.id))
+    .map((c) => ({
+      cobroId: c.id,
+      cuentaId: c.cuentaId,
+      cuenta: c.cuenta.client.name,
+      periodo: c.periodo,
+      cobrada: false,
+      montoEnSuMoneda: Number(c.monto),
+      moneda: c.moneda,
+      // Sin fechas: la factura probable se busca alrededor del 15 de su mes (`fechaDeReferencia`).
+      fechaEmisionISO: null,
+      fechaCobroISO: null,
+      numeroFactura: null,
+      programada: true,
+    }));
   const facturas: FacturaDeLaCopia[] = documentos.map((d) => ({
     fuente: d.fuente,
     id: d.id,
@@ -80,10 +144,11 @@ export async function cargarCuotasSinFactura(hoyISO: string): Promise<ListaDeCuo
     total: d.total,
   }));
   return armarCuotasSinFactura({
-    cuotas: sinFactura,
+    cuotas: [...sinFactura, ...deLasProgramadas],
     facturas,
     anotados: new Set(anotadas.map((c) => normalizarNumero(c.numeroFactura))),
     marcas: await leerMarcas(sinFactura.map((c) => c.cobroId)),
+    descartadas,
   });
 }
 
@@ -133,6 +198,24 @@ export async function amarrarCuota(cobroId: string, numero: string, numeroVisto:
     }
     return { numero: factura.numero };
   });
+}
+
+/**
+ * «No es esta factura» (una programada): la factura que propuso Nexus no es la de esa cuota y no se le vuelve a proponer.
+ * Una fila en `RevisionDeFinanzas`; la cuota no cambia.
+ */
+export async function descartarPropuesta(cobroId: string, numero: string, actor: string): Promise<void> {
+  if (!modeloDisponible(prisma.revisionDeFinanzas)) throw new CobranzaError(SIN_SQL_DOBLES, 503);
+  const cobro = await prisma.cobro.findUnique({ where: { id: cobroId }, select: { id: true } });
+  if (!cobro) throw new CobranzaError("La cuota no existe.", 404);
+  try {
+    await prisma.revisionDeFinanzas.create({
+      data: { tipo: "CUOTA_Y_FACTURA", clave: claveDeCuotaYFactura(cobroId, numero), decision: "SON_DISTINTAS", decididoPor: actor },
+    });
+  } catch (e) {
+    if (esquemaDesactualizado(e)) throw new CobranzaError(SIN_SQL_DOBLES, 503);
+    throw e;
+  }
 }
 
 /** «No tiene factura»: la marca, firmada, con su línea en la bitácora de la cuota. */

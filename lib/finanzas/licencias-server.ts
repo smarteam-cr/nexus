@@ -14,28 +14,6 @@ import { prisma } from "@/lib/db/prisma";
 import { esquemaDesactualizado } from "@/lib/db/esquema";
 import type { LicenciaDeContrato } from "./licencias";
 
-export interface PagosAHubspot {
-  total: number;
-  pagos: number;
-}
-
-export async function pagosGrandesAHubspot(anio: number): Promise<PagosAHubspot> {
-  const movimientos = await prisma.movimientoMercury.findMany({
-    where: {
-      estadoEspejo: "VIGENTE",
-      monto: { lte: -1000 },
-      contraparteNombre: { contains: "hubspot", mode: "insensitive" },
-      estado: { notIn: ["failed", "cancelled", "reversed", "blocked"] },
-      creadoEnMercury: { gte: new Date(`${anio}-01-01T00:00:00.000Z`), lt: new Date(`${anio + 1}-01-01T00:00:00.000Z`) },
-    },
-    select: { monto: true },
-  });
-  return {
-    total: Math.round(movimientos.reduce((n, m) => n - Number(m.monto), 0) * 100) / 100,
-    pagos: movimientos.length,
-  };
-}
-
 /* ── Los contratos con licencias (2026-10-17, lib/finanzas/licencias.ts) ──────────────────────────────────────────── */
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);

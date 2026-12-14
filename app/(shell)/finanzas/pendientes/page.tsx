@@ -26,6 +26,9 @@ import type { ListaDeCuotasSinFactura } from "@/lib/finanzas/cuotas-sin-factura"
 import CuotasSinFactura from "@/components/finanzas/CuotasSinFactura";
 import { cargarPagosRetenidos, type PagosRetenidos as DatosRetenidos } from "@/lib/cobranza/pagos-retenidos-server";
 import PagosRetenidos from "@/components/finanzas/PagosRetenidos";
+import { cargarCuentaDosVeces } from "@/lib/finanzas/cuenta-dos-veces-server";
+import type { DobleParaRevisar } from "@/lib/finanzas/cuenta-dos-veces";
+import CuentaDosVeces from "@/components/finanzas/CuentaDosVeces";
 import { isCostosRole } from "@/lib/auth/cobranza-roles";
 import { SHELL_DEFAULT } from "@/lib/ui/page-shell";
 
@@ -80,7 +83,8 @@ export default async function PendientesPage() {
     console.error(`[finanzas/pendientes] no se pudo cargar «${cual}»:`, e);
     return null;
   };
-  const [datos, supervisor, caja, porConfirmar, sinFactura, retenidos] = await Promise.all([
+  /* «Cuenta dos veces» (plan «Finanzas para 2027», tanda 1.2, 2026-12-14): para la misma gente, con su aviso si falla. */
+  const [datos, supervisor, caja, porConfirmar, sinFactura, retenidos, dobles] = await Promise.all([
     medirPendientes(todayISO, quien),
     nombreDeQuienSupervisa(),
     veLaCaja ? cargarCaja(todayISO).then(resumirCaja).catch((): ResumenDeCaja | null => null) : Promise.resolve(null),
@@ -92,6 +96,7 @@ export default async function PendientesPage() {
       : Promise.resolve(null),
     confirmaClases ? cargarCuotasSinFactura(todayISO).catch(conError<ListaDeCuotasSinFactura>("Cobros sin factura")) : Promise.resolve(null),
     confirmaClases ? cargarPagosRetenidos().catch(conError<DatosRetenidos>("Pagos retenidos")) : Promise.resolve(null),
+    confirmaClases ? cargarCuentaDosVeces(todayISO).catch(conError<DobleParaRevisar[]>("Cuenta dos veces")) : Promise.resolve(null),
   ]);
   const tareas = armarPendientes(datos);
   const hoy = tareas.filter((t) => t.cuando === "hoy");
@@ -117,7 +122,8 @@ export default async function PendientesPage() {
           !porConfirmar?.pendientes.length &&
           !sinFactura?.pendientes.length &&
           !retenidos?.pagos.length &&
-          !(confirmaClases && (!porConfirmar || !sinFactura || !retenidos)) ? (
+          !dobles?.length &&
+          !(confirmaClases && (!porConfirmar || !sinFactura || !retenidos || !dobles)) ? (
             <EmptyState
               title="No tienes nada pendiente en finanzas"
               description="Todo lo que tocaba facturar, registrar y conciliar está al día."
@@ -129,6 +135,12 @@ export default async function PendientesPage() {
             </>
           )}
 
+          {dobles && <CuentaDosVeces pares={dobles} />}
+          {confirmaClases && !dobles && (
+            <Alert variant="danger" title="No se pudo revisar qué cuenta dos veces">
+              Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
+            </Alert>
+          )}
           {porConfirmar && <FacturasPorConfirmar pendientes={porConfirmar.pendientes} confirmadas={porConfirmar.confirmadas} />}
           {confirmaClases && !porConfirmar && (
             <Alert variant="danger" title="No se pudieron cargar las facturas por confirmar">

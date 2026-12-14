@@ -74,6 +74,8 @@ import { DecidirAliados, DetalleDeLinea, DetalleDelMes, SimularLoQueQueda } from
 import { Drawer } from "@/components/ui";
 import { reporteConRecurrenciaProyectada } from "@/lib/finanzas/recurrencia-proyectada";
 import type { SaldosDeBancos } from "@/lib/finanzas/caja/saldos-de-bancos";
+import type { PagosAHubspotDelAnio } from "@/lib/finanzas/pagos-a-hubspot";
+import type { LicenciaPropuesta } from "@/lib/finanzas/licencias";
 
 /** Un mes de la línea seguida, con lo que se lee de él en su propio reporte anual. */
 interface MesDeLaLinea {
@@ -97,8 +99,10 @@ export default function PuntoDeEquilibrio({
   hoyISO,
   etiquetasDeServicio,
   nombres,
-  pagosAHubspot,
+  pagosAHubspot = null,
+  licenciasPropuestas = [],
   saldosDeBancos = null,
+  frenaLaFuente = null,
   esDireccion = false,
 }: {
   initialReporte: ReporteAnualDTO;
@@ -109,10 +113,14 @@ export default function PuntoDeEquilibrio({
   etiquetasDeServicio: Record<string, string>;
   /** Email → nombre de pila, para firmar decisiones. */
   nombres: Record<string, string>;
-  /** Los pagos grandes de Mercury a HubSpot del año: la evidencia de las licencias revendidas (lib/finanzas/licencias-server.ts). */
-  pagosAHubspot?: { total: number; pagos: number };
+  /** Los pagos a HubSpot del año, cada uno con su cliente (lib/finanzas/pagos-a-hubspot.ts). null = no se pudieron leer. */
+  pagosAHubspot?: PagosAHubspotDelAnio | null;
+  /** Los contratos de licencias que propone Nexus (`proponerLicencias`). */
+  licenciasPropuestas?: LicenciaPropuesta[];
   /** Lo que hay hoy en los bancos (Caja y pagos), para «Lo que hay en caja» del año en curso. null = no se pudo leer. */
   saldosDeBancos?: SaldosDeBancos | null;
+  /** Por qué no se puede pasar a las facturas todavía (`porqueFrenaLaFuente`), o null si nada lo frena. */
+  frenaLaFuente?: string | null;
   /**
    * Dirección (Super Admin): actualiza las fuentes, decide aliados y licencias y edita los contratos. Quien entra con
    * «Caja y pagos» solo lee: esos botones no se muestran (sus rutas son de Super Admin).
@@ -384,6 +392,7 @@ export default function PuntoDeEquilibrio({
         decididoPor={r.fuenteDelFacturado.decididoPor ? (nombres[r.fuenteDelFacturado.decididoPor.toLowerCase()] ?? r.fuenteDelFacturado.decididoPor) : null}
         decididoEn={r.fuenteDelFacturado.decididoEn}
         puedeCambiar={esDireccion}
+        frena={frenaLaFuente}
         onCambio={recargarTodos}
       />
 
@@ -515,7 +524,8 @@ export default function PuntoDeEquilibrio({
           />
           <LicenciasRevendidas
             licencias={r.licencias}
-            pagosAHubspot={pagosAHubspot}
+            pagosAHubspot={r.anio === Number(hoyISO.slice(0, 4)) ? pagosAHubspot : null}
+            propuestas={licenciasPropuestas}
             anio={r.anio}
             nombres={nombres}
             puedeEditar={esDireccion}

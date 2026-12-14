@@ -22,6 +22,9 @@ import {
   claveDelCliente,
   clasificarFactura,
   desdeQueAnioLaLista,
+  propuestasQueFrenan,
+  frenaLaFuente,
+  PRIMER_ANIO_DE_LAS_FACTURAS,
   type ClaseConfirmable,
   type ClaseQueConfirmoUnaPersona,
   type Clasificacion,
@@ -76,6 +79,7 @@ export async function cargarContextoDeLasClases(): Promise<ContextoDeLasClases> 
   return {
     sociedades,
     facturasDeComisiones: numeros.deComisiones,
+    aliadosDeLasComisiones: numeros.aliadosDeComisiones,
     facturasDeIngresosVariables: numeros.deIngresosVariables,
     clientesConComisiones,
     clientesConIngresosVariables,
@@ -246,7 +250,11 @@ const DIAS_DE_LAS_CONFIRMADAS = 30;
  */
 export async function cargarFacturasPorConfirmar(hoyISO: string, ahora: Date): Promise<FacturasPorConfirmar> {
   const desde = desdeQueAnioLaLista(hoyISO);
-  const docs = await leerDocumentosDeVenta(new Date(`${desde}-01-01T00:00:00Z`), new Date(`${Number(hoyISO.slice(0, 4)) + 1}-01-01T00:00:00Z`));
+  // Desde el primer año de las facturas: de los años de antes del que mira la lista, solo entran las que frenan el
+  // interruptor (y las confirmadas que cuentan dos veces), así el aviso del interruptor nunca nombra una que no se ve.
+  const desdeLeer = Math.min(desde, PRIMER_ANIO_DE_LAS_FACTURAS);
+  const docs = await leerDocumentosDeVenta(new Date(`${desdeLeer}-01-01T00:00:00Z`), new Date(`${Number(hoyISO.slice(0, 4)) + 1}-01-01T00:00:00Z`));
+  const delAnioDeLaLista = (d: DocumentoClasificado) => Number(d.fechaISO.slice(0, 4)) >= desde;
   const desdeConfirmadas = +ahora - DIAS_DE_LAS_CONFIRMADAS * 86_400_000;
   const fila = (d: DocumentoClasificado): FacturaPorConfirmar => ({
     fuente: d.fuente,
@@ -270,12 +278,24 @@ export async function cargarFacturasPorConfirmar(hoyISO: string, ahora: Date): P
     (d.deNexus.motivoPorConfirmar === "EN_UNA_COMISION" || d.deNexus.motivoPorConfirmar === "EN_INGRESO_VARIABLE") &&
     (d.clasificacion.clase === "SERVICIO" || d.clasificacion.clase === "LICENCIA");
   return {
-    pendientes: docs.filter((d) => d.clasificacion.clase === "POR_CONFIRMAR").map(fila).sort(orden),
+    pendientes: docs
+      .filter((d) => d.clasificacion.clase === "POR_CONFIRMAR" && (delAnioDeLaLista(d) || frenaLaFuente(d.deNexus.propuesta)))
+      .map(fila)
+      .sort(orden),
     confirmadas: docs
-      .filter((d) => d.clasificacion.confirmada && (+new Date(d.clasificacion.confirmada.en) >= desdeConfirmadas || cuentaDosVeces(d)))
+      .filter(
+        (d) =>
+          d.clasificacion.confirmada &&
+          ((delAnioDeLaLista(d) && +new Date(d.clasificacion.confirmada.en) >= desdeConfirmadas) || cuentaDosVeces(d)),
+      )
       .map(fila)
       .sort(orden),
   };
+}
+
+/** Cuántas facturas por confirmar frenan el interruptor de la fuente (`propuestasQueFrenan`). */
+export async function cuantasFrenanLaFuente(hoyISO: string, ahora: Date) {
+  return propuestasQueFrenan((await cargarFacturasPorConfirmar(hoyISO, ahora)).pendientes);
 }
 
 /** El clic: guarda la clase de una factura, con quién. Una fila nueva; nunca cambia ni borra las anteriores. */

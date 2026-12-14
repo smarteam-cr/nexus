@@ -278,3 +278,157 @@ describe("toda factura cuenta una vez (2026-12-13)", () => {
     expect([claveDelCliente("ODOO", null), claveDelCliente("MERCURY", "")]).toEqual([null, null]);
   });
 });
+
+// ── Plan «Finanzas para 2027», tanda 1 (2026-12-14) ─────────────────────────────────────────────────────────────────
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { otroNombre, porqueFrenaLaFuente, propuestasQueFrenan } from "./clase-de-factura";
+import {
+  armarCuentaDosVeces,
+  claseQueConfirma,
+  conservadosDe,
+  idsDeLaClave,
+  opcionDelPar,
+  type ComisionParaRevisar,
+  type DocumentoParaRevisar,
+} from "./cuenta-dos-veces";
+
+describe("el interruptor de la fuente frena con propuestas sin confirmar (decisión 1)", () => {
+  it("cuenta solo las de «Comisión» y «No es venta»: las de «Servicio» ya cuentan como lo que son", () => {
+    const f = propuestasQueFrenan([{ propuesta: "COMISION" }, { propuesta: "COMISION" }, { propuesta: "NO_ES_VENTA" }, { propuesta: "SERVICIO" }, { propuesta: null }]);
+    expect(f).toEqual({ comision: 2, noEsVenta: 1, total: 3 });
+    expect(porqueFrenaLaFuente(f)).toBe(
+      "Faltan 3 facturas por confirmar en Finanzas › Pendientes (2 con propuesta «Comisión» y 1 con propuesta «No es venta»). Mientras nadie las confirme, con las facturas contarían como venta.",
+    );
+  });
+  it("sin ninguna, no frena", () => {
+    expect(porqueFrenaLaFuente(propuestasQueFrenan([{ propuesta: "SERVICIO" }]))).toBeNull();
+    expect(porqueFrenaLaFuente({ comision: 1, noEsVenta: 0, total: 1 })).toMatch(/^Falta 1 factura por confirmar en Finanzas › Pendientes \(1 con propuesta «Comisión»\)/);
+  });
+  it("el interruptor lo frena la ruta y el cuadro, y volver a las cuotas no", () => {
+    const ruta = readFileSync(join(process.cwd(), "app/api/finanzas/decisiones/route.ts"), "utf8");
+    expect(ruta).toMatch(
+      /data\.valor === "FACTURAS"\) \{\s*const porque = porqueFrenaLaFuente\(await cuantasFrenanLaFuente\([^;]*\);\s*if \(porque\) throw new CobranzaError\(porque, 409\);\s*\}\s*await guardarDecisionFuente/,
+    );
+    const cuadro = readFileSync(join(process.cwd(), "components/finanzas/equilibrio/FuenteDelFacturado.tsx"), "utf8");
+    expect(cuadro).toContain('disabled={guardando || (otra === "FACTURAS" && !!frena)}');
+  });
+});
+
+describe("la factura a otro nombre que la comisión (INV-82)", () => {
+  it("avisa si ninguna palabra coincide", () => {
+    expect(otroNombre("Navis One Lab LLC I EIN: 33-4173770", ["Cooby"])).toBe(
+      " Ojo: la factura es a Navis One Lab LLC I EIN: 33-4173770 y la comisión es de Cooby; confirma que es la misma plata.",
+    );
+  });
+  it("calla si el aliado está en el nombre, o si no hay con qué comparar", () => {
+    expect(otroNombre("Insider Digital LLC", ["Insider Digital"])).toBe("");
+    expect(otroNombre("FRUITPOINT S.A.", ["Fruitpoint"])).toBe("");
+    expect(otroNombre("Navis One Lab", undefined)).toBe("");
+  });
+  it("el porqué de la factura lo dice", () => {
+    const ctx = { ...CTX, facturasDeComisiones: new Map([["INV-82", "la comisión de Cooby de octubre de 2026"]]), aliadosDeLasComisiones: new Map([["INV-82", ["Cooby"]]]) };
+    const c = clasificarFactura(f({ fuente: "MERCURY", numero: "INV-82", monto: 570, nombreDelCliente: "Navis One Lab LLC" }), ctx);
+    expect(c.propuesta).toBe("COMISION");
+    expect(c.porque).toContain("Ojo: la factura es a Navis One Lab LLC y la comisión es de Cooby");
+  });
+});
+
+describe("«Cuenta dos veces»", () => {
+  const comision = (id: string, extra: Partial<ComisionParaRevisar>): ComisionParaRevisar => ({
+    id,
+    partner: "Fruitpoint",
+    partnerId: "p-fruit",
+    monto: 1110,
+    moneda: "USD",
+    fechaISO: "2026-03-02",
+    estado: "COBRADO",
+    numeros: [],
+    ...extra,
+  });
+  const doc = (numero: string, fechaISO: string, neto: number, cliente = "FRUITPOINT S.A."): DocumentoParaRevisar => ({ fuente: "ODOO", id: `id-${numero}`, numero, cliente, fechaISO, moneda: "USD", neto });
+  const insider = comision("c-insider", { partner: "Insider Digital", partnerId: "p-ins", monto: 5226, fechaISO: "2026-06-05", numeros: ["INV-26"] });
+  const mdf = { id: "v-mdf", concepto: "MDF Insider", monto: 5226, moneda: "USD", fechaISO: "2026-06-05", numeros: ["INV-26"] };
+  const cobrada = comision("c-0220", { numeros: ["FAC/2026/0220"] });
+  const porCobrar = comision("c-0222", { fechaISO: "2026-03-04", estado: "POR_COBRAR", numeros: ["FAC/2026/0222"] });
+  const docs = [
+    { ...doc("INV-26", "2026-06-01", 5226, "Insider Digital"), fuente: "MERCURY" as const },
+    doc("FAC/2026/0220", "2026-03-02", 1110),
+    doc("FAC/2026/0222", "2026-03-04", 1110),
+    doc("FAC/2026/0239", "2026-03-04", -1110),
+  ];
+  const armar = (sonDistintas: string[] = []) =>
+    armarCuentaDosVeces({ comisiones: [insider, cobrada, porCobrar], ingresos: [mdf], documentos: docs, sonDistintas: new Set(sonDistintas) });
+
+  it("Fruitpoint: dos comisiones de US$1.110 en marzo; propone anular la por cobrar y nombra la nota de crédito", () => {
+    const par = armar().find((p) => p.tipo === "DOS_COMISIONES")!;
+    expect(par.propuesta).toEqual({ decision: "SE_ANULA", borrar: "c-0222", texto: "Anular la de FAC/2026/0222 (por cobrar)" });
+    expect(par.porque).toContain("La nota de crédito FAC/2026/0239 (4 mar 2026, −US$1.110)");
+    expect(par.opciones.map((o) => o.texto)).toEqual(["Anular la de FAC/2026/0222 (por cobrar)", "Anular la de FAC/2026/0220 (cobrada)", "Son distintas"]);
+  });
+  it("Insider: la comisión y el MDF nombran INV-26; propone quedarse con el ingreso, y el clic confirma la factura", () => {
+    const par = armar().find((p) => p.tipo === "COMISION_E_INGRESO")!;
+    expect(par.propuesta).toMatchObject({ decision: "QUEDA_EL_INGRESO", borrar: "c-insider" });
+    expect(par.facturas).toEqual([{ fuente: "MERCURY", id: "id-INV-26", numero: "INV-26" }]);
+    expect(claseQueConfirma("QUEDA_EL_INGRESO")).toBe("NO_ES_VENTA");
+    expect(claseQueConfirma("QUEDA_LA_COMISION")).toBe("COMISION");
+    expect(claseQueConfirma("SE_ANULA")).toBeNull();
+  });
+  it("«Son distintas» saca el par de la lista", () => {
+    const claves = armar().map((p) => p.clave);
+    expect(armar(claves)).toEqual([]);
+  });
+  it("dos comisiones en el mismo estado: no propone cuál", () => {
+    const par = armarCuentaDosVeces({ comisiones: [cobrada, { ...porCobrar, estado: "COBRADO" }], ingresos: [], documentos: [], sonDistintas: new Set() })[0]!;
+    expect(par.propuesta).toBeNull();
+    expect(par.porque).toContain("Nexus no sabe cuál sobra");
+  });
+  it("una cobrada y otra por cobrar sin factura en común ni nota de crédito: pueden ser dos de verdad, no propone", () => {
+    const par = armarCuentaDosVeces({ comisiones: [cobrada, porCobrar], ingresos: [], documentos: docs.filter((d) => d.neto > 0), sonDistintas: new Set() })[0]!;
+    expect(par.propuesta).toBeNull();
+    expect(par.porque).toContain("pueden ser dos comisiones de verdad");
+    // Con la misma factura en las dos, sí.
+    const conLaMisma = armarCuentaDosVeces({ comisiones: [cobrada, { ...porCobrar, numeros: ["FAC/2026/0220"] }], ingresos: [], documentos: [], sonDistintas: new Set() })[0]!;
+    expect(conLaMisma.propuesta?.borrar).toBe("c-0222");
+  });
+  it("iguales en todo: un solo botón de anular", () => {
+    const igual = { ...cobrada, id: "c-otra" };
+    const sinNumeros = [{ ...cobrada, numeros: [] }, { ...igual, numeros: [] }];
+    const par = armarCuentaDosVeces({ comisiones: sinNumeros, ingresos: [], documentos: [], sonDistintas: new Set() })[0]!;
+    expect(par.opciones.map((o) => o.texto)).toEqual(["Anular una de las dos (son iguales)", "Son distintas"]);
+  });
+  it("comisión e ingreso con otro monto, u otras facturas: no propone cuál queda y lo dice", () => {
+    const grande = { ...insider, monto: 8000, numeros: ["INV-26", "INV-27", "INV-30"] };
+    const chico = { ...mdf, monto: 2600 };
+    const par = armarCuentaDosVeces({ comisiones: [grande], ingresos: [chico], documentos: docs, sonDistintas: new Set() })[0]!;
+    expect(par.propuesta).toBeNull();
+    expect(par.porque).toContain("Ojo: no son el mismo monto (US$8.000 y US$2.600); la comisión nombra además INV-27 y INV-30");
+    expect(par.opciones.map((o) => o.decision)).toEqual(["QUEDA_EL_INGRESO", "QUEDA_LA_COMISION", "SON_DISTINTAS"]);
+  });
+  it("lo que otra decisión eligió conservar no se ofrece borrar", () => {
+    const [par] = armarCuentaDosVeces({ comisiones: [insider], ingresos: [mdf], documentos: docs, sonDistintas: new Set(), conservados: new Set(["c-insider"]) });
+    expect(par!.propuesta).toBeNull();
+    expect(par!.opciones.map((o) => o.decision)).toEqual(["QUEDA_LA_COMISION", "SON_DISTINTAS"]);
+    expect(par!.porque).toContain("Ojo: la comisión de Insider Digital ya se eligió como la que queda en otra revisión");
+  });
+  it("lo conservado sale de las decisiones: el par menos lo borrado, y «Son distintas» no conserva", () => {
+    expect(idsDeLaClave("comision:c1|ingreso:v1")).toEqual(["c1", "v1"]);
+    expect(idsDeLaClave("comisiones:c1|c2")).toEqual(["c1", "c2"]);
+    const c = conservadosDe([
+      { clave: "comision:c1|ingreso:v1", decision: "QUEDA_LA_COMISION", borradoId: "v1" },
+      { clave: "comisiones:c2|c3", decision: "SE_ANULA", borradoId: "c3" },
+      { clave: "comision:c4|ingreso:v4", decision: "SON_DISTINTAS", borradoId: null },
+    ]);
+    expect([...c].sort()).toEqual(["c1", "c2"]);
+  });
+  it("otro monto, otro mes u otro aliado no es un par", () => {
+    const otras = [comision("x1", { monto: 900 }), comision("x2", { fechaISO: "2026-04-02" }), comision("x3", { partnerId: "p-otro", partner: "Otro" })];
+    expect(armarCuentaDosVeces({ comisiones: [cobrada, ...otras], ingresos: [], documentos: [], sonDistintas: new Set() })).toEqual([]);
+  });
+  it("una opción que ya no es del par no se aplica (el par cambió)", () => {
+    const par = armar().find((p) => p.tipo === "DOS_COMISIONES")!;
+    expect(opcionDelPar(par, "SE_ANULA", "c-0222")).not.toBeNull();
+    expect(opcionDelPar(par, "SE_ANULA", "c-insider")).toBeNull();
+    expect(opcionDelPar(par, "QUEDA_EL_INGRESO", "c-0222")).toBeNull();
+  });
+});

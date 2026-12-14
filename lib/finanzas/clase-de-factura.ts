@@ -87,6 +87,11 @@ export interface ContextoDeLasClases {
    * `normalizarNumero` → la comisión, para el porqué («la comisión de B B Consultores de enero de 2026»).
    */
   facturasDeComisiones: ReadonlyMap<string, string>;
+  /**
+   * Número → los aliados de las comisiones que lo nombran (`numerosYaCargados`). Opcional: sin él, el porqué no compara
+   * el nombre de la factura con el del aliado.
+   */
+  aliadosDeLasComisiones?: ReadonlyMap<string, readonly string[]>;
   /** Los números de los ingresos variables (su referencia y los escritos en el concepto) → el ingreso, para el porqué. */
   facturasDeIngresosVariables: ReadonlyMap<string, string>;
   /** Los clientes (`claveDelCliente`) con alguna factura de una comisión o de un ingreso variable: la propuesta de lo dudoso. */
@@ -131,6 +136,21 @@ const NUMERO_EN_TEXTO = /(?<![\p{L}\p{N}])(?:[a-z]{2,6}\s*\/\s*\d{4}\s*\/\s*\d{3
  */
 export function numerosEnElTexto(texto: string | null | undefined): string[] {
   return [...(texto ?? "").matchAll(NUMERO_EN_TEXTO)].map((m) => normalizarNumero(m[0]));
+}
+
+/** Las palabras de un nombre que sirven para compararlo: de 4 letras o más y que no son solo números. */
+const palabrasDelNombre = (nombre: string) => normalizarTexto(nombre).split(" ").filter((p) => p.length >= 4 && !/^\d+$/.test(p));
+
+/**
+ * Si la factura es a un nombre que no comparte ninguna palabra con el de ningún aliado de las comisiones que la nombran,
+ * el aviso para el porqué (INV-82: la factura es a «Navis One Lab LLC» y está en la comisión de Cooby). Vacío si alguno
+ * coincide o si no hay a quién comparar.
+ */
+export function otroNombre(nombreDelCliente: string, aliados: readonly string[] | undefined): string {
+  if (!aliados?.length || !nombreDelCliente.trim()) return "";
+  const deLaFactura = new Set(palabrasDelNombre(nombreDelCliente));
+  if (aliados.some((a) => palabrasDelNombre(a).some((p) => deLaFactura.has(p)))) return "";
+  return ` Ojo: la factura es a ${nombreDelCliente} y la comisión es de ${[...new Set(aliados)].join(" y ")}; confirma que es la misma plata.`;
 }
 
 /** El aliado que nombra el cliente de la factura, palabra por palabra («HubSpot, Inc.» nombra a «HubSpot»). */
@@ -194,7 +214,7 @@ export function clasificarFactura(
           ? `Está en ${enIngreso} y en ${enComision}: si es la misma plata, está cargada dos veces y sobra una; la factura no es venta.`
           : enIngreso !== undefined
             ? `Está en ${enIngreso}: si es la misma plata, no es venta.`
-            : `Está en ${enComision}: si es la misma plata, es una comisión.`,
+            : `Está en ${enComision}: si es la misma plata, es una comisión.${otroNombre(f.nombreDelCliente, ctx.aliadosDeLasComisiones?.get(numero))}`,
       motivoPorConfirmar: enIngreso !== undefined ? "EN_INGRESO_VARIABLE" : "EN_UNA_COMISION",
       propuesta: enIngreso !== undefined ? "NO_ES_VENTA" : "COMISION",
     };
@@ -248,6 +268,40 @@ export function clasificarFactura(
 export function desdeQueAnioLaLista(hoyISO: string): number {
   const anio = Number(hoyISO.slice(0, 4));
   return Number(hoyISO.slice(5, 7)) <= 3 ? anio - 1 : anio;
+}
+
+/**
+ * Las propuestas que frenan el interruptor de la fuente de lo facturado (decisión 1 del plan «Finanzas para 2027»,
+ * 2026-12-14): una factura por confirmar con propuesta «Comisión» o «No es venta». Con las facturas como fuente, la que
+ * nadie confirma cuenta como venta mientras tanto: es la plata que se contaría dos veces (o que no es venta). Las de
+ * propuesta «Servicio» no frenan: ya cuentan como lo que Nexus cree que son.
+ */
+export const frenaLaFuente = (propuesta: ClaseConfirmable | null) => propuesta === "COMISION" || propuesta === "NO_ES_VENTA";
+
+/**
+ * El primer año que el interruptor cuenta con las facturas. «Facturas por confirmar» mira el año en curso (y el anterior
+ * hasta marzo), pero las que FRENAN el interruptor se listan desde este año: en mayo de 2027 una de 2026 con propuesta
+ * «Comisión» sin confirmar seguiría contando como venta de 2026.
+ */
+export const PRIMER_ANIO_DE_LAS_FACTURAS = 2026;
+
+export function propuestasQueFrenan(pendientes: ReadonlyArray<{ propuesta: ClaseConfirmable | null }>): { comision: number; noEsVenta: number; total: number } {
+  const comision = pendientes.filter((p) => p.propuesta === "COMISION").length;
+  const noEsVenta = pendientes.filter((p) => p.propuesta === "NO_ES_VENTA").length;
+  return { comision, noEsVenta, total: comision + noEsVenta };
+}
+
+/** El porqué en palabras de la pantalla, o null si nada frena: lo dicen la ruta (409) y el cuadro del interruptor. */
+export function porqueFrenaLaFuente(f: { comision: number; noEsVenta: number; total: number }): string | null {
+  if (f.total === 0) return null;
+  const partes = [
+    f.comision ? `${f.comision} con propuesta «Comisión»` : null,
+    f.noEsVenta ? `${f.noEsVenta} con propuesta «No es venta»` : null,
+  ].filter(Boolean);
+  return (
+    `${f.total === 1 ? "Falta 1 factura" : `Faltan ${f.total} facturas`} por confirmar en Finanzas › Pendientes (${partes.join(" y ")}). ` +
+    `Mientras nadie las confirme, con las facturas contarían como venta.`
+  );
 }
 
 /** Una fila de «Facturas por confirmar» (Finanzas › Pendientes). */

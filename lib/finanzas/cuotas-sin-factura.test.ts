@@ -135,3 +135,57 @@ describe("armarCuotasSinFactura · la marca «no tiene factura»", () => {
     expect(r.pendientes[0]).toMatchObject({ cobroId: "b", propuesta: { numero: "FAC/1" } });
   });
 });
+
+// ── Las programadas cuya factura ya existe (plan «Finanzas para 2027», tanda 1.2, 2026-12-14) ─────────────────────────
+import { claveDeCuotaYFactura } from "./cuotas-sin-factura";
+
+describe("las programadas con su factura ya emitida", () => {
+  // Ferretería Noelito: la cuota de diciembre de US$289, programada y sin número, y INV-98 del 1 de diciembre.
+  const noelito = (cobroId: string, extra: Partial<CuotaQueRevisar> = {}) =>
+    cuota(cobroId, {
+      cuentaId: "noelito",
+      cuenta: "Ferreteria Noelito",
+      periodo: "2026-12",
+      cobrada: false,
+      montoEnSuMoneda: 289,
+      fechaEmisionISO: null,
+      fechaCobroISO: null,
+      programada: true,
+      ...extra,
+    });
+  const inv98 = factura("INV-98", "2026-12-01", 289, { fuente: "MERCURY", cuentaId: "noelito", cliente: "Ferreteria Noelito" });
+
+  it("entra con la factura propuesta y el rótulo de programada", () => {
+    const { pendientes } = armar([noelito("dic")], [inv98]);
+    expect(pendientes).toHaveLength(1);
+    expect(pendientes[0]).toMatchObject({ programada: true, propuesta: { numero: "INV-98" }, marca: null });
+  });
+  it("sin factura propuesta no entra: todavía no se factura", () => {
+    expect(armar([noelito("dic")], []).pendientes).toEqual([]);
+    expect(armar([noelito("dic", { montoEnSuMoneda: 300 })], [inv98]).pendientes).toEqual([]);
+  });
+  it("una cobrada o emitida se queda con la factura antes que una programada", () => {
+    const emitida = cuota("nov", { cuentaId: "noelito", cuenta: "Ferreteria Noelito", periodo: "2026-12", cobrada: false, montoEnSuMoneda: 289, fechaEmisionISO: "2026-12-20", fechaCobroISO: null });
+    const { pendientes } = armar([noelito("dic"), emitida], [inv98]);
+    expect(pendientes.map((c) => [c.cobroId, c.propuesta?.numero ?? null])).toEqual([["nov", "INV-98"]]);
+  });
+  it("«No es esta factura» no se le vuelve a proponer", () => {
+    const lista = armarCuotasSinFactura({
+      cuotas: [noelito("dic")],
+      facturas: [inv98],
+      anotados: new Set(),
+      marcas: new Map(),
+      descartadas: new Set([claveDeCuotaYFactura("dic", "inv-98")]),
+    });
+    expect(lista.pendientes).toEqual([]);
+  });
+  it("una factura que ya anota otra cuota no se le propone", () => {
+    expect(armar([noelito("dic")], [inv98], { anotados: ["INV-98"] }).pendientes).toEqual([]);
+  });
+  it("a una programada no se le propone una factura de meses antes (a una cobrada sí)", () => {
+    const deJulio = factura("INV-60", "2026-07-01", 289, { fuente: "MERCURY", cuentaId: "noelito", cliente: "Ferreteria Noelito" });
+    expect(armar([noelito("dic")], [deJulio]).pendientes).toEqual([]);
+    const cobrada = cuota("dic-c", { cuentaId: "noelito", cuenta: "Ferreteria Noelito", periodo: "2026-12", montoEnSuMoneda: 289, fechaEmisionISO: null, fechaCobroISO: "2026-12-20" });
+    expect(armar([cobrada], [deJulio]).pendientes[0]!.propuesta?.numero).toBe("INV-60");
+  });
+});

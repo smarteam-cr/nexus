@@ -10,6 +10,7 @@
  * Con las facturas, dice lo que no entra: lo pagado sin el día del pago y lo que no tiene tipo de cambio.
  */
 import { useState } from "react";
+import Link from "next/link";
 import { Button, Modal, Textarea } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, fetchJson } from "@/lib/api/fetch-json";
@@ -32,6 +33,7 @@ export default function FuenteDelFacturado({
   decididoPor,
   decididoEn,
   puedeCambiar,
+  frena = null,
   onCambio,
 }: {
   /** La decisión de dirección. */
@@ -49,6 +51,12 @@ export default function FuenteDelFacturado({
   /** ISO, o null. */
   decididoEn: string | null;
   puedeCambiar: boolean;
+  /**
+   * Por qué no se puede pasar a las facturas todavía (decisión 1 del plan «Finanzas para 2027»: quedan facturas con
+   * propuesta «Comisión» o «No es venta» sin confirmar), o null. Volver a las cuotas no se frena nunca. La ruta lo vuelve
+   * a mirar al guardar.
+   */
+  frena?: string | null;
   /** Después del clic: vuelve a traer los números con la fuente nueva. */
   onCambio: () => Promise<void>;
 }) {
@@ -122,7 +130,7 @@ export default function FuenteDelFacturado({
               <Button variant="secondary" onClick={() => setAbierto(false)}>
                 Cancelar
               </Button>
-              <Button variant="primary" onClick={() => void cambiar()} disabled={guardando}>
+              <Button variant="primary" onClick={() => void cambiar()} disabled={guardando || (otra === "FACTURAS" && !!frena)}>
                 {guardando ? "Guardando…" : otra === "FACTURAS" ? "Usar las facturas" : "Volver a las cuotas"}
               </Button>
             </>
@@ -131,9 +139,17 @@ export default function FuenteDelFacturado({
           <div className="flex flex-col gap-2.5">
             <p className="text-[13px] leading-[19px] text-fg-secondary">
               {otra === "FACTURAS"
-                ? "Los números serán los de la columna «con facturas» del antes y después, más abajo. Antes, confirma en Pendientes las «Facturas por confirmar»: mientras nadie las confirma cuentan como servicio, y las que ya están en una comisión o un ingreso variable contarían dos veces. Se vuelve atrás con el mismo botón, sin esperar a nadie."
+                ? "Los números serán los de la columna «con facturas» del antes y después, más abajo. Las facturas por confirmar con propuesta «Servicio» cuentan como servicio hasta que alguien las confirme. Se vuelve atrás con el mismo botón, sin esperar a nadie."
                 : "Los números vuelven a ser los de las cuotas, como antes. Se puede volver a las facturas con el mismo botón."}
             </p>
+            {otra === "FACTURAS" && frena && (
+              <p className="rounded-md border border-line bg-surface-muted px-3 py-2 text-[13px] leading-[19px] text-fg">
+                {frena}{" "}
+                <Link href="/finanzas/pendientes" className="font-medium text-brand hover:underline">
+                  Ir a Pendientes
+                </Link>
+              </p>
+            )}
             <label className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium text-fg">Por qué (opcional)</span>
               <Textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={2} maxLength={1000} />

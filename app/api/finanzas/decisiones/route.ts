@@ -5,6 +5,9 @@
  *   POST { clave: "fuente-del-facturado", valor: "CUOTAS" | "FACTURAS", nota? } → de dónde salen lo facturado y lo
  *     cobrado (2026-12-13, plan «Finanzas sin diferencias», paso 8). Volver atrás es mandar la otra. Pasar a FACTURAS
  *     pide la misma guarda que la reexpresión: las dos copias de los pagos terminaron bien al menos una vez (409 si no).
+ *     Y, desde el 2026-12-14 (decisión 1 del plan «Finanzas para 2027»), que no quede ninguna factura por confirmar con
+ *     propuesta «Comisión» o «No es venta» (409 con cuántas faltan): con las facturas, contarían como venta. Volver a las
+ *     cuotas se puede siempre.
  * Solo dirección (Super Admin): es la misma barrera que el reporte, que mezcla ingresos con planilla.
  */
 import { NextRequest, NextResponse } from "next/server";
@@ -21,6 +24,9 @@ import {
 } from "@/lib/finanzas/decisiones-server";
 import { leerCuerpo, responderError } from "@/lib/finanzas/rutas";
 import { pagosCopiados } from "@/lib/finanzas/reexpresion-server";
+import { cuantasFrenanLaFuente } from "@/lib/finanzas/clase-de-factura-server";
+import { porqueFrenaLaFuente } from "@/lib/finanzas/clase-de-factura";
+import { crDateParts } from "@/lib/jobs/time";
 import { CobranzaError } from "@/lib/cobranza/mutations";
 
 const nota = z.string().trim().max(1000).nullable().optional();
@@ -39,6 +45,10 @@ export async function POST(req: NextRequest) {
     if (data.clave === CLAVE_FUENTE) {
       if (data.valor === "FACTURAS" && !(await pagosCopiados()))
         throw new CobranzaError("Todavía no terminó bien la copia de los pagos de Odoo y de Mercury: sin ella, lo cobrado con las facturas saldría incompleto.", 409);
+      if (data.valor === "FACTURAS") {
+        const porque = porqueFrenaLaFuente(await cuantasFrenanLaFuente(crDateParts(new Date()).dateKey, new Date()));
+        if (porque) throw new CobranzaError(porque, 409);
+      }
       await guardarDecisionFuente(data.valor, guard.user.email, data.nota ?? null);
     }
     else if (data.clave === CLAVE_LICENCIAS) await guardarDecisionLicencias(data.valor, guard.user.email, data.nota ?? null);

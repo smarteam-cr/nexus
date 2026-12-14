@@ -15,7 +15,12 @@ import { loadReporteAnual } from "@/lib/cobranza";
 import { TIPO_SERVICIO_LABEL } from "@/lib/cobranza/schema";
 import { prisma } from "@/lib/db/prisma";
 import { crDateParts } from "@/lib/jobs/time";
-import { pagosGrandesAHubspot } from "@/lib/finanzas/licencias-server";
+import { cargarPagosAHubspot } from "@/lib/finanzas/pagos-a-hubspot-server";
+import { soloLosPagos } from "@/lib/finanzas/pagos-a-hubspot";
+import { cargarLicenciasPropuestas } from "@/lib/finanzas/licencias-propuestas-server";
+import type { LicenciaPropuesta } from "@/lib/finanzas/licencias";
+import { cuantasFrenanLaFuente } from "@/lib/finanzas/clase-de-factura-server";
+import { porqueFrenaLaFuente } from "@/lib/finanzas/clase-de-factura";
 import { SHELL_DEFAULT } from "@/lib/ui/page-shell";
 import PuntoDeEquilibrio from "@/components/finanzas/equilibrio/PuntoDeEquilibrio";
 import MetaDelAnio from "@/components/finanzas/MetaDelAnio";
@@ -47,14 +52,33 @@ export default async function FinanzasEquilibrioPage() {
      cortarse. Si falla, la página abre igual con el año en curso. */
   /* «Lo que hay en caja» son los saldos de los bancos (2026-12-13, plan «Finanzas sin diferencias»): si no se pueden
      leer, la página abre igual y la tarjeta lo dice. */
-  const [completo, siguienteCompleto, pagosAHubspot, saldosDeBancos] = await Promise.all([
+  /* Lo que frena «Usar las facturas» (decisión 1 del plan «Finanzas para 2027»): solo lo ve quien puede apretarlo. Si
+     no se puede leer, el cuadro no frena y la ruta decide igual. */
+  /* Los pagos a HubSpot con su cliente y los contratos que propone Nexus (plan «Finanzas para 2027», tandas 1.3 y 1.4):
+     si fallan, la tarjeta de licencias sale sin ellos. Las propuestas, solo para quien puede confirmarlas. */
+  const [completo, siguienteCompleto, pagosAHubspot, saldosDeBancos, frenan, licenciasPropuestas] = await Promise.all([
     loadReporteAnual(anio, todayISO),
     loadReporteAnual(anio + 1, todayISO).catch(() => null),
-    pagosGrandesAHubspot(anio),
+    cargarPagosAHubspot(anio).catch((e: unknown) => {
+      console.error("[equilibrio] no se pudieron leer los pagos a HubSpot", e);
+      return null;
+    }),
     cargarSaldosDeBancos(todayISO).catch((e: unknown) => {
       console.error("[equilibrio] no se pudieron leer los saldos de los bancos", e);
       return null;
     }),
+    esDireccion
+      ? cuantasFrenanLaFuente(todayISO, new Date()).catch((e: unknown) => {
+          console.error("[equilibrio] no se pudieron contar las facturas por confirmar", e);
+          return null;
+        })
+      : Promise.resolve(null),
+    esDireccion
+      ? cargarLicenciasPropuestas().catch((e: unknown): LicenciaPropuesta[] => {
+          console.error("[equilibrio] no se pudieron armar los contratos que propone Nexus", e);
+          return [];
+        })
+      : Promise.resolve([] as LicenciaPropuesta[]),
   ]);
   const reporte = veSalarios ? completo : sinSalariosPorPersona(completo);
   const siguiente = siguienteCompleto ? (veSalarios ? siguienteCompleto : sinSalariosPorPersona(siguienteCompleto)) : null;
@@ -82,8 +106,10 @@ export default async function FinanzasEquilibrioPage() {
         hoyISO={todayISO}
         etiquetasDeServicio={{ ...TIPO_SERVICIO_LABEL, ...ETIQUETAS_CON_FACTURAS }}
         nombres={nombres}
-        pagosAHubspot={pagosAHubspot}
+        pagosAHubspot={pagosAHubspot && !esDireccion ? soloLosPagos(pagosAHubspot) : pagosAHubspot}
+        licenciasPropuestas={licenciasPropuestas}
         saldosDeBancos={saldosDeBancos}
+        frenaLaFuente={frenan ? porqueFrenaLaFuente(frenan) : null}
         esDireccion={esDireccion}
       />
       <div className="mt-6">

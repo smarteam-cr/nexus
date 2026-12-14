@@ -189,3 +189,184 @@ describe("la reexpresión de un mes cerrado, con filas reales", () => {
     expect(cambiado.alDia).toBe(false);
   });
 });
+
+// ── Plan «Finanzas para 2027», tanda 1 (2026-12-14), con el SQL de verdad (los CHECK de RevisionDeFinanzas y la FK de
+// PagoAHubspotAsignado) ─────────────────────────────────────────────────────────────────────────────────────────────
+import { cargarCuentaDosVeces, decidirDoble } from "./cuenta-dos-veces-server";
+import { descartarPropuesta } from "./cuotas-sin-factura-server";
+import { asignarPagoAHubspot, cargarPagosAHubspot } from "./pagos-a-hubspot-server";
+import { cargarFacturasPorConfirmar, cuantasFrenanLaFuente } from "./clase-de-factura-server";
+import { cargarLicenciasPropuestas, descartarLicenciaPropuesta } from "./licencias-propuestas-server";
+
+describe("«Cuenta dos veces», con filas reales", () => {
+  it("queda el ingreso variable: borra la comisión (con su copia) y confirma la factura como «No es venta»", async () => {
+    const insider = await cuenta("Insider Digital");
+    const factura = await odoo(insider.cuenta.id, "2026-06-01", 5226);
+    await prisma.comisionPartner.create({
+      data: { partner: "Insider Digital", monto: 5226, moneda: "USD", fecha: new Date("2026-06-05T00:00:00Z"), estado: "COBRADO", confirmadoPor: QUIEN, confirmadoEn: AHORA, facturaAliado: factura.numero, registradoPor: QUIEN },
+    });
+    await prisma.ingresoVariable.create({
+      data: { concepto: "MDF Insider", monto: 5226, moneda: "USD", fecha: new Date("2026-06-05T00:00:00Z"), referenciaExterna: factura.numero, registradoPor: QUIEN },
+    });
+    const [par] = await cargarCuentaDosVeces(HOY);
+    expect(par).toMatchObject({ tipo: "COMISION_E_INGRESO", propuesta: { decision: "QUEDA_EL_INGRESO" } });
+
+    // Una opción que no es del par no se aplica.
+    expect((await rechazo(decidirDoble({ clave: par!.clave, decision: "QUEDA_EL_INGRESO", borrar: "otro" }, QUIEN, HOY))).status).toBe(409);
+    const r = await decidirDoble({ clave: par!.clave, decision: "QUEDA_EL_INGRESO", borrar: par!.propuesta!.borrar }, QUIEN, HOY);
+    expect(r).toEqual({ borrado: "La comisión de Insider Digital", facturas: [factura.numero] });
+    expect(await prisma.comisionPartner.count()).toBe(0);
+    expect(await prisma.ingresoVariable.count()).toBe(1);
+    const revisado = await prisma.revisionDeFinanzas.findFirstOrThrow();
+    expect(revisado).toMatchObject({ tipo: "COMISION_E_INGRESO", decision: "QUEDA_EL_INGRESO", decididoPor: QUIEN });
+    expect(revisado.borrado).toMatchObject({ modelo: "COMISION", fila: { partner: "Insider Digital", monto: "5226" } });
+    expect(await prisma.claseConfirmada.findFirstOrThrow()).toMatchObject({ facturaOdooId: factura.id, clase: "NO_ES_VENTA", confirmadaPor: QUIEN });
+    expect(await cargarCuentaDosVeces(HOY)).toEqual([]);
+    // El mismo clic otra vez: el par ya no está.
+    expect((await rechazo(decidirDoble({ clave: par!.clave, decision: "QUEDA_EL_INGRESO", borrar: par!.propuesta!.borrar }, QUIEN, HOY))).status).toBe(409);
+  });
+
+  it("«Son distintas» no borra nada y saca el par de la lista", async () => {
+    const base = { partner: "Fruitpoint", monto: 1110, moneda: "USD" as const, registradoPor: QUIEN };
+    await prisma.comisionPartner.create({ data: { ...base, fecha: new Date("2026-03-02T00:00:00Z"), estado: "COBRADO", confirmadoPor: QUIEN, confirmadoEn: AHORA } });
+    await prisma.comisionPartner.create({ data: { ...base, fecha: new Date("2026-03-04T00:00:00Z") } });
+    const [par] = await cargarCuentaDosVeces(HOY);
+    // Sin una factura en común ni una nota de crédito, Nexus no propone cuál sobra.
+    expect(par!.propuesta).toBeNull();
+    await decidirDoble({ clave: par!.clave, decision: "SON_DISTINTAS", borrar: null }, QUIEN, HOY);
+    expect(await prisma.comisionPartner.count()).toBe(2);
+    expect(await cargarCuentaDosVeces(HOY)).toEqual([]);
+  });
+
+  it("«Anular» borra justo la por cobrar, y «Queda la comisión» borra el ingreso y confirma «Comisión»", async () => {
+    const fruit = await cuenta("Fruitpoint");
+    const f = await odoo(fruit.cuenta.id, "2026-03-02", 1110);
+    const base = { partner: "Fruitpoint", monto: 1110, moneda: "USD" as const, registradoPor: QUIEN, facturaAliado: f.numero };
+    const laCobrada = await prisma.comisionPartner.create({ data: { ...base, fecha: new Date("2026-03-02T00:00:00Z"), estado: "COBRADO", confirmadoPor: QUIEN, confirmadoEn: AHORA } });
+    const laPorCobrar = await prisma.comisionPartner.create({ data: { ...base, fecha: new Date("2026-03-04T00:00:00Z") } });
+    let [par] = await cargarCuentaDosVeces(HOY);
+    expect(par!.propuesta).toMatchObject({ decision: "SE_ANULA", borrar: laPorCobrar.id, texto: `Anular la de ${f.numero} (por cobrar)` });
+    await decidirDoble({ clave: par!.clave, decision: "SE_ANULA", borrar: laPorCobrar.id }, QUIEN, HOY);
+    expect((await prisma.comisionPartner.findMany()).map((c) => c.id)).toEqual([laCobrada.id]);
+
+    const otra = await odoo(fruit.cuenta.id, "2026-04-02", 700);
+    const ingreso = await prisma.ingresoVariable.create({
+      data: { concepto: "Bono", monto: 700, moneda: "USD", fecha: new Date("2026-04-02T00:00:00Z"), referenciaExterna: otra.numero, registradoPor: QUIEN },
+    });
+    await prisma.comisionPartner.create({ data: { ...base, monto: 700, facturaAliado: otra.numero, fecha: new Date("2026-04-02T00:00:00Z") } });
+    [par] = await cargarCuentaDosVeces(HOY);
+    await decidirDoble({ clave: par!.clave, decision: "QUEDA_LA_COMISION", borrar: ingreso.id }, QUIEN, HOY);
+    expect(await prisma.ingresoVariable.count()).toBe(0);
+    expect(await prisma.comisionPartner.count()).toBe(2);
+    expect(await prisma.claseConfirmada.findFirstOrThrow()).toMatchObject({ facturaOdooId: otra.id, clase: "COMISION" });
+  });
+
+  it("una comisión que otro par eligió conservar no se borra en el segundo", async () => {
+    const ins = await cuenta("Insider Digital");
+    const a = await odoo(ins.cuenta.id, "2026-06-01", 600);
+    const b = await odoo(ins.cuenta.id, "2026-06-02", 400);
+    const comision = await prisma.comisionPartner.create({
+      data: { partner: "Insider Digital", monto: 1000, moneda: "USD", fecha: new Date("2026-06-05T00:00:00Z"), facturaAliado: `${a.numero} y ${b.numero}`, registradoPor: QUIEN },
+    });
+    const ingresoA = await prisma.ingresoVariable.create({
+      data: { concepto: "MDF A", monto: 600, moneda: "USD", fecha: new Date("2026-06-05T00:00:00Z"), referenciaExterna: a.numero, registradoPor: QUIEN },
+    });
+    await prisma.ingresoVariable.create({
+      data: { concepto: "MDF B", monto: 400, moneda: "USD", fecha: new Date("2026-06-05T00:00:00Z"), referenciaExterna: b.numero, registradoPor: QUIEN },
+    });
+    const pares = await cargarCuentaDosVeces(HOY);
+    expect(pares).toHaveLength(2);
+    // Otro monto y otras facturas: ninguno trae propuesta.
+    expect(pares.map((p) => p.propuesta)).toEqual([null, null]);
+    const conA = pares.find((p) => p.b.id === ingresoA.id)!;
+    const conB = pares.find((p) => p.b.id !== ingresoA.id)!;
+    await decidirDoble({ clave: conA.clave, decision: "QUEDA_LA_COMISION", borrar: ingresoA.id }, QUIEN, HOY);
+    const [segundo] = await cargarCuentaDosVeces(HOY);
+    expect(segundo!.opciones.map((o) => o.decision)).toEqual(["QUEDA_LA_COMISION", "SON_DISTINTAS"]);
+    expect((await rechazo(decidirDoble({ clave: conB.clave, decision: "QUEDA_EL_INGRESO", borrar: comision.id }, QUIEN, HOY))).status).toBe(409);
+    expect(await prisma.comisionPartner.count()).toBe(1);
+  });
+});
+
+describe("el freno del interruptor mira desde 2026, con filas reales", () => {
+  it("en mayo de 2027, una factura de 2026 con propuesta «Comisión» sigue en la lista y frena", async () => {
+    const ins = await cuenta("Insider Digital");
+    const f = await odoo(ins.cuenta.id, "2026-06-01", 5226);
+    await prisma.comisionPartner.create({
+      data: { partner: "Insider Digital", monto: 5226, moneda: "USD", fecha: new Date("2026-06-05T00:00:00Z"), facturaAliado: f.numero, registradoPor: QUIEN },
+    });
+    const enMayo = await cargarFacturasPorConfirmar("2027-05-01", new Date("2027-05-01T15:00:00Z"));
+    expect(enMayo.pendientes.map((p) => [p.numero, p.propuesta])).toEqual([[f.numero, "COMISION"]]);
+    expect(await cuantasFrenanLaFuente("2027-05-01", new Date("2027-05-01T15:00:00Z"))).toEqual({ comision: 1, noEsVenta: 0, total: 1 });
+  });
+});
+
+describe("las programadas con su factura, con filas reales", () => {
+  it("propone la factura a la programada, «No es esta factura» la saca y amarrar le pone número y emisión", async () => {
+    const noelito = await cuenta("Ferreteria Noelito");
+    const inv = await odoo(noelito.cuenta.id, "2026-12-01", 289);
+    const cuota = await prisma.cobro.create({
+      data: { servicioId: noelito.servicio.id, cuentaId: noelito.cuenta.id, periodo: "2026-12", fechaProgramada: new Date("2026-12-30T00:00:00Z"), monto: 289, moneda: "USD", estado: "PROGRAMADO" },
+    });
+    let lista = await cargarCuotasSinFactura(HOY);
+    expect(lista.pendientes).toEqual([expect.objectContaining({ cobroId: cuota.id, programada: true, propuesta: expect.objectContaining({ numero: inv.numero }) })]);
+    // «No tiene factura» no corre para una programada: todavía no cuenta.
+    expect((await rechazo(marcarSinFactura(cuota.id, null, QUIEN))).status).toBe(409);
+
+    await descartarPropuesta(cuota.id, inv.numero, QUIEN);
+    expect((await cargarCuotasSinFactura(HOY)).pendientes).toEqual([]);
+    await prisma.revisionDeFinanzas.deleteMany();
+
+    lista = await cargarCuotasSinFactura(HOY);
+    await amarrarCuota(cuota.id, lista.pendientes[0]!.propuesta!.numero, null, QUIEN);
+    const despues = await prisma.cobro.findUniqueOrThrow({ where: { id: cuota.id } });
+    expect(despues).toMatchObject({ numeroFactura: inv.numero, estado: "PROGRAMADO" });
+    expect(despues.fechaEmision?.toISOString().slice(0, 10)).toBe("2026-12-01");
+    expect((await cargarCuotasSinFactura(HOY)).pendientes).toEqual([]);
+  });
+});
+
+describe("los pagos a HubSpot y la licencia propuesta, con filas reales", () => {
+  it("lista el pago del banco de Odoo, lo asigna y «Sin asignar» no suma", async () => {
+    const kolbi = await cuenta("kölbi");
+    const pago = await prisma.movimientoBancoOdoo.create({
+      data: {
+        odooLineId: 9001, fecha: new Date("2026-10-28T00:00:00Z"), monto: -70524, moneda: "USD", referencia: "W/T-S22718 HUBSPOT, INC.", odooJournalId: 7,
+        diario: "BAC Dolares (USD)", estadoEspejo: "CONCILIADA", vistaEn: AHORA, sincronizadoEn: AHORA,
+      },
+    });
+    // Un cargo de HubSpot en colones no entra: el mínimo de 1.000 es en dólares.
+    await prisma.movimientoBancoOdoo.create({
+      data: {
+        odooLineId: 9002, fecha: new Date("2026-11-03T00:00:00Z"), monto: -500000, moneda: "CRC", referencia: "HUBSPOT", odooJournalId: 8,
+        diario: "VISA 7724 Colones", estadoEspejo: "CONCILIADA", vistaEn: AHORA, sincronizadoEn: AHORA,
+      },
+    });
+    let r = await cargarPagosAHubspot(2026);
+    expect(r).toMatchObject({ total: 70524, sinAsignar: 70524, porCliente: [] });
+    expect(r.pagos).toHaveLength(1);
+    expect(r.pagos[0]).toMatchObject({ fuente: "BANCO_ODOO", cuenta: "BAC Dolares (USD)", propuesta: null });
+    await asignarPagoAHubspot({ fuente: "BANCO_ODOO", movimientoId: pago.id, cuentaId: kolbi.cuenta.id }, QUIEN);
+    r = await cargarPagosAHubspot(2026);
+    expect(r).toMatchObject({ sinAsignar: 0, porCliente: [{ cuentaId: kolbi.cuenta.id, monto: 70524 }] });
+    await asignarPagoAHubspot({ fuente: "BANCO_ODOO", movimientoId: pago.id, cuentaId: null }, QUIEN);
+    expect(await cargarPagosAHubspot(2026)).toMatchObject({ sinAsignar: 70524, porCliente: [] });
+    expect((await rechazo(asignarPagoAHubspot({ fuente: "MERCURY", movimientoId: pago.id, cuentaId: null }, QUIEN))).status).toBe(404);
+  });
+
+  it("propone el contrato del servicio de licencias y «No es licencia» lo saca", async () => {
+    const fundauna = await cuenta("Fundauna");
+    const lic = await prisma.servicioContratado.create({
+      data: { cuentaId: fundauna.cuenta.id, tipoServicio: "OTRO", modalidad: "RECURRENTE", montoTotal: 3111003, moneda: "CRC", descripcion: "Licenciamiento Mensual" },
+    });
+    for (const periodo of ["2026-12", "2027-01", "2027-02"]) {
+      await prisma.cobro.create({
+        data: { servicioId: lic.id, cuentaId: fundauna.cuenta.id, periodo, fechaProgramada: new Date(`${periodo}-28T00:00:00Z`), monto: 1037001, moneda: "CRC", estado: "PROGRAMADO" },
+      });
+    }
+    const [p] = await cargarLicenciasPropuestas();
+    expect(p!.datos).toMatchObject({ cuentaId: fundauna.cuenta.id, moneda: "CRC", montoContrato: 3111003, montoServicio: 0, desde: "2026-12-01", hasta: "2027-02-01" });
+    await descartarLicenciaPropuesta(lic.id, QUIEN);
+    expect(await cargarLicenciasPropuestas()).toEqual([]);
+  });
+});

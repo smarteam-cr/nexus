@@ -126,3 +126,149 @@ describe("lo que no cambia el día del deploy", () => {
     expect(sql).toMatch(/ON CONFLICT \("id"\) DO NOTHING/);
   });
 });
+
+// ── Plan «Finanzas para 2027», tandas 1.3 y 1.4 (2026-12-14) ─────────────────────────────────────────────────────────
+import { proponerLicencias, type ServicioParaProponer } from "./licencias";
+import { armarPagosAHubspot, clienteQueNombra, esElMismoPago, soloLosPagos, type PagoVisto } from "./pagos-a-hubspot";
+
+describe("el contrato de licencias que propone Nexus (Fundauna)", () => {
+  const meses = (desde: string, n: number, monto: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const d = new Date(`${desde}-01T00:00:00Z`);
+      d.setUTCMonth(d.getUTCMonth() + i);
+      return { periodo: d.toISOString().slice(0, 7), monto };
+    });
+  const licencia: ServicioParaProponer = {
+    id: "lic",
+    descripcion: "Licenciamiento Mensual",
+    cuentaId: "fundauna",
+    cuentaNombre: "Fundauna",
+    moneda: "CRC",
+    cuotas: meses("2026-09", 12, 1037001),
+  };
+  const plataforma: ServicioParaProponer = { ...licencia, id: "saas", descripcion: "Plataforma tipo SaaS", cuotas: meses("2026-09", 3, 1265600) };
+
+  it("propone licencia pura en los meses en que va sola, y dice qué queda mezclado antes", () => {
+    const [p, ...resto] = proponerLicencias([licencia, plataforma], [], new Set());
+    expect(resto).toEqual([]);
+    expect(p!.datos).toMatchObject({ cuentaId: "fundauna", moneda: "CRC", montoContrato: 9333009, montoServicio: 0, desde: "2026-12-01", hasta: "2027-08-01", proveedor: "HubSpot" });
+    expect(p!.porque).toContain("de diciembre de 2026 a agosto de 2027, con la parte de servicio en cero");
+    expect(p!.porque).toContain("De septiembre de 2026 a noviembre de 2026 la cuenta tiene otro servicio en CRC");
+    expect(p!.porque).toContain("₡3.111.003 de licencias");
+  });
+  it("sin otro servicio, todo el período con la parte de servicio en cero", () => {
+    const [p] = proponerLicencias([licencia], [], new Set());
+    expect(p!.datos).toMatchObject({ montoContrato: 12444012, montoServicio: 0, desde: "2026-09-01", hasta: "2027-08-01" });
+  });
+  it("con otro servicio todos los meses, la parte de servicio de ese otro", () => {
+    const [p] = proponerLicencias([licencia, { ...plataforma, cuotas: meses("2026-09", 12, 1265600) }], [], new Set());
+    expect(p!.datos).toMatchObject({ montoContrato: 12444012 + 12 * 1265600, montoServicio: 12 * 1265600, desde: "2026-09-01" });
+  });
+  it("una licencia trimestral con un servicio mensual: ninguna proporción sirve, no propone", () => {
+    const trimestral = { ...licencia, cuotas: ["2026-03", "2026-06", "2026-09", "2026-12"].map((periodo) => ({ periodo, monto: 9000 })) };
+    const mensual = { ...plataforma, cuotas: meses("2026-01", 12, 1000) };
+    expect(proponerLicencias([trimestral, mensual], [], new Set())).toEqual([]);
+    // El servicio mensual termina en julio: la licencia va sola desde septiembre.
+    const [p] = proponerLicencias([trimestral, { ...mensual, cuotas: meses("2026-01", 7, 1000) }], [], new Set());
+    expect(p!.datos).toMatchObject({ montoContrato: 18000, montoServicio: 0, desde: "2026-09-01", hasta: "2026-12-01" });
+  });
+  it("con un servicio suelto en medio, el contrato rige después del último mes que lo tiene", () => {
+    const suelto = { ...plataforma, cuotas: [{ periodo: "2026-10", monto: 500 }, { periodo: "2027-01", monto: 500 }] };
+    const [p] = proponerLicencias([licencia, suelto], [], new Set());
+    expect(p!.datos).toMatchObject({ montoServicio: 0, desde: "2027-02-01", hasta: "2027-08-01", montoContrato: 7 * 1037001 });
+  });
+  it("con otro servicio en los mismos meses pero en otra proporción, no propone", () => {
+    const distinta = { ...plataforma, cuotas: meses("2026-09", 12, 1265600).map((c, i) => ({ ...c, monto: i < 6 ? 1265600 : 300000 })) };
+    expect(proponerLicencias([licencia, distinta], [], new Set())).toEqual([]);
+  });
+  it("no propone si ya hay contrato en esa cuenta y moneda, si dijeron «No es licencia», o si no es licencia", () => {
+    expect(proponerLicencias([licencia], [{ cuentaId: "fundauna", moneda: "CRC" }], new Set())).toEqual([]);
+    expect(proponerLicencias([licencia], [], new Set(["servicio:lic"]))).toEqual([]);
+    expect(proponerLicencias([plataforma], [], new Set())).toEqual([]);
+    // Otro contrato en otra moneda no cuenta.
+    expect(proponerLicencias([licencia], [{ cuentaId: "fundauna", moneda: "USD" }], new Set())).toHaveLength(1);
+  });
+});
+
+describe("los pagos a HubSpot con su cliente", () => {
+  const clientes = [
+    { cuentaId: "mineco", nombre: "Ministerio de Economía" },
+    { cuentaId: "kolbi", nombre: "kölbi (Publimark)" },
+  ];
+  const pago = (id: string, fechaISO: string, monto: number, extra: Partial<PagoVisto> = {}): PagoVisto => ({
+    fuente: "MERCURY",
+    id,
+    fechaISO,
+    monto,
+    moneda: "USD",
+    cuenta: "Mercury Checking ••6736",
+    cuentaMercuryId: "b2c6",
+    detalle: "HubSpot",
+    ...extra,
+  });
+  const marzo9 = pago("m-16920", "2026-03-09", 16920);
+  const marzo3 = pago("m-18536", "2026-03-03", 18536.82);
+  const bac = pago("o-70524", "2026-10-28", 70524, { fuente: "BANCO_ODOO", cuenta: "BAC Dolares (USD)", cuentaMercuryId: null });
+  const salidaMineco = { id: "s-0982", fechaISO: "2026-03-09", monto: 16920, cuenta: "Mercury Checking ••0982 (Licenciamiento de Ministerio de Economia SV Anual)", cuentaMercuryId: "9a89" };
+
+  it("el nombre de una cuenta de banco nombra al cliente; el de una cuenta genérica, a nadie", () => {
+    expect(clienteQueNombra(salidaMineco.cuenta, clientes)?.cuentaId).toBe("mineco");
+    expect(clienteQueNombra("BAC Dolares (USD)", clientes)).toBeNull();
+    expect(clienteQueNombra("Mercury Checking ••6736", clientes)).toBeNull();
+  });
+  it("propone solo con evidencia: la salida del mismo monto de la cuenta de Ministerio; los demás, sin asignar", () => {
+    const r = armarPagosAHubspot({ mercury: [marzo3, marzo9], odoo: [bac], salidas: [salidaMineco], clientes, contratos: [], asignaciones: new Map() });
+    expect(r.pagos.map((p) => [p.id, p.propuesta?.cuentaId ?? null])).toEqual([
+      ["m-18536", null],
+      ["m-16920", "mineco"],
+      ["o-70524", null],
+    ]);
+    expect(r.pagos[1]!.propuesta!.porque).toContain("El 9 mar salieron US$16.920 de «Mercury Checking ••0982");
+    // La propuesta no suma: hasta que alguien elija, todo está sin asignar.
+    expect(r).toMatchObject({ total: 105980.82, porCliente: [], sinAsignar: 105980.82 });
+  });
+  it("lo que salió de la MISMA cuenta que pagó no es evidencia de nada", () => {
+    const deLaMisma = { ...salidaMineco, cuentaMercuryId: "b2c6" };
+    const r = armarPagosAHubspot({ mercury: [marzo9], odoo: [], salidas: [deLaMisma], clientes, contratos: [], asignaciones: new Map() });
+    expect(r.pagos[0]!.propuesta).toBeNull();
+  });
+  it("con el costo cargado en el contrato, propone ese cliente (±2 %)", () => {
+    const r = armarPagosAHubspot({ mercury: [], odoo: [bac], salidas: [], clientes, contratos: [{ cuentaId: "kolbi", costoMonto: 70000, costoMoneda: "USD" }], asignaciones: new Map() });
+    expect(r.pagos[0]!.propuesta?.cuentaId).toBe("kolbi");
+  });
+  it("lo que elige una persona manda y suma a su cliente; «Sin asignar» no suma a nadie", () => {
+    const asignaciones = new Map([
+      ["o-70524", { cuentaId: "kolbi", por: "alex@x", en: "2026-12-14T10:00:00Z" }],
+      ["m-16920", { cuentaId: null, por: "alex@x", en: "2026-12-14T10:00:00Z" }],
+    ]);
+    const r = armarPagosAHubspot({ mercury: [marzo9], odoo: [bac], salidas: [salidaMineco], clientes, contratos: [], asignaciones });
+    expect(r.porCliente).toEqual([{ cuentaId: "kolbi", cliente: "kölbi (Publimark)", monto: 70524 }]);
+    expect(r.sinAsignar).toBe(16920);
+    expect(r.pagos.find((p) => p.id === "m-16920")!.asignado).toMatchObject({ cuentaId: null, cliente: null });
+  });
+  it("quien no es dirección ve los pagos y el total, sin cliente ni quién lo eligió", () => {
+    const asignaciones = new Map([["m-16920", { cuentaId: "mineco", por: "alex@x", en: "2026-12-14T10:00:00Z" }]]);
+    const r = soloLosPagos(armarPagosAHubspot({ mercury: [marzo3, marzo9], odoo: [], salidas: [salidaMineco], clientes, contratos: [], asignaciones }));
+    expect(r).toMatchObject({ total: 35456.82, porCliente: [], sinAsignar: 0, clientes: [] });
+    expect(r.pagos.map((p) => [p.monto, p.propuesta, p.asignado, p.cuentaId])).toEqual([
+      [18536.82, null, null, null],
+      [16920, null, null, null],
+    ]);
+  });
+  it("la página le pasa a quien no es dirección solo los pagos", () => {
+    const pagina = readFileSync(join(process.cwd(), "app/(shell)/finanzas/equilibrio/page.tsx"), "utf8");
+    expect(pagina).toContain("pagosAHubspot={pagosAHubspot && !esDireccion ? soloLosPagos(pagosAHubspot) : pagosAHubspot}");
+  });
+  it("un pago del banco de Odoo que es el mismo de Mercury no se cuenta dos veces", () => {
+    expect(esElMismoPago({ fechaISO: "2026-01-15", monto: 2982 }, { fechaISO: "2026-01-14", monto: 2982 })).toBe(true);
+    const r = armarPagosAHubspot({
+      mercury: [pago("m-2982", "2026-01-14", 2982)],
+      odoo: [pago("o-2982", "2026-01-15", 2982, { fuente: "BANCO_ODOO", cuentaMercuryId: null })],
+      salidas: [],
+      clientes,
+      contratos: [],
+      asignaciones: new Map(),
+    });
+    expect(r.pagos.map((p) => p.id)).toEqual(["m-2982"]);
+  });
+});

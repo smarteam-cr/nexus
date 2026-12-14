@@ -4690,6 +4690,8 @@ model CuentaFinanciera {
   clientesMercury     ClienteMercury[]     @relation("ClientesMercuryDeLaCuenta")
   /// Los contratos que revenden licencias, con su parte de servicio y su costo (2026-10-17).
   licenciasRevendidas LicenciaRevendida[]
+  /// Los pagos a HubSpot que una persona asignó a esta cuenta (plan «Finanzas para 2027», tanda 1).
+  pagosAHubspot       PagoAHubspotAsignado[]
   /// El enlace del estado de cuenta para el cliente (2026-11-13). Uno por cuenta.
   accesoAlEstadoDeCuenta AccesoAlEstadoDeCuenta?
   /// Los proyectos de cobro que un SUPER_ADMIN mandó a la papelera (2026-12-11).
@@ -7431,6 +7433,52 @@ model ClaseConfirmada {
 
   @@index([facturaOdooId, confirmadaEn])
   @@index([facturaMercuryId, confirmadaEn])
+}
+
+/// Lo que una persona revisó en las listas de la tanda 1 del plan «Finanzas para 2027» (2026-12-14): un par de «Cuenta dos
+/// veces» (Finanzas › Pendientes), el «No es esta factura» de una cuota programada y el «No es licencia» de un contrato
+/// que propone Nexus. APPEND-ONLY: cada clic es una fila. Si la persona eligió cuál queda, el otro se borró y su copia va
+/// en `borrado`: se puede volver a cargar a mano. Textos con CHECK en el SQL
+/// (scripts/sql/2026-12-14-cuenta-dos-veces-y-pagos-a-hubspot.sql). La lógica: lib/finanzas/cuenta-dos-veces.ts.
+model RevisionDeFinanzas {
+  id          String   @id @default(cuid())
+  /// COMISION_E_INGRESO · DOS_COMISIONES · CUOTA_Y_FACTURA · LICENCIA_PROPUESTA.
+  tipo        String
+  /// El par, con los ids de sus dos lados (`claveDe…` en lib/finanzas/cuenta-dos-veces.ts y cuotas-sin-factura.ts), o
+  /// `servicio:<id>` en una licencia propuesta: lo mismo vuelve a dar la misma clave.
+  clave       String
+  /// QUEDA_LA_COMISION · QUEDA_EL_INGRESO · SE_ANULA · SON_DISTINTAS · NO_ES_LICENCIA.
+  decision    String
+  /// La fila que se borró, entera, con su modelo: { modelo, fila }. nullable porque SON_DISTINTAS no borra nada.
+  borrado     Json?
+  /// Lo que la persona quiso dejar escrito. nullable porque el clic no lo pide.
+  nota        String?
+  /// El correo de quien hizo clic.
+  decididoPor String
+  decididoEn  DateTime @default(now())
+
+  @@index([clave, decididoEn])
+}
+
+/// A qué cliente corresponde un pago a HubSpot que Nexus ve en Mercury o en la copia del banco de Odoo (plan «Finanzas
+/// para 2027», tanda 1, 2026-12-14). APPEND-ONLY: vale la más nueva de cada pago. Sin la fila, el pago muestra la
+/// propuesta de Nexus, si tiene. La lógica: lib/finanzas/pagos-a-hubspot.ts.
+model PagoAHubspotAsignado {
+  id           String            @id @default(cuid())
+  /// MERCURY · BANCO_ODOO (CHECK).
+  fuente       String
+  /// El movimiento de la copia (MovimientoMercury.id o MovimientoBancoOdoo.id). Sin FK: viene de una de dos tablas, y la
+  /// copia nunca borra movimientos.
+  movimientoId String
+  /// nullable porque «Sin asignar» es una respuesta: el pago no es de ningún cliente y no se le suma a nadie. SetNull:
+  /// borrar el cliente devuelve el pago a «Sin asignar» sin perder quién hizo el clic.
+  cuentaId     String?
+  cuenta       CuentaFinanciera? @relation(fields: [cuentaId], references: [id], onDelete: SetNull)
+  /// El correo de quien hizo clic.
+  asignadoPor  String
+  asignadoEn   DateTime          @default(now())
+
+  @@index([movimientoId, asignadoEn])
 }
 
 /// Un cliente de Mercury (`/ar/customers`) y la cuenta de Nexus a la que corresponde. Es el emparejado: sin él, las

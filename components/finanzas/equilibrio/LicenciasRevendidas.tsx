@@ -9,7 +9,8 @@
  * 16-oct). Lo decide dirección acá mismo. La regla: lib/finanzas/licencias.ts. Reemplaza el aviso fijo de kölbi.
  */
 import { useEffect, useState } from "react";
-import { Alert, Button, Drawer, Input, ListSkeleton, Modal, Select, Textarea } from "@/components/ui";
+import { useRouter } from "next/navigation";
+import { Alert, Button, Drawer, Input, ListSkeleton, Modal, Select, Selector, Textarea } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
 import { ApiError, fetchJson } from "@/lib/api/fetch-json";
@@ -32,6 +33,8 @@ import {
   type FormularioDeLicencia,
 } from "@/lib/finanzas/licencias-formulario";
 import { MESES_DEL_CONTRATO, type ResumenDeLoVendido } from "@/lib/finanzas/lo-vendido";
+import type { LicenciaPropuesta } from "@/lib/finanzas/licencias";
+import type { PagoAHubspot, PagosAHubspotDelAnio } from "@/lib/finanzas/pagos-a-hubspot";
 
 export interface LicenciasDelReporte {
   modo: ModoLicencias;
@@ -51,15 +54,21 @@ const QUE_ES: Record<ModoLicencias, string> = {
 
 export default function LicenciasRevendidas({
   licencias,
-  pagosAHubspot,
+  pagosAHubspot = null,
+  propuestas = [],
   anio,
   nombres,
   puedeEditar = true,
   onCambio,
 }: {
   licencias: LicenciasDelReporte;
-  /** Los pagos grandes de Mercury a HubSpot del año: la evidencia de lo que se paga por las licencias. */
-  pagosAHubspot?: { total: number; pagos: number };
+  /**
+   * Los pagos a HubSpot del año, cada uno con su cliente (plan «Finanzas para 2027», tanda 1.4): la evidencia de lo que se
+   * paga por las licencias. null = no se pudieron leer, o no es el año en curso.
+   */
+  pagosAHubspot?: PagosAHubspotDelAnio | null;
+  /** Los contratos que propone Nexus (tanda 1.3). Solo llegan a quien puede confirmarlos. */
+  propuestas?: LicenciaPropuesta[];
   anio: number;
   nombres: Record<string, string>;
   /** false = solo lectura (quien entra con «Caja y pagos»): sin decidir ni editar contratos, que son de dirección. */
@@ -132,13 +141,9 @@ export default function LicenciasRevendidas({
           </Alert>
         </div>
       )}
+      {puedeEditar && propuestas.length > 0 && <ContratosQuePropone propuestas={propuestas} onCambio={onCambio} />}
       {licencias.dePropuestas && licencias.dePropuestas.ganadas > 0 && <LoVendidoDeLasPropuestas resumen={licencias.dePropuestas} />}
-      {pagosAHubspot && pagosAHubspot.total > 0 && (
-        <p className="border-t border-line px-5 py-2.5 text-xs text-fg-muted">
-          En {anio} salieron de Mercury {fmtMontoLibro(pagosAHubspot.total, "USD")} a HubSpot en{" "}
-          {pagosAHubspot.pagos === 1 ? "un pago grande" : `${pagosAHubspot.pagos} pagos grandes`}: sirve para comprobar el costo cargado.
-        </p>
-      )}
+      {pagosAHubspot && pagosAHubspot.pagos.length > 0 && <PagosAHubspotDelAnioLista datos={pagosAHubspot} anio={anio} puedeEditar={puedeEditar} />}
 
       {editando !== null && (
         <EditorDeContratos
@@ -488,5 +493,145 @@ function EditorDeContratos({ abrirCon, onClose, onCambio }: { abrirCon: string |
         </div>
       )}
     </Drawer>
+  );
+}
+
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const fechaCorta = (iso: string) => `${Number(iso.slice(8, 10))} ${MESES_CORTOS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+
+/**
+ * Los contratos que propone Nexus (plan «Finanzas para 2027», tanda 1.3): «Confirmar» los guarda como cualquier contrato
+ * (POST /api/cobranza/licencias); «No es licencia» no se vuelve a proponer. Solo dirección.
+ */
+function ContratosQuePropone({ propuestas, onCambio }: { propuestas: LicenciaPropuesta[]; onCambio: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [enviando, setEnviando] = useState<string | null>(null);
+  async function decidir(p: LicenciaPropuesta, confirmar: boolean) {
+    setEnviando(p.clave);
+    try {
+      if (confirmar) await fetchJson("/api/cobranza/licencias", { method: "POST", body: JSON.stringify(p.datos) });
+      else await fetchJson("/api/finanzas/licencias-propuestas", { method: "POST", body: JSON.stringify({ servicioId: p.servicioId }) });
+      toast.success(confirmar ? `Quedó el contrato de licencias de ${p.cuentaNombre}.` : `Nexus no vuelve a proponer «${p.servicioDescripcion}».`);
+      onCambio();
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "No se pudo guardar.");
+    } finally {
+      setEnviando(null);
+    }
+  }
+  return (
+    <div className="border-t border-line px-5 py-3">
+      <span className="text-[13px] font-semibold text-fg">Nexus propone</span>
+      <ul className="mt-1.5 flex flex-col gap-2.5">
+        {propuestas.map((p) => (
+          <li key={p.clave} className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13px]">
+            <span className="min-w-0 flex-[1_1_360px] leading-[1.45] text-fg-secondary">
+              <span className="font-semibold text-fg">
+                {p.cuentaNombre} · {p.datos.moneda}:
+              </span>{" "}
+              {p.porque}
+            </span>
+            <div className="flex shrink-0 gap-1.5">
+              <Button size="xs" variant="primary" disabled={enviando !== null} onClick={() => void decidir(p, true)}>
+                {enviando === p.clave ? "Guardando…" : "Confirmar el contrato"}
+              </Button>
+              <Button size="xs" variant="secondary" disabled={enviando !== null} onClick={() => void decidir(p, false)}>
+                No es licencia
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Los pagos a HubSpot del año (plan «Finanzas para 2027», tanda 1.4): cada uno con la cuenta de donde salió, la fecha y
+ * el cliente. La propuesta de Nexus se confirma con un clic; sin propuesta, «Sin asignar» hasta que alguien elija. Un
+ * pago sin asignar no se le suma a ningún cliente.
+ */
+function PagosAHubspotDelAnioLista({ datos, anio, puedeEditar }: { datos: PagosAHubspotDelAnio; anio: number; puedeEditar: boolean }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [enviando, setEnviando] = useState<string | null>(null);
+  const opciones = datos.clientes.map((c) => ({ value: c.cuentaId, label: c.nombre }));
+  async function asignar(p: PagoAHubspot, cuentaId: string | null) {
+    setEnviando(p.id);
+    try {
+      await fetchJson("/api/finanzas/pagos-a-hubspot", { method: "POST", body: JSON.stringify({ fuente: p.fuente, movimientoId: p.id, cuentaId }) });
+      const cliente = cuentaId ? (datos.clientes.find((c) => c.cuentaId === cuentaId)?.nombre ?? "ese cliente") : null;
+      toast.success(cliente ? `El pago del ${fechaCorta(p.fechaISO)} quedó para ${cliente}.` : `El pago del ${fechaCorta(p.fechaISO)} quedó sin asignar.`);
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "No se pudo guardar.");
+    } finally {
+      setEnviando(null);
+    }
+  }
+  const resumen = [
+    ...datos.porCliente.map((c) => `${c.cliente} ${fmtMontoLibro(c.monto, "USD")}`),
+    ...(datos.sinAsignar > 0 ? [`sin asignar ${fmtMontoLibro(datos.sinAsignar, "USD")}`] : []),
+  ].join(" · ");
+  return (
+    <div className="border-t border-line px-5 py-3">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[13px] font-semibold text-fg">
+          Pagos a HubSpot en {anio}: {fmtMontoLibro(datos.total, "USD")} en {datos.pagos.length === 1 ? "un pago" : `${datos.pagos.length} pagos`}
+        </span>
+        <span className="text-xs text-fg-muted">
+          De Mercury y del banco en Odoo, en dólares, de US$1.000 o más.
+          {puedeEditar &&
+            ` Cada uno con su cliente: sirve para comprobar el costo cargado de cada contrato. Un pago sin asignar no se le suma a ningún cliente.${resumen ? ` Hoy: ${resumen}.` : ""}`}
+        </span>
+      </div>
+      <ul className="mt-2 flex flex-col">
+        {datos.pagos.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-line py-2 text-[13px] first:border-t-0">
+            <span className="w-[90px] shrink-0 tabular-nums text-fg-secondary">{fechaCorta(p.fechaISO)}</span>
+            <span className="w-[110px] shrink-0 text-right font-semibold tabular-nums text-fg">{fmtMontoLibro(p.monto, p.moneda)}</span>
+            <span className="min-w-0 flex-[1_1_260px] leading-[1.45] text-fg-secondary">
+              {p.cuenta}
+              {!puedeEditar ? null : p.asignado ? (
+                <span className="text-fg">
+                  {" "}
+                  · {p.asignado.cliente ?? "Sin asignar"} <span className="text-fg-muted">(lo eligió {p.asignado.por.split("@")[0]})</span>
+                </span>
+              ) : p.propuesta ? (
+                <span>
+                  {" "}
+                  · Nexus propone <span className="font-semibold text-fg">{p.propuesta.cliente}</span>: {p.propuesta.porque}
+                </span>
+              ) : (
+                <span className="text-warn-ink"> · Sin asignar: Nexus no tiene con qué proponer un cliente.</span>
+              )}
+            </span>
+            {puedeEditar && (
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                {!p.asignado && p.propuesta && (
+                  <Button size="xs" variant="primary" disabled={enviando !== null} onClick={() => void asignar(p, p.propuesta!.cuentaId)}>
+                    {enviando === p.id ? "Guardando…" : `Es de ${p.propuesta.cliente}`}
+                  </Button>
+                )}
+                <Selector
+                  etiqueta={`Elegir el cliente del pago del ${fechaCorta(p.fechaISO)}`}
+                  placeholder={p.asignado ? "Cambiar" : "Elegir el cliente"}
+                  disabled={enviando !== null}
+                  opciones={opciones}
+                  onElegir={(cuentaId) => void asignar(p, cuentaId)}
+                />
+                {!(p.asignado && p.asignado.cuentaId === null) && (
+                  <Button size="xs" variant="secondary" disabled={enviando !== null} onClick={() => void asignar(p, null)}>
+                    Sin asignar
+                  </Button>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

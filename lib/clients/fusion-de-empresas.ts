@@ -194,6 +194,9 @@ export const DE_LA_CUENTA = [
      los proyectos que se pueden restaurar. Al restaurar, el servicio vuelve a la cuenta de la FILA (la mudada), no a la
      que dice su foto. */
   "servicioEnPapelera",
+  /* A qué cliente es cada pago a HubSpot (2026-12-14, plan «Finanzas para 2027», tanda 1.4): `onDelete: SetNull`; sin
+     mudarlo, fusionar dejaba el pago como «Sin asignar» con la firma de quien lo había asignado a esta cuenta. */
+  "pagoAHubspotAsignado",
 ] as const;
 
 /** Las relaciones con una regla propia en el script, que no cabe en las listas de arriba. */

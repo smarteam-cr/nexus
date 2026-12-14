@@ -6,13 +6,15 @@
  *                                                        chokepoint. 409 si la cuota ya no tiene `numeroVisto`.
  *   POST { accion: "SIN_FACTURA", cobroId, nota? }    → la marca «no tiene factura», firmada.
  *   POST { accion: "QUITAR_MARCA", cobroId }          → quita esa marca (otra fila; la anterior queda).
+ *   POST { accion: "NO_ES_ESTA", cobroId, numero }    → una programada: esa factura no es la suya (2026-12-14, plan
+ *                                                        «Finanzas para 2027», tanda 1.2). No se le vuelve a proponer.
  * Acceso: `guardCobranzaEditor` (cobranza.write), el mismo que anotar el número de una factura en Cobranza.
  * ⛔ No escribe en Odoo ni en Mercury, ni cambia el estado, el monto o el día de cobro de ninguna cuota.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { guardCobranzaEditor } from "@/lib/auth/api-guards";
-import { amarrarCuota, marcarSinFactura, quitarMarcaSinFactura } from "@/lib/finanzas/cuotas-sin-factura-server";
+import { amarrarCuota, descartarPropuesta, marcarSinFactura, quitarMarcaSinFactura } from "@/lib/finanzas/cuotas-sin-factura-server";
 import { leerCuerpo, responderError } from "@/lib/finanzas/rutas";
 import { NUMERO_FACTURA_MAX } from "@/lib/cobranza/numero-factura";
 
@@ -29,6 +31,7 @@ const accionSchema = z.discriminatedUnion("accion", [
   }),
   z.object({ accion: z.literal("SIN_FACTURA"), cobroId, nota: z.string().trim().max(500).optional() }),
   z.object({ accion: z.literal("QUITAR_MARCA"), cobroId }),
+  z.object({ accion: z.literal("NO_ES_ESTA"), cobroId, numero: z.string().trim().min(1, "Falta el número de la factura").max(NUMERO_FACTURA_MAX) }),
 ]);
 
 export async function POST(req: NextRequest) {
@@ -38,7 +41,8 @@ export async function POST(req: NextRequest) {
   if (data instanceof NextResponse) return data;
   try {
     if (data.accion === "AMARRAR") return NextResponse.json({ ok: true, ...(await amarrarCuota(data.cobroId, data.numero, data.numeroVisto, guard.user.email)) });
-    if (data.accion === "SIN_FACTURA") await marcarSinFactura(data.cobroId, data.nota || null, guard.user.email);
+    if (data.accion === "NO_ES_ESTA") await descartarPropuesta(data.cobroId, data.numero, guard.user.email);
+    else if (data.accion === "SIN_FACTURA") await marcarSinFactura(data.cobroId, data.nota || null, guard.user.email);
     else await quitarMarcaSinFactura(data.cobroId, guard.user.email);
     return NextResponse.json({ ok: true });
   } catch (e) {
