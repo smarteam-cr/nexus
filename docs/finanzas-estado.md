@@ -1,0 +1,160 @@
+# Finanzas de Smarteam en Nexus: dónde estamos
+
+*Actualizado el 14 de diciembre de 2026. Se pone al día después de cada cambio. Sirve para pegarlo en otra conversación
+como punto de partida. El plan vigente es `docs/plan-finanzas-2027.md`; el porqué de cada regla, `docs/DECISIONS.md`.*
+
+**El objetivo:** que las finanzas queden ordenadas en Nexus y que de ahí salgan los datos para la estrategia y el
+presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con un clic; nada depende de un script.
+
+## Los números de hoy
+
+| Número | Valor | De dónde sale |
+|---|---|---|
+| Servicio facturado en 2026, con las facturas | US$522.053; unos US$493.000 cuando Alex confirme las propuestas de comisión y MDF | Facturas de Odoo y Mercury, sin licencias ni comisiones |
+| Facturado y cobrado en pantalla hoy | US$471.633 facturado y US$386.009 cobrado | Las cuotas: el interruptor «Usar las facturas» sigue apagado |
+| Cobrado de servicio en 2026, con las facturas | US$319.549, si Alex confirma las propuestas | Pagos de cada factura; quedan fuera unos US$60.000 pagados sin día |
+| Piso de diciembre de 2026 | US$33.772 | Gasto fijo con la planilla de hoy |
+| Piso de enero de 2027 | US$34.530 hoy; US$35.979 con los salarios nuevos | Simulacro del 14 dic, sin aplicar (falta confirmar un salario) |
+| Caja | US$147.082 | Saldos de los bancos que carga Alex (8 dic); los movimientos del BCR no están. El pago a Tilajari no está descontado y su monto no está en Nexus |
+| Lo comprometido de 2027 (servicio) | US$277.304 si kölbi sigue después de marzo; US$131.504 si no | Plan de 2027 (14 dic), sin los US$10.200 de Kaizen, que Alex dio por incobrable |
+| Piso de 2027 en el año | US$414.312; unos US$431.700 con los salarios nuevos | Lo comprometido cubre el 64 % con kölbi y el 30 % sin kölbi, ya con los salarios nuevos |
+
+## Decisiones de dinero ya tomadas
+
+- **La base para crecer es el servicio facturado.** La ganancia sobre licencias y las comisiones van en líneas aparte y
+  no cubren el piso. Marco y Alex; Alex lo dejó así en Nexus el 16 oct y Elías lo confirmó el 13 dic.
+- **Lo recurrente tiene tres tipos:** implementación recurrente (FACO · Honda y kölbi), hosting y smartflows. Las
+  licencias no son recurrente de servicio. Elías, 13 dic.
+- **Lo facturado y lo cobrado salen de las facturas**, en el mes de su fecha y en el día de cada pago. La empresa sale de
+  la factura: Odoo es CR Smarteam y Mercury es la LLC. Las cuotas quedan para lo que se espera facturar. Elías, 12 dic.
+  Falta la firma de Alex y Marco.
+- **Los meses futuros usan la última tasa de cambio conocida.** Elías, 12 dic.
+- **Un mes cerrado no se mueve.** Lo que cambia después entra como una versión nueva del mes que confirma Alex. Elías, 12 dic.
+- **kölbi y FACO · Honda cuentan como recurrencia.** Elías, 11 dic.
+- **El plan de 2027 (Elías, 14 dic):** se construye en el orden de las tandas 1, 2, 3, 5 y 4. El interruptor no se
+  enciende mientras queden propuestas sin confirmar. RC no cuenta en 2027. El tipo de servicio para Finanzas es un dato
+  nuevo, y el tipo de cobranza de hoy se queda.
+
+## Respuestas de Alex Arrieta (14 dic)
+
+- **Planilla:** se paga por Ontop a siete personas, con un cargo de US$20 por persona (antes US$22). Ese cargo es una
+  comisión de plataforma, no parte del salario ni una herramienta. Las liquidaciones del 30 nov cuentan en noviembre. En
+  diciembre quedan dos pagos únicos: el último a Alejandro Rodríguez y las comisiones de Andrés Pinzón más unos US$900.
+- **Salarios desde el 15 dic:** Alex dio dos. Elías dio los cuatro el 14 dic, y en uno no coinciden (ver «Pendiente»).
+  Los montos viven en Nexus › Costos, no en este documento.
+- **kölbi:** el cierre de octubre a diciembre de 2026 se facturó en una sola factura a Publimark; Smarteam absorbe la
+  diferencia. El «anexo 2.0» lo paga McCann y está atrasado. El primer trimestre de 2027 es ₡20.833.333 más IVA al mes,
+  con licencia incluida. HubSpot le cobra a Smarteam US$70.524 por trimestre por las licencias de kölbi, con dos meses
+  de crédito. Infobip no se paga aparte. Cada mes de kölbi se factura cuando el ICE firma el informe de satisfacción y
+  se cobra 30 días después; sus oficinas cierran el 18 dic.
+- **HubSpot en Mercury:** US$18.536 de marzo es la licencia anual del Ministerio de Economía de El Salvador; US$16.920
+  de marzo, licencias de kölbi; unos US$924,99 al mes, la suscripción propia de Smarteam.
+- **RC Inmobiliaria:** no se le factura nada más en 2027. Por diciembre se le cobran unos US$1.000, que se facturan en
+  enero (dato de Elías). Continuidad CRM y Webmaster no generan cobro; DocuSign está en disputa.
+- **Kaizen Kapital:** incobrable; sale de 2027.
+- **Cobros sin factura:** los de enero a marzo de 2026 están facturados y cobrados en QuickBooks, el sistema anterior a
+  Odoo. Hay que marcarlos así, no sacarlos.
+- **Notas de crédito:** en Hacienda toda nota sale de una factura. Si Nexus muestra una nota sin factura, falla el cruce
+  de Nexus. En ACCCSA son tres notas contra tres facturas.
+- **Multiquímica:** está al día; INV-99 está pagada. Deposita en Costa Rica, no en Mercury.
+- **Electrocaribe:** no hay doble cobro. Pasó de pago adelantado a mes vencido, y desde octubre se factura a mes vencido.
+- **Mercury:** el día del cobro es el día en que Nexus vio la factura pagada. Las entradas «SMARTEAM CONSULT» son
+  traslados propios desde Costa Rica; Wells Fargo (Ontop) y Deel son planilla.
+- **Saldos al 1 de enero de 2026 (provisionales, del contador):** BCR colones ₡399.492,85; otra cuenta en colones,
+  probablemente el BAC, ₡720.878,28; BAC dólares US$45.834. El del BCR en dólares lo va a revisar.
+- **BCR:** casi no tiene movimientos, porque es ahorro. Alex carga su saldo a mano cada mes. La única salida próxima es
+  un pago a Tilajari de unos US$63.000.
+- **Flywheel:** está desconectada y no factura. Lo que Costa Rica le pasa es para obligaciones que siguen ahí, como
+  cuotas de equipo de Marco.
+- **Fundauna:** paga cerca de ₡1 millón al mes. La orden de compra (estimación de septiembre de 2026, ₡5.521.876,08 con
+  IVA del 2 %) separa ₡1.037.001 al mes de licencias y paquetes de HubSpot (licencia) y ₡1.265.600 de configuración una
+  sola vez, en 3 facturas (servicio).
+
+## Lo comprobado en los datos (14 dic, solo lectura)
+
+- **kölbi:** el cierre de octubre a diciembre es la FAC/2026/0398 (27 nov, Publimark), sin pagar. Pero ₡23,5 millones es
+  su total con IVA; la base es ₡20.796.460. La venta de US$48.000 (cerrada el 7 dic, sin productos ni servicio amarrado)
+  calza a 1,5 % con la parte de servicio de enero a marzo de 2027. McCann no debe ninguna factura: pagó 5 cuotas del
+  anexo 2.0 y Publimark otras 2; de 12 cuotas faltan 5 por facturar. La FAC/2026/0210 (Publimark, feb, US$15.226,75)
+  sigue sin pagar en Odoo y su nota de crédito desapareció de Odoo el 16 oct.
+- **Pagos a HubSpot:** se ve uno de los tres de unos US$70.000 (BAC dólares, 28 oct, US$70.524); los otros dos son
+  anteriores a lo que copia Nexus del banco. Los US$16.920 de marzo salieron de la cuenta de Mercury del Ministerio de
+  Economía. Alex no nombró: US$2.982 en enero, US$6.556,50 y US$2.160 el 13 nov, y una entrada de US$52.684,30 desde
+  HubSpot el 12 nov.
+- **Planilla:** Nexus marca a seis personas con el cargo de Ontop. La séptima, que Alex no nombró, es Alejandra Ortega,
+  que Nexus ya marca; María José, que Alex sí nombró, no tiene la marca. Los salarios desde el 15 dic todavía no están
+  cargados.
+- **Cobros sin factura (41, unos US$75.958):** 20 son de enero a marzo, por US$46.533, pero la copia de Odoo sí trae
+  esos meses: 12 de esas 20 tienen su factura. Solo 8 cuotas (US$34.176) no tienen ninguna y pueden estar en
+  QuickBooks. De las 21 de otros meses, 15 tienen su factura, 3 una probable y 5 ninguna. Teamnet calza con INV-33 e
+  INV-34; Real Shipping no tiene factura de julio.
+- **Notas de crédito:** todas traen su factura de origen en Odoo (el «Documento de referencia»), pero la copia de Nexus
+  no lo pide y empareja por monto. ACCCSA son tres notas contra la misma factura (FAC/2026/0205), y Hacienda aceptó dos;
+  TEC, dos contra la FAC/2026/0200. Dos notas fueron rechazadas por Hacienda (Global Supply y Alta Las Palomas).
+- **Multiquímica:** el depósito del 4 dic (US$3.380, BAC dólares) calza con INV-76 (US$3.400, anulada en Mercury el
+  1 dic) menos US$20 de comisión, no con INV-99. INV-99 cobra octubre y noviembre, que ya cobraron INV-56 e INV-74.
+- **Electrocaribe:** las dos facturas de noviembre dicen «octubre»; el paso a mes vencido fue en septiembre y en
+  septiembre no hay factura. Si una de las dos es septiembre, no hay doble cobro.
+- **Flywheel:** US$47.077 y ₡545.000 netos desde el BAC de CR. Enero es un traslado grande (US$39.300); de febrero a
+  mayo hay una cuota de US$1.100 a US$2.340 cerca del 15; desde junio, nada. La LLC ya cobraba en Mercury en dic 2025.
+- **Fruitpoint:** lo facturó y lo cobró CR Smarteam (US$1.557 de verdad), pero el negocio es de Smart Agro. Una de sus
+  tres comisiones cargadas (la de la 0222) está duplicada.
+- **Saldos al 1 de enero:** Mercury se reconstruye al centavo (US$18.752,87). BCR colones da unos ₡126.343, del mismo
+  orden que el dato de Alex. El BAC no se puede reconstruir: la copia empieza en agosto y octubre. La «Cuenta en
+  dólares» es la del BCR (••3621). Hay una cuenta del BAC (969462944) que Nexus no tiene.
+
+## Lo que está en producción
+
+- **Fase 1 de «Finanzas sin diferencias» (9713cdf2):**
+  - los pagos de cada factura, con su día y su monto;
+  - la clase de cada factura;
+  - el antes y después de lo facturado y lo cobrado;
+  - las listas de Pendientes: cobros sin factura, pagos retenidos y cuenta dos veces;
+  - la versión nueva de un mes cerrado;
+  - el interruptor «Usar las facturas», apagado.
+- **Tanda 1 del plan de 2027 (9150b554):**
+  - el interruptor no se enciende con propuestas sin confirmar;
+  - la lista «Cuenta dos veces»;
+  - Fundauna propuesta como licencia;
+  - los pagos a HubSpot con su contrato.
+- **Los cambios de Marco y Alex del 11 dic:**
+  - el gráfico continuo con flechas;
+  - el calendario de pagos con fechas, varios por mes o contra entrega;
+  - la papelera de servicios;
+  - lo de Smart Agro como inversión, también desde Mercury;
+  - kölbi y FACO · Honda como recurrencia.
+- **Datos ya cargados:**
+  - Andrés Pinzón, Liz Navarro y Alejandro Rodríguez dejaron de ser gasto fijo desde diciembre;
+  - 14 facturas de aliados pasaron a comisiones;
+  - Municipalidad de Carrillo tiene su cuenta;
+  - Publimark 0332 y 0334 quedaron cobradas;
+  - las cuotas de Multiquímica quedaron ordenadas;
+  - Flywheel se llama «Flywheel Centroamérica» (ACCCSA sigue cobrando por CR Smarteam).
+
+## En curso
+
+- **Tanda 2: kölbi y la ganancia sobre licencias.** Trae el costo de cada licencia, la ganancia en su línea y cada venta
+  amarrada a su servicio. Está construida en su rama, sin guardar: la sesión se cortó mientras corría las pruebas.
+  Falta terminar las pruebas, revisarla, aplicar su SQL y desplegarla.
+
+## Pendiente, y de quién
+
+- **Alex** (las preguntas que dejó la comprobación del 14 dic):
+  - un salario donde su dato y el de Elías no coinciden;
+  - kölbi: si los US$48.000 son el servicio de enero a marzo de 2027; las fechas y las cuotas del anexo 2.0; si la
+    FAC/2026/0210 se debe;
+  - HubSpot: si los US$16.920 de marzo son de kölbi o del Ministerio; qué es la entrada de US$52.684,30 del 12 nov; qué
+    es la cuenta del BAC 969462944; la cuenta y la fecha de los otros dos pagos de unos US$70.000;
+  - Fundauna: si la configuración se está cobrando en cada factura;
+  - Multiquímica (qué paga el depósito del 4 dic) y Electrocaribe (qué mes cubre la FAC/2026/0394);
+  - las notas de ACCCSA, TEC y Alta Las Palomas;
+  - las 8 cuotas de enero a marzo sin factura y las de julio de Real Shipping;
+  - Flywheel: los US$28.300 del 5 ene y las cuotas de junio en adelante;
+  - si Fruitpoint (y Agrikova, Alpiña y CTA) son de Smart Agro;
+  - cómo se reparten los US$19.500 de la renovación de marketing; si FACO · Honda sigue después de marzo;
+  - el saldo del BCR en dólares al 1 de enero, el monto de Tilajari y marcar las cuentas incobrables.
+- **María José:**
+  - terminar la conciliación de enero a marzo en Odoo, que tenía cuentas duplicadas;
+  - confirmar el amarre del pago de Multiquímica.
+- **Alejandro Salas:** si se venden y cuánto cuestan los smartflows de Distelsa y Grupo Printer.
+- **Construir:** terminar la tanda 2; después las tandas 3, 5 y 4.
