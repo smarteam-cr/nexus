@@ -7,6 +7,10 @@
  * Qué contratos revenden licencias, qué parte de cada uno es servicio de Smarteam, cuánto se le paga al proveedor, y
  * cómo cuentan en el equilibrio: solo el servicio (Alex, 16-oct) o el ingreso entero con la licencia como gasto (Marco,
  * 16-oct). Lo decide dirección acá mismo. La regla: lib/finanzas/licencias.ts. Reemplaza el aviso fijo de kölbi.
+ *
+ * Desde la tanda 2.1 del plan «Finanzas para 2027» (2026-12-14): cada contrato tiene uno o varios costos (HubSpot,
+ * Infobip, WhatsApp), Nexus propone el de HubSpot desde los pagos asignados al cliente, y la ganancia sobre licencias
+ * (lo facturado como licencia menos lo que se le paga al proveedor) se ve por cliente, aparte del servicio.
  */
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -16,20 +20,26 @@ import { cn } from "@/lib/cn";
 import { ApiError, fetchJson } from "@/lib/api/fetch-json";
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import {
+  costoPropuestoDesdeLosPagos,
+  MAXIMO_DE_COSTOS,
   parteDeServicioDe,
   problemasDeLicencia,
   PROVEEDORES_SUGERIDOS,
+  type GananciaSobreLicencias,
   type LicenciaDeContrato,
   type ModoLicencias,
   type ResumenDeLicencia,
 } from "@/lib/finanzas/licencias";
 import {
+  costoDeLaPropuesta,
+  costoNuevo,
   datosDelFormulario,
   FORMULARIO_VACIO,
   formularioDeContrato,
   FRECUENCIAS_DEL_COSTO,
   monedaDelCosto,
   numeroDelCampo,
+  type CostoDelFormulario,
   type FormularioDeLicencia,
 } from "@/lib/finanzas/licencias-formulario";
 import { MESES_DEL_CONTRATO, type ResumenDeLoVendido } from "@/lib/finanzas/lo-vendido";
@@ -40,7 +50,10 @@ export interface LicenciasDelReporte {
   modo: ModoLicencias;
   decision: { modo: ModoLicencias; decididoPor: string; decididoEn: string } | null;
   contratos: ResumenDeLicencia[];
+  /** Los clientes con licencia que no tienen lo que se le paga al proveedor en ninguno de sus contratos. */
   sinCosto: number;
+  /** La ganancia sobre licencias del año hasta el mes en curso (tanda 2.1). Un reporte armado antes no la trae. */
+  ganancia?: GananciaSobreLicencias;
   /** Lo vendido según las propuestas ganadas. Opcional: un reporte armado antes de 2026-10-18 no lo trae. */
   dePropuestas?: ResumenDeLoVendido;
 }
@@ -116,10 +129,19 @@ export default function LicenciasRevendidas({
               </span>
               <span className="text-fg-secondary">{c.pctServicio.toLocaleString("es-CR")} % servicio</span>
               <span className="text-fg-secondary">
-                {c.costoMensual === null ? (
-                  <span className="text-warn-ink">sin el costo de {c.proveedor}</span>
+                {c.costos.length > 0 ? (
+                  c.costos
+                    .map(
+                      (k) =>
+                        (k.mensual === null ? `${k.proveedor}: ${fmtMontoLibro(k.monto, k.moneda)}` : `${k.proveedor}: ${fmtMontoLibro(k.mensual, k.moneda)} al mes`) +
+                        (k.mesesDeCredito ? ` (se paga ${k.mesesDeCredito === 1 ? "un mes" : `${k.mesesDeCredito} meses`} después de la factura)` : ""),
+                    )
+                    .join(" · ")
+                ) : licencias.contratos.some((o) => o.cuentaId === c.cuentaId && o.id !== c.id && o.costos.length > 0) ? (
+                  // kölbi tiene un contrato en dólares y otro en colones: lo que se le paga a HubSpot va en uno solo.
+                  <span className="text-fg-muted">el costo va en el otro contrato de la cuenta</span>
                 ) : (
-                  `${c.proveedor}: ${fmtMontoLibro(c.costoMensual, c.costoMoneda)} al mes`
+                  <span className="text-warn-ink">sin lo que se le paga a {c.proveedor}</span>
                 )}
               </span>
               <span className="text-xs text-fg-muted">{c.fuente}</span>
@@ -134,19 +156,23 @@ export default function LicenciasRevendidas({
         </ul>
       )}
 
-      {licencias.modo === "INGRESO_Y_COSTO" && licencias.sinCosto > 0 && (
+      {licencias.sinCosto > 0 && (
         <div className="border-t border-line px-5 py-3">
-          <Alert variant="warning" title={`${licencias.sinCosto === 1 ? "Un contrato" : `${licencias.sinCosto} contratos`} sin lo que se le paga al proveedor`}>
-            Cuentan el ingreso entero sin su gasto: el margen sale más alto de lo que es. Carga el costo en «Contratos».
+          <Alert variant="warning" title={`${licencias.sinCosto === 1 ? "Un cliente" : `${licencias.sinCosto} clientes`} sin lo que se le paga al proveedor`}>
+            {licencias.modo === "INGRESO_Y_COSTO"
+              ? "Cuentan el ingreso entero sin su gasto: el margen sale más alto de lo que es. Carga el costo en «Contratos»."
+              : "Sin eso no se sabe cuánto deja la licencia: no entra en la ganancia sobre licencias. Carga el costo en «Contratos»; Nexus lo propone desde los pagos a HubSpot que tengan ese cliente."}
           </Alert>
         </div>
       )}
+      {licencias.ganancia && licencias.ganancia.porCuenta.length > 0 && <GananciaDeLasLicencias g={licencias.ganancia} modo={licencias.modo} />}
       {puedeEditar && propuestas.length > 0 && <ContratosQuePropone propuestas={propuestas} onCambio={onCambio} />}
       {licencias.dePropuestas && licencias.dePropuestas.ganadas > 0 && <LoVendidoDeLasPropuestas resumen={licencias.dePropuestas} />}
       {pagosAHubspot && pagosAHubspot.pagos.length > 0 && <PagosAHubspotDelAnioLista datos={pagosAHubspot} anio={anio} puedeEditar={puedeEditar} />}
 
       {editando !== null && (
         <EditorDeContratos
+          pagos={pagosAHubspot}
           abrirCon={editando || null}
           onClose={() => setEditando(null)}
           onCambio={() => {
@@ -276,9 +302,63 @@ export function DecidirLicencias({ actual, onClose, onDecidido }: { actual: Modo
   );
 }
 
+const MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const mesLargo = (p: string) => `${MES_LARGO[Number(p.slice(5, 7)) - 1]} de ${p.slice(0, 4)}`;
+
+/**
+ * La ganancia sobre licencias por cliente (tanda 2.1): lo facturado como licencia menos lo que se le paga al proveedor,
+ * del año hasta el mes en curso. Aparte del servicio y de las comisiones: no cubre el piso.
+ */
+function GananciaDeLasLicencias({ g, modo }: { g: GananciaSobreLicencias; modo: ModoLicencias }) {
+  const periodo = g.desde && g.hasta ? (g.desde === g.hasta ? mesLargo(g.desde) : `${MES_LARGO[Number(g.desde.slice(5, 7)) - 1]} a ${mesLargo(g.hasta)}`) : "";
+  return (
+    <div className="border-t border-line px-5 py-3">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[13px] font-semibold text-fg">
+          Ganancia sobre licencias{periodo ? `, de ${periodo}` : ""}: {fmtMontoLibro(g.ganancia, g.moneda)}
+        </span>
+        <span className="text-xs text-fg-muted">
+          Lo facturado como licencia menos lo que se le paga al proveedor, repartido parejo por mes. Va aparte del servicio y de
+          las comisiones: no cubre el piso.
+          {modo === "INGRESO_Y_COSTO" ? " Con «ingreso completo» ya está adentro del margen: esta línea solo lo separa." : ""}
+          {g.facturadoSinCosto > 0 ? ` ${fmtMontoLibro(g.facturadoSinCosto, g.moneda)} facturados como licencia no entran: su cliente no tiene costo cargado.` : ""}
+          {g.sinTasa > 0 ? ` ${g.sinTasa === 1 ? "Un monto" : `${g.sinTasa} montos`} sin tipo de cambio de su mes no suman.` : ""}
+        </span>
+      </div>
+      <ul className="mt-2 flex flex-col">
+        {g.porCuenta.map((c) => (
+          <li key={c.cuentaId} className="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 border-t border-line py-2 text-[13px] first:border-t-0">
+            <span className="min-w-0 flex-[1_1_200px] font-semibold text-fg">{c.cuentaNombre}</span>
+            <span className="text-fg-secondary">Facturado como licencia {fmtMontoLibro(c.facturado, g.moneda)}</span>
+            {c.costo === null ? (
+              <span className="text-warn-ink">sin costo cargado</span>
+            ) : (
+              <>
+                <span className="text-fg-secondary">Al proveedor {fmtMontoLibro(c.costo, g.moneda)}</span>
+                <span className="font-semibold text-fg">Deja {fmtMontoLibro(c.ganancia, g.moneda)}</span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /* ── El editor de contratos ─────────────────────────────────────────────────────────────────────────────────────── */
 
-function EditorDeContratos({ abrirCon, onClose, onCambio }: { abrirCon: string | null; onClose: () => void; onCambio: () => void }) {
+function EditorDeContratos({
+  abrirCon,
+  pagos,
+  onClose,
+  onCambio,
+}: {
+  abrirCon: string | null;
+  /** Los pagos a HubSpot del año, con su cliente: de ahí propone Nexus el costo. */
+  pagos: PagosAHubspotDelAnio | null;
+  onClose: () => void;
+  onCambio: () => void;
+}) {
   const toast = useToast();
   const [datos, setDatos] = useState<{ contratos: LicenciaDeContrato[]; cuentas: Array<{ cuentaId: string; nombre: string }> } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -313,6 +393,12 @@ function EditorDeContratos({ abrirCon, onClose, onCambio }: { abrirCon: string |
   }, [abrirCon, datos, yaAbrio]);
 
   const problemas = abierto ? problemasDeLicencia(datosDelFormulario(f)) : [];
+  // Lo que propone Nexus para el costo: los pagos a HubSpot que una persona asignó a esta cuenta (tanda 1.4).
+  const propuesto = f.cuentaId
+    ? costoPropuestoDesdeLosPagos((pagos?.pagos ?? []).filter((p) => p.asignado?.cuentaId === f.cuentaId).map((p) => ({ fechaISO: p.fechaISO, monto: p.monto, moneda: p.moneda })))
+    : null;
+  const cambiarCosto = (i: number, cambio: Partial<CostoDelFormulario>) =>
+    setF((x) => ({ ...x, costos: x.costos.map((c, j) => (j === i ? { ...c, ...cambio } : c)) }));
   const pct = (() => {
     const d = datosDelFormulario(f);
     return d.montoContrato > 0 && Number.isFinite(d.montoServicio) ? Math.round(parteDeServicioDe(d) * 1000) / 10 : null;
@@ -355,7 +441,7 @@ function EditorDeContratos({ abrirCon, onClose, onCambio }: { abrirCon: string |
   };
 
   /** Con `monedaDelMonto`, debajo del campo va el número que se va a guardar: «70.000» no puede leerse como 70 sin que se vea. */
-  const campo = (k: keyof FormularioDeLicencia, etiqueta: string, ayuda?: string, tipo = "text", monedaDelMonto?: string) => {
+  const campo = (k: Exclude<keyof FormularioDeLicencia, "costos">, etiqueta: string, ayuda?: string, tipo = "text", monedaDelMonto?: string) => {
     const leido = monedaDelMonto !== undefined && f[k].trim() !== "" ? numeroDelCampo(f[k]) : null;
     return (
       <label className="flex flex-col gap-1">
@@ -424,7 +510,7 @@ function EditorDeContratos({ abrirCon, onClose, onCambio }: { abrirCon: string |
             <Select value={f.moneda} onChange={(e) => {
                 const moneda = e.target.value as "USD" | "CRC";
                 // Un costo «en la otra moneda» que pasa a ser la del contrato vuelve a «la del contrato».
-                setF((x) => ({ ...x, moneda, costoMoneda: x.costoMoneda === moneda ? "" : x.costoMoneda }));
+                setF((x) => ({ ...x, moneda, costos: x.costos.map((c) => (c.moneda === moneda ? { ...c, moneda: "" } : c)) }));
               }}>
               <option value="USD">Dólares</option>
               <option value="CRC">Colones</option>
@@ -443,28 +529,100 @@ function EditorDeContratos({ abrirCon, onClose, onCambio }: { abrirCon: string |
               ))}
             </datalist>
           </label>
-          <div className="grid grid-cols-3 gap-3">
-            {campo("costoMonto", "Lo que se le paga", "Vacío si no se sabe.", "text", monedaDelCosto(f))}
-            <label className="flex flex-col gap-1">
-              <span className="text-[13px] font-medium text-fg">Moneda</span>
-              <Select value={f.costoMoneda} onChange={(e) => setF((x) => ({ ...x, costoMoneda: e.target.value as FormularioDeLicencia["costoMoneda"] }))}>
-                <option value="">La del contrato ({f.moneda === "CRC" ? "colones" : "dólares"})</option>
-                <option value={f.moneda === "CRC" ? "USD" : "CRC"}>{f.moneda === "CRC" ? "Dólares" : "Colones"}</option>
-              </Select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[13px] font-medium text-fg">Cada cuánto</span>
-              <Select value={f.costoCadaMeses} onChange={(e) => setF((x) => ({ ...x, costoCadaMeses: e.target.value }))}>
-                {FRECUENCIAS_DEL_COSTO.map((o) => (
-                  <option key={o.meses} value={String(o.meses)}>
-                    {o.etiqueta}
-                  </option>
-                ))}
-                {!FRECUENCIAS_DEL_COSTO.some((o) => String(o.meses) === f.costoCadaMeses) && (
-                  <option value={f.costoCadaMeses}>Cada {f.costoCadaMeses} meses</option>
+          <div className="space-y-2 rounded-lg border border-line p-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[13px] font-semibold text-fg">Lo que se le paga a cada proveedor</span>
+              <span className="text-xs text-fg-muted">
+                Una fila por proveedor (HubSpot, Infobip, WhatsApp). Una fila sin monto no se guarda. Si la cuenta tiene un
+                contrato en dólares y otro en colones, cárgalo en uno solo.
+              </span>
+            </div>
+            {propuesto && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface-muted px-3 py-2 text-[13px]">
+                <span className="min-w-0 flex-[1_1_300px] leading-[1.45] text-fg-secondary">
+                  <span className="font-semibold text-fg">
+                    Nexus propone {propuesto.proveedor}: {fmtMontoLibro(propuesto.monto, propuesto.moneda)}
+                    {propuesto.cadaMeses ? ` cada ${propuesto.cadaMeses === 1 ? "mes" : `${propuesto.cadaMeses} meses`}` : ""}.
+                  </span>{" "}
+                  {propuesto.porque}
+                </span>
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  onClick={() =>
+                    setF((x) => {
+                      const fila = costoDeLaPropuesta(propuesto, x);
+                      const i = x.costos.findIndex((c) => c.proveedor.trim().toLowerCase() === propuesto.proveedor.toLowerCase());
+                      // Reemplaza la fila de ese proveedor (o una vacía); si no hay, la suma.
+                      const vacia = x.costos.findIndex((c) => c.monto.trim() === "");
+                      const donde = i >= 0 ? i : vacia;
+                      return { ...x, costos: donde >= 0 ? x.costos.map((c, j) => (j === donde ? fila : c)) : [...x.costos, fila] };
+                    })
+                  }
+                >
+                  Usar la propuesta
+                </Button>
+              </div>
+            )}
+            {f.costos.map((c, i) => (
+              <div key={i} className="grid grid-cols-[1.2fr_1.2fr_1fr_1fr_0.8fr_auto] items-end gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-fg">Proveedor</span>
+                  <Input list="proveedores-licencia" value={c.proveedor} onChange={(e) => cambiarCosto(i, { proveedor: e.target.value })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-fg">Lo que se le paga</span>
+                  <Input value={c.monto} onChange={(e) => cambiarCosto(i, { monto: e.target.value })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-fg">Moneda</span>
+                  <Select value={c.moneda} onChange={(e) => cambiarCosto(i, { moneda: e.target.value as CostoDelFormulario["moneda"] })}>
+                    <option value="">La del contrato ({f.moneda === "CRC" ? "colones" : "dólares"})</option>
+                    <option value={f.moneda === "CRC" ? "USD" : "CRC"}>{f.moneda === "CRC" ? "Dólares" : "Colones"}</option>
+                  </Select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-fg">Cada cuánto</span>
+                  <Select value={c.cadaMeses} onChange={(e) => cambiarCosto(i, { cadaMeses: e.target.value })}>
+                    {c.cadaMeses === "" && <option value="">Elige…</option>}
+                    {FRECUENCIAS_DEL_COSTO.map((o) => (
+                      <option key={o.meses} value={String(o.meses)}>
+                        {o.etiqueta}
+                      </option>
+                    ))}
+                    {c.cadaMeses !== "" && !FRECUENCIAS_DEL_COSTO.some((o) => String(o.meses) === c.cadaMeses) && (
+                      <option value={c.cadaMeses}>Cada {c.cadaMeses} meses</option>
+                    )}
+                  </Select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-fg" title="Los meses que da el proveedor para pagar cada factura. Vacío si no se sabe.">
+                    Meses de crédito
+                  </span>
+                  <Input inputMode="numeric" value={c.mesesDeCredito} onChange={(e) => cambiarCosto(i, { mesesDeCredito: e.target.value })} />
+                </label>
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  aria-label={`Quitar el costo de ${c.proveedor || "este proveedor"}`}
+                  onClick={() => setF((x) => ({ ...x, costos: x.costos.length > 1 ? x.costos.filter((_, j) => j !== i) : [costoNuevo(x.proveedor)] }))}
+                >
+                  Quitar
+                </Button>
+                {c.monto.trim() !== "" && (
+                  <span className={cn("col-span-6 text-xs", Number.isFinite(numeroDelCampo(c.monto) ?? Number.NaN) ? "text-fg-secondary" : "text-danger-ink")}>
+                    {Number.isFinite(numeroDelCampo(c.monto) ?? Number.NaN)
+                      ? `Se guarda: ${fmtMontoLibro(numeroDelCampo(c.monto), monedaDelCosto(c, f))}`
+                      : "No se entiende el número."}
+                  </span>
                 )}
-              </Select>
-            </label>
+              </div>
+            ))}
+            {f.costos.length < MAXIMO_DE_COSTOS && (
+              <Button size="xs" variant="secondary" onClick={() => setF((x) => ({ ...x, costos: [...x.costos, costoNuevo("")] }))}>
+                Sumar otro proveedor
+              </Button>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-3">
             {campo("desde", "Rige desde", "Vacío = desde siempre.", "date")}

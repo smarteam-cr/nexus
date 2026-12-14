@@ -29,8 +29,10 @@ import type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeU
 /**
  * v2 (2026-10-18): las reuniones del calendario que no son de Meet y las tareas internas (docs/rentabilidad-conectada-plan.md).
  * Una foto v1 se lee con esas horas en cero: no las tenía.
+ * v3 (2026-12-14, tanda 2.1 del plan «Finanzas para 2027»): el ingreso de una cuenta que revende licencias es solo su
+ * parte de servicio. Una foto anterior la guardó con la licencia adentro: se avisa, no se corrige sola.
  */
-export const VERSION_DE_LA_FOTO = 2;
+export const VERSION_DE_LA_FOTO = 3;
 
 /** El día del mes (hora de Costa Rica) desde el que se toma la foto del mes que cerró, y la hora. */
 export const DIA_DE_LA_FOTO = 3;
@@ -277,10 +279,13 @@ export function datosDesdeLaFoto(rango: RangoDelPeriodo, mes: FotoDelMes, cuenta
       tareasEstimadas: mes.horasTareasEstimadas,
     },
     // Una foto v1 no contaba las reuniones fuera de Meet ni las tareas internas: se dice, no se completa sola.
-    avisos:
-      mes.version < 2
-        ? [...mes.avisos, "Esta foto es de antes de contar las reuniones fuera de Meet y las tareas internas: «Volver a tomar» las suma."]
-        : mes.avisos,
+    avisos: [
+      ...mes.avisos,
+      ...(mes.version < 2 ? ["Esta foto es de antes de contar las reuniones fuera de Meet y las tareas internas: «Volver a tomar» las suma."] : []),
+      ...(mes.version < 3
+        ? ["Esta foto es de antes de restar la licencia: en una cuenta que revende licencias, su ingreso la incluye. «Volver a tomar» la resta."]
+        : []),
+    ],
     preparacionMin: mes.preparacionMin,
     fuentes: [{ mes: mes.mes, supuestos: mes.supuestos, tasa: mes.tasa }],
   };

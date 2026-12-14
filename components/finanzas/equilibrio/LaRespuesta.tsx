@@ -18,6 +18,7 @@ import { usePanelFlotante } from "@/components/ui";
 import { EXPLICACIONES_EQUILIBRIO as E } from "@/lib/finanzas/explicaciones";
 import { pisoConColchon } from "@/lib/finanzas/panorama";
 import type { SaldosDeBancos } from "@/lib/finanzas/caja/saldos-de-bancos";
+import type { GananciaSobreLicencias, ModoLicencias } from "@/lib/finanzas/licencias";
 import QueMide from "../QueMide";
 import {
   nombreDelMes,
@@ -45,6 +46,7 @@ export default function LaRespuesta({
   viene,
   aliados,
   saldosDeBancos,
+  licencias = null,
   onSimular,
   onDecidirAliados,
 }: {
@@ -59,6 +61,8 @@ export default function LaRespuesta({
   aliados: CriterioDeAliados;
   /** Lo que hay hoy en los bancos. undefined = no va (otro año que el en curso); null = no se pudo leer. */
   saldosDeBancos?: SaldosDeBancos | null;
+  /** La ganancia sobre licencias (tanda 2.1): su propia línea, debajo del margen. null = no hay que decir. */
+  licencias?: { ganancia: GananciaSobreLicencias; modo: ModoLicencias } | null;
   onSimular: () => void;
   /** Ausente = quien mira no decide (solo dirección): no hay botón. */
   onDecidirAliados?: () => void;
@@ -90,7 +94,7 @@ export default function LaRespuesta({
         </article>
 
         <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-3">
-          <Margen margen={margen} preliminar={preliminar} usd={usd} saldos={saldosDeBancos} />
+          <Margen margen={margen} preliminar={preliminar} usd={usd} saldos={saldosDeBancos} licencias={licencias} />
           {viene && (
             <article className="flex flex-1 flex-col gap-1 rounded-xl border border-line bg-surface p-4">
               <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
@@ -203,11 +207,13 @@ function Margen({
   preliminar,
   usd,
   saldos,
+  licencias,
 }: {
   margen: DesgloseDelMargen | null;
   preliminar: PorQueEsPreliminar;
   usd: (n: number) => string;
   saldos: SaldosDeBancos | null | undefined;
+  licencias: { ganancia: GananciaSobreLicencias; modo: ModoLicencias } | null;
 }) {
   const { abierto, setAbierto, cerrar, alternar, pos, rootRef, btnRef, panelRef } = usePanelFlotante({ side: "bottom", align: "end", selectorDeItems: "a" });
   const abrir = () => {
@@ -287,6 +293,17 @@ function Margen({
         </>
       ) : (
         <span className="text-sm text-fg-muted">Ningún mes tiene el gasto completo todavía: no hay margen que afirmar.</span>
+      )}
+      {/* La ganancia sobre licencias (plan «Finanzas para 2027», tanda 2.1): su propia línea, aparte del servicio y de las
+          comisiones. No cubre el piso. Con «ingreso completo» ya está adentro del margen, y solo se separa. */}
+      {licencias && licencias.ganancia.porCuenta.some((c) => c.costo !== null) && (
+        <div className="flex justify-between gap-3 border-t border-line pt-1.5 text-xs leading-[17px] text-fg-muted">
+          <span>
+            {licencias.modo === "INGRESO_Y_COSTO" ? "De eso, ganancia sobre licencias" : "Aparte: ganancia sobre licencias"}
+            {licencias.modo === "INGRESO_Y_COSTO" ? "" : " · no cubre el piso"}
+          </span>
+          <span className="tabular-nums">{usd(licencias.ganancia.ganancia)}</span>
+        </div>
       )}
       {/* Fuera del margen: lo que hay hoy en los bancos no espera a que un mes tenga el gasto completo. */}
       {saldos !== undefined && <LoQueHayEnCaja saldos={saldos} />}

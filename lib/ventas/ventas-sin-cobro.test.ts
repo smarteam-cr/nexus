@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { deResponsable, ventasSinCobro, type CobroParaRespaldo, type VentaParaRevisar } from "./ventas-sin-cobro";
+import {
+  amarrarVentas,
+  cuotaMensualEstimada,
+  planDelTrimestre,
+  preguntaDe,
+  trimestreDeLaVenta,
+  type ClicDeAmarre,
+  type RespuestaDeDireccion,
+  type ServicioParaAmarrar,
+  type VentaParaAmarrar,
+} from "./amarre-de-ventas";
+import { armarVentasSinServicio } from "./ventas-sin-servicio";
 
 const PIPE = "default";
 const HOY = "2026-11-13";
@@ -83,5 +95,206 @@ describe("los negocios ganados sin cobro (punto 11, 2026-11-13)", () => {
   it("manda el monto convertido de HubSpot, como en el reporte", () => {
     const [v] = medir([venta("a", { monto: 3_000_000, moneda: "CRC", montoConvertidoHubspot: 6000 })]);
     expect(v.monto).toBe(6000);
+  });
+});
+
+// ── Plan «Finanzas para 2027», tanda 2.2 (2026-12-14): cada venta, con el servicio que la cobra ────────────────────────
+
+const KOLBI = "c-kolbi";
+const paraAmarrar = (id: string, p: Partial<VentaParaAmarrar> = {}): VentaParaAmarrar => ({
+  id,
+  nombre: `Venta ${id}`,
+  fechaCierre: "2026-09-01",
+  clientId: `c-${id}`,
+  monto: 5000,
+  moneda: "USD",
+  montoPresentacion: 5000,
+  noGeneraCobro: false,
+  ...p,
+});
+const servicio = (id: string, clientId: string, p: Partial<ServicioParaAmarrar> = {}): ServicioParaAmarrar => ({
+  id,
+  clientId,
+  cuentaId: `cu-${clientId}`,
+  descripcion: `Servicio ${id}`,
+  moneda: "USD",
+  montoTotal: 5000,
+  sumaDeCuotas: 5000,
+  totalPresentacion: 5000,
+  cuotasPresentacion: 5000,
+  arranque: "2026-09-15",
+  parteDeServicio: 1,
+  ...p,
+});
+const amarrar = (p: Partial<Parameters<typeof amarrarVentas>[0]> & Pick<Parameters<typeof amarrarVentas>[0], "ventas" | "servicios">) =>
+  amarrarVentas({ clics: [], respuestas: [], clientesConLicencias: new Set(), ...p });
+
+describe("el amarre de cada venta con su servicio", () => {
+  it("cliente, monto (±2 %) y fecha coinciden con un único servicio: Nexus la amarra solo", () => {
+    const a = amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-a", { montoTotal: 5080, sumaDeCuotas: 5080, totalPresentacion: 5080 })] }).get("a")!;
+    expect(a).toMatchObject({ estado: "AMARRADA_POR_NEXUS", servicioIds: ["s1"] });
+  });
+
+  it("vale lo mismo pero arranca lejos del cierre: dudosa, con la propuesta y el porqué", () => {
+    const a = amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-a", { arranque: "2025-11-01" })] }).get("a")!;
+    expect(a.estado).toBe("DUDOSA");
+    expect(a.propuesta).toMatchObject({ servicioId: "s1" });
+    expect(a.propuesta!.porque).toContain("lejos del cierre");
+  });
+
+  it("un servicio que calza con dos ventas no se amarra solo con ninguna", () => {
+    const r = amarrar({ ventas: [paraAmarrar("a", { clientId: "c" }), paraAmarrar("b", { clientId: "c" })], servicios: [servicio("s1", "c")] });
+    expect(r.get("a")!.estado).toBe("DUDOSA");
+    expect(r.get("b")!.estado).toBe("DUDOSA");
+  });
+
+  it("dos servicios que calzan: dudosa, que elija una persona", () => {
+    const r = amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-a"), servicio("s2", "c-a")] }).get("a")!;
+    expect(r.estado).toBe("DUDOSA");
+    expect(r.propuesta!.porque).toContain("2 servicios del cliente coinciden");
+  });
+
+  it("lo que decide una persona manda: «No es este servicio» la saca de la propuesta, y vale el clic más nuevo", () => {
+    const clics: ClicDeAmarre[] = [
+      { ventaId: "a", servicioId: "s1", decision: "AMARRA", por: "mj@x", en: "2026-12-14T10:00:00Z" },
+      { ventaId: "a", servicioId: "s1", decision: "NO_ES", por: "mj@x", en: "2026-12-14T11:00:00Z" },
+    ];
+    const r = amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-a")], clics }).get("a")!;
+    expect(r.estado).toBe("SIN_SERVICIO");
+    const otra = amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-a")], clics: [clics[0]!] }).get("a")!;
+    expect(otra).toMatchObject({ estado: "AMARRADA", servicioIds: ["s1"], amarradaPor: "mj@x" });
+  });
+
+  it("una empresa con unidades cuenta entera (13 dic): el único de otra ficha que calza se amarra; si solo se parece, se propone", () => {
+    const grupos = new Map([["c-a", "g"], ["c-b", "g"]]);
+    const r = amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-b")], grupos }).get("a")!;
+    expect(r).toMatchObject({ estado: "AMARRADA_POR_NEXUS", servicioIds: ["s1"] });
+    expect(r.porque).toContain("otra ficha de la misma empresa");
+    const lejos = amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-b", { arranque: "2025-11-01" })], grupos }).get("a")!;
+    expect(lejos.estado).toBe("DUDOSA");
+    expect(lejos.propuesta!.porque).toContain("otra ficha de la misma empresa");
+    // Sin grupo, el servicio de otra empresa ni se mira.
+    expect(amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-b")] }).get("a")!.estado).toBe("SIN_SERVICIO");
+  });
+
+  it("sin cliente o «no genera cobro» no se amarran", () => {
+    const r = amarrar({ ventas: [paraAmarrar("a", { clientId: null }), paraAmarrar("b", { noGeneraCobro: true })], servicios: [] });
+    expect(r.get("a")!.estado).toBe("SIN_CLIENTE");
+    expect(r.get("b")!.estado).toBe("NO_GENERA_COBRO");
+  });
+
+  it("un amarre a un servicio que ya no existe (borrado o en la papelera) no cuenta: la venta vuelve a estar sin servicio", () => {
+    const clics: ClicDeAmarre[] = [{ ventaId: "a", servicioId: "s-borrado", decision: "AMARRA", por: "mj@x", en: "2026-12-14T10:00:00Z" }];
+    expect(amarrar({ ventas: [paraAmarrar("a")], servicios: [], clics }).get("a")!.estado).toBe("SIN_SERVICIO");
+    // Si vuelve de la papelera con su id, el amarre vuelve con él.
+    expect(amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s-borrado", "c-a")], clics }).get("a")!.estado).toBe("AMARRADA");
+  });
+});
+
+describe("kölbi: las ventas de un cliente que revende licencias esperan a Alex", () => {
+  const q1 = paraAmarrar("q1", { nombre: "EXTENSIÓN DE CONTRATO | KOLBI Q1", fechaCierre: "2026-12-07", clientId: KOLBI, monto: 48_000, montoPresentacion: 48_000 });
+  const mkt = paraAmarrar("mkt", { nombre: "KOLBI | RENOVACIÓN MARKETING", fechaCierre: "2026-10-30", clientId: KOLBI, monto: 19_500, montoPresentacion: 19_500 });
+  const crc = servicio("crc", KOLBI, { moneda: "CRC", montoTotal: 62_500_000, sumaDeCuotas: 62_500_000, totalPresentacion: 140_449, cuotasPresentacion: 140_449, arranque: "2027-01-01", parteDeServicio: 0.347 });
+
+  it("la pregunta sale del nombre: el trimestre que nombra, del año que sigue si ya pasó", () => {
+    expect(trimestreDeLaVenta(q1.nombre, q1.fechaCierre)).toEqual({ anio: 2027, meses: ["2027-01", "2027-02", "2027-03"] });
+    expect(trimestreDeLaVenta("Algo Q4", "2026-10-01")).toEqual({ anio: 2026, meses: ["2026-10", "2026-11", "2026-12"] });
+    expect(preguntaDe(q1).texto).toBe("¿Los US$48.000 son solo el servicio de enero a marzo de 2027?");
+    expect(preguntaDe(mkt)).toEqual({ tipo: "SERVICIO_O_LICENCIA", texto: "¿Los US$19.500 son servicio o licencia?" });
+  });
+
+  it("sin la respuesta, ni se amarra ni se propone: «Espera a Alex», aunque haya un servicio que calce", () => {
+    const r = amarrar({ ventas: [q1, mkt], servicios: [crc], clientesConLicencias: new Set([KOLBI]) });
+    expect(r.get("q1")).toMatchObject({ estado: "ESPERA_A_ALEX", propuesta: null, servicioIds: [] });
+    expect(r.get("mkt")!.estado).toBe("ESPERA_A_ALEX");
+  });
+
+  it("con «Sí, es solo el servicio» y ₡20.833.333 al mes: el plan de enero a marzo, con la licencia aparte", () => {
+    const respuesta: RespuestaDeDireccion = {
+      ventaId: "q1", pregunta: "SOLO_EL_SERVICIO", respuesta: "SOLO_EL_SERVICIO", cuotaMensual: 20_833_333, moneda: "CRC", nota: null, por: "alex@x", en: "2026-12-15T10:00:00Z",
+    };
+    const r = amarrar({ ventas: [q1], servicios: [], respuestas: [respuesta], clientesConLicencias: new Set([KOLBI]), parteDeServicioDe: () => 0.347 }).get("q1")!;
+    expect(r.estado).toBe("SIN_SERVICIO");
+    expect(r.plan).toEqual({ moneda: "CRC", cuotaMensual: 20_833_333, meses: ["2027-01", "2027-02", "2027-03"], parteDeServicio: 0.347, servicioPorMes: 7_229_166.55, licenciaPorMes: 13_604_166.45 });
+    // Ya respondida, la parte de servicio del servicio creado calza con la venta: Nexus la amarra solo.
+    const conServicio = amarrar({ ventas: [q1], servicios: [{ ...crc, totalPresentacion: 140_449, cuotasPresentacion: 140_449 }], respuestas: [respuesta], clientesConLicencias: new Set([KOLBI]) }).get("q1")!;
+    expect(conServicio.estado).toBe("AMARRADA_POR_NEXUS");
+  });
+
+  it("otra ficha de la misma empresa revende licencias: la venta también espera, aunque el único servicio que calza sea el de esa ficha", () => {
+    const grupos = new Map([[KOLBI, "g-ice"], ["c-ice-movil", "g-ice"]]);
+    const venta = paraAmarrar("m", { clientId: "c-ice-movil" });
+    const r = amarrar({ ventas: [venta], servicios: [servicio("s1", KOLBI)], clientesConLicencias: new Set([KOLBI]), grupos }).get("m")!;
+    expect(r).toMatchObject({ estado: "ESPERA_A_ALEX", servicioIds: [], propuesta: null });
+    expect(r.pregunta!.tipo).toBe("SERVICIO_O_LICENCIA");
+  });
+
+  it("dirección dice «es licencia» u «otra cosa»: Nexus ya no la amarra solo, la propone para que una persona confirme", () => {
+    const resp = (respuesta: RespuestaDeDireccion["respuesta"]): RespuestaDeDireccion => ({
+      ventaId: "mkt", pregunta: "SERVICIO_O_LICENCIA", respuesta, cuotaMensual: null, moneda: null, nota: null, por: "alex@x", en: "2026-12-15T10:00:00Z",
+    });
+    const s = servicio("s-mkt", KOLBI, { montoTotal: 19_500, sumaDeCuotas: 19_500, totalPresentacion: 19_500, cuotasPresentacion: 19_500, arranque: "2026-11-01" });
+    const base = { ventas: [mkt], servicios: [s], clientesConLicencias: new Set([KOLBI]) };
+    expect(amarrar({ ...base, respuestas: [resp("SERVICIO")] }).get("mkt")!.estado).toBe("AMARRADA_POR_NEXUS");
+    const licencia = amarrar({ ...base, respuestas: [resp("LICENCIA")] }).get("mkt")!;
+    expect(licencia).toMatchObject({ estado: "DUDOSA", propuesta: { servicioId: "s-mkt" } });
+    expect(licencia.propuesta!.porque).toContain("Dirección dijo «es licencia»");
+    expect(amarrar({ ...base, respuestas: [resp("OTRA_COSA")] }).get("mkt")!.estado).toBe("DUDOSA");
+  });
+
+  it("el plan se ofrece para crearlo o para terminar el que Nexus dejó a medias; amarrada por una persona, no", () => {
+    const respuesta: RespuestaDeDireccion = {
+      ventaId: "q1", pregunta: "SOLO_EL_SERVICIO", respuesta: "SOLO_EL_SERVICIO", cuotaMensual: 20_833_333, moneda: "CRC", nota: null, por: "alex@x", en: "2026-12-15T10:00:00Z",
+    };
+    const base = { ventas: [q1], respuestas: [respuesta], clientesConLicencias: new Set([KOLBI]), parteDeServicioDe: () => 0.347 };
+    const clic = (deNexus: boolean): ClicDeAmarre => ({ ventaId: "q1", servicioId: "crc", decision: "AMARRA", por: "mj@x", en: "2026-12-16T10:00:00Z", deNexus });
+    const aMedias = amarrar({ ...base, servicios: [{ ...crc, sumaDeCuotas: 0, cuotasPresentacion: 0 }], clics: [clic(true)] }).get("q1")!;
+    expect(aMedias).toMatchObject({ estado: "AMARRADA", servicioIds: ["crc"] });
+    expect(aMedias.plan).not.toBeNull();
+    expect(amarrar({ ...base, servicios: [crc], clics: [clic(false)] }).get("q1")!.plan).toBeNull();
+  });
+
+  it("la cuota que Nexus estima para proponérsela a Alex: la venta en tres meses, dividida por la parte de servicio", () => {
+    expect(planDelTrimestre(q1, { respuesta: "OTRA_COSA", cuotaMensual: 1, moneda: "CRC" }, 0.347)).toBeNull();
+    // US$48.000 / 3 / 0,3466 a ₡445: unos ₡20,5 millones (el contrato dice ₡20.833.333).
+    expect(cuotaMensualEstimada({ nombre: q1.nombre, fechaCierre: q1.fechaCierre, montoPresentacion: 48_000 }, 0.346583, (usd) => usd * 445)).toBe(20_543_420);
+  });
+});
+
+describe("la lista de ventas sin servicio (hoy / con el cambio)", () => {
+  // kölbi factura mucho en 2026 por su contrato viejo: medida por cliente, la extensión de Q1 no aparecía.
+  const q1 = venta("q1", { nombre: "EXTENSIÓN DE CONTRATO | KOLBI Q1", fechaCierre: "2026-12-07", clientId: KOLBI, monto: 48_000 });
+  const viejo = cobro(KOLBI, { servicioId: "s-viejo", monto: 134_750 });
+
+  it("hoy (por cliente) no aparece; con el cambio (por servicio) sí, entera, con «Espera a Alex»", () => {
+    expect(medir([q1], [viejo])).toEqual([]);
+    const amarres = amarrar({ ventas: [paraAmarrar("q1", { nombre: q1.nombre, fechaCierre: q1.fechaCierre, clientId: KOLBI, monto: 48_000, montoPresentacion: 48_000 })], servicios: [], clientesConLicencias: new Set([KOLBI]) });
+    const lista = ventasSinCobro({ anio: 2026, hoyISO: "2026-12-14", monedaPresentacion: "USD", tasas: [], ventas: [q1], cobros: [viejo], amarres });
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({ id: "q1", clase: "SIN_COBRANZA", descubierto: 48_000, amarre: { estado: "ESPERA_A_ALEX", pregunta: "¿Los US$48.000 son solo el servicio de enero a marzo de 2027?" } });
+  });
+
+  it("amarrada a su servicio, se respalda con lo que ese servicio factura y sale de la lista", () => {
+    const a = venta("a");
+    const amarres = amarrar({ ventas: [paraAmarrar("a")], servicios: [servicio("s1", "c-a")] });
+    expect(ventasSinCobro({ anio: 2026, hoyISO: HOY, monedaPresentacion: "USD", tasas: [], ventas: [a], cobros: [cobro("c-a", { servicioId: "s1" })], amarres })).toEqual([]);
+    // Lo facturado por OTRO servicio del mismo cliente no la cubre.
+    const otro = ventasSinCobro({ anio: 2026, hoyISO: HOY, monedaPresentacion: "USD", tasas: [], ventas: [a], cobros: [cobro("c-a", { servicioId: "s9" })], amarres: amarrar({ ventas: [paraAmarrar("a")], servicios: [] }) });
+    expect(otro[0]).toMatchObject({ clase: "SIN_COBRANZA", descubierto: 5000, amarre: { estado: "SIN_SERVICIO" } });
+  });
+
+  it("Pendientes arma cada venta con su propuesta, sus servicios para elegir y las que Nexus amarró solo", () => {
+    const servicios = new Map([
+      ["s1", { id: "s1", descripcion: "Onboarding", clientId: "c-a", moneda: "USD", montoTotal: 5000, arranque: "2025-11-01" }],
+      ["s2", { id: "s2", descripcion: "Soporte", clientId: "c-b", moneda: "USD", montoTotal: 5000, arranque: "2026-09-15" }],
+    ]);
+    const amarres = amarrar({
+      ventas: [paraAmarrar("a"), paraAmarrar("b")],
+      servicios: [servicio("s1", "c-a", { arranque: "2025-11-01" }), servicio("s2", "c-b")],
+    });
+    const lista = ventasSinCobro({ anio: 2026, hoyISO: HOY, monedaPresentacion: "USD", tasas: [], ventas: [venta("a"), venta("b")], cobros: [cobro("c-b", { servicioId: "s2" })], amarres });
+    const r = armarVentasSinServicio({ lista, amarres, servicios, ventas: [{ id: "b", nombre: "Venta b", clienteNombre: "Cliente b", montoUsd: 5000 }], conSql: true });
+    expect(r.pendientes.map((v) => [v.id, v.estado, v.propuesta?.texto, v.opciones.map((o) => o.value)])).toEqual([["a", "DUDOSA", "Onboarding", ["s1"]]]);
+    expect(r.amarradasPorNexus).toEqual([expect.objectContaining({ id: "b", servicioId: "s2", servicio: "Soporte" })]);
   });
 });

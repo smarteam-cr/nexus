@@ -201,12 +201,15 @@ describe("ventasSinCobro con grupos (Cobranza › Seguimiento)", () => {
 
 describe("los dos que miden la cobertura usan los mismos grupos", () => {
   /* Cobranza › Seguimiento y la auditoría de Finanzas tienen que dar la misma lista: los dos cargan los grupos con el
-     mismo cargador y se los pasan a la clasificación. Si uno lo pierde, el RevOps de FACO vuelve a una sola de las dos. */
+     mismo cargador y se los pasan a la clasificación. Si uno lo pierde, el RevOps de FACO vuelve a una sola de las dos.
+     Desde la tanda 2.2 (2026-12-14) cada venta se mide contra sus servicios: los grupos van al amarre (`cargarAmarres`),
+     que con ellos acepta el servicio de otra ficha de la misma empresa. */
   const leer = (f: string) => readFileSync(f, "utf-8").replace(/\r\n/g, "\n"); // CRLF en Windows: KNOWN-ERRORS
   it("Seguimiento y la auditoría cargan los grupos con cargarGruposDeEmpresa", () => {
     for (const f of ["lib/cobranza/seguimiento-server.ts", "lib/cobranza/queries.ts"]) expect(leer(f)).toMatch(/cargarGruposDeEmpresa\(\)/);
     expect(leer("lib/cobranza/seguimiento-server.ts")).toMatch(/ventasSinCobro\(\{[\s\S]*?\n    grupos,\n/);
-    expect(leer("lib/cobranza/queries.ts")).toMatch(/clasificarVentas\([\s\S]*?\{ anio, grupos \}/);
+    for (const f of ["lib/cobranza/seguimiento-server.ts", "lib/cobranza/queries.ts"]) expect(leer(f)).toMatch(/cargarAmarres\(\{[\s\S]*?\n    grupos,\n  \}\);/);
+    expect(leer("lib/ventas/amarre-de-ventas-server.ts")).toMatch(/amarrarVentas\(\{[\s\S]*?\n    grupos: p\.grupos,\n/);
     expect(leer("lib/ventas/ventas-sin-cobro.ts")).toMatch(/\{ anio, grupos: input\.grupos \}/);
   });
 });

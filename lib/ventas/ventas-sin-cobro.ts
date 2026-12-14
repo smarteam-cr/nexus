@@ -16,13 +16,20 @@
  * No se llama al reporte anual porque ese carga también la planilla y los salarios, y «Para ti» de quien cobra no tiene por
  * qué leerlos. Si una de las dos cambia de regla, cambia la otra: la prueba `ventas-sin-cobro.test.ts` fija los bordes.
  *
+ * ── CADA VENTA CONTRA SUS SERVICIOS (tanda 2.2 del plan «Finanzas para 2027», 2026-12-14) ─────────────────────────
+ * Con `amarres`, cada venta se respalda con lo facturado y lo programado de los servicios que la cobran
+ * (lib/ventas/amarre-de-ventas.ts, `clasificarVentasPorServicio`), no con lo de su cliente: una venta sin servicio
+ * amarrado aparece aunque su cliente haya facturado mucho (kölbi Q1, US$48.000). Los dos lectores de producción (esta
+ * lista y la línea de Finanzas) pasan los amarres; sin ellos se mide por cliente, como antes, para comparar.
+ *
  * ── HASTA CUÁNDO ────────────────────────────────────────────────────────────────
  * Hasta que el cobro quede cargado (sale sola de la lista) o alguien diga que no genera cobro, con una razón
  * (`noGeneraCobroEn` + motivo y quién). ⚠ Eso NO es `excluida` («no es una venta»): descartar desde esta lista no le saca
  * la venta al vendido, a la cuota del vendedor, al bono de las metas ni a la comisión (DECISIONS «Cobranza: cada pendiente
  * con su responsable»).
  */
-import { clasificarVentas, type ClaseHueco } from "./clasificar-huecos";
+import { clasificarVentas, clasificarVentasPorServicio, type ClaseHueco, type CobranzaDeServicio } from "./clasificar-huecos";
+import type { AmarreDeUnaVenta, EstadoDelAmarre } from "./amarre-de-ventas";
 import { convertir, sumarPorClienteEnPresentacion, tipoIngresoDeCobro, type CobroDeCliente, type MonedaEq, type TasaDeMes } from "@/lib/finanzas/equilibrio";
 import { responsableDeLaVenta } from "@/lib/cobranza/responsables";
 
@@ -47,6 +54,8 @@ export interface VentaParaRevisar {
 
 export interface CobroParaRespaldo {
   clientId: string;
+  /** El servicio que la cobra: con los amarres, cada venta se respalda con sus servicios. */
+  servicioId?: string;
   estado: string;
   periodo: string;
   /** AAAA-MM-DD. */
@@ -73,9 +82,56 @@ export interface VentaSinCobro {
   responsable: string;
   /** Lo eligió alguien (false = es el por defecto). */
   reasignada: boolean;
+  /**
+   * Con qué servicio se amarró (tanda 2.2): el estado, lo que propone Nexus y la pregunta para dirección, en palabras.
+   * Ausente = se midió por cliente.
+   */
+  amarre?: { estado: EstadoDelAmarre; propuesta: string | null; pregunta: string | null };
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Lo que cobra cada servicio, en la moneda de presentación: lo facturado del año (cobrado y por cobrar, cada cuota con
+ * la tasa de su mes) y lo programado del año en adelante (un mes por venir, con la última tasa conocida; sin tasa no
+ * suma). La misma regla que el respaldo por cliente, cuota por cuota.
+ */
+export function respaldoPorServicio(
+  cobros: ReadonlyArray<Omit<CobroParaRespaldo, "clientId"> & { servicioId: string }>,
+  o: { anio: number; hoyISO: string; monedaPresentacion: MonedaEq; tasas: readonly TasaDeMes[] },
+): Map<string, CobranzaDeServicio> {
+  const tasaDelPeriodo = new Map(o.tasas.map((t) => [t.periodo, t]));
+  const ultimaTasa = o.tasas[o.tasas.length - 1] ?? null;
+  const programado = new Map<string, number>();
+  const delAnio: CobroDeCliente[] = [];
+  for (const c of cobros) {
+    const t = tipoIngresoDeCobro(
+      { estado: c.estado, periodo: c.periodo, fechaProgramadaISO: c.fechaProgramada, fechaEmisionISO: c.fechaEmision, fechaCobroISO: c.fechaCobro },
+      o.hoyISO,
+      { anioDeLaFactura: true },
+    );
+    if (t.tipo === "PROGRAMADO" && t.periodo >= `${o.anio}-01`) {
+      const tasa = tasaDelPeriodo.get(t.periodo) ?? (t.periodo > o.hoyISO.slice(0, 7) ? ultimaTasa : null);
+      const r = convertir(c.monto, c.moneda, o.monedaPresentacion, tasa);
+      if (r) programado.set(c.servicioId, round2((programado.get(c.servicioId) ?? 0) + r.monto));
+      continue;
+    }
+    if (!t.periodo.startsWith(`${o.anio}-`)) continue;
+    delAnio.push({ clave: c.servicioId, tipo: t.tipo, periodo: t.periodo, monto: c.monto, moneda: c.moneda, concepto: c.servicioId });
+  }
+  const { facturado } = sumarPorClienteEnPresentacion(delAnio, { monedaPresentacion: o.monedaPresentacion, tasas: o.tasas });
+  const out = new Map<string, CobranzaDeServicio>();
+  for (const id of new Set([...facturado.keys(), ...programado.keys()])) {
+    out.set(id, { facturado: facturado.get(id) ?? 0, programado: programado.get(id) ?? 0 });
+  }
+  return out;
+}
+
+/** El amarre de una venta en palabras, para la lista. */
+export function amarreEnPalabras(a: AmarreDeUnaVenta, descripcionDe: (servicioId: string) => string | null): NonNullable<VentaSinCobro["amarre"]> {
+  const propuesto = a.propuesta ? (descripcionDe(a.propuesta.servicioId) ?? "un servicio sin descripción") : null;
+  return { estado: a.estado, propuesta: propuesto, pregunta: a.estado === "ESPERA_A_ALEX" ? (a.pregunta?.texto ?? null) : null };
+}
 
 export function ventasSinCobro(input: {
   anio: number;
@@ -86,7 +142,15 @@ export function ventasSinCobro(input: {
   cobros: readonly CobroParaRespaldo[];
   /** Las empresas con unidades (`gruposDeEmpresa`): sus ventas se respaldan con lo de todas sus cuentas. */
   grupos?: ReadonlyMap<string, string>;
+  /**
+   * El amarre de cada venta, por id (`amarrarVentas`). Con él, cada venta se mide contra sus servicios (los cobros tienen
+   * que traer `servicioId`); sin él, por cliente.
+   */
+  amarres?: ReadonlyMap<string, AmarreDeUnaVenta>;
+  /** La descripción de un servicio, para decir lo que propone Nexus. */
+  descripcionDe?: (servicioId: string) => string | null;
 }): VentaSinCobro[] {
+  if (input.amarres) return porServicio({ ...input, amarres: input.amarres });
   const { anio, hoyISO } = input;
   const tasaDelPeriodo = new Map(input.tasas.map((t) => [t.periodo, t]));
   const ultimaTasa = input.tasas[input.tasas.length - 1] ?? null;
@@ -149,6 +213,58 @@ export function ventasSinCobro(input: {
         clase: v.clase as VentaSinCobro["clase"],
         responsable: responsableDeLaVenta(cruda),
         reasignada: !!cruda.responsableCobroEmail?.trim(),
+      };
+    })
+    .sort((a, b) => b.descubierto - a.descubierto || a.fechaCierre.localeCompare(b.fechaCierre));
+}
+
+/** La lista con cada venta medida contra sus servicios (tanda 2.2). */
+function porServicio(input: Parameters<typeof ventasSinCobro>[0] & { amarres: ReadonlyMap<string, AmarreDeUnaVenta> }): VentaSinCobro[] {
+  const { anio, hoyISO, amarres } = input;
+  const respaldo = respaldoPorServicio(
+    input.cobros.flatMap((c) => (c.servicioId ? [{ ...c, servicioId: c.servicioId }] : [])),
+    { anio, hoyISO, monedaPresentacion: input.monedaPresentacion, tasas: input.tasas },
+  );
+  const delAnio = input.ventas.filter((v) => v.fechaCierre.startsWith(`${anio}-`));
+  const resumen = clasificarVentasPorServicio(
+    delAnio.map((v) => {
+      const a = amarres.get(v.id);
+      return {
+        hubspotDealId: v.hubspotDealId,
+        nombre: v.nombre,
+        fechaCierre: v.fechaCierre,
+        monto: v.montoConvertidoHubspot ?? v.monto,
+        pipelineId: v.pipelineId,
+        clientId: v.clientId,
+        excluida: v.excluida,
+        sospechaPrueba: false,
+        noGeneraCobro: v.noGeneraCobro,
+        servicioIds: a && (a.estado === "AMARRADA" || a.estado === "AMARRADA_POR_NEXUS") ? a.servicioIds : [],
+      };
+    }),
+    respaldo,
+    { anio },
+  );
+  const porDeal = new Map(delAnio.map((v) => [v.hubspotDealId, v]));
+  const descripcionDe = input.descripcionDe ?? (() => null);
+  return resumen.ventas
+    .filter((v) => v.descubierto > 0 && (v.clase === "PARCIAL" || v.clase === "SIN_COBRANZA" || v.clase === "SIN_CLIENTE"))
+    .map((v): VentaSinCobro => {
+      const cruda = porDeal.get(v.hubspotDealId)!;
+      const a = amarres.get(cruda.id);
+      return {
+        id: cruda.id,
+        hubspotDealId: v.hubspotDealId,
+        nombre: v.nombre,
+        fechaCierre: v.fechaCierre,
+        clientId: v.clientId,
+        clienteNombre: cruda.clienteNombre,
+        monto: v.monto ?? 0,
+        descubierto: v.descubierto,
+        clase: v.clase as VentaSinCobro["clase"],
+        responsable: responsableDeLaVenta(cruda),
+        reasignada: !!cruda.responsableCobroEmail?.trim(),
+        ...(a ? { amarre: amarreEnPalabras(a, descripcionDe) } : {}),
       };
     })
     .sort((a, b) => b.descubierto - a.descubierto || a.fechaCierre.localeCompare(b.fechaCierre));

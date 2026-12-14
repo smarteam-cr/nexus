@@ -98,8 +98,8 @@ export const EXPLICACIONES_EQUILIBRIO = {
     deDondeSale: "Cobranza: lo facturado y las cuotas programadas desde el mes en curso. El piso es el de hoy, una vez por mes.",
   },
   sinRespaldo: {
-    queMide: "Ventas ganadas que no tienen plan de cobro, o que facturan menos de lo vendido.",
-    deDondeSale: "Cruce de los negocios ganados de HubSpot con los servicios y cuotas de Cobranza de cada cliente.",
+    queMide: "Ventas ganadas sin un servicio que las cobre, o cuyo servicio cobra menos de lo vendido.",
+    deDondeSale: "Cada negocio ganado de HubSpot contra lo facturado y las cuotas del servicio que lo cobra (el amarre de cada venta).",
   },
   programadoSinFactura: {
     queMide: "Cuotas programadas que todavía no tienen factura. Las de meses que ya terminaron debieron facturarse.",

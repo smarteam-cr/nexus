@@ -11,8 +11,8 @@
  * US$16.920 en marzo, con débito), así que lo que las separa es el monto: la propia ronda los US$800 al mes.
  */
 import { prisma } from "@/lib/db/prisma";
-import { esquemaDesactualizado } from "@/lib/db/esquema";
-import type { LicenciaDeContrato } from "./licencias";
+import { esquemaDesactualizado, modeloDisponible } from "@/lib/db/esquema";
+import { costosDelContrato, type CostoDeContrato, type LicenciaDeContrato } from "./licencias";
 
 /* ── Los contratos con licencias (2026-10-17, lib/finanzas/licencias.ts) ──────────────────────────────────────────── */
 
@@ -30,6 +30,7 @@ export async function cargarLicencias(): Promise<LicenciaDeContrato[]> {
       include: { cuenta: { select: { client: { select: { name: true } } } } },
       orderBy: { createdAt: "asc" },
     });
+    const costos = await costosPorContrato(filas.map((l) => l.id));
     return filas.map((l) => ({
       id: l.id,
       cuentaId: l.cuentaId,
@@ -38,9 +39,13 @@ export async function cargarLicencias(): Promise<LicenciaDeContrato[]> {
       montoContrato: Number(l.montoContrato),
       montoServicio: Number(l.montoServicio),
       proveedor: l.proveedor,
-      costoMonto: l.costoMonto === null ? null : Number(l.costoMonto),
-      costoMoneda: l.costoMoneda,
-      costoCadaMeses: l.costoCadaMeses,
+      // Las filas de `CostoDeLicencia`; sin ninguna, el costo de las tres columnas de antes (tanda 2.1).
+      costos: costosDelContrato(costos.get(l.id) ?? [], {
+        costoMonto: l.costoMonto === null ? null : Number(l.costoMonto),
+        costoMoneda: l.costoMoneda,
+        costoCadaMeses: l.costoCadaMeses,
+        proveedor: l.proveedor,
+      }),
       desde: iso(l.desde),
       hasta: iso(l.hasta),
       fuente: l.fuente,
@@ -51,4 +56,30 @@ export async function cargarLicencias(): Promise<LicenciaDeContrato[]> {
     console.warn("[equilibrio] no se pudieron leer las licencias revendidas (¿falta el SQL de 2026-10-17?): todo cuenta como servicio");
     return [];
   }
+}
+
+/**
+ * Los costos guardados de cada contrato (`CostoDeLicencia`, tanda 2.1), en el orden en que se cargaron. ⚠ Sin el SQL de
+ * la tanda 2 devuelve vacío: cada contrato sigue con su costo de las columnas de antes, y los contratos no se pierden
+ * (leerlos junto a los costos tumbaba todo el equilibrio a «todo es servicio»).
+ */
+async function costosPorContrato(ids: readonly string[]): Promise<Map<string, CostoDeContrato[]>> {
+  const out = new Map<string, CostoDeContrato[]>();
+  if (!ids.length || !modeloDisponible(prisma.costoDeLicencia)) return out;
+  try {
+    const filas = await prisma.costoDeLicencia.findMany({
+      where: { licenciaId: { in: [...ids] } },
+      orderBy: [{ orden: "asc" }, { createdAt: "asc" }],
+      select: { licenciaId: true, proveedor: true, monto: true, moneda: true, cadaMeses: true, mesesDeCredito: true },
+    });
+    for (const f of filas) {
+      const lista = out.get(f.licenciaId) ?? [];
+      lista.push({ proveedor: f.proveedor, monto: Number(f.monto), moneda: f.moneda, cadaMeses: f.cadaMeses, mesesDeCredito: f.mesesDeCredito });
+      out.set(f.licenciaId, lista);
+    }
+  } catch (e) {
+    if (!esquemaDesactualizado(e)) throw e;
+    console.warn("[equilibrio] sin la tabla de costos de licencia (¿falta el SQL de la tanda 2?): cada contrato con su costo de antes");
+  }
+  return out;
 }

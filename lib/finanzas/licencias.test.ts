@@ -8,7 +8,12 @@ import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import {
   costoMensual,
+  costoPropuestoDesdeLosPagos,
+  costosDelContrato,
+  cuentasSinCosto,
   egresosDeLicencias,
+  gananciaSobreLicencias,
+  mesDelPago,
   MODO_LICENCIAS_POR_DEFECTO,
   parteDeServicio,
   parteDeServicioDe,
@@ -29,9 +34,7 @@ const lic = (p: Partial<LicenciaDeContrato>): LicenciaDeContrato => ({
   montoContrato: 161_700,
   montoServicio: 26_700,
   proveedor: "HubSpot",
-  costoMonto: null,
-  costoMoneda: null,
-  costoCadaMeses: null,
+  costos: [],
   desde: null,
   hasta: null,
   fuente: "Anexo 1.0",
@@ -69,12 +72,12 @@ describe("la parte de servicio de un contrato", () => {
 
 describe("el costo de la licencia, como gasto (con INGRESO_Y_COSTO)", () => {
   it("un pago trimestral se reparte en tres meses", () => {
-    expect(costoMensual({ costoMonto: 70_000, costoCadaMeses: 3 })).toBe(23_333.33);
-    expect(costoMensual({ costoMonto: null, costoCadaMeses: 3 })).toBeNull();
+    expect(costoMensual({ monto: 70_000, cadaMeses: 3 })).toBe(23_333.33);
+    expect(costoMensual({ monto: Number.NaN, cadaMeses: 3 })).toBeNull();
   });
 
   it("da una línea por mes de vigencia y ninguna sin costo cargado", () => {
-    const con = lic({ costoMonto: 6000, costoMoneda: "USD", costoCadaMeses: 3, desde: "2026-10-01" });
+    const con = lic({ costos: [{ proveedor: "HubSpot", monto: 6000, moneda: "USD", cadaMeses: 3 }], desde: "2026-10-01" });
     const sin = lic({ id: "l2", moneda: "CRC" });
     const e = egresosDeLicencias([con, sin], ["2026-09", "2026-10", "2026-11"]);
     expect(e).toEqual([
@@ -84,8 +87,8 @@ describe("el costo de la licencia, como gasto (con INGRESO_Y_COSTO)", () => {
   });
 
   it("si dos contratos rigen el mismo mes para la misma cuenta y moneda, el costo lo pone el primero (no se cuenta dos veces)", () => {
-    const propuesta = lic({ id: "propuesta:bc1", costoMonto: 1200, costoMoneda: "USD", costoCadaMeses: 12, desde: "2026-10-01", hasta: "2027-09-30" });
-    const aMano = lic({ costoMonto: 6000, costoMoneda: "USD", costoCadaMeses: 3, desde: "2026-08-01" });
+    const propuesta = lic({ id: "propuesta:bc1", costos: [{ proveedor: "HubSpot", monto: 1200, moneda: "USD", cadaMeses: 12 }], desde: "2026-10-01", hasta: "2027-09-30" });
+    const aMano = lic({ costos: [{ proveedor: "HubSpot", monto: 6000, moneda: "USD", cadaMeses: 3 }], desde: "2026-08-01" });
     const e = egresosDeLicencias([propuesta, aMano], ["2026-09", "2026-10"]);
     expect(e.map((x) => [x.periodo, x.conceptoClave, x.monto])).toEqual([
       ["2026-10", "licencia-propuesta:bc1", 100],
@@ -100,13 +103,21 @@ describe("el costo de la licencia, como gasto (con INGRESO_Y_COSTO)", () => {
 
 describe("lo que se puede guardar", () => {
   const base: DatosDeLicencia = {
-    cuentaId: KOLBI, moneda: "USD", montoContrato: 100, montoServicio: 20, proveedor: "HubSpot", costoMonto: null, costoMoneda: null,
-    costoCadaMeses: null, desde: null, hasta: null, fuente: "Anexo", notas: null,
+    cuentaId: KOLBI, moneda: "USD", montoContrato: 100, montoServicio: 20, proveedor: "HubSpot", costos: [],
+    desde: null, hasta: null, fuente: "Anexo", notas: null,
   };
   it("un contrato bien cargado no tiene problemas", () => expect(problemasDeLicencia(base)).toEqual([]));
   it("el servicio no puede pasar del contrato, el costo va completo y la fuente es obligatoria", () => {
     expect(problemasDeLicencia({ ...base, montoServicio: 200 })).toHaveLength(1);
-    expect(problemasDeLicencia({ ...base, costoMonto: 50 })).toEqual(["El costo va completo: cuánto, en qué moneda y cada cuántos meses."]);
+    // Desde la tanda 2.1 cada costo es una fila: sin frecuencia, se dice cuál falta y de qué proveedor.
+    expect(problemasDeLicencia({ ...base, costos: [{ proveedor: "HubSpot", monto: 50, moneda: "USD", cadaMeses: Number.NaN }] })).toEqual([
+      "Elige cada cuántos meses se le paga a HubSpot.",
+    ]);
+    expect(problemasDeLicencia({ ...base, costos: [{ proveedor: " ", monto: 50, moneda: "EUR", cadaMeses: 40 }] })).toEqual([
+      "Cada costo dice a qué proveedor se le paga.",
+      "Di en qué moneda se le paga a un proveedor.",
+      "Cada cuántos meses se le paga a un proveedor: de 1 a 36.",
+    ]);
     expect(problemasDeLicencia({ ...base, fuente: "  " })).toHaveLength(1);
     // Un texto que no es número llega como NaN desde el formulario: se dice, no se guarda un null.
     expect(problemasDeLicencia({ ...base, montoServicio: Number.NaN })).toEqual(["La parte de servicio no es un número."]);
@@ -270,5 +281,119 @@ describe("los pagos a HubSpot con su cliente", () => {
       asignaciones: new Map(),
     });
     expect(r.pagos.map((p) => p.id)).toEqual(["m-2982"]);
+  });
+});
+
+// ── Plan «Finanzas para 2027», tanda 2.1 (2026-12-14): uno o varios costos por contrato y la ganancia sobre licencias ──
+
+describe("los costos de cada contrato", () => {
+  it("lo cargado en las tres columnas de antes se lee como el primer costo: no se pierde sin copiar nada", () => {
+    const viejo = { costoMonto: 70_524, costoMoneda: "USD", costoCadaMeses: 3, proveedor: "HubSpot" };
+    expect(costosDelContrato([], viejo)).toEqual([{ proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3 }]);
+    // Con filas, mandan las filas; un costo viejo a medias no se inventa.
+    const fila = { proveedor: "Infobip", monto: 900, moneda: "USD", cadaMeses: 1 };
+    expect(costosDelContrato([fila], viejo)).toEqual([fila]);
+    expect(costosDelContrato([], { ...viejo, costoCadaMeses: null })).toEqual([]);
+  });
+
+  it("cada costo es su propio gasto, con su proveedor: el primero conserva la clave de antes", () => {
+    const l = lic({
+      costos: [
+        { proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3 },
+        { proveedor: "Infobip", monto: 900, moneda: "USD", cadaMeses: 1 },
+      ],
+    });
+    expect(egresosDeLicencias([l], ["2027-01"])).toEqual([
+      { periodo: "2027-01", concepto: "Licencias HubSpot · kölbi", conceptoClave: "licencia-l1", monto: 23_508, moneda: "USD" },
+      { periodo: "2027-01", concepto: "Licencias Infobip · kölbi", conceptoClave: "licencia-l1:2", monto: 900, moneda: "USD" },
+    ]);
+  });
+
+  it("un cliente con licencia y sin costo en ninguno de sus contratos se cuenta una vez (kölbi tiene dos)", () => {
+    const usd = lic({});
+    const crc = lic({ id: "l2", moneda: "CRC", montoContrato: 138_495_000, montoServicio: 48_000_000 });
+    expect(cuentasSinCosto([usd, crc])).toBe(1);
+    // El costo de HubSpot va en el contrato en dólares: con eso el cliente ya tiene costo.
+    expect(cuentasSinCosto([{ ...usd, costos: [{ proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3 }] }, crc])).toBe(0);
+  });
+});
+
+describe("la ganancia sobre licencias (hoy / con el cambio)", () => {
+  const conCosto = lic({ costos: [{ proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3 }] });
+  const crc = lic({ id: "l2", moneda: "CRC", montoContrato: 138_495_000, montoServicio: 48_000_000 });
+  const fundauna = lic({ id: "l3", cuentaId: "fundauna", cuentaNombre: "Fundauna", moneda: "CRC", montoContrato: 9_333_009, montoServicio: 0 });
+  const meses = ["2026-07", "2026-08", "2026-09"];
+  // Lo facturado como licencia de kölbi cada mes: US$11.250 del contrato en dólares y ₡7.541.250 del de colones.
+  const facturado = meses.flatMap((periodo) => [
+    { cuentaId: KOLBI, cuentaNombre: "kölbi", periodo, monto: 11_250, moneda: "USD" },
+    { cuentaId: KOLBI, cuentaNombre: "kölbi", periodo, monto: 7_541_250, moneda: "CRC" },
+    { cuentaId: "fundauna", cuentaNombre: "Fundauna", periodo, monto: 1_037_001, moneda: "CRC" },
+  ]);
+  const aDolares = (monto: number, moneda: string) => (moneda === "CRC" ? monto / 500 : monto);
+
+  it("kölbi: lo facturado como licencia menos US$70.524 por trimestre a HubSpot", () => {
+    const g = gananciaSobreLicencias({ licencias: [conCosto, crc, fundauna], facturado, periodos: meses, monedaPresentacion: "USD", convertir: aDolares });
+    const kolbi = g.porCuenta.find((c) => c.cuentaId === KOLBI)!;
+    expect(kolbi.facturado).toBe(78_997.5);
+    expect(kolbi.costo).toBe(70_524);
+    expect(kolbi.ganancia).toBe(8_473.5);
+    // Fundauna no tiene costo: se lista, pero no suma a la ganancia.
+    expect(g.porCuenta.find((c) => c.cuentaId === "fundauna")).toMatchObject({ costo: null, ganancia: null, facturado: 6_222.01 });
+    expect(g).toMatchObject({ desde: "2026-07", hasta: "2026-09", facturado: 78_997.5, costo: 70_524, ganancia: 8_473.5, facturadoSinCosto: 6_222.01, sinTasa: 0 });
+  });
+
+  it("con dos proveedores en el mismo contrato, la ganancia resta los dos (HubSpot por trimestre y WhatsApp por mes)", () => {
+    // kölbi no paga Infobip aparte (Alex, 14 dic): el segundo proveedor es de ejemplo.
+    const conDos = lic({
+      costos: [
+        { proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3, mesesDeCredito: 2 },
+        { proveedor: "WhatsApp", monto: 900, moneda: "USD", cadaMeses: 1 },
+      ],
+    });
+    const g = gananciaSobreLicencias({ licencias: [conDos, crc], facturado, periodos: meses, monedaPresentacion: "USD", convertir: aDolares });
+    expect(g.porCuenta.find((c) => c.cuentaId === KOLBI)).toMatchObject({ facturado: 78_997.5, costo: 73_224, ganancia: 5_773.5 });
+  });
+
+  it("el crédito del proveedor corre el pago, no la ganancia: la factura de HubSpot de enero de 2027 se paga en marzo", () => {
+    expect(mesDelPago({ mesesDeCredito: 2 }, "2027-01")).toBe("2027-03");
+    expect(mesDelPago({ mesesDeCredito: 2 }, "2026-11")).toBe("2027-01");
+    expect(mesDelPago({ mesesDeCredito: null }, "2026-11")).toBe("2026-11");
+    expect(mesDelPago({}, "2026-12")).toBe("2026-12");
+  });
+
+  it("hoy, sin costos cargados, no hay ganancia que afirmar: todo es «sin costo»", () => {
+    const g = gananciaSobreLicencias({ licencias: [lic({}), crc], facturado, periodos: meses, monedaPresentacion: "USD", convertir: aDolares });
+    expect(g.ganancia).toBe(0);
+    expect(g.porCuenta.every((c) => c.costo === null)).toBe(true);
+  });
+
+  it("un mes sin tasa no suma y se cuenta", () => {
+    const g = gananciaSobreLicencias({
+      licencias: [conCosto, crc],
+      facturado,
+      periodos: meses,
+      monedaPresentacion: "USD",
+      convertir: (m, moneda, periodo) => (moneda === "CRC" && periodo === "2026-09" ? null : aDolares(m, moneda)),
+    });
+    expect(g.sinTasa).toBe(2);
+  });
+});
+
+describe("el costo que propone Nexus desde los pagos a HubSpot", () => {
+  it("dos pagos a tres meses: el último, cada tres meses", () => {
+    const p = costoPropuestoDesdeLosPagos([
+      { fechaISO: "2026-12-10", monto: 70_524, moneda: "USD" },
+      { fechaISO: "2026-09-10", monto: 70_100, moneda: "USD" },
+    ]);
+    expect(p).toMatchObject({ proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3 });
+  });
+
+  it("con un solo pago no sabe cada cuántos meses, y lo dice; sin pagos no propone", () => {
+    expect(costoPropuestoDesdeLosPagos([{ fechaISO: "2026-12-10", monto: 70_524, moneda: "USD" }])).toMatchObject({
+      cadaMeses: null,
+      porque: expect.stringContaining("Con un solo pago Nexus no sabe cada cuántos meses"),
+    });
+    expect(costoPropuestoDesdeLosPagos([])).toBeNull();
+    expect(costoPropuestoDesdeLosPagos([{ fechaISO: "2026-12-10", monto: 5_000, moneda: "CRC" }])).toBeNull();
   });
 });

@@ -13,7 +13,9 @@ import { prisma } from "@/lib/db/prisma";
 import { esquemaDesactualizado } from "@/lib/db/esquema";
 import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { INVERSION_SECTION_KEY } from "@/lib/landing/inversion";
-import { leerLoVendido, type LoVendidoDePropuesta, type PropuestaGanada } from "./lo-vendido";
+import { cargarLicencias } from "./licencias-server";
+import type { LicenciaDeContrato } from "./licencias";
+import { combinarLicencias, contratosDeLasPropuestas, leerLoVendido, type LoVendidoDePropuesta, type PropuestaGanada } from "./lo-vendido";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -97,6 +99,16 @@ export async function cargarPropuestasGanadas(opciones?: { anio?: number }): Pro
  * Lo vendido de las propuestas ganadas. ⚠ Si una tabla no existe (un SQL sin aplicar) devuelve [] y lo dice en el log:
  * el equilibrio sigue con la carga a mano, que es lo que hacía antes. Cualquier otro error se relanza.
  */
+/**
+ * Los contratos de licencias que usa el punto de equilibrio: los de las propuestas ganadas y los cargados a mano
+ * (`combinarLicencias`). El amarre de ventas lee estos (tanda 2.2): «¿revende licencias?» y la parte de servicio tienen que
+ * ser los del reporte, o una cuenta con licencias solo en su propuesta se amarraría sin esperar a dirección.
+ */
+export async function cargarLicenciasDelReporte(): Promise<LicenciaDeContrato[]> {
+  const [aMano, loVendido] = await Promise.all([cargarLicencias(), cargarLoVendido()]);
+  return combinarLicencias(aMano, contratosDeLasPropuestas(loVendido));
+}
+
 export async function cargarLoVendido(opciones?: { anio?: number }): Promise<LoVendidoDePropuesta[]> {
   try {
     return (await cargarPropuestasGanadas(opciones)).map(leerLoVendido);

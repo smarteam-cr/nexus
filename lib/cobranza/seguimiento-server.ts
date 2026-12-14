@@ -17,6 +17,7 @@ import { cargarTasasDelAnio } from "@/lib/finanzas/tipo-cambio-server";
 import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { ventasSinCobro, type VentaSinCobro } from "@/lib/ventas/ventas-sin-cobro";
 import { cargarGruposDeEmpresa } from "@/lib/ventas/grupo-de-empresa-server";
+import { cargarAmarres } from "@/lib/ventas/amarre-de-ventas-server";
 import type { MonedaEq } from "@/lib/finanzas/equilibrio";
 import { nombresDelEquipo } from "@/lib/cuentas/encargado-server";
 import { CONFIRMA_PRODUCCION, RESPONSABLE_DE_COBRO, paraGuardar, responsablesDelProyecto } from "./responsables";
@@ -51,8 +52,24 @@ async function correoDelEquipo(email: string | null): Promise<string | null> {
 
 // ── 11. Negocios ganados sin cobro ──────────────────────────────────────────────
 
-/** Las ventas del año sin respaldo en cobranza, con su responsable. La misma regla que la línea de Finanzas. */
+/**
+ * Las ventas del año sin respaldo en cobranza, con su responsable. La misma regla que la línea de Finanzas: desde la
+ * tanda 2.2 (2026-12-14), cada venta contra los servicios que la cobran (lib/ventas/amarre-de-ventas.ts).
+ */
 export async function cargarVentasSinCobro(hoyISO: string): Promise<VentaSinCobro[]> {
+  return (await medirVentasSinCobro(hoyISO)).lista;
+}
+
+/**
+ * La lista y lo que la explica: el amarre de cada venta del año y los servicios. Para Finanzas › Pendientes («Ventas sin
+ * servicio que las cobre»), que muestra la propuesta y los botones de cada una con la MISMA medida que Seguimiento.
+ */
+export async function medirVentasSinCobro(hoyISO: string): Promise<{
+  lista: VentaSinCobro[];
+  medida: Awaited<ReturnType<typeof cargarAmarres>>;
+  tasas: Awaited<ReturnType<typeof cargarTasasDelAnio>>["tasas"];
+  ventas: Array<{ id: string; nombre: string; fechaCierre: string; clientId: string | null; clienteNombre: string | null; monto: number | null; moneda: string | null; montoUsd: number | null }>;
+}> {
   const anio = Number(hoyISO.slice(0, 4));
   const desde = dayUTC(`${anio}-01-01`);
   const hasta = dayUTC(`${anio}-12-31`);
@@ -76,7 +93,7 @@ export async function cargarVentasSinCobro(hoyISO: string): Promise<VentaSinCobr
           { periodo: { gte: `${anio + 1}-01` }, estado: { not: "COBRADO" }, fechaEmision: null },
         ],
       },
-      select: { cuentaId: true, periodo: true, monto: true, moneda: true, estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true },
+      select: { cuentaId: true, servicioId: true, periodo: true, monto: true, moneda: true, estado: true, fechaProgramada: true, fechaEmision: true, fechaCobro: true },
     }),
     prisma.cuentaFinanciera.findMany({ select: { id: true, clientId: true } }),
     cargarTasasDelAnio(anio, hoyISO),
@@ -84,12 +101,29 @@ export async function cargarVentasSinCobro(hoyISO: string): Promise<VentaSinCobr
     cargarGruposDeEmpresa(),
   ]);
   const clienteDeCuenta = new Map(cuentas.map((c) => [c.id, c.clientId]));
-  return ventasSinCobro({
+  const medida = await cargarAmarres({
+    ventas: ventas.map((v) => ({
+      id: v.id,
+      nombre: v.nombre,
+      fechaCierre: isoDay(v.fechaCierre)!,
+      clientId: v.clientId,
+      monto: num(v.monto),
+      moneda: v.moneda,
+      montoConvertidoHubspot: num(v.montoConvertidoHubspot),
+      noGeneraCobro: v.noGeneraCobroEn !== null,
+    })),
+    monedaPresentacion: "USD",
+    tasas: tasas.tasas,
+    grupos,
+  });
+  const lista = ventasSinCobro({
     anio,
     hoyISO,
     monedaPresentacion: "USD",
     tasas: tasas.tasas,
     grupos,
+    amarres: medida.amarres,
+    descripcionDe: (id) => medida.servicios.get(id)?.descripcion ?? null,
     ventas: ventas.map((v) => ({
       id: v.id,
       hubspotDealId: v.hubspotDealId,
@@ -110,6 +144,7 @@ export async function cargarVentasSinCobro(hoyISO: string): Promise<VentaSinCobr
       if (!clientId) return [];
       return [{
         clientId,
+        servicioId: c.servicioId,
         estado: c.estado,
         periodo: c.periodo,
         fechaProgramada: isoDay(c.fechaProgramada)!,
@@ -120,6 +155,21 @@ export async function cargarVentasSinCobro(hoyISO: string): Promise<VentaSinCobr
       }];
     }),
   });
+  return {
+    lista,
+    medida,
+    tasas: tasas.tasas,
+    ventas: ventas.map((v) => ({
+      id: v.id,
+      nombre: v.nombre,
+      fechaCierre: isoDay(v.fechaCierre)!,
+      clientId: v.clientId,
+      clienteNombre: v.client?.name ?? null,
+      monto: num(v.monto),
+      moneda: v.moneda,
+      montoUsd: num(v.montoConvertidoHubspot) ?? (v.moneda === "USD" ? num(v.monto) : null),
+    })),
+  };
 }
 
 export interface VentaDescartada {

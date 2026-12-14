@@ -74,13 +74,14 @@ describe("las ventas sin cobranza", () => {
   });
 
   it("las distingue en el texto: no son el mismo problema", () => {
-    // "Sin nada cargado" se arregla dando de alta; "factura menos de lo que vendió" es
-    // una conversación distinta. Fundirlas en un número esconde qué hay que hacer.
+    // "Sin servicio que la cobre" se arregla amarrando o dando de alta; "su servicio cobra menos de lo que se vendió"
+    // es una conversación distinta. Fundirlas en un número esconde qué hay que hacer.
     const x = detectarInconsistencias(conVentas()).find((i) => i.codigo === "VENTAS_SIN_COBRANZA")!;
     // ⚠ Los tres contadores cuentan VENTAS, no clientes: `clasificarVentas` clasifica una venta a
     // la vez. El texto decía "16 clientes" sobre 16 ventas que son de 10 clientes.
-    expect(x.detalle).toContain("16 ventas de clientes sin nada cargado");
-    expect(x.detalle).toContain("12 de clientes que facturan menos");
+    // Desde la tanda 2.2 (2026-12-14) cada venta se mide contra sus servicios, no contra su cliente.
+    expect(x.detalle).toContain("16 ventas sin servicio que las cobre");
+    expect(x.detalle).toContain("12 cuyos servicios cobran menos");
     expect(x.detalle).toContain("7 de empresas que ni existen");
   });
 

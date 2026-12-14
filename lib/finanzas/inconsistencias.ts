@@ -257,9 +257,9 @@ export function detectarInconsistencias(e: EstadoParaAuditar): Inconsistencia[] 
       titulo: "Ventas ganadas que no están en cobranza",
       detalle:
         `Se ganaron ${money(e.ventas.vendido)} este año y ${money(descubierto)} no tienen respaldo en cobranza. ` +
-        `Son tres situaciones distintas: ${e.ventas.sinCobranza.cuantas} ventas de clientes sin nada cargado ` +
-        `(${money(e.ventas.sinCobranza.monto)}), ${e.ventas.parcial.cuantas} de clientes que facturan menos de lo ` +
-        `que vendieron (${money(e.ventas.parcial.monto)}) y ${e.ventas.sinCliente.cuantas} de empresas que ni ` +
+        `Son tres situaciones distintas: ${e.ventas.sinCobranza.cuantas} ventas sin servicio que las cobre ` +
+        `(${money(e.ventas.sinCobranza.monto)}), ${e.ventas.parcial.cuantas} cuyos servicios cobran menos de lo ` +
+        `que se vendió (${money(e.ventas.parcial.monto)}) y ${e.ventas.sinCliente.cuantas} de empresas que ni ` +
         `existen en Nexus (${money(e.ventas.sinCliente.monto)}). Las tres se listan abajo por separado; el monto ` +
         `de acá ya las incluye a las tres.` +
         (e.ventas.enPlan && e.ventas.enPlan.monto > 0
@@ -267,7 +267,7 @@ export function detectarInconsistencias(e: EstadoParaAuditar): Inconsistencia[] 
           : ""),
       montoEnJuego: descubierto,
       queHacer:
-        "Revisar una por una: cargar la cuenta y el plan de cobro donde falte, o marcar la venta como que no genera facturación (continuidad, add-on, renovación).",
+        "Revisar una por una: amarrarla al servicio que la cobra (Finanzas › Pendientes, «Ventas sin servicio que las cobre»), cargar la cuenta y el plan de cobro donde falte, o marcar la venta como que no genera facturación (continuidad, add-on, renovación).",
       resuelve: "COBRANZA",
       items: e.ventas.descubiertas,
     });

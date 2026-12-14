@@ -114,6 +114,15 @@ describe("datosDesdeLaFoto: lo guardado se lee como el cálculo en vivo", () => 
     }
   });
 
+  it("una foto de antes de restar la licencia (v2, tanda 2.1) lo avisa; una nueva no", () => {
+    const f = armarFoto("2026-08", mes("2026-08"));
+    const aviso = /antes de restar la licencia/;
+    expect(datosDesdeLaFoto(rangoDelMes("2026-08"), f.mes, f.cuentas).avisos.some((a) => aviso.test(a))).toBe(false);
+    const vieja = datosDesdeLaFoto(rangoDelMes("2026-08"), { ...f.mes, version: 2 }, f.cuentas);
+    expect(vieja.avisos.filter((a) => aviso.test(a))).toHaveLength(1);
+    expect(vieja.avisos).toContain("Sin tipo de cambio para algo.");
+  });
+
   it("una cuenta sin plan vuelve sin plan", () => {
     const d = mes("2026-08", { cuentas: [cuenta("a", { plan: null })] });
     const f = armarFoto("2026-08", d);

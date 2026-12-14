@@ -44,10 +44,14 @@ import {
 import { coberturaDe, periodoDe, periodosDeAguinaldo, quincenasDistintas } from "./planilla";
 import { quincenasQueFaltanGenerar } from "./planilla-server";
 import {
+  cuentasSinCosto,
   egresosDeLicencias,
+  gananciaSobreLicencias,
   MODO_LICENCIAS_POR_DEFECTO,
   parteDeServicio,
   resumenDeLicencias,
+  type GananciaSobreLicencias,
+  type LicenciaFacturada,
   type ModoLicencias,
   type ResumenDeLicencia,
 } from "@/lib/finanzas/licencias";
@@ -91,8 +95,11 @@ import {
   type CorteDeMoneda,
   type TotalPorPartner,
 } from "./comisiones-partner";
-import { clasificarVentas } from "@/lib/ventas/clasificar-huecos";
+import { clasificarVentasPorServicio } from "@/lib/ventas/clasificar-huecos";
 import { cargarGruposDeEmpresa } from "@/lib/ventas/grupo-de-empresa-server";
+import { cargarAmarres } from "@/lib/ventas/amarre-de-ventas-server";
+import { ESTADOS_CON_SERVICIO } from "@/lib/ventas/amarre-de-ventas";
+import { respaldoPorServicio } from "@/lib/ventas/ventas-sin-cobro";
 import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { costosConPersonalJunto } from "@/lib/finanzas/caja/personal";
 import { auditarRespaldoDeFactura } from "@/lib/ventas/respaldo-de-factura";
@@ -2596,16 +2603,23 @@ export interface ReporteAnualDTO extends ReporteEquilibrio {
   decisionAliados: DecisionAliados | null;
   /**
    * Las licencias revendidas (2026-10-17, lib/finanzas/licencias.ts): cómo se contaron (`modo`), si dirección lo decidió
-   * y los contratos cargados. `sinCosto` = contratos sin lo que se le paga al proveedor: con INGRESO_Y_COSTO cuentan el
-   * ingreso entero sin su gasto.
+   * y los contratos cargados. `sinCosto` = clientes con licencia sin lo que se le paga al proveedor en ninguno de sus
+   * contratos: con INGRESO_Y_COSTO cuentan el ingreso entero sin su gasto, y su ganancia sobre licencias no se sabe.
    */
   licencias: {
     modo: ModoLicencias;
     decision: DecisionLicencias | null;
     contratos: ResumenDeLicencia[];
+    /** Cuántas cuentas revenden licencias sin ningún costo cargado (`cuentasSinCosto`). */
     sinCosto: number;
     /** Lo vendido según las propuestas ganadas (lib/finanzas/lo-vendido.ts): cuáles entran como contrato y por qué no. */
     dePropuestas: ResumenDeLoVendido;
+    /**
+     * La ganancia sobre licencias del año hasta el mes en curso (tanda 2.1 del plan «Finanzas para 2027»): lo facturado
+     * como licencia menos lo que se le paga a los proveedores. Su propia línea: no cubre el piso. Opcional: un reporte
+     * armado antes de la tanda 2 no la trae.
+     */
+    ganancia?: GananciaSobreLicencias;
   };
 }
 
@@ -2914,6 +2928,8 @@ export async function loadReporteAnual(
   const porCobrarDelAnio: PorCobrarParaExcel[] = [];
   let cobradosSinFecha = 0;
   let cobradosTotales = 0;
+  /** Lo facturado como licencia (la parte que no es servicio) con las cuotas: la ganancia sobre licencias (tanda 2.1). */
+  const licenciaDeLasCuotas: LicenciaFacturada[] = [];
   for (const c of filasCobro) {
     // Como qué y en qué mes lo decide `tipoIngresoDeCobro`, no el estado: facturado es tener
     // factura. El reloj del dinero es `fechaCobro`; cuando falta, el cobro se imputa por su
@@ -2950,15 +2966,16 @@ export async function loadReporteAnual(
         fechaEmision: isoDay(c.fechaEmision)!,
       });
     }
+    const parte = parteDeServicio(licencias, c.cuentaId, c.moneda, c.periodo);
+    if (parte < 1 && (t.tipo === "COBRADO" || t.tipo === "POR_COBRAR") && periodos.includes(t.periodo)) {
+      licenciaDeLasCuotas.push({ cuentaId: c.cuentaId, periodo: t.periodo, monto: num(c.monto)! * (1 - parte), moneda: c.moneda });
+    }
     const fila: IngresoDeMes = {
       periodo: t.periodo,
       tipo: t.tipo,
       /* Con SOLO_SERVICIO, de un contrato con licencias cuenta solo su parte de servicio; con INGRESO_Y_COSTO, todo (y el
          costo de la licencia sale como gasto, abajo). lib/finanzas/licencias.ts. */
-      monto:
-        modoLicencias === "SOLO_SERVICIO"
-          ? Math.round(num(c.monto)! * parteDeServicio(licencias, c.cuentaId, c.moneda, c.periodo) * 100) / 100
-          : num(c.monto)!,
+      monto: modoLicencias === "SOLO_SERVICIO" ? Math.round(num(c.monto)! * parte * 100) / 100 : num(c.monto)!,
       moneda: c.moneda as MonedaEq,
       tipoServicio: c.servicio.tipoServicio,
       enPlazo: t.enPlazo,
@@ -3099,6 +3116,25 @@ export async function loadReporteAnual(
       })),
   };
   const reporte = calcularEquilibrio(egresos, ingresosConFacturas ?? ingresos, opcionesDelMotor);
+
+  /* La ganancia sobre licencias (tanda 2.1): con la fuente elegida. Con las facturas, la parte de licencia de cada
+     documento (ya en la moneda del reporte); con las cuotas, la de cada cuota facturada. Los meses: hasta el mes en curso
+     (el costo es un estimado parejo por mes y un mes que no llegó no tiene nada facturado). */
+  const tasaDelMes = new Map(tasas.map((t) => [t.periodo, t]));
+  const ganancia = gananciaSobreLicencias({
+    licencias,
+    facturado:
+      fuente === "FACTURAS" && documentos
+        ? documentos.documentos.flatMap((d) =>
+            d.cuentaId && d.facturado && d.facturado.licencias !== 0
+              ? [{ cuentaId: d.cuentaId, cuentaNombre: d.cliente, periodo: d.fechaISO.slice(0, 7), monto: d.facturado.licencias, moneda: monedaPresentacion }]
+              : [],
+          )
+        : licenciaDeLasCuotas,
+    periodos: periodos.filter((p) => p <= hoyISO.slice(0, 7)),
+    monedaPresentacion,
+    convertir: (monto, moneda, periodo) => convertir(monto, moneda as MonedaEq, monedaPresentacion, tasaDelMes.get(periodo) ?? null)?.monto ?? null,
+  });
   /* Con las facturas, lo de las cuotas se sigue calculando: el antes y después y la reexpresión comparan contra eso. */
   const conCuotas = ingresosConFacturas
     ? calcularEquilibrio(egresos, ingresos, opcionesDelMotor).meses.map((m) => ({ facturado: m.facturado, cobrado: m.cobrado }))
@@ -3151,8 +3187,9 @@ export async function loadReporteAnual(
       modo: modoLicencias,
       decision: decisionLicencias,
       contratos: resumenDeLicencias(licencias),
-      sinCosto: licencias.filter((l) => l.costoMonto === null).length,
+      sinCosto: cuentasSinCosto(licencias),
       dePropuestas: resumenDeLoVendido(loVendido),
+      ganancia,
     },
     cierres: filasCierre.map((c) => {
       const guardados = c.numeros as unknown as NumerosDelCierre | null;
@@ -3329,7 +3366,7 @@ async function armarEstadoParaAuditar(
       select: {
         // hubspotDealId y hubspotCompanyId son lo que hace COMPROBABLE la lista: sin
         // ellos cada línea obliga a ir a buscar el trato a mano en el portal.
-        hubspotDealId: true, hubspotCompanyId: true,
+        id: true, hubspotDealId: true, hubspotCompanyId: true,
         nombre: true, monto: true, moneda: true, montoConvertidoHubspot: true,
         pipelineId: true, clientId: true, clienteVia: true, excluida: true, noGeneraCobroEn: true, fechaCierre: true,
         client: { select: { name: true } },
@@ -3377,6 +3414,7 @@ async function armarEstadoParaAuditar(
       },
       select: {
         cuentaId: true,
+        servicioId: true,
         periodo: true,
         monto: true,
         moneda: true,
@@ -3413,12 +3451,8 @@ async function armarEstadoParaAuditar(
   const portalId = portal?.hubspotPortalId ?? null;
   const money = (n: number) => "$" + n.toLocaleString("es-CR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const cobrosDeCliente: CobroDeCliente[] = [];
-  /* Lo cargado sin facturar, del año en adelante, por cliente (2026-10-18): respalda la venta, no es un hueco. Cada
-     cuota con la tasa de SU mes; un mes por venir, con la última conocida (la regla del tipo de cambio). Sin tasa no
-     se suma: la venta queda descubierta, que es el lado seguro. */
-  const tasaDelPeriodo = new Map(reporte.fx.tasas.map((t) => [t.periodo, t]));
-  const ultimaTasaConocida = reporte.fx.tasas[reporte.fx.tasas.length - 1] ?? null;
-  const programadoPorCliente = new Map<string, number>();
+  /* Lo cargado sin facturar respalda la venta, no es un hueco (2026-10-18). Desde la tanda 2.2 se suma por SERVICIO, más
+     abajo (`respaldoPorServicio`); acá solo se aparta de lo facturado del cliente. */
   for (const c of cobrosDelAnio) {
     const cli = clienteDeCuenta.get(c.cuentaId);
     if (!cli) continue;
@@ -3434,12 +3468,7 @@ async function armarEstadoParaAuditar(
       hoyISO,
       { anioDeLaFactura: true },
     );
-    if (t.tipo === "PROGRAMADO" && t.periodo >= `${anio}-01`) {
-      const tasa = tasaDelPeriodo.get(t.periodo) ?? (t.periodo > hoyISO.slice(0, 7) ? ultimaTasaConocida : null);
-      const enPresentacion = convertir(num(c.monto)!, c.moneda as MonedaEq, reporte.monedaPresentacion, tasa)?.monto;
-      if (enPresentacion !== undefined) programadoPorCliente.set(cli, Math.round(((programadoPorCliente.get(cli) ?? 0) + enPresentacion) * 100) / 100);
-      continue;
-    }
+    if (t.tipo === "PROGRAMADO" && t.periodo >= `${anio}-01`) continue;
     if (!t.periodo.startsWith(`${anio}-`)) continue;
     cobrosDeCliente.push({
       clave: cli,
@@ -3483,28 +3512,70 @@ async function armarEstadoParaAuditar(
     },
   );
 
-  const resumen = clasificarVentas(
-    ventas.map((v) => ({
-      hubspotDealId: v.hubspotDealId,
+  /* Cada venta contra los servicios que la cobran (tanda 2.2 del plan «Finanzas para 2027», 2026-12-14), la misma regla
+     que Cobranza › Seguimiento (`cargarVentasSinCobro`): una venta sin servicio amarrado es un hueco aunque su cliente
+     facture mucho. Lo facturado y lo programado por cliente de arriba siguen para «Clientes que facturan sin venta».
+     Solo las que cuentan como venta (`VENTA_QUE_CUENTA`, como Seguimiento y Pendientes): un duplicado excluido de HubSpot
+     competiría por el servicio de la buena y la dejaría dudosa. */
+  const { amarres, servicios: serviciosDelAmarre } = await cargarAmarres({
+    ventas: ventas.filter((v) => !v.excluida).map((v) => ({
+      id: v.id,
       nombre: v.nombre,
       fechaCierre: isoDay(v.fechaCierre)!,
-      monto: v.montoConvertidoHubspot !== null ? num(v.montoConvertidoHubspot) : num(v.monto),
-      pipelineId: v.pipelineId,
       clientId: v.clientId,
-      excluida: v.excluida,
-      sospechaPrueba: false,
-      // «No genera cobro» (Cobranza › Seguimiento): sigue en el vendido, no es un hueco. La misma regla que la lista.
+      monto: num(v.monto),
+      moneda: v.moneda,
+      montoConvertidoHubspot: num(v.montoConvertidoHubspot),
       noGeneraCobro: v.noGeneraCobroEn !== null,
     })),
-    [...new Set([...facturadoPorCliente.keys(), ...programadoPorCliente.keys()])].map((clientId) => ({
-      clientId,
-      facturado: facturadoPorCliente.get(clientId) ?? 0,
-      programado: programadoPorCliente.get(clientId) ?? 0,
-    })),
-    // Sin filtro de pipeline: la regla única de lo vendido (lib/ventas/regla-de-lo-vendido.ts). Una empresa con unidades
-    // se compara entera, igual que en Cobranza › Seguimiento (lib/ventas/grupo-de-empresa.ts).
-    { anio, grupos },
+    monedaPresentacion: reporte.monedaPresentacion,
+    tasas: reporte.fx.tasas,
+    grupos,
+  });
+  const resumen = clasificarVentasPorServicio(
+    ventas.map((v) => {
+      const a = amarres.get(v.id);
+      return {
+        hubspotDealId: v.hubspotDealId,
+        nombre: v.nombre,
+        fechaCierre: isoDay(v.fechaCierre)!,
+        monto: v.montoConvertidoHubspot !== null ? num(v.montoConvertidoHubspot) : num(v.monto),
+        pipelineId: v.pipelineId,
+        clientId: v.clientId,
+        excluida: v.excluida,
+        sospechaPrueba: false,
+        // «No genera cobro» (Cobranza › Seguimiento): sigue en el vendido, no es un hueco. La misma regla que la lista.
+        noGeneraCobro: v.noGeneraCobroEn !== null,
+        servicioIds: a && ESTADOS_CON_SERVICIO.has(a.estado) ? a.servicioIds : [],
+      };
+    }),
+    respaldoPorServicio(
+      cobrosDelAnio.map((c) => ({
+        servicioId: c.servicioId,
+        estado: c.estado,
+        periodo: c.periodo,
+        fechaProgramada: c.fechaProgramada.toISOString().slice(0, 10),
+        fechaEmision: isoDay(c.fechaEmision),
+        fechaCobro: isoDay(c.fechaCobro),
+        monto: num(c.monto)!,
+        moneda: c.moneda as MonedaEq,
+      })),
+      { anio, hoyISO, monedaPresentacion: reporte.monedaPresentacion, tasas: reporte.fx.tasas },
+    ),
+    // Sin filtro de pipeline: la regla única de lo vendido (lib/ventas/regla-de-lo-vendido.ts).
+    { anio },
   );
+  const idDeDeal = new Map(ventas.map((v) => [v.hubspotDealId, v.id]));
+  const amarreEnLaNota = (dealId: string): string | null => {
+    const a = amarres.get(idDeDeal.get(dealId) ?? "");
+    if (!a) return null;
+    if (a.estado === "ESPERA_A_ALEX") return `espera a Alex: ${a.pregunta?.texto ?? "¿qué es esta venta?"}`;
+    if (a.estado === "DUDOSA" && a.propuesta) {
+      return `sin servicio amarrado · Nexus propone «${serviciosDelAmarre.get(a.propuesta.servicioId)?.descripcion ?? "un servicio sin descripción"}»`;
+    }
+    if (a.estado === "SIN_SERVICIO") return "sin servicio que la cobre";
+    return null;
+  };
 
   // TODAS las descubiertas, no las peores ocho. La lista es la agenda de trabajo: con
   // "y 12 más" nadie puede ir cerrando de a una, que es lo único que la cierra.
@@ -3527,6 +3598,7 @@ async function armarEstadoParaAuditar(
         `cerrada el ${v.fechaCierre}`,
         v.monto !== null ? `vendida por ${money(v.monto)}` : "sin monto en HubSpot",
         cliente ? `cliente: ${cliente}` : "sin cliente en Nexus",
+        ...(v.descubierto > 0 ? [amarreEnLaNota(v.hubspotDealId)].filter((x): x is string => !!x) : []),
       ].join(" · "),
       enlaces: enlacesDeVenta(v.hubspotDealId, cruda?.hubspotCompanyId),
     };

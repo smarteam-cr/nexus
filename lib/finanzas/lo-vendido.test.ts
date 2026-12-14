@@ -70,9 +70,7 @@ describe("lo vendido de una propuesta", () => {
       montoContrato: 5000 + 200 * 12,
       montoServicio: 5000,
       proveedor: "HubSpot",
-      costoMonto: 150 * 12,
-      costoMoneda: "USD",
-      costoCadaMeses: 12,
+      costos: [{ proveedor: "HubSpot", monto: 150 * 12, moneda: "USD", cadaMeses: 12 }],
       desde: "2026-10-05",
       hasta: "2027-09-30",
     });
@@ -143,7 +141,7 @@ describe("lo vendido de una propuesta", () => {
 describe("cómo entra al equilibrio", () => {
   const aMano: LicenciaDeContrato = {
     id: "l1", cuentaId: "cu1", cuentaNombre: "Acme", moneda: "USD", montoContrato: 100, montoServicio: 50, proveedor: "HubSpot",
-    costoMonto: null, costoMoneda: null, costoCadaMeses: null, desde: "2026-01-01", hasta: null, fuente: "Anexo", notas: null,
+    costos: [], desde: "2026-01-01", hasta: null, fuente: "Anexo", notas: null,
   };
 
   it("la propuesta reemplaza a la carga a mano solo en los meses que cubre", () => {

@@ -429,6 +429,7 @@ export default function PuntoDeEquilibrio({
             viene={lectura.viene}
             aliados={aliados}
             saldosDeBancos={r.anio === Number(hoyISO.slice(0, 4)) ? saldosDeBancos : undefined}
+            licencias={r.licencias.ganancia ? { ganancia: r.licencias.ganancia, modo: r.licencias.modo } : null}
             onSimular={() => setSimulando(true)}
             onDecidirAliados={esDireccion ? () => setDecidiendo(true) : undefined}
           />

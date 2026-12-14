@@ -133,7 +133,8 @@ export async function cargarPagosAHubspot(anio: number): Promise<PagosAHubspotDe
     odoo,
     salidas,
     clientes: cuentasFinancieras.map((c) => ({ cuentaId: c.id, nombre: c.client.name })),
-    contratos: contratos.map((k) => ({ cuentaId: k.cuentaId, costoMonto: k.costoMonto, costoMoneda: k.costoMoneda })),
+    // Un renglón por costo del contrato (tanda 2.1): un pago calza con cualquiera de ellos.
+    contratos: contratos.flatMap((k) => k.costos.map((c) => ({ cuentaId: k.cuentaId, costoMonto: c.monto, costoMoneda: c.moneda }))),
     asignaciones,
   });
 }

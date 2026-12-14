@@ -22,7 +22,13 @@
  * ⚠ UNA EMPRESA CON UNIDADES SE COMPARA ENTERA (2026-12-13). Con `grupos`, las ventas de todas las unidades (y de la
  * empresa misma) se comparan contra lo facturado y lo programado de todas sus cuentas (lib/ventas/grupo-de-empresa.ts):
  * primero con lo de su ficha, después con lo que sobra en las demás. Cada venta conserva su `clientId`.
+ *
+ * ⚠ DESDE LA TANDA 2.2 DEL PLAN «FINANZAS PARA 2027» (2026-12-14) LA LISTA MIDE CADA VENTA CONTRA SUS SERVICIOS
+ * (`clasificarVentasPorServicio`): una venta se respalda con lo facturado y lo programado de los servicios que la cobran
+ * (lib/ventas/amarre-de-ventas.ts), y una venta sin servicio amarrado queda entera descubierta aunque su cliente facture
+ * mucho (kölbi Q1, US$48.000). `clasificarVentas` (por cliente) queda para medir el criterio de antes.
  */
+import { TOLERANCIA_DEL_AMARRE } from "./amarre-de-ventas";
 
 /** Una venta ganada, en la forma mínima que hace falta para clasificar. */
 export interface VentaParaClasificar {
@@ -115,37 +121,23 @@ const CLASES: ClaseHueco[] = [
   "EXCLUIDA",
 ];
 
-/**
- * Clasifica las ventas de un año y mide el hueco contra lo que cobranza tiene.
- *
- * `pipelinesQueCuentan` es OPCIONAL desde el 2026-11-13: sin ella cuentan los ganados de todos los pipelines, que es la
- * regla única de lo vendido (lib/ventas/regla-de-lo-vendido.ts) y lo que pasan los llamadores de producción. Queda como
- * parámetro para medir otro criterio; lo que quede afuera se DECLARA (`fueraDePipeline`), no se esconde.
- */
-export function clasificarVentas(
-  ventas: readonly VentaParaClasificar[],
-  cobranza: readonly CobranzaDeCliente[],
-  opciones: {
-    anio: number;
-    pipelinesQueCuentan?: readonly string[];
-    /**
-     * ficha → la llave de su grupo (`gruposDeEmpresa`). Una venta de un grupo se respalda primero con lo de SU ficha, como
-     * siempre; lo que le falte, con lo que sobra en las demás fichas del grupo. Sin ella (o con una ficha que no está),
-     * cada ficha se compara sola.
-     */
-    grupos?: ReadonlyMap<string, string>;
-  },
-): ResumenVentas {
-  const facturadoDe = new Map(cobranza.map((c) => [c.clientId, c.facturado]));
-  // Lo que ya "consumió" cada cliente: una venta se respalda con la facturación que
-  // queda, no con la total — si no, dos ventas del mismo cliente se cubrirían las dos
-  // con la misma plata.
-  const restante = new Map(cobranza.map((c) => [c.clientId, c.facturado]));
-  /* Lo cargado sin facturar, con la misma regla: dos ventas no se cubren con las mismas cuotas. */
-  const programadoDe = new Map(cobranza.map((c) => [c.clientId, c.programado ?? 0]));
-  const restanteProgramado = new Map(cobranza.map((c) => [c.clientId, c.programado ?? 0]));
+/** Lo que respalda una venta: lo facturado que la cubre, lo programado que la cubre, y si su respaldo tiene algo cargado. */
+interface Respaldo {
+  cubierto: number;
+  enPlan: number;
+  tieneAlgoCargado: boolean;
+}
 
-  const cuentan = opciones.pipelinesQueCuentan ? new Set(opciones.pipelinesQueCuentan) : null;
+/**
+ * El núcleo de las dos formas de medir: recorre las ventas de la más grande a la más chica, cuenta lo vendido y le pide a
+ * `respaldar` lo que cubre cada venta con cliente. Lo que cubre se descuenta ahí: dos ventas no se cubren con la misma
+ * plata.
+ */
+function clasificarCon(
+  ventas: readonly VentaParaClasificar[],
+  cuentan: ReadonlySet<string> | null,
+  respaldar: (v: VentaParaClasificar & { monto: number; clientId: string }) => Respaldo,
+) {
   const clasificadas: VentaClasificada[] = [];
   const fuera = { cuantas: 0, monto: 0, sinMonto: 0 };
   const excluidas = { cuantas: 0, monto: 0 };
@@ -195,6 +187,130 @@ export function clasificarVentas(
       clasificadas.push({ ...v, clase: "SIN_CLIENTE", descubierto: v.monto, enPlan: 0 });
       continue;
     }
+    const r = respaldar({ ...v, monto: v.monto, clientId: v.clientId });
+    const descubierto = round2(v.monto - r.cubierto - r.enPlan);
+    clasificadas.push({ ...v, clase: claseDeCubierta(descubierto, r.enPlan, r.tieneAlgoCargado), descubierto, enPlan: r.enPlan });
+  }
+  return { clasificadas, fuera, excluidas, sinConvertir, porMes, vendido, cuantas };
+}
+
+/** El resumen de lo clasificado. */
+function resumir(anio: number, c: ReturnType<typeof clasificarCon>): ResumenVentas {
+  const porClase = Object.fromEntries(
+    CLASES.map((k) => [k, { cuantas: 0, monto: 0, descubierto: 0 }]),
+  ) as ResumenVentas["porClase"];
+  for (const v of c.clasificadas) {
+    const g = porClase[v.clase];
+    g.cuantas++;
+    g.monto = round2(g.monto + (v.monto ?? 0));
+    g.descubierto = round2(g.descubierto + v.descubierto);
+  }
+  return {
+    anio,
+    vendido: c.vendido,
+    cuantas: c.cuantas,
+    fueraDePipeline: c.fuera,
+    excluidas: c.excluidas,
+    sinConvertir: c.sinConvertir,
+    hueco: round2(c.clasificadas.reduce((n, v) => n + v.descubierto, 0)),
+    enPlan: round2(c.clasificadas.reduce((n, v) => n + v.enPlan, 0)),
+    porClase,
+    ventas: c.clasificadas,
+    porMes: [...c.porMes.entries()]
+      .map(([periodo, g]) => ({ periodo, ...g }))
+      .sort((a, b) => a.periodo.localeCompare(b.periodo)),
+  };
+}
+
+/** Lo que cobra un servicio, ya sumado por el llamador en la moneda de presentación. */
+export interface CobranzaDeServicio {
+  /** Lo facturado (cobrado + por cobrar) en el año. */
+  facturado: number;
+  /** Las cuotas cargadas sin factura, del año en adelante. */
+  programado: number;
+}
+
+/** Una venta con los servicios que la cobran (`AmarreDeUnaVenta.servicioIds`). */
+export interface VentaConServicios extends VentaParaClasificar {
+  servicioIds: readonly string[];
+}
+
+/**
+ * Clasifica las ventas de un año midiendo CADA VENTA contra los servicios que la cobran (tanda 2.2, 2026-12-14). Primero
+ * lo facturado de sus servicios, después lo programado; lo que cubre se descuenta del servicio (dos ventas amarradas al
+ * mismo servicio no se cubren con la misma plata). Una venta sin servicio queda entera descubierta. Sin grupos: el amarre
+ * ya dice qué servicio la cobra, sea de la ficha que sea.
+ */
+export function clasificarVentasPorServicio(
+  ventas: readonly VentaConServicios[],
+  cobranza: ReadonlyMap<string, CobranzaDeServicio>,
+  opciones: { anio: number },
+): ResumenVentas {
+  const restante = new Map([...cobranza].map(([id, c]) => [id, c.facturado]));
+  const restanteProgramado = new Map([...cobranza].map(([id, c]) => [id, c.programado]));
+  const serviciosDe = new Map(ventas.map((v) => [v.hubspotDealId, v.servicioIds]));
+  const c = clasificarCon(ventas, null, (v) => {
+    const servicios = [...new Set(serviciosDe.get(v.hubspotDealId) ?? [])];
+    let cubierto = 0;
+    for (const s of servicios) {
+      const disponible = Math.max(0, restante.get(s) ?? 0);
+      const toma = Math.min(disponible, v.monto - cubierto);
+      restante.set(s, round2(disponible - toma));
+      cubierto = round2(cubierto + toma);
+    }
+    let enPlan = 0;
+    for (const s of servicios) {
+      const disponible = Math.max(0, restanteProgramado.get(s) ?? 0);
+      const toma = round2(Math.min(disponible, v.monto - cubierto - enPlan));
+      restanteProgramado.set(s, round2(disponible - toma));
+      enPlan = round2(enPlan + toma);
+    }
+    /* El amarre da por «vale lo mismo» un 2 % o un dólar de diferencia: entre la venta y lo que cobran sus servicios, eso
+       es redondeo, no un hueco (Cicadex se vendió en 8.200 y su servicio cobra 8.199,96; medido el 14 dic). */
+    const falta = round2(v.monto - cubierto - enPlan);
+    if (falta > 0 && cubierto + enPlan > 0 && falta <= Math.max(1, v.monto * TOLERANCIA_DEL_AMARRE)) {
+      if (cubierto > 0) cubierto = round2(cubierto + falta);
+      else enPlan = round2(enPlan + falta);
+    }
+    const tieneAlgoCargado = servicios.some((s) => (cobranza.get(s)?.facturado ?? 0) > 0 || (cobranza.get(s)?.programado ?? 0) > 0);
+    return { cubierto, enPlan, tieneAlgoCargado };
+  });
+  return resumir(opciones.anio, c);
+}
+
+/**
+ * Clasifica las ventas de un año y mide el hueco contra lo que cobranza tiene, por CLIENTE (el criterio de antes de la
+ * tanda 2.2; la lista de ventas sin plan usa `clasificarVentasPorServicio`).
+ *
+ * `pipelinesQueCuentan` es OPCIONAL desde el 2026-11-13: sin ella cuentan los ganados de todos los pipelines, que es la
+ * regla única de lo vendido (lib/ventas/regla-de-lo-vendido.ts) y lo que pasan los llamadores de producción. Queda como
+ * parámetro para medir otro criterio; lo que quede afuera se DECLARA (`fueraDePipeline`), no se esconde.
+ */
+export function clasificarVentas(
+  ventas: readonly VentaParaClasificar[],
+  cobranza: readonly CobranzaDeCliente[],
+  opciones: {
+    anio: number;
+    pipelinesQueCuentan?: readonly string[];
+    /**
+     * ficha → la llave de su grupo (`gruposDeEmpresa`). Una venta de un grupo se respalda primero con lo de SU ficha, como
+     * siempre; lo que le falte, con lo que sobra en las demás fichas del grupo. Sin ella (o con una ficha que no está),
+     * cada ficha se compara sola.
+     */
+    grupos?: ReadonlyMap<string, string>;
+  },
+): ResumenVentas {
+  const facturadoDe = new Map(cobranza.map((c) => [c.clientId, c.facturado]));
+  // Lo que ya "consumió" cada cliente: una venta se respalda con la facturación que
+  // queda, no con la total — si no, dos ventas del mismo cliente se cubrirían las dos
+  // con la misma plata.
+  const restante = new Map(cobranza.map((c) => [c.clientId, c.facturado]));
+  /* Lo cargado sin facturar, con la misma regla: dos ventas no se cubren con las mismas cuotas. */
+  const programadoDe = new Map(cobranza.map((c) => [c.clientId, c.programado ?? 0]));
+  const restanteProgramado = new Map(cobranza.map((c) => [c.clientId, c.programado ?? 0]));
+
+  const cuentan = opciones.pipelinesQueCuentan ? new Set(opciones.pipelinesQueCuentan) : null;
+  const c = clasificarCon(ventas, cuentan, (v) => {
     // Primero lo facturado; lo que falta, con las cuotas cargadas que todavía no se facturan.
     const disponible = Math.max(0, restante.get(v.clientId) ?? 0);
     const cubierto = Math.min(disponible, v.monto);
@@ -202,10 +318,10 @@ export function clasificarVentas(
     const enPlanDisponible = Math.max(0, restanteProgramado.get(v.clientId) ?? 0);
     const enPlan = round2(Math.min(enPlanDisponible, v.monto - cubierto));
     restanteProgramado.set(v.clientId, round2(enPlanDisponible - enPlan));
-    const descubierto = round2(v.monto - cubierto - enPlan);
     const tieneAlgoCargado = (facturadoDe.get(v.clientId) ?? 0) > 0 || (programadoDe.get(v.clientId) ?? 0) > 0;
-    clasificadas.push({ ...v, clase: claseDeCubierta(descubierto, enPlan, tieneAlgoCargado), descubierto, enPlan });
-  }
+    return { cubierto, enPlan, tieneAlgoCargado };
+  });
+  const clasificadas = c.clasificadas;
 
   /* Segunda vuelta, solo para las empresas con unidades (2026-12-13): lo que a una venta no le alcanzó con lo de su
      ficha se cubre con lo que SOBRÓ en las demás fichas de su grupo, primero lo facturado y después lo programado, la
@@ -240,31 +356,7 @@ export function clasificarVentas(
     }
   }
 
-  const porClase = Object.fromEntries(
-    CLASES.map((c) => [c, { cuantas: 0, monto: 0, descubierto: 0 }]),
-  ) as ResumenVentas["porClase"];
-  for (const v of clasificadas) {
-    const g = porClase[v.clase];
-    g.cuantas++;
-    g.monto = round2(g.monto + (v.monto ?? 0));
-    g.descubierto = round2(g.descubierto + v.descubierto);
-  }
-
-  return {
-    anio: opciones.anio,
-    vendido,
-    cuantas,
-    fueraDePipeline: fuera,
-    excluidas,
-    sinConvertir,
-    hueco: round2(clasificadas.reduce((n, v) => n + v.descubierto, 0)),
-    enPlan: round2(clasificadas.reduce((n, v) => n + v.enPlan, 0)),
-    porClase,
-    ventas: clasificadas,
-    porMes: [...porMes.entries()]
-      .map(([periodo, g]) => ({ periodo, ...g }))
-      .sort((a, b) => a.periodo.localeCompare(b.periodo)),
-  };
+  return resumir(opciones.anio, c);
 }
 
 /**
