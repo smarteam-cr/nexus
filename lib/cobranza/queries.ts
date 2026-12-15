@@ -144,7 +144,7 @@ import {
   type DecisionLicencias,
   type FuenteDelFacturado,
 } from "@/lib/finanzas/decisiones-server";
-import { ingresosDeLasFacturas, pagadoSinFechaQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
+import { cobradoConDiaAproximadoQueCuenta, ingresosDeLasFacturas, pagadoSinFechaQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
 import { normalizarNumero } from "@/lib/finanzas/clase-de-factura";
 import { vencimientoDe } from "@/lib/cobranza/odoo/espejo";
 import { cambioDelMesCerrado, huellaConDocumentos } from "@/lib/finanzas/reexpresion";
@@ -2565,6 +2565,8 @@ export interface ReporteAnualDTO extends ReporteEquilibrio {
     activa: FuenteDelFacturado;
     /** Con FACTURAS: lo pagado sin un pago con su día (en la moneda del reporte), que no entra en lo cobrado. */
     pagadoSinFecha: number;
+    /** Con FACTURAS: de lo cobrado, lo que va en un día aproximado (el vencimiento de la factura, 15 dic). Sí entra. */
+    cobradoConDiaAproximado: number;
     /** Con FACTURAS: cuántos montos (netos, saldos y pagos) no se sumaron por falta de tipo de cambio. */
     sinTasa: number;
   };
@@ -3183,6 +3185,7 @@ export async function loadReporteAnual(
       activa: fuente,
       // Lo que con las facturas no entra en lo cobrado ni en lo sumado: se dice, no se esconde.
       pagadoSinFecha: fuente === "FACTURAS" && documentos ? pagadoSinFechaQueCuenta(documentos, conLicencias) : 0,
+      cobradoConDiaAproximado: fuente === "FACTURAS" && documentos ? cobradoConDiaAproximadoQueCuenta(documentos, conLicencias) : 0,
       sinTasa: fuente === "FACTURAS" && documentos ? documentos.sinTasa : 0,
     },
     comisionesDelMes,

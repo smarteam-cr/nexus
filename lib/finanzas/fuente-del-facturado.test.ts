@@ -7,6 +7,7 @@ import type { DocumentoDelAnio, DocumentosDelAnio, MesDeDocumentos } from "./doc
 import { calcularEquilibrio } from "./equilibrio";
 import { parteQueCuenta } from "./antes-y-despues";
 import {
+  cobradoConDiaAproximadoQueCuenta,
   estaVencida,
   facturadoQueCuenta,
   ingresosDeLasFacturas,
@@ -27,6 +28,7 @@ function mes(periodo: string, extra: Partial<MesDeDocumentos> = {}): MesDeDocume
     porCobrar: 0,
     pagadoSinFecha: 0,
     pagosQueNoSonCobrado: 0,
+    cobradoConDiaAproximado: { servicio: 0, licencias: 0, comisiones: 0 },
     ...extra,
   };
 }
@@ -48,6 +50,7 @@ function doc(id: string, extra: Partial<DocumentoDelAnio> = {}): DocumentoDelAni
     cobradoEnElAnio: 0,
     porCobrar: 0,
     pagadoSinFecha: 0,
+    conDiaAproximado: [],
     ...extra,
   };
 }
@@ -121,6 +124,14 @@ describe("saldoQueCuenta y estaVencida", () => {
     ];
     expect(pagadoSinFechaQueCuenta({ documentos }, false)).toBe(400);
     expect(pagadoSinFechaQueCuenta({ documentos }, true)).toBe(500);
+  });
+  it("lo cobrado con el día aproximado se dice aparte, con la licencia solo si el reporte la cuenta (15 dic)", () => {
+    const documentos = [
+      doc("a", { conDiaAproximado: [{ periodo: "2026-01", servicio: 300, licencias: 100 }, { periodo: "2026-02", servicio: 50, licencias: 0 }] }),
+      doc("b"),
+    ];
+    expect(cobradoConDiaAproximadoQueCuenta({ documentos }, false)).toBe(350);
+    expect(cobradoConDiaAproximadoQueCuenta({ documentos }, true)).toBe(450);
   });
   it("sin fecha de vencimiento, vence el día de la factura", () => {
     expect(estaVencida({ fechaISO: "2026-12-01" }, null, "2026-12-13")).toBe(true);

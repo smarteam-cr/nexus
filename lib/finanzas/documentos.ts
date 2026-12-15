@@ -14,6 +14,8 @@
  *    pago vigente de una factura de venta es cobrado (`porQueNoEsCobrado`).
  *  - Lo que la fuente da por pagado y no tiene pago guardado es PAGADO SIN FECHA, en el mes de su factura: no se le
  *    inventa un mes.
+ *  - Un pago con el día APROXIMADO (una factura de Mercury pagada sin ningún día: su vencimiento, 15 dic) es cobrado en
+ *    ese día y además se cuenta aparte (`cobradoConDiaAproximado`), para decirlo donde se muestra lo cobrado.
  *  - Las comisiones con factura salen en su línea para que lo facturado cuadre con Odoo, pero son la misma plata que la
  *    comisión cargada en Comisiones de aliados: ⛔ quien arme el reporte NO las suma a esas comisiones.
  *  - Las de colones se pasan a la moneda del reporte con la tasa de su mes (`convertir`, el único punto). Sin tasa, el
@@ -55,6 +57,8 @@ export interface PagoDeUnDocumento {
   monto: number;
   tipo: string;
   estadoEspejo: string;
+  /** El día es el vencimiento de la factura y no un día del pago (`ORIGEN_APROXIMADO`, Mercury sin ningún día). */
+  aproximado?: boolean;
 }
 
 export type PorQueNoEsCobrado = "DESHECHO" | "NO_ES_UN_PAGO" | "EN_CERO" | "ENTRE_SOCIEDADES" | "NO_ES_VENTA";
@@ -94,6 +98,8 @@ export interface MesDeDocumentos {
   pagadoSinFecha: number;
   /** Pagos del mes que se guardan y no son cobrado: los de facturas que no son venta. */
   pagosQueNoSonCobrado: number;
+  /** De `cobrado`, lo que va en un día aproximado (el vencimiento de la factura), por línea. */
+  cobradoConDiaAproximado: LineasCobradas;
 }
 
 /** Un documento del año, con lo que suma (en la moneda del reporte). */
@@ -117,6 +123,8 @@ export interface DocumentoDelAnio {
   cobradoEnElAnio: number;
   porCobrar: number;
   pagadoSinFecha: number;
+  /** Lo cobrado en el año con el día aproximado (el vencimiento), por mes del pago: servicio y licencia. */
+  conDiaAproximado: Array<{ periodo: string; servicio: number; licencias: number }>;
 }
 
 export interface DocumentosDelAnio {
@@ -141,6 +149,7 @@ function enCero(): Omit<MesDeDocumentos, "periodo"> {
     porCobrar: 0,
     pagadoSinFecha: 0,
     pagosQueNoSonCobrado: 0,
+    cobradoConDiaAproximado: { servicio: 0, licencias: 0, comisiones: 0 },
   };
 }
 
@@ -153,6 +162,7 @@ function sumarLineas<T extends object>(a: T, b: T): void {
 function redondear(m: Omit<MesDeDocumentos, "periodo">): void {
   for (const k of Object.keys(m.facturado) as (keyof LineasDeVenta)[]) m.facturado[k] = round2(m.facturado[k]);
   for (const k of Object.keys(m.cobrado) as (keyof LineasCobradas)[]) m.cobrado[k] = round2(m.cobrado[k]);
+  for (const k of Object.keys(m.cobradoConDiaAproximado) as (keyof LineasCobradas)[]) m.cobradoConDiaAproximado[k] = round2(m.cobradoConDiaAproximado[k]);
   m.porConfirmar = round2(m.porConfirmar);
   m.pagadoSinConciliar = round2(m.pagadoSinConciliar);
   m.porCobrar = round2(m.porCobrar);
@@ -213,6 +223,7 @@ export function armarDocumentosDelAnio(p: {
       cobradoEnElAnio: 0,
       porCobrar: 0,
       pagadoSinFecha: 0,
+      conDiaAproximado: [],
     };
 
     if (delAnio) {
@@ -261,6 +272,10 @@ export function armarDocumentosDelAnio(p: {
       }
       const { servicio, licencias, comisiones } = repartirEnLineas(c, v);
       sumarLineas(m.cobrado, { servicio, licencias, comisiones });
+      if (pago.aproximado) {
+        sumarLineas(m.cobradoConDiaAproximado, { servicio, licencias, comisiones });
+        salida.conDiaAproximado.push({ periodo: periodoDelPago, servicio: round2(servicio), licencias: round2(licencias) });
+      }
       if (d.sinConciliar) m.pagadoSinConciliar += v;
       salida.cobradoEnElAnio = round2(salida.cobradoEnElAnio + v);
     }
@@ -273,6 +288,7 @@ export function armarDocumentosDelAnio(p: {
     redondear(m);
     sumarLineas(total.facturado, m.facturado);
     sumarLineas(total.cobrado, m.cobrado);
+    sumarLineas(total.cobradoConDiaAproximado, m.cobradoConDiaAproximado);
     total.porConfirmar += m.porConfirmar;
     total.pagadoSinConciliar += m.pagadoSinConciliar;
     total.porCobrar += m.porCobrar;

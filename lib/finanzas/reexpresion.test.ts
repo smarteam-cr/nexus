@@ -31,7 +31,7 @@ const mes = (conFacturas: number, cobrado = 0): MesAntesYDespues => ({
     piezas: { A: -100, B: conFacturas - 800, C: 0, D: 0, E: 0 },
     detalle: { A: [{ texto: "Cuota de Wherex", monto: -100 }], B: [], C: [], D: [], E: [] },
   },
-  cobrado: { hoy: 700, conFacturas: cobrado, pagadoSinFecha: 50, diferencia: cobrado - 700, sinFecha: [] },
+  cobrado: { hoy: 700, conFacturas: cobrado, pagadoSinFecha: 50, diferencia: cobrado - 700, sinFecha: [], conDiaAproximado: 20, diaAproximado: [] },
 });
 
 describe("huellaConDocumentos", () => {
@@ -69,7 +69,7 @@ describe("vistaDeLaReexpresion", () => {
     const v = vistaDeLaReexpresion({ periodo: "2026-05", numeros, mes: mes(1000, 600), huella, ultima: null, pagosCopiados: true });
     const fila = filaDeLaReexpresion(v);
     expect(fila.antes).toEqual({ facturado: 999, cobrado: 888 });
-    expect(fila.despues).toMatchObject({ facturado: 1000, cobrado: 600, pagadoSinFecha: 50 });
+    expect(fila.despues).toMatchObject({ facturado: 1000, cobrado: 600, pagadoSinFecha: 50, conDiaAproximado: 20 });
     expect(fila.huella).toBe(huella);
   });
 

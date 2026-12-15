@@ -11384,6 +11384,16 @@ Medido ese día en solo lectura, contra la base y contra la API de Mercury:
 - **Lo de antes no se inventa.** Las facturas que ya estaban pagadas el 22 oct no tienen ese dato y siguen en «Sin el
   día del pago», para una persona que mira el día en Mercury («Paid on … via card»). El 22 oct eran dos: Ferretería
   Noelito INV-60 y Multiquímica INV-61.
+  **Cambia el 15 dic (Elías), solo para lo cobrado con facturas:** en «Pagos de las facturas» eran 23 de 2026
+  (US$60.375) y no entraban en lo cobrado de ningún mes; el día en que la copia las encontró las mandaba todas a octubre.
+  Una factura «Paid» sin depósito y que la copia nunca vio sin pagar va en su VENCIMIENTO (o en su fecha, si no tiene
+  vencimiento o si todavía no llegó), con el origen `VENCIMIENTO` (lib/cobranza/mercury/pagos.ts ›
+  `diaAproximadoDelPago`). Es cobrado de ese mes, y donde se avisaba «pagado sin el día del pago» ahora se dice cuánto va
+  en un día aproximado, para que nadie lo lea como un día del banco. La que se vio pagada entre dos meses sigue sin día
+  (ahí se sabe que no fue el vencimiento), y el depósito, si llega, manda. El libro que cobra las cuotas no cambia: sigue
+  sin cobrarlas solo. Los meses cerrados cambian solo con la reexpresión que confirma Alex. SQL:
+  `2026-12-15-pago-con-dia-aproximado.sql` (el CHECK del origen acepta el valor nuevo; sin él, la copia no escribe esos
+  pagos y todo sigue como antes).
 - **Cobrado no es lo mismo que «en el banco».** El cobro de una cuota es cuando el cliente pagó; lo que llega a la cuenta
   (Stripe paga neto de su comisión, días después, a veces juntando varios pagos) es tesorería. Nexus no mira todavía
   la liquidación de Stripe ni su comisión.

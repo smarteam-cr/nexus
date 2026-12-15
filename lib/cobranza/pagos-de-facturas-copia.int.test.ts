@@ -2,7 +2,8 @@
  * lib/cobranza/pagos-de-facturas-copia.int.test.ts — la copia de los pagos de las facturas (`PagoDeFactura`), contra una
  * base REAL (con el SQL de verdad: sus CHECK y su índice único) y un Odoo falso: la primera carga, la copia que no le
  * pide nada a Odoo, el pago que Odoo deshace, el freno de los deshechos en masa, la factura que sale del espejo, el
- * fallo que no lanza, la copia horaria entera que relee la factura que cambió, y el día del depósito de Mercury.
+ * fallo que no lanza, la copia horaria entera que relee la factura que cambió, el día del depósito de Mercury y, sin
+ * ningún día, su vencimiento (aproximado, 15 dic).
  * Correr con la base local: `npm run test:int`.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -14,6 +15,7 @@ import { CLAVE_PAGOS_DE_ODOO, copiarPagosDeOdoo, copiarPagosDeMercury } from "./
 import { cargarPagosRetenidos, decidirPagosRetenidos, deshacerLosQueSeDejaronVigentes } from "./pagos-retenidos-server";
 import { CobranzaError } from "./mutations";
 import { sincronizarOdoo } from "./odoo/sync";
+import { cargarDocumentosDelAnio } from "@/lib/finanzas/documentos-server";
 
 const AHORA = new Date("2026-12-13T15:00:00Z");
 const enHoras = (h: number) => new Date(AHORA.getTime() + h * 3_600_000);
@@ -345,7 +347,46 @@ describe("la copia de los pagos de Mercury", () => {
     });
     await copiarPagosDeMercury(AHORA);
     expect((await prisma.pagoDeFactura.findMany({ where: { pagoExterno: "tx-1" } })).map((p) => p.facturaMercuryId)).toEqual([a.id]);
-    expect(await prisma.pagoDeFactura.count({ where: { facturaMercuryId: b.id } })).toBe(0);
+    // La otra no se lleva el depósito: va en su día aproximado (15 dic), sin transacción.
+    expect((await prisma.pagoDeFactura.findMany({ where: { facturaMercuryId: b.id } })).map((p) => [p.origen, p.pagoExterno])).toEqual([["VENCIMIENTO", null]]);
+  });
+
+  it("Elías, 15 dic: una pagada sin depósito que la copia nunca vio sin pagar va en su vencimiento; si llega el depósito, manda el depósito", async () => {
+    const minec = await prisma.facturaMercury.create({
+      data: {
+        mercuryInvoiceId: "inv-10", numero: "INV-10", invoiceDate: new Date("2026-01-26T00:00:00Z"), dueDate: new Date("2026-01-27T00:00:00Z"), monto: 23_687.25,
+        moneda: "USD", estado: "Paid", mercuryCustomerId: "c9", clienteNombre: "Ministerio de Economía", creadaEnMercury: AHORA, actualizadaEnMercury: AHORA,
+        sincronizadoEn: AHORA,
+      },
+    });
+    // Una que la copia vio pagada entre dos meses sigue sin día.
+    await prisma.facturaMercury.create({
+      data: {
+        mercuryInvoiceId: "inv-11", numero: "INV-11", invoiceDate: new Date("2026-10-01T00:00:00Z"), dueDate: new Date("2026-10-02T00:00:00Z"), monto: 500,
+        moneda: "USD", estado: "Paid", mercuryCustomerId: "c9", clienteNombre: "Ministerio de Economía", creadaEnMercury: AHORA, actualizadaEnMercury: AHORA,
+        sincronizadoEn: AHORA, pagadaVistaEn: new Date("2026-11-01T15:00:00Z"), pagadaNoVistaEn: new Date("2026-10-31T15:00:00Z"),
+      },
+    });
+    expect(await copiarPagosDeMercury(AHORA)).toMatchObject({ ok: true, nuevos: 1 });
+    const p = await prisma.pagoDeFactura.findFirstOrThrow({ where: { facturaMercuryId: minec.id } });
+    expect([p.fecha.toISOString().slice(0, 10), Number(p.monto), p.origen, p.pagoExterno, p.estadoEspejo]).toEqual(["2026-01-27", 23_687.25, "VENCIMIENTO", null, "VIGENTE"]);
+
+    // Lo cobrado con facturas lo cuenta en enero y dice que el día es aproximado; ya no queda «pagado sin fecha».
+    const docs = await cargarDocumentosDelAnio(2026, "2026-12-13");
+    expect(docs.meses[0]).toMatchObject({ cobrado: { servicio: 23_687.25 }, cobradoConDiaAproximado: { servicio: 23_687.25 } });
+    expect(docs.meses[0]!.pagadoSinFecha).toBe(0);
+    expect(docs.meses[9]!.pagadoSinFecha).toBe(500);
+
+    await prisma.movimientoMercury.create({
+      data: {
+        mercuryTransactionId: "tx-10", mercuryAccountId: "acc-1", monto: 23_687.25, estado: "sent", tipo: "externalTransfer",
+        contraparteNombre: "MINISTERIO DE ECONOMIA", creadoEnMercury: new Date("2026-02-10T16:00:00Z"),
+        posteadoEn: new Date("2026-02-10T16:00:00Z"), sincronizadoEn: AHORA,
+      },
+    });
+    await copiarPagosDeMercury(enHoras(1));
+    const conDeposito = await prisma.pagoDeFactura.findFirstOrThrow({ where: { facturaMercuryId: minec.id } });
+    expect([conDeposito.fecha.toISOString().slice(0, 10), conDeposito.origen, conDeposito.pagoExterno]).toEqual(["2026-02-10", "DEPOSITO_POR_NOMBRE", "tx-10"]);
   });
 });
 

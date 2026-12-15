@@ -18,8 +18,14 @@ export const PAGOS_DESDE = "2025-10-01";
 export type FuenteDePago = "ODOO" | "MERCURY";
 /** Qué saldó la factura. Una nota de crédito la salda sin que entre plata. */
 export type TipoDePago = "PAGO" | "NOTA_DE_CREDITO" | "OTRO";
-/** De dónde sale el día. En Mercury, el mismo orden de confianza del libro (lib/cobranza/libro/hechos.ts › `DiaDeMercury`). */
-export type OrigenDelDia = "CONCILIACION" | "DEPOSITO_POR_NOMBRE" | "DEPOSITO_POR_MONTO" | "VISTA_PAGADA";
+/**
+ * De dónde sale el día. En Mercury, el mismo orden de confianza del libro (lib/cobranza/libro/hechos.ts › `DiaDeMercury`),
+ * más «VENCIMIENTO» (15 dic): pagada sin ningún día, va el vencimiento de la factura, y el día es APROXIMADO
+ * (`ORIGEN_APROXIMADO`). El libro no lo usa para cobrar cuotas: solo lo cobrado con facturas.
+ */
+export type OrigenDelDia = "CONCILIACION" | "DEPOSITO_POR_NOMBRE" | "DEPOSITO_POR_MONTO" | "VISTA_PAGADA" | "VENCIMIENTO";
+/** El origen de un día aproximado: quien muestre lo cobrado lo dice aparte. */
+export const ORIGEN_APROXIMADO: OrigenDelDia = "VENCIMIENTO";
 export type EstadoDelPago = "VIGENTE" | "DESHECHO";
 
 /** Un pago como lo da la fuente, ya en el idioma de Nexus. */

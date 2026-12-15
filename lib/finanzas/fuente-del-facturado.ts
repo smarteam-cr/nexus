@@ -72,6 +72,16 @@ export function pagadoSinFechaQueCuenta(documentos: Pick<DocumentosDelAnio, "doc
 }
 
 /**
+ * De lo cobrado, lo que va con el día APROXIMADO (el vencimiento de una factura de Mercury pagada sin ningún día, 15 dic),
+ * con la misma parte: sí entra en lo cobrado y se avisa, para que nadie lo lea como un día del banco.
+ */
+export function cobradoConDiaAproximadoQueCuenta(documentos: Pick<DocumentosDelAnio, "documentos">, conLicencias: boolean): number {
+  let total = 0;
+  for (const d of documentos.documentos) for (const p of d.conDiaAproximado) total += p.servicio + (conLicencias ? p.licencias : 0);
+  return round2(total);
+}
+
+/**
  * Las filas de ingreso de las facturas para el motor (`TipoIngresoDeFacturas`), en la moneda de los documentos. Sin
  * ninguna fila de cobro de las cuotas del año: quien las llame no las mezcla (el motor contaría dos veces).
  */

@@ -310,6 +310,22 @@ export async function copiarPagosDeOdoo(t: OdooTransport, ahora: Date): Promise<
 }
 
 /**
+ * ¿La base acepta el origen «VENCIMIENTO» (el día aproximado, 15 dic)? Lo dice el CHECK "PagoDeFactura_origen" de
+ * scripts/sql/2026-12-15-pago-con-dia-aproximado.sql. Sin él, guardar ese pago rompería la copia entera: esas facturas
+ * siguen como antes, pagadas sin el día del pago. En verde no se vuelve a preguntar.
+ */
+let vencimientoAceptado = false;
+async function aceptaElDiaAproximado(): Promise<boolean> {
+  if (vencimientoAceptado) return true;
+  const filas = await prisma.$queryRaw<{ def: string }[]>`
+    SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'PagoDeFactura_origen'`.catch(() => null);
+  if (!filas) return false;
+  // Sin el CHECK no hay nada que lo frene.
+  vencimientoAceptado = filas.length === 0 || filas.every((f) => f.def.includes("VENCIMIENTO"));
+  return vencimientoAceptado;
+}
+
+/**
  * Los pagos de las facturas de Mercury: el día del depósito que ya se busca para cobrar (lib/cobranza/mercury/pagos.ts).
  * Se recalcula entero en cada copia, sin pedirle nada a Mercury: un depósito nuevo puede cambiar a qué factura se ata
  * otro. Nunca lanza.
@@ -352,7 +368,7 @@ export async function copiarPagosDeMercury(ahora: Date): Promise<ResultadoDePago
         id: m.id, mercuryTransactionId: m.mercuryTransactionId, monto: Number(m.monto), fecha: diaCR(m.posteadoEn ?? m.creadoEnMercury),
         quien: m.contraparteNombre ?? "",
       }));
-    const leidos = pagosDeMercury(facturas, entradas, PAGOS_DESDE);
+    const leidos = pagosDeMercury(facturas, entradas, PAGOS_DESDE, { hoy: diaCR(ahora), conVencimiento: await aceptaElDiaAproximado() });
     res.facturasLeidas = facturas.length;
     res.pagosLeidos = leidos.length;
     const previos = guardados(previosDb);

@@ -15,6 +15,7 @@ import type { MonedaEq } from "./equilibrio";
 import { cargarTasasDelAnio } from "./tipo-cambio-server";
 import { leerDocumentosDeVenta } from "./clase-de-factura-server";
 import { armarDocumentosDelAnio, type DocumentosDelAnio, type PagoDeUnDocumento } from "./documentos";
+import { ORIGEN_APROXIMADO } from "@/lib/cobranza/pagos-de-facturas";
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -29,7 +30,7 @@ export async function cargarDocumentosDelAnio(anio: number, hoyISO: string, mone
         estadoEspejo: "VIGENTE",
         OR: [{ fecha: rango }, { facturaOdoo: { invoiceDate: rango } }, { facturaMercury: { invoiceDate: rango } }],
       },
-      select: { facturaOdooId: true, facturaMercuryId: true, fecha: true, monto: true, tipo: true, estadoEspejo: true },
+      select: { facturaOdooId: true, facturaMercuryId: true, fecha: true, monto: true, tipo: true, estadoEspejo: true, origen: true },
     }),
     cargarTasasDelAnio(anio, hoyISO),
   ]);
@@ -39,6 +40,7 @@ export async function cargarDocumentosDelAnio(anio: number, hoyISO: string, mone
     monto: Number(p.monto),
     tipo: p.tipo,
     estadoEspejo: p.estadoEspejo,
+    aproximado: p.origen === ORIGEN_APROXIMADO,
   }));
   const documentos = await leerDocumentosDeVenta(desde, hasta, {
     odoo: [...new Set(filas.flatMap((p) => (p.facturaOdooId ? [p.facturaOdooId] : [])))],
