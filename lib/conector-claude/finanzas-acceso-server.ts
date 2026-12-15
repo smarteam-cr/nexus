@@ -12,6 +12,7 @@ import type { z } from "zod";
 import { can } from "@/lib/auth/permissions/engine";
 import { puedePorPersona } from "@/lib/auth/salarios-por-persona";
 import { definir, type Herramienta } from "./base-server";
+import { frescuraDeFinanzas } from "./finanzas-frescura-server";
 import { PREFIJO_DE_FINANZAS, negativaDeFinanzas, type GuardaDeFinanzas } from "./finanzas-guardas";
 
 /**
@@ -31,6 +32,8 @@ export async function puedeEnFinanzas(tm: TeamMember, g: GuardaDeFinanzas): Prom
       return puedePorPersona(tm.roleEnum, tm, { section: "tesoreria", action: "write" });
     case "planilla":
       return puedePorPersona(tm.roleEnum, tm, { section: "planilla", action: "read" });
+    case "gastos":
+      return can(tm, "gastos", "read");
   }
 }
 
@@ -41,7 +44,7 @@ export async function veLaHerramienta(tm: TeamMember, h: Pick<Herramienta<z.ZodT
 
 /**
  * Una herramienta de Finanzas: su nombre empieza por `finanzas_` y su lectura pasa primero por la guarda. Sin acceso,
- * la negativa y nada más (no lee la base).
+ * la negativa y nada más (no lee la base). Con acceso, toda lectura suma `datosAl` (./finanzas-frescura-server.ts).
  */
 export function definirDeFinanzas<S extends z.ZodType>(h: Herramienta<S> & { guarda: GuardaDeFinanzas }): Herramienta<S> {
   if (!h.nombre.startsWith(PREFIJO_DE_FINANZAS)) throw new Error(`Una herramienta de Finanzas se llama «${PREFIJO_DE_FINANZAS}…»: ${h.nombre}`);
@@ -50,7 +53,10 @@ export function definirDeFinanzas<S extends z.ZodType>(h: Herramienta<S> & { gua
     ...h,
     async leer(ctx, e) {
       if (!(await puedeEnFinanzas(ctx.persona, h.guarda))) return { ok: false, texto: negativaDeFinanzas(h.guarda) };
-      return leer(ctx, e);
+      const r = await leer(ctx, e);
+      // Toda lectura dice de qué fecha son sus datos (las escrituras responden lo que guardaron).
+      if (r.ok && !h.escribe) return { ...r, datos: { ...r.datos, datosAl: await frescuraDeFinanzas(ctx.ahora) } };
+      return r;
     },
   });
 }

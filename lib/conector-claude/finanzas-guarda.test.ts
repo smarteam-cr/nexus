@@ -34,17 +34,27 @@ vi.mock("@/lib/db/prisma", () => {
     );
   return { prisma: new Proxy({}, { get: (_t, modelo) => (typeof modelo === "string" && modelo !== "then" ? delegado(modelo) : undefined) }) };
 });
+// El reporte del punto de equilibrio: uno de mentira con un salario por persona, para ver quién lo recibe sin sumar.
+vi.mock("@/lib/cobranza", async (original) => ({
+  ...(await original<typeof import("@/lib/cobranza")>()),
+  loadReporteAnual: async () => ({ marca: "completo", salarios: [{ persona: "Alguien", monto: 2500 }] }),
+}));
+vi.mock("@/lib/finanzas/equilibrio-sin-salarios", () => ({
+  sinSalariosPorPersona: (r: Record<string, unknown>) => ({ ...r, marca: "sin salarios", salarios: [] }),
+}));
+vi.mock("@/lib/finanzas/recurrencia-proyectada", () => ({ reporteConRecurrenciaProyectada: (r: unknown) => r }));
 vi.mock("@/lib/auth/permissions/engine", async (original) => ({
   ...(await original<typeof import("@/lib/auth/permissions/engine")>()),
   can: async () => estado.permitido,
 }));
 
 import { HERRAMIENTAS_DEL_CONECTOR } from "./registro-server";
+import { reporteComoLaPantalla } from "./finanzas-server";
 import { INICIO_DE_LA_NEGATIVA, PREFIJO_DE_FINANZAS, type GuardaDeFinanzas } from "./finanzas-guardas";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 
 const CARPETA = join(process.cwd(), "lib", "conector-claude");
-const GUARDAS: readonly GuardaDeFinanzas[] = ["cobranza", "cobranzaEditar", "caja", "cajaEditar", "planilla"];
+const GUARDAS: readonly GuardaDeFinanzas[] = ["cobranza", "cobranzaEditar", "caja", "cajaEditar", "planilla", "gastos"];
 
 /** Cada definición del texto: con qué se define, su nombre y su guarda. */
 function definicionesEnElTexto(): { archivo: string; con: string; nombre: string; guarda: string | null }[] {
@@ -77,7 +87,7 @@ describe("⛔ las herramientas de Finanzas, en el texto", () => {
   const finanzas = defs.filter((d) => d.nombre.startsWith(PREFIJO_DE_FINANZAS));
 
   it("las encuentra (si da cero, cambió la forma de definirlas y esta guarda no ve nada)", () => {
-    expect(finanzas.length).toBeGreaterThanOrEqual(11);
+    expect(finanzas.length).toBeGreaterThanOrEqual(15);
   });
 
   it("toda herramienta de Finanzas se define con definirDeFinanzas y una guarda que existe", () => {
@@ -112,8 +122,8 @@ describe("⛔ las herramientas de Finanzas, al correr", () => {
 
   it("con el permiso, la guarda deja pasar y la herramienta lee la base", async () => {
     estado.permitido = true;
-    const h = deFinanzas().find((x) => x.nombre === "finanzas_incobrables")!;
-    await expect(h.leer(ctx, {} as never)).rejects.toThrow(/no tiene base/);
+    const h = deFinanzas().find((x) => x.nombre === "finanzas_cobros")!;
+    await expect(h.leer(ctx, { que: "incobrables" } as never)).rejects.toThrow(/no tiene base/);
     expect(estado.tocadas).toContain("cuentaFinanciera.findMany");
   });
 
@@ -123,5 +133,34 @@ describe("⛔ las herramientas de Finanzas, al correr", () => {
     const r = await h.leer(ctx, {} as never);
     expect(!r.ok && r.texto.startsWith(INICIO_DE_LA_NEGATIVA)).toBe(true);
     expect(estado.tocadas).toEqual([]);
+  });
+});
+
+describe("⛔ los salarios de cada persona, solo para quien los ve en Nexus", () => {
+  const conMarcas = (sections: Record<string, Record<string, boolean>>) =>
+    ({ persona: { ...persona, permissionOverrides: { v: 1, sections } }, ahora: new Date("2026-12-15T15:00:00Z") }) as unknown as ContextoDeNexus;
+
+  it("con «Caja y pagos» y sin la planilla: el punto de equilibrio llega con la planilla sumada", async () => {
+    const ctxCaja = conMarcas({ tesoreria: { read: true } });
+    const { reporte, veSalarios } = await reporteComoLaPantalla(ctxCaja, 2026, "2026-12-15");
+    expect(veSalarios).toBe(false);
+    expect(reporte).toMatchObject({ marca: "sin salarios", salarios: [] });
+  });
+
+  it("con la planilla marcada: el mismo reporte que su pantalla, con los salarios", async () => {
+    const { reporte, veSalarios } = await reporteComoLaPantalla(conMarcas({ tesoreria: { read: true }, planilla: { read: true } }), 2026, "2026-12-15");
+    expect(veSalarios).toBe(true);
+    expect(reporte).toMatchObject({ marca: "completo" });
+  });
+
+  it("con «Caja y pagos» y sin la planilla: la de la planilla responde la negativa, y la del mes sí pasa la guarda", async () => {
+    const ctxCaja = conMarcas({ tesoreria: { read: true } });
+    const planilla = deFinanzas().find((x) => x.nombre === "finanzas_planilla")!;
+    const r = await planilla.leer(ctxCaja, {} as never);
+    expect(!r.ok && r.texto.startsWith(INICIO_DE_LA_NEGATIVA)).toBe(true);
+    const mes = deFinanzas().find((x) => x.nombre === "finanzas_mes")!;
+    // Pasa la guarda y llega a leer: el reporte de mentira no trae meses, así que se cae más adelante, no en la guarda.
+    const r2 = await mes.leer(ctxCaja, {} as never).catch((e: unknown) => ({ ok: false as const, texto: String(e) }));
+    expect(!r2.ok && r2.texto.startsWith(INICIO_DE_LA_NEGATIVA)).toBe(false);
   });
 });

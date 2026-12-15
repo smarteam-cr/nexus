@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  calzaElMonto,
+  concentracionPorCliente,
   cuentaDeCobroPorNombre,
+  cuotasEnDolaresPorMes,
+  diasPromedioDePago,
   diarioDeLaCuenta,
   mensajeDeVariasDeCobro,
   monto,
@@ -150,5 +154,83 @@ describe("la cuenta de Cobranza por su nombre", () => {
   it("si para guardar no es exacta, pide confirmar con el id", () => {
     expect(mensajeDeVariasDeCobro("rc inmo", [cuentas[0]], true)).toContain("necesita la cuenta exacta");
     expect(mensajeDeVariasDeCobro("cemaco", [cuentas[2], cuentas[3]], false)).toContain("calza con 2 cuentas");
+  });
+});
+
+describe("la concentración por cliente (de las facturas del año, en dólares)", () => {
+  const docs = [
+    { cuentaId: "k", cliente: "kölbi", facturado: { servicio: 600, licencias: 900 } },
+    { cuentaId: "k", cliente: "kölbi", facturado: { servicio: -100, licencias: 0 } }, // una nota de crédito resta
+    { cuentaId: "a", cliente: "A", facturado: { servicio: 300, licencias: 0 } },
+    { cuentaId: null, cliente: "Sin Cuenta S.A.", facturado: { servicio: 100, licencias: 0 } },
+    { cuentaId: null, cliente: "sin cuenta s.a.", facturado: { servicio: 100, licencias: 0 } }, // el mismo, por el nombre
+    { cuentaId: "x", cliente: "Sin tasa", facturado: null }, // sin tasa de su mes: no suma
+  ];
+
+  it("junta por cuenta (o por nombre), ordena por servicio y da la parte de cada uno", () => {
+    const c = concentracionPorCliente(docs);
+    expect(c.servicio).toBe(1000);
+    expect(c.conLicencias).toBe(1900);
+    expect(c.clientes).toBe(3);
+    expect(c.top.map((t) => [t.cliente, t.servicio, t.pct])).toEqual([
+      ["kölbi", 500, 50],
+      ["A", 300, 30],
+      ["Sin Cuenta S.A.", 200, 20],
+    ]);
+    expect(c.top[0].conLicencias).toBe(1400);
+    expect(c.primeros).toEqual({ "1": 50, "3": 100, "5": 100, "10": 100 });
+  });
+
+  it("sin facturas: ceros, no divide por cero", () => {
+    expect(concentracionPorCliente([])).toMatchObject({ servicio: 0, clientes: 0, top: [], primeros: { "1": 0 } });
+  });
+});
+
+describe("las cuotas de un cliente en dólares por mes (lo comprometido sin kölbi)", () => {
+  it("convierte los colones con la tasa de su mes y cuenta las que no tienen tasa", () => {
+    const r = cuotasEnDolaresPorMes(
+      [
+        { periodo: "2027-01", monto: 500_000, moneda: "CRC" },
+        { periodo: "2027-01", monto: 1000, moneda: "USD" },
+        { periodo: "2027-02", monto: 500_000, moneda: "CRC" },
+      ],
+      [{ periodo: "2027-01", crcPorUsd: 500 }],
+    );
+    expect(r.porMes).toEqual({ "2027-01": 2000 });
+    expect(r.total).toBe(2000);
+    expect(r.sinTasa).toBe(1);
+  });
+});
+
+describe("los días que tarda un cliente en pagar", () => {
+  it("de la factura al cobro, en las cobradas desde la fecha; un adelanto cuenta cero", () => {
+    const r = diasPromedioDePago(
+      [
+        { fechaEmision: "2026-10-01", fechaCobro: "2026-10-31" }, // 30
+        { fechaEmision: "2026-11-01", fechaCobro: "2026-11-11" }, // 10
+        { fechaEmision: "2026-12-10", fechaCobro: "2026-12-01" }, // adelanto: 0
+        { fechaEmision: "2025-01-01", fechaCobro: "2025-03-01" }, // antes del corte: no cuenta
+        { fechaEmision: "2026-12-01", fechaCobro: null }, // sin cobrar: no cuenta
+      ],
+      "2025-12-15",
+    );
+    expect(r).toEqual({ dias: 13, cuotas: 3, laMasLarga: 30 });
+  });
+
+  it("sin cuotas cobradas con su factura: null", () => {
+    expect(diasPromedioDePago([{ fechaEmision: null, fechaCobro: "2026-12-01" }], "2025-12-15")).toEqual({ dias: null, cuotas: 0, laMasLarga: null });
+  });
+});
+
+describe("buscar una factura por su monto", () => {
+  it("con o sin impuestos, con 0,1 % de holgura (o una unidad)", () => {
+    expect(calzaElMonto(2800, 2477.88, 2800)).toBe(true);
+    expect(calzaElMonto(2812.5, 2800)).toBe(false);
+    expect(calzaElMonto(2812.5, 2812.5, 3178.13)).toBe(true);
+    expect(calzaElMonto(20_796_460, 20_796_460.17)).toBe(true);
+    expect(calzaElMonto(20_796_460, 20_700_000)).toBe(false);
+    expect(calzaElMonto(45, 45.9)).toBe(true);
+    expect(calzaElMonto(45, 47)).toBe(false);
+    expect(calzaElMonto(500, -500)).toBe(true); // una nota de crédito, por su monto
   });
 });

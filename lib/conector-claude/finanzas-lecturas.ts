@@ -247,3 +247,110 @@ export function mensajeDeVariasDeCobro(pedida: string, cuentas: readonly CuentaD
 
 export const mensajeDeNingunaDeCobro = (pedida: string) =>
   `No hay ninguna cuenta en Cobranza que se llame «${pedida}». Prueba con una parte del nombre del cliente.`;
+
+// ── La concentración por cliente ─────────────────────────────────────────────────
+
+export interface DocumentoParaConcentracion {
+  cuentaId: string | null;
+  cliente: string;
+  /** Lo facturado del documento en dólares, partido (null sin tasa o de otro año: no suma). Una nota de crédito resta. */
+  facturado: { servicio: number; licencias: number } | null;
+}
+
+export interface Concentracion {
+  /** Lo facturado del año, en dólares: servicio de Smarteam, y con las licencias que se revenden. */
+  servicio: number;
+  conLicencias: number;
+  clientes: number;
+  /** Los primeros, por servicio: su monto y su parte del total. */
+  top: Array<{ cliente: string; servicio: number; pct: number; conLicencias: number; pctConLicencias: number }>;
+  /** La parte del servicio que se llevan los 1, 3, 5 y 10 primeros. */
+  primeros: Record<"1" | "3" | "5" | "10", number>;
+}
+
+/**
+ * Cuánto de lo facturado se lleva cada cliente (finanzas_crecimiento, que: "concentracion"). Por cuenta de Cobranza; un
+ * documento sin cuenta, por el nombre del cliente. Ordena por lo que es servicio de Smarteam (las licencias que se
+ * revenden son plata que pasa a HubSpot) y da también la parte con licencias.
+ */
+export function concentracionPorCliente(docs: readonly DocumentoParaConcentracion[], tope = 10): Concentracion {
+  const por = new Map<string, { cliente: string; servicio: number; licencias: number }>();
+  for (const d of docs) {
+    if (!d.facturado) continue;
+    const clave = d.cuentaId ?? `nombre:${normalizarNombre(d.cliente)}`;
+    const g = por.get(clave) ?? { cliente: d.cliente, servicio: 0, licencias: 0 };
+    g.servicio += d.facturado.servicio;
+    g.licencias += d.facturado.licencias;
+    por.set(clave, g);
+  }
+  const filas = [...por.values()].filter((g) => Math.abs(g.servicio) >= 0.005 || Math.abs(g.licencias) >= 0.005).sort((a, b) => b.servicio - a.servicio);
+  const servicio = round2(filas.reduce((n, g) => n + g.servicio, 0));
+  const conLicencias = round2(filas.reduce((n, g) => n + g.servicio + g.licencias, 0));
+  const pct = (n: number, de: number) => (de > 0 ? Math.round((n / de) * 1000) / 10 : 0);
+  const parteDe = (k: number) => pct(filas.slice(0, k).reduce((n, g) => n + g.servicio, 0), servicio);
+  return {
+    servicio,
+    conLicencias,
+    clientes: filas.length,
+    top: filas.slice(0, tope).map((g) => ({
+      cliente: g.cliente,
+      servicio: round2(g.servicio),
+      pct: pct(g.servicio, servicio),
+      conLicencias: round2(g.servicio + g.licencias),
+      pctConLicencias: pct(g.servicio + g.licencias, conLicencias),
+    })),
+    primeros: { "1": parteDe(1), "3": parteDe(3), "5": parteDe(5), "10": parteDe(10) },
+  };
+}
+
+// ── Lo comprometido sin un cliente ───────────────────────────────────────────────
+
+/**
+ * Las cuotas de un cliente en un año, en dólares por mes (lo comprometido «sin kölbi»): cada cuota por el mes que cubre,
+ * convertida con la tasa de ese mes del reporte. Una cuota en colones sin tasa no se suma: se cuenta.
+ */
+export function cuotasEnDolaresPorMes(
+  cuotas: readonly { periodo: string; monto: number; moneda: string }[],
+  tasas: readonly { periodo: string; crcPorUsd: number }[],
+): { porMes: Record<string, number>; total: number; sinTasa: number } {
+  const tasa = new Map(tasas.map((t) => [t.periodo, t.crcPorUsd]));
+  const porMes: Record<string, number> = {};
+  let sinTasa = 0;
+  for (const c of cuotas) {
+    const t = tasa.get(c.periodo);
+    const usd = c.moneda === "USD" ? c.monto : c.moneda === "CRC" && t && t > 0 ? c.monto / t : null;
+    if (usd === null) {
+      sinTasa++;
+      continue;
+    }
+    porMes[c.periodo] = round2((porMes[c.periodo] ?? 0) + usd);
+  }
+  return { porMes, total: round2(Object.values(porMes).reduce((n, x) => n + x, 0)), sinTasa };
+}
+
+// ── Los días que tarda un cliente en pagar ───────────────────────────────────────
+
+const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * Cuántos días tarda en pagar un cliente (finanzas_cuenta): de la factura al cobro, en promedio, en sus cuotas cobradas
+ * que tienen los dos días desde `desde`. Un pago antes de la factura (un adelanto) cuenta cero. Sin cuotas así, null.
+ */
+export function diasPromedioDePago(
+  cuotas: readonly { fechaEmision: string | null; fechaCobro: string | null }[],
+  desde: string,
+): { dias: number | null; cuotas: number; laMasLarga: number | null } {
+  const dias = cuotas
+    .filter((c): c is { fechaEmision: string; fechaCobro: string } => !!c.fechaEmision && !!c.fechaCobro && c.fechaCobro >= desde)
+    .map((c) => Math.max(0, diasEntre(c.fechaEmision.slice(0, 10), c.fechaCobro.slice(0, 10))));
+  if (!dias.length) return { dias: null, cuotas: 0, laMasLarga: null };
+  return { dias: Math.round(dias.reduce((n, d) => n + d, 0) / dias.length), cuotas: dias.length, laMasLarga: Math.max(...dias) };
+}
+
+// ── Buscar una factura por su monto ──────────────────────────────────────────────
+
+/** ¿El monto pedido es este (sin o con impuestos)? Con una holgura del 0,1 % (o un dólar/colón): «2.812,50» no trae las de 2.800. */
+export function calzaElMonto(pedido: number, ...montos: number[]): boolean {
+  const holgura = Math.max(1, Math.abs(pedido) * 0.001);
+  return montos.some((m) => Math.abs(Math.abs(m) - Math.abs(pedido)) <= holgura);
+}

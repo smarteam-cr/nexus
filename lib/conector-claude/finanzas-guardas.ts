@@ -10,11 +10,15 @@
  *  - `cajaEditar`: cargar saldos (`tesoreria.write`).
  *  - `planilla`: la planilla (Super Admin o «Planilla» por persona, `planilla.read`): por plataforma, con una sola
  *    persona en una, el total es su salario.
+ *  - `gastos`: Finanzas › Gastos del mes y Recurrentes (`gastos.read`): sin salarios, la planilla solo sumada.
  * Super Admin siempre (Alex, Marco y Elías lo son). Quien no la tiene no ve la herramienta en Claude, y si la llama
  * igual recibe `negativaDeFinanzas`.
  */
 
-export type GuardaDeFinanzas = "cobranza" | "cobranzaEditar" | "caja" | "cajaEditar" | "planilla";
+export type GuardaDeFinanzas = "cobranza" | "cobranzaEditar" | "caja" | "cajaEditar" | "planilla" | "gastos";
+
+/** Todas, para la prueba de la guarda. */
+export const GUARDAS_DE_FINANZAS: readonly GuardaDeFinanzas[] = ["cobranza", "cobranzaEditar", "caja", "cajaEditar", "planilla", "gastos"];
 
 /** El prefijo de toda herramienta de Finanzas: la prueba de la guarda lo usa para encontrarlas. */
 export const PREFIJO_DE_FINANZAS = "finanzas_";
@@ -25,6 +29,7 @@ const PANTALLA: Record<GuardaDeFinanzas, string> = {
   caja: "el punto de equilibrio y «Dónde está la plata» («Caja y pagos»)",
   cajaEditar: "cargar los saldos de los bancos («Caja y pagos», editar)",
   planilla: "la planilla",
+  gastos: "Finanzas › Gastos",
 };
 
 /** La negativa: clara, sin decir nada de los datos. Empieza igual en todas para que el registro la reconozca. */

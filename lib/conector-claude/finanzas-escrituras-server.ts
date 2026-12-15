@@ -2,12 +2,15 @@
  * lib/conector-claude/finanzas-escrituras-server.ts — lo que el Claude de una persona puede GUARDAR en Finanzas
  * (2026-12-15). SERVER-ONLY.
  *
- * Dos herramientas, cada una por el MISMO escritor que usa Nexus:
+ * Tres herramientas, cada una por el MISMO escritor que usa Nexus:
  *  - `finanzas_marcar_incobrable`: marca (o deshace) una cuenta incobrable en Cobranza (lib/cobranza/incobrable-server.ts,
  *    el de PUT /api/cobranza/cuentas/[cuentaId]/incobrable). Solo con el nombre exacto de la cuenta o su id, y con el
  *    motivo.
  *  - `finanzas_registrar_extracto_bcr`: el extracto de un mes de una cuenta del BCR (lib/finanzas/caja/extracto-server.ts):
  *    los movimientos y el saldo final. Si no cuadra con el saldo inicial más los movimientos, no guarda nada.
+ *  - `finanzas_cargar_saldo`: el saldo de una cuenta (no de Mercury) a una fecha (lib/finanzas/caja/mutaciones-server.ts ›
+ *    guardarSaldo, el de POST /api/finanzas/caja/saldos). Ese escritor pisa el saldo del día sin historia: por eso la
+ *    herramienta no reemplaza uno distinto sin `reemplazar: true`, y el rastro guarda el monto anterior.
  *
  * ⛔ Las reglas: `escribe: true` (Claude pide aprobación y el alcance `nexus.guardar`); la guarda de su pantalla
  * (`definirDeFinanzas`); cada una deja un `AgentRun` del conector (quién, qué, dónde). Ninguna le publica nada a un
@@ -20,12 +23,14 @@ import { esquemaDesactualizado } from "@/lib/db/esquema";
 import { CobranzaError } from "@/lib/cobranza/mutations";
 import { MOTIVO_MAXIMO, MOTIVO_MINIMO, marcarIncobrable } from "@/lib/cobranza/incobrable-server";
 import { registrarExtracto } from "@/lib/finanzas/caja/extracto-server";
-import { ErrorDeCaja } from "@/lib/finanzas/caja/mutaciones-server";
+import { ErrorDeCaja, guardarSaldo } from "@/lib/finanzas/caja/mutaciones-server";
+import { saldoSchema } from "@/lib/finanzas/caja/esquemas";
+import { crDateParts } from "@/lib/jobs/time";
 import { NOMBRE_DEL_TIPO, extractoSchema, movimientoDeExtractoSchema } from "@/lib/finanzas/caja/extracto";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import { AGENTE_DEL_CONECTOR } from "./escrituras-server";
 import { definirDeFinanzas } from "./finanzas-acceso-server";
-import { laCuentaDeCobro } from "./finanzas-server";
+import { cuentasDeBanco, elBanco, laCuentaDeCobro, nombreDelBanco } from "./finanzas-server";
 import { diarioDeLaCuenta, monto } from "./finanzas-lecturas";
 
 /** El rastro de cada escritura, como las demás del conector. Nunca lanza: se anota DESPUÉS de guardar. */
@@ -141,4 +146,59 @@ export const FINANZAS_REGISTRAR_EXTRACTO_BCR = definirDeFinanzas({
   },
 });
 
-export const ESCRITURAS_DE_FINANZAS = [FINANZAS_MARCAR_INCOBRABLE, FINANZAS_REGISTRAR_EXTRACTO_BCR] as const;
+export const FINANZAS_CARGAR_SALDO = definirDeFinanzas({
+  nombre: "finanzas_cargar_saldo",
+  titulo: "Cargar el saldo de una cuenta de banco",
+  guarda: "cajaEditar",
+  escribe: true,
+  reescribe: true,
+  descripcion:
+    "Carga el saldo de una cuenta de banco (BCR o BAC, en colones o dólares) a una fecha, por ejemplo el del 1 de enero que da Alex. Es lo mismo que cargar un saldo en Finanzas › Caja. Mercury no: su saldo lo trae la copia diaria. Si esa cuenta ya tiene un saldo ese día con otro monto, no lo pisa: responde cuál es y pide reemplazar: true. Antes de llamarla, confirma con la persona la cuenta, el día y el monto.",
+  entrada: z.object({
+    banco: z.string().trim().min(1).max(120).describe("La cuenta por su nombre («BCR colones», «BAC dólares») o su id."),
+    fecha: saldoSchema.shape.fecha.describe("El día del saldo, AAAA-MM-DD."),
+    monto: saldoSchema.shape.monto.describe("El saldo ese día, en la moneda de la cuenta (puede ser negativo)."),
+    nota: z.string().trim().max(500).optional().describe("De dónde sale («cifra provisional de Alex», «extracto del BCR»)."),
+    reemplazar: z.boolean().optional().describe("true si ya había un saldo ese día y la persona quiere reemplazarlo."),
+  }),
+  async leer(ctx, e) {
+    const hoy = crDateParts(ctx.ahora).dateKey;
+    if (e.fecha > hoy) return { ok: false, texto: `El ${e.fecha} todavía no llega: un saldo se carga del día que ya pasó. No se guardó nada.` };
+    const c = elBanco(e.banco, await cuentasDeBanco());
+    if ("ok" in c) return { ...c, texto: `${c.texto} No se guardó nada.` };
+    if (c.origen === "MERCURY") return { ok: false, texto: `«${nombreDelBanco(c)}» es de Mercury: su saldo lo trae la copia diaria y no se carga a mano. No se guardó nada.` };
+    const antes = await prisma.saldoDeCuenta.findUnique({
+      where: { cuentaId_fecha: { cuentaId: c.id, fecha: new Date(`${e.fecha}T00:00:00Z`) } },
+      select: { monto: true, registradoPor: true, nota: true },
+    });
+    const anterior = antes ? Number(antes.monto.toString()) : null;
+    if (anterior !== null && Math.abs(anterior - e.monto) >= 0.005 && !e.reemplazar) {
+      return {
+        ok: false,
+        texto: `«${nombreDelBanco(c)}» ya tiene un saldo del ${e.fecha}: ${monto(anterior, c.moneda)}${antes?.registradoPor ? `, cargado por ${antes.registradoPor}` : ""}${antes?.nota ? ` («${antes.nota}»)` : ""}. Si la persona quiere cambiarlo por ${monto(e.monto, c.moneda)}, vuelve a llamar con reemplazar: true. No se guardó nada.`,
+      };
+    }
+    const entrada = saldoSchema.parse({ cuentaId: c.id, fecha: e.fecha, monto: e.monto, nota: e.nota ?? "Cargado desde Claude" });
+    try {
+      await guardarSaldo(entrada, ctx.persona.email);
+    } catch (err) {
+      if (err instanceof ErrorDeCaja) return { ok: false, texto: `${err.message} No se guardó nada.` };
+      throw err;
+    }
+    await anotar(ctx, { herramienta: "finanzas_cargar_saldo", clientId: null, detalle: { cuentaId: c.id, fecha: e.fecha, monto: e.monto, moneda: c.moneda, anterior } });
+    const ultimo = await prisma.saldoDeCuenta.findFirst({ where: { cuentaId: c.id }, orderBy: { fecha: "desc" }, select: { fecha: true } });
+    const esElUltimo = ultimo?.fecha.toISOString().slice(0, 10) === e.fecha;
+    return {
+      ok: true,
+      datos: {
+        guardado: `Saldo de «${nombreDelBanco(c)}» del ${e.fecha}: ${monto(e.monto, c.moneda)}${entrada.nota ? ` («${entrada.nota}»)` : ""}.`,
+        ...(anterior !== null ? { antes: anterior === e.monto ? "ya tenía ese mismo saldo" : `reemplazó ${monto(anterior, c.moneda)}` } : {}),
+        efecto: esElUltimo
+          ? "Es el saldo más nuevo de la cuenta: desde ya es el que muestran «Dónde está la plata» y el punto de equilibrio."
+          : "Hay un saldo más nuevo de esta cuenta: la caja de hoy no cambia; este sirve para leer el saldo a ese día (finanzas_bancos con al).",
+      },
+    };
+  },
+});
+
+export const ESCRITURAS_DE_FINANZAS = [FINANZAS_MARCAR_INCOBRABLE, FINANZAS_REGISTRAR_EXTRACTO_BCR, FINANZAS_CARGAR_SALDO] as const;
