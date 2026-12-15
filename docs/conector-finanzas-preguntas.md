@@ -14,8 +14,8 @@ Producción todavía no tiene las columnas de «incobrable» (el SQL de esta ram
 nadie está marcado incobrable.
 
 Las tres escrituras (marcar incobrable, el extracto del BCR y el saldo de un banco) no se probaron contra producción.
-Las prueban las pruebas de integración contra la base local (`lib/cobranza/incobrable-server.int.test.ts` y
-`lib/finanzas/caja/extracto-server.int.test.ts`) y la guarda de permisos.
+Las prueban las pruebas de integración contra la base local (`lib/cobranza/incobrable.int.test.ts` y
+`lib/finanzas/caja/extracto.int.test.ts`) y la guarda de permisos.
 
 Marcas del resultado:
 

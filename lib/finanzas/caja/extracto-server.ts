@@ -121,6 +121,11 @@ export async function registrarExtracto(input: ExtractoInput, quien: string, ori
       },
       select: { id: true },
     });
+    /* El saldo que va a pisar, leído DENTRO del candado: el de antes puede haber cambiado mientras se esperaba. */
+    const pisado = await tx.saldoDeCuenta.findUnique({
+      where: { cuentaId_fecha: { cuentaId: cuenta.id, fecha: dia(finDelMes) } },
+      select: { monto: true, registradoPor: true },
+    });
     await guardarSaldo(
       {
         cuentaId: cuenta.id,
@@ -131,7 +136,7 @@ export async function registrarExtracto(input: ExtractoInput, quien: string, ori
       quien,
       tx,
     );
-    return { extractoId: extracto.id, reemplazo: !!vigente };
+    return { extractoId: extracto.id, reemplazo: !!vigente, pisado };
   });
 
   return {
@@ -148,7 +153,7 @@ export async function registrarExtracto(input: ExtractoInput, quien: string, ori
     saldoDelDia: finDelMes,
     reemplazo: r.reemplazo,
     /** El saldo que había ese último día y que el extracto pisó (para el rastro: la tabla no guarda historia). */
-    saldoAnteriorDelDia: yaHabia ? { monto: num(yaHabia.monto)!, registradoPor: yaHabia.registradoPor } : null,
+    saldoAnteriorDelDia: r.pisado ? { monto: num(r.pisado.monto)!, registradoPor: r.pisado.registradoPor } : null,
     avisos,
   };
 }

@@ -1387,6 +1387,8 @@ describe("INCOBRABLE · la cuenta marcada incobrable va en su línea, fuera de l
       { anio: 2026, hoyISO: "2026-09-13" },
     );
     expect(despues.indicadores.cobranza).toEqual(antes.indicadores.cobranza);
+    // La pantalla, al simular, recalcula los indicadores de los meses: con escenario vacío dan lo mismo que el servidor.
+    expect(indicadoresDe(aplicarEscenario(despues.meses, {})).cobranza).toEqual(despues.indicadores.cobranza);
     expect(despues.cobranzaPorMoneda.USD).toMatchObject({ facturado: 1000, cobrado: 600, porCobrar: 200, incobrable: 200, sobreFacturado: 0.6, sobreExigible: 0.6 });
     expect(antes.cobranzaPorMoneda.USD).toMatchObject({ sobreFacturado: 0.6, sobreExigible: 0.6 });
     // Lo que no se facturó no es cobranza: no entra.

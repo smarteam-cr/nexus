@@ -540,8 +540,9 @@ export const FINANZAS_FACTURAS = definirDeFinanzas({
         const esNota = f.moveType === "out_refund";
         const signo = esNota ? -1 : 1;
         // Lo que el cliente debe: el saldo de una factura vigente. El de una nota de crédito sin aplicar, una anulada, un
-        // borrador o una revertida no es deuda (Odoo igual lo deja como residual).
-        const esDeuda = !esNota && f.state === "posted" && f.paymentState !== "reversed";
+        // borrador o una revertida no es deuda (Odoo igual lo deja como residual). Solo los estados que dicen «se debe»:
+        // uno que Nexus no conoce no se cuenta como deuda (se muestra su saldo de Odoo aparte).
+        const esDeuda = !esNota && f.state === "posted" && (f.paymentState === "not_paid" || f.paymentState === "partial");
         return {
           orden: dia(f.invoiceDate)!,
           clientes: [f.odooPartnerNombre, f.cuenta?.client.name ?? ""],

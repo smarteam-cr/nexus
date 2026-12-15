@@ -20,10 +20,10 @@
 import { partesDeLaFactura } from "./antes-y-despues";
 import type { DocumentoDelAnio, DocumentosDelAnio } from "./documentos";
 import type { IngresoDeMes, MonedaEq } from "./equilibrio";
+import { LICENCIAS_CON_FACTURAS, SERVICIO_CON_FACTURAS } from "./claves-con-facturas";
 
-/** Las dos claves del desglose por servicio con las facturas: las facturas dicen servicio o licencia, no qué servicio. */
-export const SERVICIO_CON_FACTURAS = "FACTURAS_SERVICIO";
-export const LICENCIAS_CON_FACTURAS = "FACTURAS_LICENCIAS";
+/** Las dos claves del desglose por servicio con las facturas (viven en un módulo sin imports: lo usa el equilibrio). */
+export { LICENCIAS_CON_FACTURAS, SERVICIO_CON_FACTURAS };
 export const ETIQUETAS_CON_FACTURAS: Record<string, string> = {
   [SERVICIO_CON_FACTURAS]: "Servicio (facturas)",
   [LICENCIAS_CON_FACTURAS]: "Licencias (facturas)",

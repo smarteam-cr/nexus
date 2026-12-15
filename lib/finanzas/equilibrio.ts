@@ -44,7 +44,7 @@ import {
 } from "@/lib/cobranza/antiguedad";
 import { DEFAULT_CREDITO_DIAS } from "@/lib/cobranza/engine";
 import { mensualizado } from "@/lib/cobranza/tarjetas";
-import { LICENCIAS_CON_FACTURAS, SERVICIO_CON_FACTURAS } from "./fuente-del-facturado";
+import { LICENCIAS_CON_FACTURAS, SERVICIO_CON_FACTURAS } from "./claves-con-facturas";
 import { tasaDelDia } from "./tipo-cambio";
 
 // ── La pregunta abierta de Dirección ────────────────────────────────────────────
@@ -382,6 +382,8 @@ export interface FilaMes {
    * `facturado` (se facturó). Su línea aparte del punto de equilibrio. Opcional: las filas armadas a mano no lo traen.
    */
   incobrable?: number;
+  /** De `incobrable`, lo ya facturado: entra en los divisores de la cobranza (`lecturaDeCobranza`). Opcional, como arriba. */
+  incobrableEnLaCobranza?: number;
   ingresosTotales: number; // facturado + partnershipEnIngresos
   /**
    * Lo vendido en el mes en que cerró el trato. NO suma a los ingresos ni entra en la
@@ -1149,6 +1151,8 @@ export function calcularEquilibrio(
     /** INCOBRABLE: todo (facturado o no) y la parte ya facturada, que con las cuotas sigue en lo facturado. */
     incobrable: number;
     incobrableFacturado: number;
+    /** Lo incobrable ya facturado, con las cuotas o con las facturas: el de la cobranza. */
+    incobrableEnLaCobranza: number;
     porServicio: Record<string, number>;
   };
   const ingMes = new Map<string, AccIngreso>();
@@ -1166,6 +1170,7 @@ export function calcularEquilibrio(
       noVentaCobrado: 0,
       incobrable: 0,
       incobrableFacturado: 0,
+      incobrableEnLaCobranza: 0,
       porServicio: {},
     });
   }
@@ -1248,7 +1253,10 @@ export function calcularEquilibrio(
     // pero no es plata por cobrar ni por facturar. Antes que las facturas: con ellas llega sin `facturada`.
     if (i.tipo === "INCOBRABLE") {
       acc.incobrable = round2(acc.incobrable + monto);
-      if (esIncobrableFacturado(i)) incobrableFacturadoTotal = round2(incobrableFacturadoTotal + monto);
+      if (esIncobrableFacturado(i)) {
+        incobrableFacturadoTotal = round2(incobrableFacturadoTotal + monto);
+        acc.incobrableEnLaCobranza = round2(acc.incobrableEnLaCobranza + monto);
+      }
       if (i.facturada) {
         acc.incobrableFacturado = round2(acc.incobrableFacturado + monto);
         const k = i.tipoServicio ?? "OTRO";
@@ -1352,6 +1360,7 @@ export function calcularEquilibrio(
       noVenta: ing.noVenta,
       noVentaCobrado: ing.noVentaCobrado,
       incobrable: ing.incobrable,
+      ...(ing.incobrableEnLaCobranza ? { incobrableEnLaCobranza: ing.incobrableEnLaCobranza } : {}),
       ingresosTotales,
       vendido: vendidoPorMes.get(periodo) ?? 0,
       brecha,
