@@ -67,9 +67,7 @@ import { leerDecisionFuente, type FuenteDelFacturado } from "@/lib/finanzas/deci
 import { cargarFacturadoPorAnio } from "@/lib/finanzas/documentos-server";
 import { facturadoQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
 import { cuentasQueRevendenEn, parteDeServicio } from "@/lib/finanzas/licencias";
-import { cargarLicencias } from "@/lib/finanzas/licencias-server";
-import { combinarLicencias, contratosDeLasPropuestas } from "@/lib/finanzas/lo-vendido";
-import { cargarLoVendido } from "@/lib/finanzas/lo-vendido-server";
+import { cargarLicenciasDelReporte } from "@/lib/finanzas/lo-vendido-server";
 import type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeUnMes, HorasPorOrigen, LecturaDeFuentes, OrigenDelMes } from "./tipos";
 export type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeUnMes, HorasPorOrigen, OrigenDelMes } from "./tipos";
 
@@ -118,12 +116,12 @@ async function mesesDelRango(rango: RangoDelPeriodo, ahora: Date): Promise<MesCa
 }
 
 /**
- * Los clientes que revenden licencias en cada mes dado: los mismos contratos que restan la licencia del ingreso (los
- * cargados a mano y los de las propuestas ganadas), llevados de la cuenta de cobro al cliente.
+ * Los clientes cuyo ingreso de cada mes dado puede traer licencia (`cuentasQueRevendenEn`): los mismos contratos que
+ * restan la licencia del ingreso (`cargarLicenciasDelReporte`: los cargados a mano y los de las propuestas ganadas),
+ * llevados de la cuenta de cobro al cliente. Exportada para su prueba contra la base.
  */
-async function clientesQueRevendenLicencias(meses: readonly string[]): Promise<Map<string, Set<string>>> {
-  const [aMano, loVendido] = await Promise.all([cargarLicencias(), cargarLoVendido()]);
-  const licencias = combinarLicencias(aMano, contratosDeLasPropuestas(loVendido));
+export async function clientesQueRevendenLicencias(meses: readonly string[]): Promise<Map<string, Set<string>>> {
+  const licencias = await cargarLicenciasDelReporte();
   const porMes = new Map(meses.map((m) => [m, cuentasQueRevendenEn(licencias, m)]));
   const cuentaIds = [...new Set([...porMes.values()].flatMap((s) => [...s]))];
   const clienteDe = new Map(
@@ -218,7 +216,7 @@ export async function cargarRentabilidadDelRango(
   const hoyISO = new Date(+ahora - 6 * 3_600_000).toISOString().slice(0, 10);
   const anios = [...new Set(rango.meses.map((m) => Number(m.slice(0, 4))))];
 
-  const [configuracion, miembros, { reuniones }, cronogramasDb, cuentasDb, pagos, salarios, cobros, facturas, tasasPorAnio, declarados, deLasFacturas, licenciasAMano, loVendido] = await Promise.all([
+  const [configuracion, miembros, { reuniones }, cronogramasDb, cuentasDb, pagos, salarios, cobros, facturas, tasasPorAnio, declarados, deLasFacturas, licencias] = await Promise.all([
     cargarConfigCarga(),
     leerEquipo(),
     leerReuniones(rango.desde, rango.hasta),
@@ -261,10 +259,8 @@ export async function cargarRentabilidadDelRango(
     ingresoDeLasFacturas(rango.meses, hoyISO, opciones?.fuente),
     // Los contratos con licencias, los mismos del punto de equilibrio: de cada cuota y de cada factura de Odoo cuenta
     // solo la parte de servicio (tanda 2.1). kölbi dejaba 96 % de margen porque su licencia contaba como ingreso.
-    cargarLicencias(),
-    cargarLoVendido(),
+    cargarLicenciasDelReporte(),
   ]);
-  const licencias = combinarLicencias(licenciasAMano, contratosDeLasPropuestas(loVendido));
   const config = configuracion.config;
   const tasaDe = new Map<string, TasaDeMes>(tasasPorAnio.flatMap((t) => t.tasas).map((t) => [t.periodo, t]));
   const diarias = new Map<string, number>(tasasPorAnio.flatMap((t) => [...t.tasasDiarias.entries()]));

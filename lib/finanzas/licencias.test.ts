@@ -390,8 +390,38 @@ describe("la ganancia sobre licencias (hoy / con el cambio)", () => {
     // Un costo que no vale en ningún mes mirado: la cuenta queda «sin costo», como sin cargar.
     const despues = lic({ costos: [{ proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3, desdeMes: "2027-01" }] });
     const d = gananciaSobreLicencias({ licencias: [despues, crc], facturado, periodos: meses, monedaPresentacion: "USD", convertir: aDolares });
-    expect(d.porCuenta.find((c) => c.cuentaId === KOLBI)).toMatchObject({ costo: null, ganancia: null, facturadoSinCosto: 78_997.5 });
+    expect(d.porCuenta.find((c) => c.cuentaId === KOLBI)).toMatchObject({ costo: null, ganancia: null, facturadoSinCosto: 78_997.5, costoEnOtrosMeses: true });
     expect(d.ganancia).toBe(0);
+  });
+
+  it("un costo sin meses da lo mismo que antes del 14 dic, también cuando la cuota se cobra después de que el contrato terminó", () => {
+    // La revisión del 14 dic: un contrato de enero a junio, US$800 al mes al proveedor y US$1.000 facturados de febrero a
+    // julio (la cuota de junio se cobra en julio). Antes: 6.000 − 4.800 = 1.200. Tiene que seguir dando 1.200.
+    const seisMeses = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07"];
+    const fx = seisMeses.slice(1).map((periodo) => ({ cuentaId: "x", cuentaNombre: "X", periodo, monto: 1_000, moneda: "USD" }));
+    const conFin = lic({ id: "x1", cuentaId: "x", cuentaNombre: "X", desde: "2026-01-01", hasta: "2026-06-30", costos: [{ proveedor: "HubSpot", monto: 800, moneda: "USD", cadaMeses: 1 }] });
+    const g = gananciaSobreLicencias({ licencias: [conFin], facturado: fx, periodos: seisMeses, monedaPresentacion: "USD", convertir: aDolares });
+    expect(g.porCuenta[0]).toMatchObject({ facturado: 6_000, costo: 4_800, ganancia: 1_200, facturadoSinCosto: 0 });
+    // Una propuesta ganada sin costo que tapa al contrato de abril a junio: el costo no cae esos meses, lo facturado sí
+    // cuenta (como antes): 6.000 − 4 × 800.
+    const propuesta = lic({ id: "propuesta:x", cuentaId: "x", cuentaNombre: "X", desde: "2026-04-01", hasta: "2026-06-30" });
+    const t = gananciaSobreLicencias({ licencias: [propuesta, { ...conFin, hasta: null }], facturado: fx, periodos: seisMeses, monedaPresentacion: "USD", convertir: aDolares });
+    expect(t.porCuenta[0]).toMatchObject({ facturado: 6_000, costo: 3_200, ganancia: 2_800, facturadoSinCosto: 0 });
+    // Un contrato con costo que ya no rige en ningún mes mirado: la cuenta queda sin costo, como antes.
+    const viejo = { ...conFin, desde: "2025-01-01", hasta: "2025-12-31" };
+    const v = gananciaSobreLicencias({ licencias: [viejo], facturado: fx, periodos: seisMeses, monedaPresentacion: "USD", convertir: aDolares });
+    expect(v.porCuenta[0]).toMatchObject({ costo: null, ganancia: null, facturadoSinCosto: 6_000 });
+    // Con meses en el costo, ahí sí cuenta solo lo facturado en ellos: hasta abril, febrero a abril.
+    const hastaAbril = { ...conFin, costos: [{ ...conFin.costos[0]!, hastaMes: "2026-04" }] };
+    const a = gananciaSobreLicencias({ licencias: [hastaAbril], facturado: fx, periodos: seisMeses, monedaPresentacion: "USD", convertir: aDolares });
+    expect(a.porCuenta[0]).toMatchObject({ facturado: 6_000, costo: 3_200, ganancia: -200, facturadoSinCosto: 3_000 });
+  });
+
+  it("con las cuotas (lo facturado sin nombre), una cuenta sin costo se nombra por su contrato", () => {
+    const sinNombre = facturado.map((f) => ({ cuentaId: f.cuentaId, periodo: f.periodo, monto: f.monto, moneda: f.moneda }));
+    const g = gananciaSobreLicencias({ licencias: [lic({}), crc], facturado: sinNombre, periodos: meses, monedaPresentacion: "USD", convertir: aDolares });
+    expect(g.porCuenta.map((c) => c.cuentaNombre)).toEqual(["Sin nombre", "kölbi"].sort((a, b) => a.localeCompare(b, "es")));
+    expect(g.porCuenta.find((c) => c.cuentaId === KOLBI)).toMatchObject({ cuentaNombre: "kölbi", costo: null, costoEnOtrosMeses: false });
   });
 
   it("el egreso de la licencia (con «ingreso completo») sale solo en los meses en que vale el costo", () => {
@@ -463,6 +493,9 @@ describe("desde y hasta qué mes vale un costo (14 dic)", () => {
     const desde2027 = lic({ id: "l5", cuentaId: "fundauna", desde: "2027-01-01" });
     expect([...cuentasQueRevendenEn([kolbi, todoServicio, desde2027], "2026-10")]).toEqual([KOLBI]);
     expect([...cuentasQueRevendenEn([kolbi, todoServicio, desde2027], "2027-02")].sort()).toEqual([KOLBI, "fundauna"].sort());
+    // Un contrato que terminó en junio sigue contando en julio: su última cuota puede cobrarse ese mes.
+    const terminado = lic({ id: "l6", cuentaId: "termino", hasta: "2026-06-30" });
+    expect(cuentasQueRevendenEn([terminado], "2026-07").has("termino")).toBe(true);
   });
 });
 

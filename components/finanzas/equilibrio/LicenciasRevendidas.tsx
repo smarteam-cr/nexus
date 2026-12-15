@@ -168,6 +168,7 @@ export default function LicenciasRevendidas({
           </Alert>
         </div>
       )}
+      {licencias.modo === "INGRESO_Y_COSTO" && licencias.ganancia && <MesesSinCostoEnElMargen g={licencias.ganancia} />}
       {licencias.ganancia && licencias.ganancia.porCuenta.length > 0 && <GananciaDeLasLicencias g={licencias.ganancia} modo={licencias.modo} />}
       {puedeEditar && propuestas.length > 0 && <ContratosQuePropone propuestas={propuestas} onCambio={onCambio} />}
       {licencias.dePropuestas && licencias.dePropuestas.ganadas > 0 && <LoVendidoDeLasPropuestas resumen={licencias.dePropuestas} />}
@@ -309,6 +310,26 @@ const MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio
 const mesLargo = (p: string) => `${MES_LARGO[Number(p.slice(5, 7)) - 1]} de ${p.slice(0, 4)}`;
 
 /**
+ * Con «ingreso completo», lo facturado como licencia en meses en que el costo de su cliente no vale (antes de su «desde»)
+ * entra al margen sin su gasto. La alerta de arriba solo ve los clientes sin ningún costo: ésta, los que tienen uno que no
+ * cubre todos los meses (revisión del 14 dic).
+ */
+function MesesSinCostoEnElMargen({ g }: { g: GananciaSobreLicencias }) {
+  const cuentas = g.porCuenta.filter((c) => c.costo !== null && c.facturadoSinCosto > 0);
+  if (!cuentas.length) return null;
+  const monto = cuentas.reduce((t, c) => t + c.facturadoSinCosto, 0);
+  return (
+    <div className="border-t border-line px-5 py-3">
+      <Alert variant="warning" title="Meses sin costo dentro del margen">
+        {fmtMontoLibro(monto, g.moneda)} facturados como licencia ({cuentas.map((c) => c.cuentaNombre).join(", ")}) son de meses en
+        que su costo no vale: con «ingreso completo» entran al margen sin su gasto, y el margen sale más alto de lo que es. Revisa
+        desde qué mes vale cada costo en «Contratos».
+      </Alert>
+    </div>
+  );
+}
+
+/**
  * La ganancia sobre licencias por cliente (tanda 2.1): lo facturado como licencia menos lo que se le paga al proveedor,
  * del año hasta el mes en curso. Aparte del servicio y de las comisiones: no cubre el piso.
  */
@@ -323,7 +344,9 @@ function GananciaDeLasLicencias({ g, modo }: { g: GananciaSobreLicencias; modo: 
         <span className="text-xs text-fg-muted">
           Lo facturado como licencia menos lo que se le paga al proveedor, repartido parejo por mes: cada mes, solo con los
           costos que valen ese mes. Va aparte del servicio y de las comisiones: no cubre el piso.
-          {modo === "INGRESO_Y_COSTO" ? " Con «ingreso completo» ya está adentro del margen: esta línea solo lo separa." : ""}
+          {modo === "INGRESO_Y_COSTO"
+            ? ` Con «ingreso completo» ya está adentro del margen: esta línea solo lo separa.${g.facturadoSinCosto > 0 ? " Lo facturado en meses sin costo también está adentro, sin su gasto." : ""}`
+            : ""}
           {g.facturadoSinCosto > 0 ? ` ${fmtMontoLibro(g.facturadoSinCosto, g.moneda)} facturados como licencia no entran: son de meses sin costo cargado.` : ""}
           {g.sinTasa > 0 ? ` ${g.sinTasa === 1 ? "Un monto" : `${g.sinTasa} montos`} sin tipo de cambio de su mes no suman.` : ""}
         </span>
@@ -337,7 +360,11 @@ function GananciaDeLasLicencias({ g, modo }: { g: GananciaSobreLicencias; modo: 
               {c.costo !== null && c.facturadoSinCosto > 0 ? ` (${fmtMontoLibro(c.facturadoSinCosto, g.moneda)} de meses sin costo no entran)` : ""}
             </span>
             {c.costo === null ? (
-              <span className="text-warn-ink">sin costo cargado</span>
+              c.costoEnOtrosMeses ? (
+                <span className="text-fg-muted">su costo cargado no vale en estos meses</span>
+              ) : (
+                <span className="text-warn-ink">sin costo cargado</span>
+              )
             ) : (
               <>
                 <span className="text-fg-secondary">Al proveedor {fmtMontoLibro(c.costo, g.moneda)}</span>

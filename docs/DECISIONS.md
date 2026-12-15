@@ -19909,14 +19909,17 @@ Plan «Finanzas para 2027» (docs/plan-finanzas-2027.md, aprobado por Elías el 
   lo pasa a la tabla: nada se pierde. La ganancia sobre licencias va en su propia línea del Punto de equilibrio y no
   cubre el piso; la rentabilidad por cliente le resta la parte de licencia a lo facturado (kölbi deja de verse al 96 %).
   Las fotos de los meses cerrados no se tocan: una foto anterior a la versión 3 avisa que incluye la licencia, solo si en
-  ella hay una cuenta que revende licencias ese mes, y la nombra (en la pantalla general y en el mes de la página de esa
-  cuenta). Elías, 14 dic: el aviso salía en todas las fotos aunque solo kölbi cambia.
+  ella hay una cuenta que revende licencias ese mes, o que las revendía antes (la cuota del último mes de un contrato
+  puede cobrarse después), y la nombra (en la pantalla general y en el mes de la página de esa cuenta). Elías, 14 dic: el aviso salía en todas las fotos aunque solo kölbi cambia.
   Los meses de crédito (Alex, 14 dic: HubSpot da dos) hoy solo se guardan: la caja los usará en su tanda.
 - **Cada costo dice desde y hasta qué mes vale** (`desdeMes`/`hastaMes`, `AAAA-MM`; Elías, 14 dic). La ganancia de un
   mes usa solo los costos vigentes ese mes, y lo facturado en un mes sin ningún costo vigente no entra en la ganancia:
   se dice aparte. Sin esto, los contratos de kölbi, que no tienen fecha, ponían los US$70.524 por trimestre en todos los
   meses de 2026 (una ganancia de −US$70.415) cuando en Mercury hay un solo pago, el de octubre. Un costo sin mes vale en
-  todos los meses del contrato, como antes. El formulario propone como «desde» el primer mes del contrato (su «Rige
+  todos los meses del contrato y da exactamente lo de antes (comparado con 2.000 casos al azar): si un mes «tiene costo»
+  lo deciden las fechas del costo y no las del contrato, porque lo facturado se anota en el mes del cobro y la última
+  cuota de un contrato puede cobrarse después de que terminó (Fundauna, 2027). El monto del costo sí cae solo en los
+  meses en que el contrato rige. El formulario propone como «desde» el primer mes del contrato (su «Rige
   desde»), que vale lo mismo que sin mes; kölbi no tiene «Rige desde», así que su mes lo escribe Alex. Sin el SQL, un
   costo con meses que cambian algo no se guarda (503): perderlos cambiaría la ganancia.
 - **Cada venta con el servicio que la cobra** (`AmarreDeVenta`, append-only; vale el clic más nuevo de cada par). Nexus

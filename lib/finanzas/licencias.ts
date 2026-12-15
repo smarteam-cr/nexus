@@ -139,11 +139,13 @@ export function cuentasSinCosto(licencias: readonly LicenciaDeContrato[]): numbe
 }
 
 /**
- * Las cuentas que revenden licencias en ese mes (`AAAA-MM`): las de un contrato que rige ese mes y tiene parte de
- * licencia. Un contrato todo servicio no cuenta: no resta nada.
+ * Las cuentas cuyo ingreso de ese mes (`AAAA-MM`) puede traer licencia: las de un contrato con parte de licencia que ya
+ * regía ese mes, aunque haya terminado antes (la cuota de su último mes puede cobrarse el mes siguiente, y el ingreso se
+ * anota en el mes del cobro). Un contrato todo servicio no cuenta: no resta nada. Lo usa el aviso de las fotos viejas de
+ * Rentabilidad: un aviso de más cuesta menos que uno escondido.
  */
 export function cuentasQueRevendenEn(licencias: readonly LicenciaDeContrato[], periodo: string): Set<string> {
-  return new Set(licencias.filter((l) => parteDeServicioDe(l) < 1 && rigeEn(l, periodo)).map((l) => l.cuentaId));
+  return new Set(licencias.filter((l) => parteDeServicioDe(l) < 1 && (!l.desde || periodo >= l.desde.slice(0, 7))).map((l) => l.cuentaId));
 }
 
 /** Lo que se le paga a un proveedor en un mes: el costo repartido en los meses que cubre. null = no se puede repartir. */
@@ -455,6 +457,8 @@ export interface GananciaDeCuenta {
   ganancia: number | null;
   /** Lo facturado en los meses sin ningún costo vigente: no entra en la ganancia. */
   facturadoSinCosto: number;
+  /** Tiene costo cargado, pero ninguno vale en los meses que se miran (uno que empieza después o que ya terminó). */
+  costoEnOtrosMeses: boolean;
 }
 
 export interface GananciaSobreLicencias {
@@ -481,6 +485,11 @@ export interface GananciaSobreLicencias {
  * Mes por mes y cuenta por cuenta (14 dic): un mes cuenta solo con los costos vigentes en ese mes (`costoVigenteEn`). Lo
  * facturado en un mes sin ningún costo vigente no entra: se dice aparte (`facturadoSinCosto`). Sin esto, un costo cargado
  * desde octubre dejaba de ganancia toda la licencia de enero a septiembre.
+ *
+ * Si un mes «tiene costo» lo deciden solo las fechas del COSTO, no las del contrato: lo facturado se anota en el mes del
+ * cobro, que puede caer después de que el contrato terminó (Fundauna termina en agosto de 2027 y sus últimas cuotas se
+ * cobran en septiembre y octubre). Así un costo sin meses da exactamente lo de antes: todos los meses cuentan. El MONTO
+ * del costo, en cambio, sigue cayendo solo en los meses en que el contrato rige y no lo tapa otro.
  */
 export function gananciaSobreLicencias(p: {
   licencias: readonly LicenciaDeContrato[];
@@ -491,10 +500,19 @@ export function gananciaSobreLicencias(p: {
 }): GananciaSobreLicencias {
   const meses = new Set(p.periodos);
   const ordenados = [...meses].sort();
-  const cuentas = new Map<string, { nombre: string; facturado: Map<string, number>; costo: number; mesesConCosto: Set<string> }>();
+  /* `conCostos`: tiene algún costo cargado. `costoQueRige`: en algún mes mirado rige un contrato suyo con un costo vigente
+     (la regla de antes del 14 dic para decir que la cuenta «tiene costo»). `mesesConCosto`: los meses en que algún costo
+     suyo vale, por sus propias fechas. */
+  const cuentas = new Map<
+    string,
+    { nombre: string; facturado: Map<string, number>; costo: number; mesesConCosto: Set<string>; conCostos: boolean; costoQueRige: boolean }
+  >();
+  // El nombre de cada cuenta sale de sus contratos: lo facturado con las cuotas no lo trae.
+  const nombreDeLosContratos = new Map<string, string>();
+  for (const l of p.licencias) if (l.cuentaNombre && !nombreDeLosContratos.has(l.cuentaId)) nombreDeLosContratos.set(l.cuentaId, l.cuentaNombre);
   const cuenta = (id: string, nombre?: string) => {
     let c = cuentas.get(id);
-    if (!c) cuentas.set(id, (c = { nombre: nombre ?? "", facturado: new Map(), costo: 0, mesesConCosto: new Set() }));
+    if (!c) cuentas.set(id, (c = { nombre: "", facturado: new Map(), costo: 0, mesesConCosto: new Set(), conCostos: false, costoQueRige: false }));
     if (!c.nombre && nombre) c.nombre = nombre;
     return c;
   };
@@ -510,15 +528,18 @@ export function gananciaSobreLicencias(p: {
     c.facturado.set(f.periodo, (c.facturado.get(f.periodo) ?? 0) + m);
   }
   for (const [i, l] of p.licencias.entries()) {
+    const conMonto = l.costos.filter((k) => costoMensual(k) !== null);
+    if (!conMonto.length) continue;
+    const c = cuenta(l.cuentaId, l.cuentaNombre);
+    c.conCostos = true;
     for (const periodo of ordenados) {
+      const vigentes = conMonto.filter((k) => costoVigenteEn(k, periodo));
+      if (!vigentes.length) continue;
+      c.mesesConCosto.add(periodo);
       if (!rigeEn(l, periodo) || tapado(p.licencias, i, periodo)) continue;
-      const c = cuenta(l.cuentaId, l.cuentaNombre);
-      for (const k of l.costos) {
-        if (!costoVigenteEn(k, periodo)) continue;
-        const mensual = costoMensual(k);
-        if (mensual === null) continue;
-        c.mesesConCosto.add(periodo);
-        const m = p.convertir(mensual, k.moneda, periodo);
+      c.costoQueRige = true;
+      for (const k of vigentes) {
+        const m = p.convertir(costoMensual(k)!, k.moneda, periodo);
         if (m === null) {
           sinTasa++;
           continue;
@@ -531,18 +552,19 @@ export function gananciaSobreLicencias(p: {
     .map(([cuentaId, c]) => {
       let conCosto = 0;
       let sinCosto = 0;
+      const tieneCosto = c.costoQueRige;
       for (const [periodo, monto] of c.facturado) {
-        if (c.mesesConCosto.has(periodo)) conCosto += monto;
+        if (tieneCosto && c.mesesConCosto.has(periodo)) conCosto += monto;
         else sinCosto += monto;
       }
-      const tieneCosto = c.mesesConCosto.size > 0;
       return {
         cuentaId,
-        cuentaNombre: c.nombre || "Sin nombre",
+        cuentaNombre: c.nombre || nombreDeLosContratos.get(cuentaId) || "Sin nombre",
         facturado: round2(conCosto + sinCosto),
         costo: tieneCosto ? round2(c.costo) : null,
         ganancia: tieneCosto ? round2(conCosto - c.costo) : null,
         facturadoSinCosto: round2(sinCosto),
+        costoEnOtrosMeses: !tieneCosto && c.conCostos,
       };
     })
     .filter((c) => c.facturado !== 0 || c.costo !== null)

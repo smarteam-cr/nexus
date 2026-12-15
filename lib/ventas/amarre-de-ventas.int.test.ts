@@ -18,6 +18,7 @@ import { cargarLicencias } from "@/lib/finanzas/licencias-server";
 import { cargarAmarres } from "./amarre-de-ventas-server";
 import { crearElPlanDelTrimestre, decidirAmarre, responderSobreLaVenta } from "./amarre-de-ventas-escritura-server";
 import { NOTA_DEL_PLAN } from "./amarre-de-ventas";
+import { clientesQueRevendenLicencias } from "@/lib/rentabilidad/queries";
 
 const AHORA = new Date("2026-12-14T15:00:00Z");
 const HOY = "2026-12-14";
@@ -272,5 +273,22 @@ describe("el amarre de una venta, con filas reales (tanda 2.2)", () => {
     const v = await venta(w.client.id, "Wherex - Objeto Deal", 8_500, "2026-05-14");
     expect((await rechazo(decidirAmarre({ ventaId: v.id, servicioId: s.id, decision: "AMARRA" }, MJ))).status).toBe(409);
     expect(await prisma.amarreDeVenta.count()).toBe(0);
+  });
+});
+
+describe("las cuentas que revenden licencias, para el aviso de las fotos viejas de Rentabilidad (14 dic)", () => {
+  it("del contrato al cliente: el que revende sale con su id de cliente; uno sin contrato o todo servicio, no", async () => {
+    const k = await cliente("kölbi");
+    const otro = await cliente("Wherex");
+    const todoServicio = await cliente("Plastimex");
+    // kölbi: el contrato de colones, que termina en marzo de 2027; su cuota de marzo puede cobrarse en abril.
+    await contratoEnColones(k.cuenta.id, { desde: new Date("2027-01-01T00:00:00Z"), hasta: new Date("2027-03-31T00:00:00Z") });
+    await contratoEnColones(todoServicio.cuenta.id, { montoServicio: 62_499_999 });
+    const r = await clientesQueRevendenLicencias(["2026-12", "2027-01", "2027-04"]);
+    expect([...r.get("2026-12")!]).toEqual([]);
+    expect([...r.get("2027-01")!]).toEqual([k.client.id]);
+    expect([...r.get("2027-04")!]).toEqual([k.client.id]);
+    expect(r.get("2027-01")!.has(otro.client.id)).toBe(false);
+    expect(r.get("2027-01")!.has(todoServicio.client.id)).toBe(false);
   });
 });
