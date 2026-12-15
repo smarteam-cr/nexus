@@ -97,7 +97,8 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   Tiene dos servicios: implementaciones internacionales (US$3.400 al mes, cobrado de julio a octubre; noviembre era
   INV-76 y en Nexus no tiene cuota) e implementación multicuentas (US$1.627 al mes). En Mercury, INV-74 e INV-99
   aparecen pagadas desde el 14 dic sin depósito en Mercury. La propuesta para Alex está en «Pendiente».
-- **Mercury sin día del pago (15 dic):** son 23 facturas pagadas por US$60.375 y en ninguna existe el día en que Nexus
+- **Mercury sin día del pago (15 dic; Elías decidió contarlas con el vencimiento de la factura, marcado como día
+  aproximado; lo construye la sesión de Finanzas):** son 23 facturas pagadas por US$60.375 y en ninguna existe el día en que Nexus
   la vio pagada: la copia las encontró ya pagadas el 3 y el 16 oct. Con la regla de Alex al pie de la letra, US$59.000
   de pagos de enero a septiembre caerían en octubre. Todo cuenta como servicio (también INV-10 del Ministerio de
   Economía, US$23.687): por mes de la factura, enero 25.787, febrero 2.100, marzo y abril 2.813, mayo 4.167, julio
@@ -182,6 +183,9 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
 ## Pendiente, y de quién
 
 - **Alex** (las preguntas que dejó la comprobación del 14 dic):
+  - la comisión de HubSpot de noviembre (decidido por Elías el 15 dic: la corrige Alex): en Finanzas › comisiones,
+    revertirla a «por cobrar» y volver a confirmarla con US$52.684,30 el 12 nov, que es lo que entró al BAC dólares; el
+    cargo de US$40 va como gasto del banco. Mueve noviembre −US$375,72 en comisiones;
   - el salario de Breiner desde el 15 dic: Nexus tiene ₡500.000 más 13 %; con los ₡908.000 de Alex el piso sube unos
     US$1.035 al mes, con los ₡600.000 que dijo Elías unos US$255; y si el salario de María José ya incluye Ontop;
   - kölbi: si los US$48.000 son el servicio de enero a marzo de 2027; las fechas y las cuotas del anexo 2.0; si la
