@@ -126,6 +126,15 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   - la lista de ventas sin plan mira cada venta: pasa de 44 a 66 ventas (US$582.336), y las tres grandes de kölbi
     dicen «Espera a Alex»;
   - con la respuesta de Alex, María José crea el plan de kölbi del primer trimestre con un clic.
+- **Tanda 3 del plan de 2027 (9a1d1a5b, 14 dic):**
+  - cada servicio dice qué es para Finanzas (implementación recurrente, hosting, smartflow, proyecto o licencia): Nexus
+    propone 94 y Alex confirma; 52 son seguros y van juntos con un clic;
+  - lo mensual que sigue solo: Alex confirma «Que siga sola desde…» y el servicio genera su cuota cada mes hasta que
+    alguien lo termine. Hay 9 con botón (hosting, conectores y Club de Amantes del Vino); FACO · Honda y kölbi dicen
+    «Espera a Alex» y RC no aparece;
+  - «Recurrente vendido sin facturar»: Nexus copia las líneas de las ventas de HubSpot y lista lo recurrente vendido que
+    no se factura (DISTELSA US$300 al mes, Spectrum 6 × US$100), con la nota de Alex; Alex decide si se factura;
+  - ACCCSA: el botón «No genera cobro: el contrato terminó en junio» saca su venta de la lista.
 - **Los cambios de Marco y Alex del 11 dic:**
   - el gráfico continuo con flechas;
   - el calendario de pagos con fechas, varios por mes o contra entrega;
@@ -150,7 +159,7 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
 
 ## En curso
 
-- **Tanda 3: lo recurrente que sigue solo.** Es la que sigue en el plan; no empezó.
+- **Tanda 5: los datos para la estrategia.** Es la que sigue en el plan; no empezó.
 - **Lo que conviene construir después** (de la comprobación del 14 dic): copiar de Odoo la factura de origen de cada
   nota; que Nexus proponga amarrar cada cobro sin factura con la factura que ya existe; el estado «Incobrable» (primero
   Kaizen); los plazos reales de cobro y de pago en la caja; separar licencia y servicio de Fundauna; y Finanzas en el
@@ -181,4 +190,9 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   mes en que empezó a valer) y confirmar el contrato de Fundauna. **María José:** revisar las ventas dudosas, sin
   servicio y sin cliente (30 a 45 min). **Alex o Elías:** «Volver a tomar» las fotos de Rentabilidad de septiembre a
   noviembre.
-- **Construir:** las tandas 3, 5 y 4.
+- **Alex, después de la tanda 3:** confirmar los tipos de servicio (30 a 45 min), las 9 suscripciones (15 min), lo
+  recurrente vendido sin facturar (15 min) y ACCCSA (un clic).
+- **Decisiones abiertas de la tanda 3** (hoy el código hace lo de la izquierda): una suscripción confirmada cuenta cada
+  aniversario como renovación con el bono del CSE, como dice el modelo de comisiones; una línea anual se cobra en 12
+  cuotas mensuales, no en una sola al año.
+- **Construir:** las tandas 5 y 4.
