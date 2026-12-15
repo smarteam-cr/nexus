@@ -221,5 +221,18 @@ describe("las cuentas de lo mensual", () => {
     expect(problemaAlConfirmar(p, "2028-02", "2026-12", HOY_T3)).toContain("más de un año");
     expect(problemaAlConfirmar(p, "2027-13", "2026-12", HOY_T3)).toContain("AAAA-MM");
     expect(problemaAlConfirmar(undefined, "2027-01", null, HOY_T3)).toContain("recarga");
+    // Ni antes de lo que Nexus contó cobrado, ni de hace más de un año (un enero de 2025 por error).
+    expect(problemaAlConfirmar(p, "2026-11", null, HOY_T3)).toContain("cobraría dos veces");
+    expect(problemaAlConfirmar(p, "2025-01", null, HOY_T3)).toContain("hace más de un año");
+    expect(problemaAlConfirmar(p, "2027-03", "2026-12", HOY_T3)).toBeNull();
+  });
+
+  it("una suscripción confirmada en el mismo servicio sigue en «Ya decididos» (su plan ya es de suscripción)", () => {
+    const sigue: DecisionSobreLaSuscripcion = { servicioId: svc().id, decision: "SIGUE_SOLA", desdePeriodo: "2027-01", nuevoServicioId: null, nota: null, por: "maria@x", en: "2026-12-14T10:00:00Z" };
+    const l = armar([svc({ planActivo: "SUSCRIPCION" })], { decisiones: [sigue] });
+    expect(l.propuestas).toHaveLength(0);
+    expect(l.decididas[0]?.texto).toContain("Sigue sola desde");
+    // Una suscripción de antes, sin clic aquí, no se propone ni se muestra.
+    expect(armar([svc({ planActivo: "SUSCRIPCION" })])).toMatchObject({ propuestas: [], decididas: [] });
   });
 });

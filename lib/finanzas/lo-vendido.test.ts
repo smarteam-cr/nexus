@@ -250,7 +250,7 @@ describe("armarRecurrentesVendidos", () => {
     const v = ventaConLineas("a", [linea("20"), linea("21", { nombre: "Hosting web", precio: 65, monto: 65 })]);
     const r = armarRecurrentesVendidos({
       ventas: [v],
-      servicios: [{ cuentaId: "cu-a", moneda: "USD", montoMensual: 300, descripcion: "Conector SAP" }],
+      servicios: [{ id: "s-sap", cuentaId: "cu-a", moneda: "USD", montoMensual: 300, descripcion: "Conector SAP" }],
       decisiones: [{ hubspotLineItemId: "21", decision: "NO_SE_FACTURA", desdePeriodo: null, razon: "Lo paga el grupo", por: "alex@x", en: "2026-12-14T10:00:00Z" }],
       hoyISO: hoy,
       conSql: true,
@@ -258,6 +258,18 @@ describe("armarRecurrentesVendidos", () => {
     expect(r.pendientes).toEqual([]);
     expect(r.yaFacturadas).toBe(1);
     expect(r.decididos).toEqual([expect.objectContaining({ hubspotLineItemId: "21", texto: "No se factura: Lo paga el grupo" })]);
+  });
+
+  it("cada servicio cubre una sola línea: el que creó «Facturar desde…» no tapa la otra de US$100 de la misma venta", () => {
+    const v = ventaConLineas("dos", [linea("40", { nombre: "Conector A", precio: 100, monto: 100 }), linea("41", { nombre: "Conector B", precio: 100, monto: 100 })]);
+    const facturar = { hubspotLineItemId: "40", decision: "FACTURAR" as const, desdePeriodo: "2027-01", servicioId: "s-a", razon: null, por: "alex@x", en: "2026-12-14T10:00:00Z" };
+    const nuevo = { id: "s-a", cuentaId: "cu-dos", moneda: "USD", montoMensual: 100, descripcion: "Conector A (venta)" };
+    const r = armarRecurrentesVendidos({ ventas: [v], servicios: [nuevo], decisiones: [facturar], hoyISO: hoy, conSql: true });
+    expect(r.pendientes.map((f) => f.hubspotLineItemId)).toEqual(["41"]);
+    // Un hosting de US$100 que ya existía cubre UNA de las dos, no las dos.
+    const hosting = { id: "s-h", cuentaId: "cu-dos", moneda: "USD", montoMensual: 100, descripcion: "Hosting" };
+    const r2 = armarRecurrentesVendidos({ ventas: [v], servicios: [hosting], decisiones: [], hoyISO: hoy, conSql: true });
+    expect([r2.pendientes.length, r2.yaFacturadas]).toEqual([1, 1]);
   });
 
   it("una venta de hace más de dos años ya no entra, y sin cuenta de cobro se ve pero no se puede facturar", () => {

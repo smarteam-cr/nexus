@@ -281,11 +281,11 @@ export async function crearElPlanDelTrimestre(ventaId: string, actor: string, to
 export async function marcarContratoTerminado(ventaId: string, actor: string): Promise<{ venta: string; terminados: string[]; siguenActivos: string[] }> {
   const v = await prisma.ventaGanada.findFirst({
     where: { id: ventaId, ...VENTA_QUE_CUENTA },
-    select: { id: true, nombre: true, noGeneraCobroEn: true, client: { select: { name: true, cuentaFinanciera: { select: { id: true } } } } },
+    select: { id: true, nombre: true, fechaCierre: true, noGeneraCobroEn: true, client: { select: { name: true, cuentaFinanciera: { select: { id: true } } } } },
   });
   if (!v) throw new CobranzaError("Esa venta ya no está entre las ganadas.", 404);
-  const c = contratoTerminadoDe(v.client?.name ?? null);
-  if (!c) throw new CobranzaError("Nexus no sabe que el contrato de este cliente haya terminado.", 409);
+  const c = contratoTerminadoDe(v.client?.name ?? null, v.fechaCierre.toISOString().slice(0, 10));
+  if (!c) throw new CobranzaError("Nexus no sabe que el contrato de esta venta haya terminado (o la venta es de después).", 409);
   const [a, m] = c.mes.split("-").map(Number) as [number, number];
   const ultimoDia = new Date(Date.UTC(a, m, 0));
   const cuentaId = v.client?.cuentaFinanciera?.id ?? null;
@@ -293,7 +293,8 @@ export async function marcarContratoTerminado(ventaId: string, actor: string): P
     if (!v.noGeneraCobroEn) await tx.ventaGanada.update({ where: { id: v.id }, data: datosDeNoGeneraCobro(c.motivo, actor, new Date()) });
     const servicios = cuentaId
       ? await tx.servicioContratado.findMany({
-          where: { cuentaId, estado: "ACTIVO" },
+          // Solo los que empezaron hasta el último mes del contrato: uno de una venta posterior no es de este contrato.
+          where: { cuentaId, estado: "ACTIVO", OR: [{ fechaInicioFacturacion: null }, { fechaInicioFacturacion: { lte: ultimoDia } }] },
           select: {
             id: true, descripcion: true, contratoFin: true,
             cobros: { orderBy: { periodo: "desc" }, select: { periodo: true, estado: true } },

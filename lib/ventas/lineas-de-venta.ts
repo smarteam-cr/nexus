@@ -4,13 +4,15 @@
  * acaba de espejar. Solo LEE de HubSpot.
  *
  * Espejo: re-sincronizar actualiza la línea por su id de HubSpot, y una línea que ya no está en su trato se borra. Solo
- * se borra en los tratos cuyas asociaciones y líneas se leyeron enteras: un lote que falla no deja a nadie sin líneas.
+ * se borra en los tratos cuyas asociaciones y líneas se leyeron enteras: un lote que falla no deja a nadie sin líneas, y
+ * un trato que HubSpot no devolvió en la respuesta (un 207 con errores) tampoco se toca. Por eso un trato al que le
+ * quitaron TODAS las líneas conserva las de antes: HubSpot no lo devuelve entre los resultados.
  * Sin la tabla (falta el SQL de la tanda 3), no hace nada.
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { esquemaDesactualizado, modeloDisponible } from "@/lib/db/esquema";
-import { plazoEnMeses } from "@/lib/finanzas/recurrente-vendido";
+import { plazoEnMeses } from "./plazo-de-la-linea";
 
 /** Lo único que usa del cliente de HubSpot: una respuesta con `ok`, `status` y `json()` (la de node-fetch o la de fetch). */
 interface ClienteDeHubspot {
@@ -36,10 +38,13 @@ export interface ResultadoDeLineas {
   errores: string[];
 }
 
-const numero = (s: string | null | undefined) => {
+/** Con los decimales de la columna (cantidad 4, precio y monto 2): así la huella compara lo mismo que queda guardado. */
+const numero = (s: string | null | undefined, decimales: number) => {
   if (s === null || s === undefined || s.trim() === "") return null;
   const n = Number(s);
-  return Number.isFinite(n) ? n : null;
+  if (!Number.isFinite(n)) return null;
+  const f = 10 ** decimales;
+  return Math.round(n * f) / f;
 };
 const texto = (s: string | null | undefined) => (s ?? "").trim() || null;
 
@@ -65,8 +70,11 @@ export async function copiarLineasDeVentas(hs: ClienteDeHubspot, ventas: Readonl
       continue;
     }
     const data = (await r.json()) as { results?: Array<{ from: { id: string }; to?: Array<{ toObjectId: string | number }> }> };
-    for (const id of lote) leidos.add(id);
-    for (const x of data.results ?? []) lineasDe.set(String(x.from.id), (x.to ?? []).map((t) => String(t.toObjectId)));
+    // Leído = el trato vino en la respuesta. Uno con error en un 207 no está ahí y no se toca al borrar.
+    for (const x of data.results ?? []) {
+      leidos.add(String(x.from.id));
+      lineasDe.set(String(x.from.id), (x.to ?? []).map((t) => String(t.toObjectId)));
+    }
   }
 
   // ── 2. Las líneas ───────────────────────────────────────────────────────────
@@ -102,9 +110,9 @@ export async function copiarLineasDeVentas(hs: ClienteDeHubspot, ventas: Readonl
         nombre: texto(p.name) ?? "Línea sin nombre",
         descripcion: texto(p.description),
         sku: texto(p.hs_sku),
-        cantidad: numero(p.quantity),
-        precio: numero(p.price),
-        monto: numero(p.amount),
+        cantidad: numero(p.quantity, 4),
+        precio: numero(p.price, 2),
+        monto: numero(p.amount, 2),
         moneda: texto(p.hs_line_item_currency_code),
         frecuencia: texto(p.recurringbillingfrequency),
         plazoMeses: plazoEnMeses(p.hs_recurring_billing_period, p.hs_term_in_months),

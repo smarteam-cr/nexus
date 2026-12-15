@@ -7581,7 +7581,7 @@ model RespuestaSobreLaVenta {
 /// Lo que se decide sobre convertir un servicio mensual en suscripción (plan «Finanzas para 2027», tanda 3.2,
 /// 2026-12-14): «que siga sola desde…» (SIGUE_SOLA, con el mes y, si se creó un servicio que lo continúa, su id), «no es
 /// mensual» (NO_ES_MENSUAL), y lo que contesta dirección cuando la propuesta espera a Alex: «sí, sigue» (SIGUE_DESPUES) o
-/// «no sigue» (NO_SIGUE). APPEND-ONLY: vale la más nueva de cada servicio. Lo escribe lib/finanzas/suscripciones-server.ts.
+/// «no sigue» (NO_SIGUE). APPEND-ONLY: vale la más nueva de cada servicio. Lo escribe lib/finanzas/lo-recurrente-escritura-server.ts.
 model DecisionDeSuscripcion {
   id              String   @id @default(cuid())
   /// El servicio (ServicioContratado.id). Sin FK a propósito, como `AmarreDeVenta`: un servicio que va a la papelera y
@@ -7633,7 +7633,7 @@ model LineaDeVenta {
 
 /// Lo que decide una persona sobre una línea recurrente vendida que no se factura (tanda 3.3, 2026-12-14): «Facturar
 /// desde…» (FACTURAR, con el mes y el servicio que creó) o «No se factura» (NO_SE_FACTURA, con la razón). APPEND-ONLY:
-/// vale la más nueva de cada línea. Lo escribe lib/finanzas/recurrente-vendido-server.ts.
+/// vale la más nueva de cada línea. Lo escribe lib/finanzas/lo-recurrente-escritura-server.ts.
 model DecisionDeRecurrenteVendido {
   id                String   @id @default(cuid())
   /// La línea, por su id de HubSpot y no por FK: si la sincronización la borra y vuelve, la decisión sigue valiendo.

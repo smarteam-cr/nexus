@@ -12,7 +12,7 @@
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Input, Modal, Textarea } from "@/components/ui";
+import { Button, Field, Input, Modal, Textarea } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
 import { fetchJson, ApiError } from "@/lib/api/fetch-json";
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
@@ -224,20 +224,15 @@ function QueSigaSola({ p, enviando, onCancel, onEnviar }: { p: SuscripcionPropue
           Desde el mes que elijas, Nexus crea una cuota de {fmtMontoLibro(p.montoMensual, p.moneda)} cada mes, sin fecha de fin, hasta que
           alguien termine el servicio en Cobranza.{" "}
           {p.enElMismoServicio
-            ? "La suscripción queda en el mismo servicio: sus cuotas de antes no cambian."
-            : "Como el servicio de hoy no cobra ese monto cada mes, Nexus crea uno que lo continúa desde ese mes; el de hoy no cambia."}
+            ? "La suscripción queda en el mismo servicio: sus cuotas de antes no cambian, y si tiene una fecha de fin anterior a ese mes, se borra."
+            : "Como el servicio de hoy no cobra ese monto cada mes, Nexus crea uno que lo continúa desde ese mes. El de hoy no cambia de monto y termina el mes anterior: sin cuotas por cobrar queda terminado; con cuotas, sigue activo hasta cobrarlas."}
         </p>
-        <label className="flex flex-col gap-1">
-          <span className="text-[13px] font-medium text-fg">Primer mes de la suscripción</span>
+        <Field label="Primer mes de la suscripción" hint={`Nexus propone ${mesLargo(p.desde)}: ${p.porqueDesde}`} error={valido ? null : "Elige un mes."}>
           <Input type="month" value={desde} onChange={(e) => setDesde(e.target.value)} />
-          <span className={valido ? "text-xs text-fg-secondary" : "text-xs text-danger-ink"}>
-            {valido ? `Nexus propone ${mesLargo(p.desde)}: ${p.porqueDesde}` : "Elige un mes."}
-          </span>
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-fg">Nota (opcional)</span>
+        </Field>
+        <Field label="Nota (opcional)">
           <Textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={2} maxLength={300} />
-        </label>
+        </Field>
       </div>
     </Modal>
   );

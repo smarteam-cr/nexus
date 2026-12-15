@@ -112,7 +112,7 @@ async function facturasDeLasCuentas(cuentaIds: readonly string[], desde: Date): 
 export async function cargarSuscripcionesPropuestas(hoyISO: string): Promise<ListaDeSuscripciones> {
   return sinSql<ListaDeSuscripciones>({ propuestas: [], decididas: [], fuera: [], conSql: false }, async () => {
     const desdeCobros = sumarMeses(hoyISO.slice(0, 7), -24);
-    const [servicios, decisiones, licencias] = await Promise.all([
+    const [servicios, decisiones, licencias, lineas] = await Promise.all([
       prisma.servicioContratado.findMany({
         where: { estado: "ACTIVO", modalidad: "RECURRENTE" },
         select: {
@@ -125,9 +125,15 @@ export async function cargarSuscripcionesPropuestas(hoyISO: string): Promise<Lis
       }),
       prisma.decisionDeSuscripcion.findMany({ orderBy: { decididoEn: "asc" } }),
       cargarLicenciasDelReporte(),
+      lineasDeLosServicios(),
     ]);
     const conLicencias = new Set(licencias.map((l) => l.cuentaId));
-    const facturas = await facturasDeLasCuentas([...new Set(servicios.map((s) => s.cuentaId))], new Date(`${hoyISO.slice(0, 4)}-01-01T00:00:00Z`));
+    /* Las facturas desde el mes en que empezó el servicio más antiguo (y por lo menos el año pasado): los meses facturados se
+       cuentan desde el inicio de cada servicio, y en enero la de diciembre tiene que seguir a la vista. */
+    const inicios = servicios.map((s) => s.fechaInicioFacturacion).filter((d): d is Date => !!d);
+    const desdeFacturas = new Date(`${Number(hoyISO.slice(0, 4)) - 1}-01-01T00:00:00Z`);
+    for (const d of inicios) if (d < desdeFacturas) desdeFacturas.setTime(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+    const facturas = await facturasDeLasCuentas([...new Set(servicios.map((s) => s.cuentaId))], desdeFacturas);
     return armarSuscripciones({
       servicios: servicios.map((s) => ({
         id: s.id,
@@ -140,7 +146,8 @@ export async function cargarSuscripcionesPropuestas(hoyISO: string): Promise<Lis
         moneda: s.moneda,
         fechaInicioFacturacion: dia(s.fechaInicioFacturacion),
         duracionMeses: s.duracionMeses,
-        tipo: esTipoFinanzas(s.tipoFinanzas) ? s.tipoFinanzas : proponerTipo(s).tipo,
+        // El mismo tipo que propone «El tipo de cada servicio» (con las líneas de su venta).
+        tipo: esTipoFinanzas(s.tipoFinanzas) ? s.tipoFinanzas : proponerTipo({ ...s, lineas: lineas.get(s.id) ?? [] }).tipo,
         planActivo: s.planes[0]?.template ?? null,
         cobros: s.cobros.map((c) => ({ numCuota: c.numCuota, periodo: c.periodo, monto: Number(c.monto) })),
       })),
@@ -181,7 +188,7 @@ export async function cargarRecurrentesVendidos(hoyISO: string): Promise<ListaDe
       ? await prisma.servicioContratado.findMany({
           where: { cuentaId: { in: cuentas }, estado: { not: "FINALIZADO" } },
           select: {
-            cuentaId: true, moneda: true, montoTotal: true, duracionMeses: true, descripcion: true,
+            id: true, cuentaId: true, moneda: true, montoTotal: true, duracionMeses: true, descripcion: true,
             cobros: { orderBy: { periodo: "desc" }, take: 3, select: { numCuota: true, periodo: true, monto: true } },
           },
         })
@@ -208,6 +215,7 @@ export async function cargarRecurrentesVendidos(hoyISO: string): Promise<ListaDe
         })),
       })),
       servicios: servicios.map((s) => ({
+        id: s.id,
         cuentaId: s.cuentaId,
         moneda: s.moneda,
         descripcion: s.descripcion,
@@ -217,6 +225,7 @@ export async function cargarRecurrentesVendidos(hoyISO: string): Promise<ListaDe
         hubspotLineItemId: d.hubspotLineItemId,
         decision: d.decision as "FACTURAR" | "NO_SE_FACTURA",
         desdePeriodo: d.desdePeriodo,
+        servicioId: d.servicioId,
         razon: d.razon,
         por: d.decididoPor,
         en: d.decididoEn.toISOString(),

@@ -327,7 +327,7 @@ describe("la lista de ventas sin servicio (hoy / con el cambio)", () => {
   });
 
   it("la venta de ACCCSA trae «el contrato terminó en junio» para marcarla con un clic (tanda 3.4); las demás no", () => {
-    const acccsa = venta("acccsa", { clienteNombre: "ACCCSA", nombre: "ACCCSA - CONTRATO 2026", monto: 25_200 });
+    const acccsa = venta("acccsa", { clienteNombre: "ACCCSA", nombre: "ACCCSA - CONTRATO 2026", monto: 25_200, fechaCierre: "2026-01-19" });
     const lista = ventasSinCobro({ anio: 2026, hoyISO: "2026-12-14", monedaPresentacion: "USD", tasas: [], ventas: [acccsa, venta("a")], cobros: [], amarres: amarrar({ ventas: [paraAmarrar("acccsa"), paraAmarrar("a")], servicios: [] }) });
     const r = armarVentasSinServicio({ lista, amarres: amarrar({ ventas: [paraAmarrar("acccsa"), paraAmarrar("a")], servicios: [] }), servicios: new Map(), ventas: [], conSql: true });
     expect(r.pendientes.find((v) => v.id === "acccsa")?.contratoTerminado).toMatchObject({ mes: "2026-06", boton: "No genera cobro: el contrato terminó en junio" });
@@ -335,5 +335,8 @@ describe("la lista de ventas sin servicio (hoy / con el cambio)", () => {
     expect(contratoTerminadoDe("ACCCSA Costa Rica")?.motivo).toContain("junio de 2026");
     expect(contratoTerminadoDe("Grupo ACCC")).toBeNull();
     expect(contratoTerminadoDe(null)).toBeNull();
+    // Una venta de ACCCSA cerrada después de junio (una renovación) no es del contrato que terminó.
+    expect(contratoTerminadoDe("ACCCSA", "2026-06-30")).not.toBeNull();
+    expect(contratoTerminadoDe("ACCCSA", "2027-02-10")).toBeNull();
   });
 });

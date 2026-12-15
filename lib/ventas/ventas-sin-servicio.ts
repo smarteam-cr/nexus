@@ -82,9 +82,11 @@ export const CONTRATOS_TERMINADOS: ReadonlyArray<{ cliente: RegExp } & ContratoT
   },
 ];
 
-export const contratoTerminadoDe = (clienteNombre: string | null): ContratoTerminado | null => {
+/** Solo para una venta cerrada hasta el último mes del contrato: una renovación ganada después no es de ese contrato. */
+export const contratoTerminadoDe = (clienteNombre: string | null, fechaCierre?: string | null): ContratoTerminado | null => {
   const c = clienteNombre ? CONTRATOS_TERMINADOS.find((x) => x.cliente.test(clienteNombre)) : undefined;
-  return c ? { mes: c.mes, boton: c.boton, motivo: c.motivo } : null;
+  if (!c || (fechaCierre && fechaCierre.slice(0, 7) > c.mes)) return null;
+  return { mes: c.mes, boton: c.boton, motivo: c.motivo };
 };
 
 export interface AmarradaPorNexus {
@@ -151,7 +153,7 @@ export function armarVentasSinServicio(p: {
         : null,
       cuotaSugerida: a?.estado === "ESPERA_A_ALEX" && a.pregunta?.tipo === "SOLO_EL_SERVICIO" ? (p.cuotaSugeridaDe?.(v.id) ?? null) : null,
       plan: a?.plan ?? null,
-      contratoTerminado: contratoTerminadoDe(v.clienteNombre),
+      contratoTerminado: contratoTerminadoDe(v.clienteNombre, v.fechaCierre),
     };
   });
   const porVenta = new Map(p.ventas.map((v) => [v.id, v]));

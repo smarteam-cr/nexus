@@ -17,7 +17,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { esquemaDesactualizado } from "@/lib/db/esquema";
-import { CobranzaError, generateCobros } from "@/lib/cobranza/mutations";
+import { CobranzaError, cerrarAlertasDeCobros, generateCobros } from "@/lib/cobranza/mutations";
 import { materializeCobros, reconcileCobros, ultimaCuotaAntesDe, ultimaCuotaCargada, type CobroExistente } from "@/lib/cobranza/engine";
 import { conSqlDeLaTanda3, cargarRecurrentesVendidos, cargarSuscripcionesPropuestas } from "./lo-recurrente-server";
 import { NOMBRE_DEL_TIPO, esTipoFinanzas, type TipoFinanzas } from "./tipo-de-servicio";
@@ -74,7 +74,7 @@ async function servicioConCobros(servicioId: string) {
     where: { id: servicioId },
     select: {
       id: true, cuentaId: true, descripcion: true, estado: true, tipoServicio: true, modalidad: true, montoTotal: true, moneda: true,
-      fechaInicioFacturacion: true, duracionMeses: true, projectId: true, tipoFinanzas: true,
+      fechaInicioFacturacion: true, duracionMeses: true, contratoFin: true, projectId: true, tipoFinanzas: true,
       cuenta: { select: { diaCobroAncla: true } },
       cobros: { select: { id: true, numCuota: true, periodo: true, estado: true, origen: true, fechaEmision: true, fechaProgramada: true, monto: true, contraEntrega: true } },
     },
@@ -130,6 +130,8 @@ export async function decidirSuscripcion(
 
     if (data.decision === "NO_ES_MENSUAL") {
       if (!prop) throw new CobranzaError("Nexus ya no propone este servicio: recarga la página.", 409);
+      // Una propuesta que espera a Alex (Honda) o sin botón (kölbi) no se decide desde aquí: la pantalla tampoco lo deja.
+      if (prop.estado !== "PROPUESTA") throw new CobranzaError(problemaAlConfirmar(prop, prop.desde, null, hoyISO) ?? "Esta propuesta todavía no se puede decidir.", 409);
       await prisma.decisionDeSuscripcion.create({ data: { servicioId: s.id, decision: "NO_ES_MENSUAL", nota, decididoPor: por } });
       return { servicio: nombreDe(s), desde: null, cuotas: 0, nuevoServicioId: null, aviso: null };
     }
@@ -147,13 +149,20 @@ export async function decidirSuscripcion(
 
     if (p.enElMismoServicio) {
       if (desde < s.fechaInicioFacturacion.toISOString().slice(0, 7)) throw new CobranzaError("El primer mes no puede ser antes del inicio del servicio.", 409);
+      // Lo que haría el motor: confirmar solo agrega cuotas desde el «desde». Si además borrara, movería o crearía una de
+      // antes, no se confirma aquí (el diálogo promete que las cuotas de antes no cambian).
       const previa = previaEnElMismoServicio(s, desde, hoyISO);
-      if (previa.toDelete.length) {
-        throw new CobranzaError(
-          `Con la suscripción, el motor borraría ${previa.toDelete.length === 1 ? "una cuota programada" : `${previa.toDelete.length} cuotas programadas`} de este servicio. Revísalo en Cobranza antes de confirmar.`,
-          409,
-        );
+      const antesDelDesde = previa.toCreate.filter((c) => c.periodo < desde);
+      if (previa.toDelete.length || previa.toUpdate.length || antesDelDesde.length) {
+        const que = previa.toDelete.length
+          ? `borraría ${previa.toDelete.length === 1 ? "una cuota programada" : `${previa.toDelete.length} cuotas programadas`}`
+          : previa.toUpdate.length
+            ? `cambiaría ${previa.toUpdate.length === 1 ? "una cuota programada" : `${previa.toUpdate.length} cuotas programadas`}`
+            : `crearía ${antesDelDesde.length === 1 ? "una cuota" : `${antesDelDesde.length} cuotas`} de antes de ${mesLargo(desde)} (${antesDelDesde.map((c) => c.periodo).join(", ")})`;
+        throw new CobranzaError(`Con la suscripción, el motor ${que} de este servicio. Revísalo en Cobranza antes de confirmar.`, 409);
       }
+      // Un fin escrito antes del «desde» cortaría la suscripción (la proyección y Seguimiento lo leen): se borra en el clic.
+      const finAntes = s.contratoFin && s.contratoFin < new Date(`${desde}-01T00:00:00.000Z`);
       await prisma.$transaction(async (tx) => {
         await lock(tx, `suscripcion:${s.id}`);
         const d = await ultimaDecisionDe(tx, s.id);
@@ -161,7 +170,7 @@ export async function decidirSuscripcion(
         const activo = await tx.planDePago.findFirst({ where: { servicioId: s.id, activo: true, template: "SUSCRIPCION" }, select: { id: true } });
         if (activo) throw new CobranzaError("Este servicio ya tiene un plan de suscripción.", 409);
         // Sin duración: la suscripción sigue hasta que alguien termine el servicio (la proyección la cortaba ahí).
-        await tx.servicioContratado.update({ where: { id: s.id }, data: { duracionMeses: null, ...tipoNuevo } });
+        await tx.servicioContratado.update({ where: { id: s.id }, data: { duracionMeses: null, ...(finAntes ? { contratoFin: null } : {}), ...tipoNuevo } });
         await tx.planDePago.updateMany({ where: { servicioId: s.id, activo: true }, data: { activo: false } });
         await tx.planDePago.create({ data: { servicioId: s.id, template: "SUSCRIPCION", numCuotas: null, notas: notaDelPlan, desdePeriodo: desde } });
         await tx.decisionDeSuscripcion.create({ data: { servicioId: s.id, decision: "SIGUE_SOLA", desdePeriodo: desde, nota, decididoPor: por } });
@@ -169,8 +178,18 @@ export async function decidirSuscripcion(
       return { servicio: nombreDe(s), desde, nuevoServicioId: null, ...(await cuotasDe(s.id, por, hoyISO)) };
     }
 
-    // Un servicio que lo continúa desde `desde`, por el mensual: el original no se toca.
+    /* Un servicio que lo continúa desde `desde`, por el mensual. El original no cambia de monto (lo leen los amarres y las
+       comisiones), pero termina antes del «desde»: sin cuotas por cobrar queda terminado; con cuotas, se le escribe el fin
+       (el último día del mes anterior al «desde») y sigue activo hasta cobrarlas. */
     const mensual = p.montoMensual;
+    const [aDesde, mDesde] = desde.split("-").map(Number) as [number, number];
+    const finDelOriginal = new Date(Date.UTC(aDesde, mDesde - 1, 0));
+    const conPendientes = s.cobros.some((c) => c.estado === "PROGRAMADO" || c.estado === "POR_COBRAR" || c.estado === "SIN_DATO");
+    const original = conPendientes
+      ? !s.contratoFin || s.contratoFin > finDelOriginal
+        ? { contratoFin: finDelOriginal }
+        : {}
+      : { estado: "FINALIZADO" as const, contratoFin: s.contratoFin && s.contratoFin <= finDelOriginal ? s.contratoFin : finDelOriginal };
     const choca = await prisma.servicioContratado.findMany({
       where: { cuentaId: s.cuentaId, moneda: s.moneda, estado: { not: "FINALIZADO" }, id: { not: s.id } },
       select: { descripcion: true, montoTotal: true, duracionMeses: true, cobros: { where: { periodo: { gte: desde } }, select: { numCuota: true, periodo: true, monto: true } } },
@@ -184,7 +203,8 @@ export async function decidirSuscripcion(
       await lock(tx, `suscripcion:${s.id}`);
       const d = await ultimaDecisionDe(tx, s.id);
       if (d?.decision === "SIGUE_SOLA") throw new CobranzaError("Este servicio ya sigue solo.", 409);
-      if (Object.keys(tipoNuevo).length) await tx.servicioContratado.update({ where: { id: s.id }, data: tipoNuevo });
+      const cambios = { ...tipoNuevo, ...original };
+      if (Object.keys(cambios).length) await tx.servicioContratado.update({ where: { id: s.id }, data: cambios });
       const nuevo = await tx.servicioContratado.create({
         data: {
           cuentaId: s.cuentaId,
@@ -304,11 +324,14 @@ export async function decidirRecurrenteVendido(
       const g = await generateCobros(servicioId, por, hoyISO);
       return { linea: fila.linea, servicioId, cuotas: g.created };
     } catch (e) {
+      // Sin dejar alertas sueltas: las de las cuotas que alcanzaron a crearse se cierran (`AlertaCobro.cobroId` no es FK).
       await prisma
-        .$transaction([
-          prisma.decisionDeRecurrenteVendido.deleteMany({ where: { servicioId } }),
-          prisma.servicioContratado.delete({ where: { id: servicioId } }),
-        ])
+        .$transaction(async (tx) => {
+          const cobros = await tx.cobro.findMany({ where: { servicioId }, select: { id: true } });
+          await cerrarAlertasDeCobros(tx, cobros.map((c) => c.id), "Se deshizo «Facturar desde…»: el servicio no se creó.", por);
+          await tx.decisionDeRecurrenteVendido.deleteMany({ where: { servicioId } });
+          await tx.servicioContratado.delete({ where: { id: servicioId } });
+        })
         .catch((x) => console.error("[recurrente-vendido] no se pudo deshacer el servicio a medias", servicioId, x));
       throw e;
     }

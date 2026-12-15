@@ -11,7 +11,7 @@
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Input, Modal, Textarea } from "@/components/ui";
+import { Button, Field, Input, Modal, Textarea } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
 import { fetchJson, ApiError } from "@/lib/api/fetch-json";
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
@@ -181,19 +181,18 @@ function Decidir({
             {f.plazoMeses ? `, ${f.plazoMeses} cuotas parejas` : ", sin fecha de fin, como suscripción"} desde el mes que elijas, con sus cuotas. Se puede
             editar o borrar en Cobranza como cualquier servicio.
           </p>
-          <label className="flex flex-col gap-1">
-            <span className="text-[13px] font-medium text-fg">Primer mes que se factura</span>
+          <Field
+            label="Primer mes que se factura"
+            hint={`Nexus propone ${mesLargo(f.desdeSugerido)}, el mes que sigue a la venta (o este mes, si ya pasó).`}
+            error={esPeriodo(desde) ? null : "Elige un mes."}
+          >
             <Input type="month" value={desde} onChange={(e) => setDesde(e.target.value)} />
-            <span className={esPeriodo(desde) ? "text-xs text-fg-secondary" : "text-xs text-danger-ink"}>
-              {esPeriodo(desde) ? `Nexus propone ${mesLargo(f.desdeSugerido)}, el mes que sigue a la venta (o este mes, si ya pasó).` : "Elige un mes."}
-            </span>
-          </label>
+          </Field>
         </div>
       ) : (
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-fg">¿Por qué no se factura?</span>
+        <Field label="¿Por qué no se factura?" required>
           <Textarea value={razon} onChange={(e) => setRazon(e.target.value)} rows={3} maxLength={300} placeholder="Por ejemplo: es una capacitación, no un smartflow." />
-        </label>
+        </Field>
       )}
     </Modal>
   );

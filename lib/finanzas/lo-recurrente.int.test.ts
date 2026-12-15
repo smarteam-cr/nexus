@@ -17,6 +17,7 @@ import { CobranzaError, generateCobros, setPlanActivo } from "@/lib/cobranza/mut
 import { cargarListaDeTipos, cargarRecurrentesVendidos, cargarSuscripcionesPropuestas } from "./lo-recurrente-server";
 import { confirmarTipos, decidirRecurrenteVendido, decidirSuscripcion, responderSuscripcion } from "./lo-recurrente-escritura-server";
 import { marcarContratoTerminado } from "@/lib/ventas/amarre-de-ventas-escritura-server";
+import { copiarLineasDeVentas } from "@/lib/ventas/lineas-de-venta";
 
 const AHORA = new Date("2026-12-14T15:00:00Z");
 const HOY = "2026-12-14";
@@ -106,8 +107,10 @@ describe("lo mensual que sigue solo (tanda 3.2)", () => {
     expect([Number(nuevo.montoTotal), nuevo.duracionMeses, nuevo.tipoFinanzas, nuevo.planes.map((p) => [p.template, p.activo])]).toEqual([250, null, "SMARTFLOW", [["SUSCRIPCION", true]]]);
     expect((await periodos(nuevo.id))[0]).toBe("2027-01");
     expect(r.cuotas).toBeGreaterThan(0);
-    // El de hoy no cambia: sus 12 cuotas siguen.
+    // El de hoy no cambia de monto y sus 12 cuotas siguen; como diciembre todavía no se cobra, sigue activo con su fin escrito.
     expect(await periodos(s.id)).toHaveLength(12);
+    const original = await prisma.servicioContratado.findUniqueOrThrow({ where: { id: s.id } });
+    expect([original.estado, Number(original.montoTotal), original.contratoFin?.toISOString().slice(0, 10)]).toEqual(["ACTIVO", 3000, "2026-12-31"]);
 
     // Sale de la lista y el segundo clic no crea otro.
     expect((await cargarSuscripcionesPropuestas(HOY)).propuestas.some((p) => p.servicioId === s.id)).toBe(false);
@@ -120,7 +123,7 @@ describe("lo mensual que sigue solo (tanda 3.2)", () => {
     const s = await prisma.servicioContratado.create({
       data: {
         cuentaId: iia.cuenta.id, tipoServicio: "WEB", modalidad: "RECURRENTE", montoTotal: 60, moneda: "USD", descripcion: "continuidad-web: Hosting IIA",
-        fechaInicioFacturacion: new Date("2026-01-05T00:00:00Z"), duracionMeses: 12,
+        fechaInicioFacturacion: new Date("2026-01-05T00:00:00Z"), duracionMeses: 12, contratoFin: new Date("2026-12-31T00:00:00Z"),
       },
     });
     // Las 12 cuotas del histórico, importadas sin número de cuota (como las de la hoja de Alex).
@@ -133,7 +136,8 @@ describe("lo mensual que sigue solo (tanda 3.2)", () => {
     const r = await decidirSuscripcion({ servicioId: s.id, decision: "SIGUE_SOLA", desdePeriodo: "2027-01", nota: "Lo dijo Alex" }, MJ, HOY);
     expect(r.nuevoServicioId).toBeNull();
     const despues = await prisma.servicioContratado.findUniqueOrThrow({ where: { id: s.id }, include: { planes: { where: { activo: true } } } });
-    expect([despues.duracionMeses, despues.planes.map((p) => [p.template, p.desdePeriodo])]).toEqual([null, [["SUSCRIPCION", "2027-01"]]]);
+    // Sin duración y sin el fin de diciembre: la suscripción no se corta.
+    expect([despues.duracionMeses, despues.contratoFin, despues.planes.map((p) => [p.template, p.desdePeriodo])]).toEqual([null, null, [["SUSCRIPCION", "2027-01"]]]);
     // Ninguna cuota antes de enero de 2027: las de 2026 son las importadas y no se duplican.
     const todas = await periodos(s.id);
     expect(todas.filter((p) => p < "2027-01")).toHaveLength(12);
@@ -143,6 +147,20 @@ describe("lo mensual que sigue solo (tanda 3.2)", () => {
     expect(await periodos(s.id)).toEqual(todas);
     const decision = await prisma.decisionDeSuscripcion.findFirstOrThrow({ where: { servicioId: s.id } });
     expect([decision.decision, decision.desdePeriodo, decision.nota, decision.decididoPor]).toEqual(["SIGUE_SOLA", "2027-01", "Lo dijo Alex", MJ]);
+
+    // Editar el plan en Cobranza (otra nota) conserva el «desde», y los cortes de los meses que siguen no rellenan 2026.
+    await setPlanActivo(s.id, { template: "SUSCRIPCION", numCuotas: null, cuotas: [], notas: "Ajuste de Cobranza" });
+    expect((await prisma.planDePago.findFirstOrThrow({ where: { servicioId: s.id, activo: true } })).desdePeriodo).toBe("2027-01");
+    for (const dia of ["2027-02-15", "2027-04-01"]) {
+      await generateCobros(s.id, MJ, dia);
+      const ahora = await periodos(s.id);
+      expect(ahora.filter((p) => p < "2027-01")).toHaveLength(12);
+      expect(new Set(ahora).size).toBe(ahora.length);
+    }
+    // Pasarlo a otro plan y volver a suscripción lo pierde a propósito: ese plan ya no es el que se confirmó aquí.
+    await setPlanActivo(s.id, { template: "PAREJO", numCuotas: 12, cuotas: [] });
+    await setPlanActivo(s.id, { template: "SUSCRIPCION", numCuotas: null, cuotas: [] });
+    expect((await prisma.planDePago.findFirstOrThrow({ where: { servicioId: s.id, activo: true } })).desdePeriodo).toBeNull();
   });
 
   it("FACO · Honda espera a Alex: no se confirma hasta que dirección dice que sigue", async () => {
@@ -150,6 +168,8 @@ describe("lo mensual que sigue solo (tanda 3.2)", () => {
     const s = await mensualConPlan(h.cuenta.id, "continuidad-crm: Revenue Operations FACO", 4000, 12, "2026-04-10");
     expect((await cargarSuscripcionesPropuestas(HOY)).propuestas.find((p) => p.servicioId === s.id)).toMatchObject({ estado: "ESPERA_A_ALEX", desde: "2027-04" });
     expect((await rechazo(decidirSuscripcion({ servicioId: s.id, decision: "SIGUE_SOLA" }, MJ, HOY))).message).toContain("Espera a Alex");
+    // «No es mensual» tampoco: la pregunta tiene que llegarle a Alex (la pantalla no muestra el botón; el servidor lo frena).
+    expect((await rechazo(decidirSuscripcion({ servicioId: s.id, decision: "NO_ES_MENSUAL" }, MJ, HOY))).message).toContain("Espera a Alex");
 
     await responderSuscripcion({ servicioId: s.id, respuesta: "SIGUE_DESPUES" }, ALEX, HOY);
     expect((await cargarSuscripcionesPropuestas(HOY)).propuestas.find((p) => p.servicioId === s.id)).toMatchObject({ estado: "PROPUESTA", respuesta: { texto: "Sí, sigue" } });
@@ -212,6 +232,36 @@ describe("recurrente vendido sin facturar (tanda 3.3)", () => {
     await expect(prisma.decisionDeRecurrenteVendido.create({ data: { hubspotLineItemId: "1", ventaId: v.id, decision: "NO_SE_FACTURA", decididoPor: MJ } })).rejects.toThrow();
   });
 
+  it("la copia de líneas: un lote que falla o un trato que no vuelve no borra nada; una línea quitada sí; una igual no se reescribe", async () => {
+    const c = await cliente("Iberorutas");
+    const v = await venta(c.client.id, "Iberorutas - QuickBooks", 1_800, "2026-03-02");
+    const props = (nombre: string, precio: string) => ({ name: nombre, price: precio, quantity: "1", amount: precio, hs_line_item_currency_code: "USD", recurringbillingfrequency: "monthly" });
+    const hs = (asociaciones: Record<string, string[]>, lineas: Record<string, Record<string, string>>, fallan = false) => ({
+      apiRequest: async ({ path, body }: { method: string; path: string; body?: unknown }) => {
+        const ids = (body as { inputs: Array<{ id: string }> }).inputs.map((i) => i.id);
+        if (path.includes("associations")) {
+          return { ok: true, status: 207, json: async () => ({ results: ids.filter((id) => asociaciones[id]).map((id) => ({ from: { id }, to: asociaciones[id]!.map((t) => ({ toObjectId: t })) })) }) };
+        }
+        if (fallan) return { ok: false, status: 500, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => ({ results: ids.filter((id) => lineas[id]).map((id) => ({ id, properties: lineas[id] })) }) };
+      },
+    });
+    const ventas = new Map([["d-ibero", v.id]]);
+    const dos = { L1: props("SAAS - Conector QuickBooks", "83.3333"), L2: props("Hosting", "65") };
+    expect(await copiarLineasDeVentas(hs({ "d-ibero": ["L1", "L2"] }, dos), ventas, AHORA)).toEqual({ copiadas: 2, borradas: 0, errores: [] });
+    // Igual que antes (con un precio de más de dos decimales): no se reescribe.
+    expect(await copiarLineasDeVentas(hs({ "d-ibero": ["L1", "L2"] }, dos), ventas, AHORA)).toEqual({ copiadas: 0, borradas: 0, errores: [] });
+    // Falla la lectura de las líneas: nada se borra.
+    const falla = await copiarLineasDeVentas(hs({ "d-ibero": ["L1"] }, dos, true), ventas, AHORA);
+    expect([falla.borradas, falla.errores.length]).toEqual([0, 1]);
+    // El trato no vino en la respuesta (un 207 con error): nada se borra.
+    expect((await copiarLineasDeVentas(hs({}, dos), ventas, AHORA)).borradas).toBe(0);
+    expect(await prisma.lineaDeVenta.count({ where: { ventaId: v.id } })).toBe(2);
+    // Le quitaron una línea en HubSpot: esa se borra, la otra queda.
+    expect((await copiarLineasDeVentas(hs({ "d-ibero": ["L1"] }, dos), ventas, AHORA)).borradas).toBe(1);
+    expect((await prisma.lineaDeVenta.findMany({ where: { ventaId: v.id } })).map((l) => [l.hubspotLineItemId, Number(l.precio)])).toEqual([["L1", 83.33]]);
+  });
+
   it("borrar la venta borra sus líneas", async () => {
     const c = await cliente("Spectrum");
     const v = await venta(c.client.id, "Spectrum - SAAS 6 meses", 600, "2026-06-03");
@@ -230,6 +280,10 @@ describe("el contrato que terminó (tanda 3.4)", () => {
     const stand = await prisma.servicioContratado.create({ data: { cuentaId: a.cuenta.id, tipoServicio: "SOPORTE", modalidad: "PROYECTO", montoTotal: 1_000, moneda: "USD", descripcion: "Stand" } });
     await prisma.cobro.create({ data: { servicioId: stand.id, cuentaId: a.cuenta.id, periodo: "2026-07", fechaProgramada: new Date("2026-07-15T00:00:00Z"), monto: 500, moneda: "USD", estado: "COBRADO", origen: "MANUAL" } });
     const conPendiente = await prisma.servicioContratado.create({ data: { cuentaId: a.cuenta.id, tipoServicio: "OTRO", modalidad: "PROYECTO", montoTotal: 500, moneda: "USD", descripcion: "Ajuste" } });
+    // Uno que empezó después de junio (una renovación) no es de ese contrato: ni se termina ni se nombra.
+    const renovacion = await prisma.servicioContratado.create({
+      data: { cuentaId: a.cuenta.id, tipoServicio: "OTRO", modalidad: "RECURRENTE", montoTotal: 900, moneda: "USD", descripcion: "Renovación 2027", fechaInicioFacturacion: new Date("2027-02-01T00:00:00Z") },
+    });
     await prisma.cobro.create({ data: { servicioId: conPendiente.id, cuentaId: a.cuenta.id, periodo: "2026-07", fechaProgramada: new Date("2026-07-05T00:00:00Z"), monto: 500, moneda: "USD", estado: "POR_COBRAR", origen: "MANUAL" } });
 
     const r = await marcarContratoTerminado(v.id, MJ);
@@ -240,6 +294,10 @@ describe("el contrato que terminó (tanda 3.4)", () => {
     const s = await prisma.servicioContratado.findUniqueOrThrow({ where: { id: cerrado.id } });
     expect([s.estado, s.contratoFin?.toISOString().slice(0, 10)]).toEqual(["FINALIZADO", "2026-06-30"]);
     expect((await prisma.servicioContratado.findUniqueOrThrow({ where: { id: conPendiente.id } })).estado).toBe("ACTIVO");
+    expect((await prisma.servicioContratado.findUniqueOrThrow({ where: { id: renovacion.id } })).estado).toBe("ACTIVO");
+    // Una venta de ACCCSA ganada después de junio no trae el botón y el servidor la rechaza.
+    const nueva = await venta(a.client.id, "ACCCSA - RENOVACIÓN 2027", 9_000, "2027-02-10");
+    expect((await rechazo(marcarContratoTerminado(nueva.id, MJ))).status).toBe(409);
 
     // Otro cliente: Nexus no sabe que su contrato terminó.
     const w = await cliente("Wherex");

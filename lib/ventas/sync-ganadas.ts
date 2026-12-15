@@ -517,12 +517,24 @@ export async function syncVentasGanadas(opciones: {
 
     // ── 5b. Las líneas de cada venta (tanda 3.3 del plan «Finanzas para 2027») ──
     // Las usan «Recurrente vendido sin facturar» y la propuesta del tipo de cada servicio en Finanzas › Pendientes. Un
-    // error al copiarlas no frena la sincronización de las ventas: queda anotado.
+    // error al copiarlas no frena la sincronización de las ventas: queda anotado. Además de los tratos de esta corrida
+    // (el año en curso), las ventas ganadas de los últimos dos años: es lo que mira la lista, y en enero las del año
+    // anterior siguen al día. Unos pocos lotes de 100 por corrida; solo lee de HubSpot.
     if (!opciones.dryRun) {
       const ventasDeLosTratos = new Map<string, string>();
       for (const d of crudos) {
         const v = previas.get(d.id);
         if (v) ventasDeLosTratos.set(d.id, v.id);
+      }
+      try {
+        const hace2 = new Date(Date.UTC(now.getUTCFullYear() - 2, now.getUTCMonth(), 1));
+        const anteriores = await prisma.ventaGanada.findMany({
+          where: { estado: "GANADA", fechaCierre: { gte: hace2 }, hubspotDealId: { notIn: [...ventasDeLosTratos.keys()] } },
+          select: { id: true, hubspotDealId: true },
+        });
+        for (const v of anteriores) ventasDeLosTratos.set(v.hubspotDealId, v.id);
+      } catch (e) {
+        res.errores.push(`líneas de venta, ventas anteriores: ${e instanceof Error ? e.message : String(e)}`);
       }
       try {
         const l = await copiarLineasDeVentas(hs, ventasDeLosTratos, now);

@@ -218,7 +218,7 @@ export function armarSuscripciones(p: {
 
   const lista: ListaDeSuscripciones = { propuestas: [], decididas: [], fuera: [], conSql: p.conSql };
   for (const s of p.servicios) {
-    if (s.estado !== "ACTIVO" || s.modalidad !== "RECURRENTE" || !TIPOS_RECURRENTES.has(s.tipo) || s.planActivo === "SUSCRIPCION") continue;
+    if (s.estado !== "ACTIVO" || s.modalidad !== "RECURRENTE" || !TIPOS_RECURRENTES.has(s.tipo)) continue;
     const alex = LO_QUE_DIJO_ALEX.filter((a) => a.cliente.test(s.clienteNombre));
     const d = ultimaDecision.get(s.id);
     if (d && (d.decision === "SIGUE_SOLA" || d.decision === "NO_ES_MENSUAL" || d.decision === "NO_SIGUE")) {
@@ -237,6 +237,8 @@ export function armarSuscripciones(p: {
       });
       continue;
     }
+    // Ya es una suscripción (y nadie la confirmó aquí): no hay nada que proponer. La confirmada aquí sale arriba, decidida.
+    if (s.planActivo === "SUSCRIPCION") continue;
     const fuera = alex.find((a) => a.fuera);
     if (fuera) {
       lista.fuera.push({ clienteNombre: s.clienteNombre, servicio: nombreDe(s), porque: fuera.fuera! });
@@ -312,10 +314,13 @@ export function problemaAlConfirmar(prop: SuscripcionPropuesta | undefined, desd
   if (prop.estado === "ESPERA_A_ALEX") return `Espera a Alex: ${prop.pregunta ?? "falta su respuesta"}`;
   if (!esPeriodo(desde)) return "El mes tiene que ser AAAA-MM.";
   if (desde > sumarMeses(hoyISO.slice(0, 7), 12)) return "El primer mes no puede estar a más de un año.";
+  if (desde < sumarMeses(hoyISO.slice(0, 7), -12)) return "El primer mes no puede ser de hace más de un año.";
   // Empezar en un mes que ya tiene cuota la cobraría dos veces (en el mismo servicio, si esa cuota no tiene número; en
   // uno que lo continúa, siempre).
   if (ultimaCuota && desde <= ultimaCuota) {
     return `El servicio tiene cuotas hasta ${mesLargo(ultimaCuota)}: la suscripción empieza después.`;
   }
+  // Antes del mes propuesto, Nexus contó cuotas o facturas: empezar ahí cobraría dos veces esos meses.
+  if (desde < prop.desde) return `Nexus propone ${mesLargo(prop.desde)} porque ${prop.porqueDesde}: empezar antes cobraría dos veces esos meses. Si falta alguno, cárgalo en Cobranza.`;
   return null;
 }

@@ -20,6 +20,7 @@ import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import { RESPUESTAS_DE, TEXTO_DE_LA_RESPUESTA, type RespuestaALaPregunta } from "@/lib/ventas/amarre-de-ventas";
 import type { ListaDeVentasSinServicio, VentaSinServicio } from "@/lib/ventas/ventas-sin-servicio";
 import { numeroDelCampo } from "@/lib/finanzas/licencias-formulario";
+import { mesLargo } from "@/lib/finanzas/suscripciones-propuestas";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -278,9 +279,10 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
           open
           title={`¿«${terminando.nombre}» no genera cobro?`}
           description={
-            `${terminando.contratoTerminado.motivo} La venta sale de esta lista y de Seguimiento con ese motivo (sigue contando como vendida), y los ` +
-            `servicios activos de ${terminando.clienteNombre ?? "la cuenta"} quedan terminados ese mes. Un servicio con cuotas sin cobrar no se ` +
-            `termina: Nexus te dice cuál, para revisarlo en Cobranza.`
+            `${terminando.contratoTerminado.motivo} La venta sale de esta lista y de Seguimiento con ese motivo (sigue contando como vendida). ` +
+            `Los servicios activos de ${terminando.clienteNombre ?? "la cuenta"} que empezaron hasta ${mesLargo(terminando.contratoTerminado.mes)} ` +
+            `quedan terminados, sin pasar por la papelera. Uno con cuotas sin cobrar no se termina, y uno que empezó después tampoco: ` +
+            `al guardar, Nexus te dice cuáles terminó y cuáles siguen. Para reactivar uno, hazlo en Cobranza.`
           }
           confirmLabel="Sí, no genera cobro"
           onConfirm={async () => {

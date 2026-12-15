@@ -97,6 +97,7 @@ export interface VentaConLineas {
 }
 
 export interface ServicioQueFactura {
+  id: string;
   cuentaId: string;
   moneda: string;
   montoMensual: number;
@@ -107,6 +108,8 @@ export interface DecisionSobreLaLinea {
   hubspotLineItemId: string;
   decision: "FACTURAR" | "NO_SE_FACTURA";
   desdePeriodo: string | null;
+  /** El servicio que creó «Facturar desde…»: cubre su línea y ninguna otra. */
+  servicioId?: string | null;
   razon: string | null;
   por: string;
   /** ISO. */
@@ -163,8 +166,12 @@ export function armarRecurrentesVendidos(p: {
   const mesHoy = p.hoyISO.slice(0, 7);
   const ultima = new Map<string, DecisionSobreLaLinea>();
   for (const d of [...p.decisiones].sort((a, b) => a.en.localeCompare(b.en))) ultima.set(d.hubspotLineItemId, d);
+  /* Cada servicio cubre UNA línea: dos conectores de US$100 en la misma venta son dos servicios. El que creó «Facturar
+     desde…» ya cubre la suya (decidida), así que no tapa otra. */
+  const deUnaLinea = new Set(p.decisiones.map((d) => d.servicioId).filter((s): s is string => !!s));
   const porCuenta = new Map<string, ServicioQueFactura[]>();
-  for (const s of p.servicios) porCuenta.set(s.cuentaId, [...(porCuenta.get(s.cuentaId) ?? []), s]);
+  for (const s of p.servicios) if (!deUnaLinea.has(s.id)) porCuenta.set(s.cuentaId, [...(porCuenta.get(s.cuentaId) ?? []), s]);
+  const usados = new Set<string>();
 
   const out: ListaDeRecurrentesVendidos = { pendientes: [], decididos: [], yaFacturadas: 0, conSql: p.conSql, lineasCopiadas: 0 };
   for (const v of p.ventas) {
@@ -187,8 +194,9 @@ export function armarRecurrentesVendidos(p: {
         });
         continue;
       }
-      const factura = v.cuentaId ? (porCuenta.get(v.cuentaId) ?? []).some((s) => s.moneda === moneda && mismo(s.montoMensual, r.montoMensual)) : false;
+      const factura = v.cuentaId ? (porCuenta.get(v.cuentaId) ?? []).find((s) => !usados.has(s.id) && s.moneda === moneda && mismo(s.montoMensual, r.montoMensual)) : undefined;
       if (factura) {
+        usados.add(factura.id);
         out.yaFacturadas++;
         continue;
       }
@@ -224,13 +232,5 @@ export const TIPO_DE_COBRANZA: Record<TipoFinanzas, "CONECTOR" | "WEB" | "OTRO">
   LICENCIA: "OTRO",
 };
 
-/** 'P6M', 'P1Y', 'P1Y6M' → meses; o el número de `hs_term_in_months`. null si no se entiende. */
-export function plazoEnMeses(periodo: string | null | undefined, terminoEnMeses?: string | number | null): number | null {
-  const m = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:\d+[WD])?$/i.exec((periodo ?? "").trim());
-  if (m && (m[1] || m[2])) {
-    const meses = Number(m[1] ?? 0) * 12 + Number(m[2] ?? 0);
-    if (meses >= 1 && meses <= 120) return meses;
-  }
-  const n = Number(terminoEnMeses);
-  return Number.isInteger(n) && n >= 1 && n <= 120 ? n : null;
-}
+// El plazo vive en un módulo sin imports: también lo usa la copia de líneas, del lado del servidor.
+export { plazoEnMeses } from "@/lib/ventas/plazo-de-la-linea";
