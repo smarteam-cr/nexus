@@ -48,6 +48,12 @@ export interface VentaParaClasificar {
    * consume lo facturado del cliente. Ausente = false. ≠ `excluida`, que dice que no es una venta.
    */
   noGeneraCobro?: boolean;
+  /**
+   * La parte de la venta (0 a 1) que es licencia que el cliente le paga a HubSpot (lib/ventas/licencia-de-la-venta.ts,
+   * 2026-12-14): Smarteam solo cobra la comisión, así que esa parte no se respalda ni es hueco. Sigue en el vendido. 1 =
+   * la venta entera, que queda como `NO_GENERA_COBRO`. Ausente = 0.
+   */
+  parteQueNoSeCobra?: number;
 }
 
 /** Lo que cobranza tiene cargado de un cliente, ya sumado por el llamador. */
@@ -69,7 +75,7 @@ export type ClaseHueco =
   | "SIN_COBRANZA" // el cliente existe y no tiene nada cargado
   | "SIN_CLIENTE" // la venta no resuelve a ningún cliente de Nexus
   | "SIN_CONVERTIR" // no se pudo pasar a la moneda de presentación
-  | "NO_GENERA_COBRO" // venta de verdad que no lleva cobro propio (decidido en Cobranza › Seguimiento)
+  | "NO_GENERA_COBRO" // venta de verdad que no lleva cobro propio (decidido en Seguimiento, o una licencia que el cliente le paga a HubSpot)
   | "EXCLUIDA"; // no es una venta: prueba o duplicado
 
 export interface VentaClasificada extends VentaParaClasificar {
@@ -179,16 +185,19 @@ function clasificarCon(
 
     // Venta de verdad sin cobro propio: suma al vendido y no se le busca respaldo. Tampoco consume lo facturado del
     // cliente: si lo hiciera, otra venta del mismo cliente quedaría descubierta por una plata que nunca iba a cubrirla.
-    if (v.noGeneraCobro) {
+    // Lo mismo con una licencia que el cliente le paga a HubSpot: entera, no lleva cobro; en parte, solo se respalda el resto.
+    const parte = Math.min(1, Math.max(0, v.parteQueNoSeCobra ?? 0));
+    if (v.noGeneraCobro || parte >= 1) {
       clasificadas.push({ ...v, clase: "NO_GENERA_COBRO", descubierto: 0, enPlan: 0 });
       continue;
     }
+    const cobrable = round2(v.monto * (1 - parte));
     if (!v.clientId) {
-      clasificadas.push({ ...v, clase: "SIN_CLIENTE", descubierto: v.monto, enPlan: 0 });
+      clasificadas.push({ ...v, clase: "SIN_CLIENTE", descubierto: cobrable, enPlan: 0 });
       continue;
     }
-    const r = respaldar({ ...v, monto: v.monto, clientId: v.clientId });
-    const descubierto = round2(v.monto - r.cubierto - r.enPlan);
+    const r = respaldar({ ...v, monto: cobrable, clientId: v.clientId });
+    const descubierto = round2(cobrable - r.cubierto - r.enPlan);
     clasificadas.push({ ...v, clase: claseDeCubierta(descubierto, r.enPlan, r.tieneAlgoCargado), descubierto, enPlan: r.enPlan });
   }
   return { clasificadas, fuera, excluidas, sinConvertir, porMes, vendido, cuantas };

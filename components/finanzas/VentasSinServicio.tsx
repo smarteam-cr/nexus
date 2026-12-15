@@ -10,6 +10,10 @@
  * servicio de enero a marzo?». Con «Sí» y la cuota del contrato, Nexus muestra el plan de los tres meses y quien edita
  * Cobranza lo crea con un clic. Aparte, plegadas, las que Nexus amarró solo. La venta de un cliente cuyo contrato ya
  * terminó (ACCCSA, en junio: tanda 3.4) se marca «no genera cobro» con un clic, y sus servicios quedan terminados.
+ *
+ * La licencia de cada venta (2026-12-14): las pendientes van en tres grupos (servicio, licencia que revendemos y «¿licencia
+ * o servicio?»), y las que son licencia que el cliente le paga a HubSpot salen a un grupo plegado: no son ventas sin plan
+ * (Smarteam cobra la comisión). Cada una dice por qué y se corrige con un clic; una mixta dice cuánto es cada cosa.
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +23,7 @@ import { fetchJson, ApiError } from "@/lib/api/fetch-json";
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import { RESPUESTAS_DE, TEXTO_DE_LA_RESPUESTA, type RespuestaALaPregunta } from "@/lib/ventas/amarre-de-ventas";
 import type { ListaDeVentasSinServicio, VentaSinServicio } from "@/lib/ventas/ventas-sin-servicio";
+import { DECISIONES_DE_LICENCIA, TEXTO_DE_LA_DECISION, type DecisionDeLicencia, type GrupoDeLaVenta } from "@/lib/ventas/licencia-de-la-venta";
 import { numeroDelCampo } from "@/lib/finanzas/licencias-formulario";
 import { mesLargo } from "@/lib/finanzas/suscripciones-propuestas";
 
@@ -37,6 +42,26 @@ const QUE_PASA: Record<VentaSinServicio["estado"], string> = {
   NO_GENERA_COBRO: "",
 };
 
+/** Los grupos de las pendientes, en este orden. La licencia que el cliente le paga a HubSpot va aparte, plegada. */
+const GRUPOS: ReadonlyArray<Exclude<GrupoDeLaVenta, "DIRECTA">> = ["SERVICIO", "REVENTA", "POR_DECIDIR"];
+const TITULO_DEL_GRUPO: Record<GrupoDeLaVenta, string> = {
+  SERVICIO: "Servicio",
+  REVENTA: "Licencia que revendemos",
+  POR_DECIDIR: "¿Licencia o servicio?",
+  DIRECTA: "La paga el cliente a HubSpot",
+};
+const AYUDA_DEL_GRUPO: Record<GrupoDeLaVenta, string> = {
+  SERVICIO: "Lo cobra Smarteam con un servicio de Cobranza.",
+  REVENTA: "Smarteam factura la licencia: necesita su plan de cobro, como el servicio.",
+  POR_DECIDIR: "Nexus no sabe si se vendió la licencia o el servicio. Mientras nadie lo decida, cuenta entera como sin plan.",
+  DIRECTA: "",
+};
+const AVISO_DE_LA_DECISION: Record<DecisionDeLicencia, string> = {
+  SERVICIO: "queda como servicio.",
+  LICENCIA_DIRECTA: "su licencia la paga el cliente a HubSpot: no cuenta como sin plan.",
+  LICENCIA_REVENTA: "su licencia la revendemos.",
+};
+
 interface Respondiendo {
   v: VentaSinServicio;
   respuesta: RespuestaALaPregunta;
@@ -52,6 +77,9 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
   /** La venta cuya respuesta de dirección se está corrigiendo (muestra otra vez las respuestas). */
   const [cambiando, setCambiando] = useState<string | null>(null);
   const [verAmarradas, setVerAmarradas] = useState(false);
+  const [verPagaElCliente, setVerPagaElCliente] = useState(false);
+  /** La venta cuya licencia se está corrigiendo (muestra los tres botones). */
+  const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
 
   async function enviar<T>(clave: string, url: string, cuerpo: unknown, exito: (r: T) => string): Promise<boolean> {
     setEnviando(clave);
@@ -72,8 +100,14 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
       decision === "AMARRA" ? `«${r.venta}» quedó amarrada a «${r.servicio}».` : `Nexus no vuelve a proponer «${r.servicio}» para «${r.venta}».`,
     );
 
-  if (lista.pendientes.length === 0 && lista.amarradasPorNexus.length === 0) return null;
+  const decidirLicencia = async (ventaId: string, decision: DecisionDeLicencia) => {
+    const ok = await enviar<{ venta: string }>(`l:${ventaId}`, "/api/finanzas/amarre-de-ventas/licencia", { ventaId, decision }, (r) => `«${r.venta}»: ${AVISO_DE_LA_DECISION[decision]}`);
+    if (ok) setCorrigiendo(null);
+  };
+
+  if (lista.pendientes.length === 0 && lista.amarradasPorNexus.length === 0 && lista.pagaElCliente.length === 0) return null;
   const total = lista.pendientes.reduce((t, v) => t + v.descubierto, 0);
+  const totalPagaElCliente = lista.pagaElCliente.reduce((t, v) => t + (v.monto ?? 0), 0);
   return (
     <section aria-label="Ventas sin servicio que las cobre" className="rounded-xl border border-line bg-surface">
       <div className="space-y-1 px-4 pb-2.5 pt-3.5">
@@ -92,8 +126,24 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
         {!lista.conSql && (
           <p className="text-[13px] text-warn-ink">Falta correr el SQL de la tanda 2: la lista se ve, pero los clics no se guardan todavía.</p>
         )}
+        {!lista.conSqlDeLicencias && (
+          <p className="text-[13px] text-warn-ink">Falta correr el SQL de la licencia de cada venta: se ve lo que propone Nexus, pero corregirlo no se guarda todavía.</p>
+        )}
       </div>
-      {lista.pendientes.map((v) => (
+      {GRUPOS.map((g) => {
+        const delGrupo = lista.pendientes.filter((v) => v.licencia.grupo === g);
+        if (!delGrupo.length) return null;
+        const suma = delGrupo.reduce((t, v) => t + v.descubierto, 0);
+        return (
+          <div key={g}>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 border-t border-line bg-surface-muted px-4 py-2">
+              <h3 className="text-[13px] font-semibold text-fg">{TITULO_DEL_GRUPO[g]}</h3>
+              <span className="text-xs text-fg-muted">
+                {delGrupo.length === 1 ? "1 venta" : `${delGrupo.length} ventas`} · {fmtMontoLibro(Math.round(suma), "USD")} sin cobro
+              </span>
+              <span className="w-full text-xs text-fg-secondary">{AYUDA_DEL_GRUPO[g]}</span>
+            </div>
+      {delGrupo.map((v) => (
         <div key={v.id} className="flex flex-col gap-2 border-t border-line px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <span className="min-w-0 flex-[1_1_300px] text-sm font-semibold text-fg">{v.nombre}</span>
@@ -102,6 +152,16 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
           <span className="text-xs text-fg-muted">
             {v.clienteNombre ?? "Sin cliente en Nexus"} · ganada el {diaCorto(v.fechaCierre)} · vendida por {fmtMontoLibro(Math.round(v.monto), "USD")}
           </span>
+          <LicenciaDeLaFila
+            v={v}
+            responde={responde}
+            enviando={enviando !== null}
+            guardando={enviando === `l:${v.id}`}
+            corrigiendo={corrigiendo === v.id}
+            onCorregir={() => setCorrigiendo(v.id)}
+            onCancelar={() => setCorrigiendo(null)}
+            onDecidir={(d) => void decidirLicencia(v.id, d)}
+          />
 
           {v.estado === "ESPERA_A_ALEX" && v.pregunta ? (
             <div className="flex flex-col gap-1.5 rounded-lg bg-surface-muted px-3 py-2">
@@ -211,6 +271,50 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
           )}
         </div>
       ))}
+          </div>
+        );
+      })}
+
+      {lista.pagaElCliente.length > 0 && (
+        <div className="border-t border-line px-4 py-3">
+          <button type="button" className="flex w-full flex-wrap items-baseline gap-x-2 text-left text-[13px]" aria-expanded={verPagaElCliente} onClick={() => setVerPagaElCliente((x) => !x)}>
+            <span className="font-semibold text-fg">
+              La paga el cliente a HubSpot (Smarteam cobra la comisión) · {lista.pagaElCliente.length} · {fmtMontoLibro(Math.round(totalPagaElCliente), "USD")}
+            </span>
+            <span className="text-xs text-fg-muted">no son ventas sin plan: la comisión entra por las comisiones de HubSpot</span>
+            <span className="ml-auto text-xs font-semibold text-brand">{verPagaElCliente ? "Ocultar" : "Ver"}</span>
+          </button>
+          {verPagaElCliente && (
+            <ul className="mt-2 flex flex-col">
+              {lista.pagaElCliente.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line py-2 text-[13px] first:border-t-0">
+                  <span className="min-w-0 flex-[1_1_320px] leading-[1.45] text-fg-secondary">
+                    <span className="font-semibold text-fg">{x.nombre}</span>
+                    {x.clienteNombre ? ` · ${x.clienteNombre}` : ""}
+                    {x.monto !== null ? ` · ${fmtMontoLibro(Math.round(x.monto), "USD")}` : ""}
+                    <span className="block text-xs">
+                      {x.decididoPor ? x.porque : `Nexus: ${x.porque}`}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap gap-1.5">
+                    {!x.decididoPor && (!x.laDecideDireccion || responde) && (
+                      <Button size="xs" variant="primary" disabled={enviando !== null} onClick={() => void decidirLicencia(x.id, "LICENCIA_DIRECTA")}>
+                        {enviando === `l:${x.id}` ? "Guardando…" : "Confirmar"}
+                      </Button>
+                    )}
+                    <Button size="xs" variant="secondary" disabled={enviando !== null} onClick={() => void decidirLicencia(x.id, "SERVICIO")}>
+                      {TEXTO_DE_LA_DECISION.SERVICIO}
+                    </Button>
+                    <Button size="xs" variant="secondary" disabled={enviando !== null} onClick={() => void decidirLicencia(x.id, "LICENCIA_REVENTA")}>
+                      {TEXTO_DE_LA_DECISION.LICENCIA_REVENTA}
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {lista.amarradasPorNexus.length > 0 && (
         <div className="border-t border-line px-4 py-3">
@@ -302,6 +406,88 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
         />
       )}
     </section>
+  );
+}
+
+/**
+ * Qué es la venta, en una línea: el grupo y su porqué, cuánto es cada cosa si es mixta, y los tres botones para corregirlo
+ * (a la vista cuando Nexus no sabe; detrás de «Corregir» cuando sí).
+ */
+function LicenciaDeLaFila({
+  v,
+  responde,
+  enviando,
+  guardando,
+  corrigiendo,
+  onCorregir,
+  onCancelar,
+  onDecidir,
+}: {
+  v: VentaSinServicio;
+  /** Quien mira es dirección: en un cliente que revende, o sin cliente, solo dirección dice «La paga el cliente a HubSpot». */
+  responde: boolean;
+  enviando: boolean;
+  guardando: boolean;
+  corrigiendo: boolean;
+  onCorregir: () => void;
+  onCancelar: () => void;
+  onDecidir: (d: DecisionDeLicencia) => void;
+}) {
+  const l = v.licencia;
+  const porDecidir = l.grupo === "POR_DECIDIR";
+  // La propuesta de Nexus primero; lo que ya decidió una persona no se ofrece otra vez.
+  const opciones = [...DECISIONES_DE_LICENCIA]
+    .sort((a, b) => Number(b === l.propuesta) - Number(a === l.propuesta))
+    .filter((d) => d !== l.decision && (d !== "LICENCIA_DIRECTA" || !l.laDecideDireccion || responde));
+  const botones = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {l.partes && <span className="w-full text-xs text-fg-muted">Lo que elijas vale para la venta entera.</span>}
+      {opciones.map((d) => (
+        <Button key={d} size="xs" variant={d === l.propuesta ? "primary" : "secondary"} disabled={enviando} onClick={() => onDecidir(d)}>
+          {guardando && d === l.propuesta ? "Guardando…" : TEXTO_DE_LA_DECISION[d]}
+        </Button>
+      ))}
+      {!porDecidir && (
+        <Button size="xs" variant="link" onClick={onCancelar}>
+          Cancelar
+        </Button>
+      )}
+      {l.laDecideDireccion && !responde && (
+        <span className="text-xs text-fg-muted">
+          Si la paga directo a HubSpot, lo dice dirección: {v.clienteNombre ? "el cliente le compra licencias a Smarteam." : "la venta todavía no tiene cliente en Nexus."}
+        </span>
+      )}
+    </div>
+  );
+  const quien = l.decididoPor ? "" : "Nexus: ";
+  return (
+    <div className={porDecidir ? "flex flex-col gap-1.5 rounded-lg bg-surface-muted px-3 py-2" : "flex flex-col gap-1.5"}>
+      <span className="text-xs text-fg-secondary">
+        {porDecidir ? (
+          <span className="font-semibold text-fg">¿Licencia o servicio? </span>
+        ) : (
+          <span className="font-semibold text-fg">{TITULO_DEL_GRUPO[l.grupo]}. </span>
+        )}
+        {l.porque ? `${quien}${l.porque}` : ""}
+        {l.partes && (
+          <>
+            {" "}
+            De lo vendido, {fmtMontoLibro(Math.round(l.partes.servicio), "USD")} es servicio
+            {l.partes.reventa > 0 ? ` y ${fmtMontoLibro(Math.round(l.partes.reventa), "USD")} licencia que revendemos` : ""}
+            {l.partes.directa > 0 ? ` y ${fmtMontoLibro(Math.round(l.partes.directa), "USD")} licencia que el cliente le paga a HubSpot (no se cobra)` : ""}.
+          </>
+        )}
+        {!porDecidir && !corrigiendo && (
+          <>
+            {" "}
+            <Button size="xs" variant="link" disabled={enviando} onClick={onCorregir}>
+              Corregir
+            </Button>
+          </>
+        )}
+      </span>
+      {(porDecidir || corrigiendo) && botones}
+    </div>
   );
 }
 

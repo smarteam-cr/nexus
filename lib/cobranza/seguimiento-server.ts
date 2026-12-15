@@ -18,6 +18,8 @@ import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { ventasSinCobro, type VentaSinCobro } from "@/lib/ventas/ventas-sin-cobro";
 import { cargarGruposDeEmpresa } from "@/lib/ventas/grupo-de-empresa-server";
 import { cargarAmarres } from "@/lib/ventas/amarre-de-ventas-server";
+import { cargarLicenciasDeLasVentas } from "@/lib/ventas/licencia-de-la-venta-server";
+import type { LicenciaDeLaVenta } from "@/lib/ventas/licencia-de-la-venta";
 import type { MonedaEq } from "@/lib/finanzas/equilibrio";
 import { nombresDelEquipo } from "@/lib/cuentas/encargado-server";
 import { CONFIRMA_PRODUCCION, RESPONSABLE_DE_COBRO, paraGuardar, responsablesDelProyecto } from "./responsables";
@@ -68,7 +70,22 @@ export async function medirVentasSinCobro(hoyISO: string): Promise<{
   lista: VentaSinCobro[];
   medida: Awaited<ReturnType<typeof cargarAmarres>>;
   tasas: Awaited<ReturnType<typeof cargarTasasDelAnio>>["tasas"];
-  ventas: Array<{ id: string; nombre: string; fechaCierre: string; clientId: string | null; clienteNombre: string | null; monto: number | null; moneda: string | null; montoUsd: number | null }>;
+  ventas: Array<{
+    id: string;
+    nombre: string;
+    fechaCierre: string;
+    clientId: string | null;
+    clienteNombre: string | null;
+    monto: number | null;
+    moneda: string | null;
+    montoUsd: number | null;
+    /** Alguien dijo que no genera cobro: no va a ninguna lista de Pendientes. */
+    noGeneraCobro: boolean;
+  }>;
+  /** Qué parte de cada venta es licencia, y de quién (lib/ventas/licencia-de-la-venta.ts). */
+  licencias: Map<string, LicenciaDeLaVenta>;
+  /** false = falta el SQL de las correcciones de la licencia: los clics responden 503. */
+  conSqlDeLicencias: boolean;
 }> {
   const anio = Number(hoyISO.slice(0, 4));
   const desde = dayUTC(`${anio}-01-01`);
@@ -116,6 +133,14 @@ export async function medirVentasSinCobro(hoyISO: string): Promise<{
     tasas: tasas.tasas,
     grupos,
   });
+  // La parte de cada venta que es licencia que el cliente le paga a HubSpot no es hueco (2026-12-14).
+  const { licencias, conSql: conSqlDeLicencias } = await cargarLicenciasDeLasVentas({
+    ventas: ventas.map((v) => ({ id: v.id, nombre: v.nombre, pipelineId: v.pipelineId, clientId: v.clientId })),
+    clientesConLicencias: medida.clientesConLicencias,
+    grupos,
+    amarres: medida.amarres,
+    descripcionDe: (id) => medida.servicios.get(id)?.descripcion ?? null,
+  });
   const lista = ventasSinCobro({
     anio,
     hoyISO,
@@ -138,6 +163,7 @@ export async function medirVentasSinCobro(hoyISO: string): Promise<{
       excluida: v.excluida,
       noGeneraCobro: v.noGeneraCobroEn !== null,
       responsableCobroEmail: v.responsableCobroEmail,
+      parteQueNoSeCobra: licencias.get(v.id)?.directa ?? 0,
     })),
     cobros: cobros.flatMap((c) => {
       const clientId = clienteDeCuenta.get(c.cuentaId);
@@ -168,7 +194,10 @@ export async function medirVentasSinCobro(hoyISO: string): Promise<{
       monto: num(v.monto),
       moneda: v.moneda,
       montoUsd: num(v.montoConvertidoHubspot) ?? (v.moneda === "USD" ? num(v.monto) : null),
+      noGeneraCobro: v.noGeneraCobroEn !== null,
     })),
+    licencias,
+    conSqlDeLicencias,
   };
 }
 

@@ -39,6 +39,7 @@ function doc(numero: string, fechaISO: string, servicio: number, extra: Partial<
     cobradoEnElAnio: 0,
     porCobrar: 0,
     pagadoSinFecha: 0,
+    conDiaAproximado: [],
     ...extra,
   };
 }
@@ -209,5 +210,23 @@ describe("armarAntesYDespues · licencias y lo cobrado", () => {
     expect(marzo.conFacturas).toBe(1000);
     expect(marzo.pagadoSinFecha).toBe(4000);
     expect(marzo.diferencia).toBe(-4000);
+  });
+});
+
+describe("lo cobrado con el día aproximado (15 dic)", () => {
+  it("va en lo cobrado del mes del vencimiento, se nombra factura por factura y suma en su columna", () => {
+    const minec = doc("INV-10", "2026-01-26", 23_687.25, { fuente: "MERCURY", cliente: "Ministerio de Economía", conDiaAproximado: [{ periodo: P(1), servicio: 23_687.25, licencias: 0 }] });
+    const r = armarAntesYDespues({
+      anio: 2026,
+      conLicencias: false,
+      hoy: { facturado: Array(12).fill(0), cobrado: Array(12).fill(0) },
+      cuotas: [],
+      documentos: documentosDe([minec], { [P(1)]: 23_687.25 }),
+      numerosDeOtroAnio: new Map(),
+    });
+    expect(r.meses[0]!.cobrado).toMatchObject({ conFacturas: 23_687.25, conDiaAproximado: 23_687.25, pagadoSinFecha: 0 });
+    expect(r.meses[0]!.cobrado.diaAproximado).toEqual([{ texto: "INV-10 · Ministerio de Economía: día aproximado (su vencimiento o su fecha)", monto: 23_687.25 }]);
+    expect(r.total.cobrado.conDiaAproximado).toBe(23_687.25);
+    expect(r.meses[1]!.cobrado.diaAproximado).toEqual([]);
   });
 });

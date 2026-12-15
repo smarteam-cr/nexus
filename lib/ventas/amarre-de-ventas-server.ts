@@ -56,6 +56,8 @@ export interface AmarresDelAnio {
   licencias: LicenciaDeContrato[];
   /** La cuenta de cobro de cada cliente. */
   cuentaDe: Map<string, string>;
+  /** Los clientes con un contrato de licencias vivo (los que esperan a dirección): la licencia de sus ventas la revendemos. */
+  clientesConLicencias: Set<string>;
   /** false = falta el SQL de la tanda 2: no se leyó ningún clic ni ninguna respuesta. */
   conSql: boolean;
 }
@@ -189,5 +191,5 @@ export async function cargarAmarres(p: {
     },
     grupos: p.grupos,
   });
-  return { amarres, servicios: delAmarre, licencias, cuentaDe, conSql: decisiones.conSql };
+  return { amarres, servicios: delAmarre, licencias, cuentaDe, clientesConLicencias, conSql: decisiones.conSql };
 }

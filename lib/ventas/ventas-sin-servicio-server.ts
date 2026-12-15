@@ -11,7 +11,7 @@ import { cuotaMensualEstimada, trimestreDeLaVenta } from "./amarre-de-ventas";
 import { armarVentasSinServicio, type ListaDeVentasSinServicio } from "./ventas-sin-servicio";
 
 export async function cargarVentasSinServicio(hoyISO: string): Promise<ListaDeVentasSinServicio> {
-  const { lista, medida, tasas, ventas } = await medirVentasSinCobro(hoyISO);
+  const { lista, medida, tasas, ventas, licencias, conSqlDeLicencias } = await medirVentasSinCobro(hoyISO);
   const ultima = tasas[tasas.length - 1] ?? null;
   const porVenta = new Map(ventas.map((v) => [v.id, v]));
   return armarVentasSinServicio({
@@ -20,6 +20,8 @@ export async function cargarVentasSinServicio(hoyISO: string): Promise<ListaDeVe
     servicios: medida.servicios,
     ventas,
     conSql: medida.conSql,
+    licencias,
+    conSqlDeLicencias,
     // La cuota que estima Nexus: la venta repartida en los meses del trimestre y dividida por la parte de servicio del
     // contrato de la cuenta (en colones si la cuenta tiene contrato en colones), con la última tasa conocida.
     cuotaSugeridaDe: (ventaId) => {

@@ -98,6 +98,7 @@ import {
 import { clasificarVentasPorServicio } from "@/lib/ventas/clasificar-huecos";
 import { cargarGruposDeEmpresa } from "@/lib/ventas/grupo-de-empresa-server";
 import { cargarAmarres } from "@/lib/ventas/amarre-de-ventas-server";
+import { cargarLicenciasDeLasVentas } from "@/lib/ventas/licencia-de-la-venta-server";
 import { ESTADOS_CON_SERVICIO } from "@/lib/ventas/amarre-de-ventas";
 import { respaldoPorServicio } from "@/lib/ventas/ventas-sin-cobro";
 import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
@@ -143,7 +144,7 @@ import {
   type DecisionLicencias,
   type FuenteDelFacturado,
 } from "@/lib/finanzas/decisiones-server";
-import { ingresosDeLasFacturas, pagadoSinFechaQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
+import { cobradoConDiaAproximadoQueCuenta, ingresosDeLasFacturas, pagadoSinFechaQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
 import { normalizarNumero } from "@/lib/finanzas/clase-de-factura";
 import { vencimientoDe } from "@/lib/cobranza/odoo/espejo";
 import { cambioDelMesCerrado, huellaConDocumentos } from "@/lib/finanzas/reexpresion";
@@ -2589,6 +2590,8 @@ export interface ReporteAnualDTO extends ReporteEquilibrio {
     activa: FuenteDelFacturado;
     /** Con FACTURAS: lo pagado sin un pago con su día (en la moneda del reporte), que no entra en lo cobrado. */
     pagadoSinFecha: number;
+    /** Con FACTURAS: de lo cobrado, lo que va en un día aproximado (el vencimiento de la factura, 15 dic). Sí entra. */
+    cobradoConDiaAproximado: number;
     /** Con FACTURAS: cuántos montos (netos, saldos y pagos) no se sumaron por falta de tipo de cambio. */
     sinTasa: number;
   };
@@ -3227,6 +3230,7 @@ export async function loadReporteAnual(
       activa: fuente,
       // Lo que con las facturas no entra en lo cobrado ni en lo sumado: se dice, no se esconde.
       pagadoSinFecha: fuente === "FACTURAS" && documentos ? pagadoSinFechaQueCuenta(documentos, conLicencias) : 0,
+      cobradoConDiaAproximado: fuente === "FACTURAS" && documentos ? cobradoConDiaAproximadoQueCuenta(documentos, conLicencias) : 0,
       sinTasa: fuente === "FACTURAS" && documentos ? documentos.sinTasa : 0,
     },
     comisionesDelMes,
@@ -3585,7 +3589,7 @@ async function armarEstadoParaAuditar(
      facture mucho. Lo facturado y lo programado por cliente de arriba siguen para «Clientes que facturan sin venta».
      Solo las que cuentan como venta (`VENTA_QUE_CUENTA`, como Seguimiento y Pendientes): un duplicado excluido de HubSpot
      competiría por el servicio de la buena y la dejaría dudosa. */
-  const { amarres, servicios: serviciosDelAmarre } = await cargarAmarres({
+  const { amarres, servicios: serviciosDelAmarre, clientesConLicencias } = await cargarAmarres({
     ventas: ventas.filter((v) => !v.excluida).map((v) => ({
       id: v.id,
       nombre: v.nombre,
@@ -3599,6 +3603,14 @@ async function armarEstadoParaAuditar(
     monedaPresentacion: reporte.monedaPresentacion,
     tasas: reporte.fx.tasas,
     grupos,
+  });
+  // La licencia que el cliente le paga a HubSpot no es hueco (2026-12-14): la misma regla que Seguimiento y Pendientes.
+  const { licencias } = await cargarLicenciasDeLasVentas({
+    ventas: ventas.filter((v) => !v.excluida).map((v) => ({ id: v.id, nombre: v.nombre, pipelineId: v.pipelineId, clientId: v.clientId })),
+    clientesConLicencias,
+    grupos,
+    amarres,
+    descripcionDe: (id) => serviciosDelAmarre.get(id)?.descripcion ?? null,
   });
   const resumen = clasificarVentasPorServicio(
     ventas.map((v) => {
@@ -3614,6 +3626,7 @@ async function armarEstadoParaAuditar(
         sospechaPrueba: false,
         // «No genera cobro» (Cobranza › Seguimiento): sigue en el vendido, no es un hueco. La misma regla que la lista.
         noGeneraCobro: v.noGeneraCobroEn !== null,
+        parteQueNoSeCobra: licencias.get(v.id)?.directa ?? 0,
         servicioIds: a && ESTADOS_CON_SERVICIO.has(a.estado) ? a.servicioIds : [],
       };
     }),

@@ -37,7 +37,7 @@ function Lineas({ titulo, total, lineas }: { titulo: string; total: number; line
 
 function DetalleDelMes({ m }: { m: MesAntesYDespues }) {
   const f = m.facturado;
-  const conAlgo = PIEZAS.some((p) => f.detalle[p].length) || m.cobrado.sinFecha.length;
+  const conAlgo = PIEZAS.some((p) => f.detalle[p].length) || m.cobrado.sinFecha.length || m.cobrado.diaAproximado.length;
   if (!conAlgo) return null;
   return (
     <details className="border-t border-line">
@@ -49,6 +49,7 @@ function DetalleDelMes({ m }: { m: MesAntesYDespues }) {
           <Lineas key={p} titulo={`${p} · ${NOMBRE_DE_LA_PIEZA[p]}`} total={f.piezas[p]} lineas={f.detalle[p]} />
         ))}
         <Lineas titulo="Pagado sin fecha (lo cobrado)" total={m.cobrado.pagadoSinFecha} lineas={m.cobrado.sinFecha} />
+        <Lineas titulo="Cobrado en un día aproximado: el vencimiento o la fecha de la factura" total={m.cobrado.conDiaAproximado} lineas={m.cobrado.diaAproximado} />
       </div>
     </details>
   );
@@ -125,6 +126,9 @@ export default function AntesYDespues({ datos, conFacturas = false }: { datos: D
               <th className={`${TH} text-left`}>Lo cobrado</th>
               <th className={TH}>{conFacturas ? "Con cuotas" : "Hoy"}</th>
               <th className={TH}>Con el día de cada pago</th>
+              <th className={TH} title="De lo cobrado con facturas, lo que va en el vencimiento o la fecha de la factura: Mercury no dijo qué día se pagó">
+                De eso, día aproximado
+              </th>
               <th className={TH}>Pagado sin fecha</th>
               <th className={TH}>Diferencia</th>
             </tr>
@@ -135,6 +139,7 @@ export default function AntesYDespues({ datos, conFacturas = false }: { datos: D
                 <td className={`${TD} text-left`}>{mes(m.periodo)}</td>
                 <td className={TD}>{usd(m.cobrado.hoy)}</td>
                 <td className={TD}>{usd(m.cobrado.conFacturas)}</td>
+                <td className={`${TD} text-fg-secondary`}>{usd(m.cobrado.conDiaAproximado)}</td>
                 <td className={`${TD} text-fg-secondary`}>{usd(m.cobrado.pagadoSinFecha)}</td>
                 <td className={`${TD} font-semibold`}>{conSigno(m.cobrado.diferencia)}</td>
               </tr>
@@ -143,6 +148,7 @@ export default function AntesYDespues({ datos, conFacturas = false }: { datos: D
               <td className={`${TD} text-left`}>Año</td>
               <td className={TD}>{usd(t.cobrado.hoy)}</td>
               <td className={TD}>{usd(t.cobrado.conFacturas)}</td>
+              <td className={TD}>{usd(t.cobrado.conDiaAproximado)}</td>
               <td className={TD}>{usd(t.cobrado.pagadoSinFecha)}</td>
               <td className={TD}>{conSigno(t.cobrado.diferencia)}</td>
             </tr>
@@ -151,7 +157,9 @@ export default function AntesYDespues({ datos, conFacturas = false }: { datos: D
       </div>
       <p className="px-4 py-2.5 text-xs leading-[1.5] text-fg-muted">
         Lo cobrado con facturas va en el día de cada pago. Lo que Odoo o Mercury dan por pagado sin un pago con su día va en
-        «pagado sin fecha», en el mes de su factura: no se le inventa un mes. La diferencia no lo cuenta.
+        «pagado sin fecha», en el mes de su factura: no se le inventa un mes. La diferencia no lo cuenta. Una factura de
+        Mercury pagada sin depósito y que Nexus nunca vio sin pagar va en su vencimiento (o en su fecha, si no tiene o si
+        vencía después de que Nexus la vio pagada): es cobrado, pero su día es aproximado («de eso, día aproximado»).
       </p>
 
       {datos.meses.map((m) => (

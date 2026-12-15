@@ -212,4 +212,13 @@ describe("los dos que miden la cobertura usan los mismos grupos", () => {
     expect(leer("lib/ventas/amarre-de-ventas-server.ts")).toMatch(/amarrarVentas\(\{[\s\S]*?\n    grupos: p\.grupos,\n/);
     expect(leer("lib/ventas/ventas-sin-cobro.ts")).toMatch(/\{ anio, grupos: input\.grupos \}/);
   });
+
+  it("los dos descuentan la licencia que el cliente le paga a HubSpot con la misma carga (14 dic, revisión del 15 dic)", () => {
+    // Si uno pierde el descuento, «Ventas sin cobranza» de Finanzas y Seguimiento se separan sin aviso.
+    for (const f of ["lib/cobranza/seguimiento-server.ts", "lib/cobranza/queries.ts"]) {
+      const t = leer(f);
+      expect(t, f).toMatch(/cargarLicenciasDeLasVentas\(\{[\s\S]*?\n    grupos,\n    amarres[\s\S]*?descripcionDe: [\s\S]*?\n  \}\);/);
+      expect(t, f).toMatch(/parteQueNoSeCobra: licencias\.get\(v\.id\)\?\.directa \?\? 0,/);
+    }
+  });
 });

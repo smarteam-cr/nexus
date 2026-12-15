@@ -11384,6 +11384,23 @@ Medido ese día en solo lectura, contra la base y contra la API de Mercury:
 - **Lo de antes no se inventa.** Las facturas que ya estaban pagadas el 22 oct no tienen ese dato y siguen en «Sin el
   día del pago», para una persona que mira el día en Mercury («Paid on … via card»). El 22 oct eran dos: Ferretería
   Noelito INV-60 y Multiquímica INV-61.
+  **Cambia el 15 dic (Elías), solo para lo cobrado con facturas:** en «Pagos de las facturas» eran 23 de 2026
+  (US$60.375) y no entraban en lo cobrado de ningún mes; el día en que la copia las encontró las mandaba todas a octubre.
+  Una factura «Paid» sin depósito y que la copia nunca vio sin pagar va en su VENCIMIENTO (o en su fecha, si no tiene
+  vencimiento o si vencía después del día en que la copia la guardó, ya pagada), con el origen `VENCIMIENTO`
+  (lib/cobranza/mercury/pagos.ts › `diaAproximadoDelPago`). Se compara con ese día y no con hoy: el día no cambia de mes
+  solo. Es cobrado de ese mes, y donde se avisaba «pagado sin el día del pago» ahora se dice cuánto va en un día
+  aproximado, para que nadie lo lea como un día del banco. La que se vio pagada entre dos meses sigue sin día (ahí se sabe
+  que no fue el vencimiento), el depósito, si llega, manda, y el día aproximado no pisa el pago que una factura ya tenía
+  con un depósito (cuando otra igual se lo lleva, lo conserva como antes). El libro que cobra las cuotas no cambia: sigue
+  sin cobrarlas solo. Con la fuente en cuotas no cambia ningún número. Con la fuente en facturas, lo cobrado de un mes
+  cerrado cambia con estos pagos, y la huella de un mes reexpresado mira las facturas y no los pagos: por eso el SQL, el
+  deploy del código que escribe estos pagos y una copia de Mercury ya corrida van ANTES de que Alex confirme la
+  reexpresión de cualquier mes, así los pagos entran en lo que confirma (revisiones del 15 dic; el 15 dic no había meses
+  reexpresados). Es una nota, no un candado: que un pago nuevo marque «cambió» queda pendiente, también para los
+  depósitos. SQL: `2026-12-15-pago-con-dia-aproximado.sql` (el
+  CHECK del origen acepta el valor nuevo; sin él, la copia, que lo mira en cada vuelta, no escribe esos pagos y todo
+  sigue como antes).
 - **Cobrado no es lo mismo que «en el banco».** El cobro de una cuota es cuando el cliente pagó; lo que llega a la cuenta
   (Stripe paga neto de su comisión, días después, a veces juntando varios pagos) es tesorería. Nexus no mira todavía
   la liquidación de Stripe ni su comisión.
@@ -19975,6 +19992,27 @@ Plan «Finanzas para 2027» (docs/plan-finanzas-2027.md, aprobado por Elías el 
   plazo que los cubre, o uno sin fecha que vale lo mismo). Una suscripción abierta que arrancó antes no cuenta: es el
   contrato del año. Si el plan o las cuotas fallan, se deshace el servicio; si eso también falla, el segundo clic lo
   termina.
+- **Licencia o servicio, en cada venta** (Elías, 14 dic; `DecisionDeLicenciaDeVenta`, append-only, vale la más nueva).
+  Una venta de licencias que el cliente le paga directo a HubSpot no es una venta sin plan de cobro: Smarteam cobra solo
+  la comisión, que ya entra por las comisiones de HubSpot. Sale de la lista a un grupo plegado y no cuenta en las ventas
+  sin plan ni en la línea de Finanzas (las dos usan `parteQueNoSeCobra`); sigue en lo vendido. La licencia que
+  revendemos sí necesita su plan, como el servicio. Nexus propone y una persona corrige con un clic. El orden: lo que
+  dijo una persona; las líneas de la venta (un producto de HubSpot es licencia, lo demás servicio, y una venta mixta se
+  parte por lo que suma cada lado); el nombre. Por el nombre, solo una señal clara sin trabajo de Smarteam es licencia: la
+  palabra (licencia, upgrade, seats, hubs nuevos) o un hub con su nivel («Sales Hub Pro», «MHP»). Si el cliente revende
+  (un contrato de licencias, o un servicio activo de licenciamiento como el de Fundauna), o un servicio de Cobranza ya
+  cobra la venta, la revendemos, por el nombre y por las líneas; si no, la paga el cliente. «Renovación» sola, licencia con
+  trabajo en el mismo nombre (Hotel Alta «Upgrade + Refresh»), un hub sin nivel («BLUESAT - SERVICE HUB»: puede ser el
+  trabajo sobre ese hub), una venta sin cliente en Nexus y Shared Selling sin un hub en el nombre quedan «¿licencia o
+  servicio?» y cuentan enteras hasta que alguien decida: lo que no se sabe no se saca de la lista. La comisión de HubSpot
+  Partner no sirve de señal: trae a casi todos los clientes, a kölbi también.
+  Revisión del 15 dic: lo que decide una persona vale para la venta entera (así corrige una línea mal leída, y no cambia
+  de alcance cuando llegan las líneas); para una mixta bien leída no hace falta ningún clic. En un cliente que revende,
+  «La paga el cliente a HubSpot» la dice solo dirección (es quien dice qué es licencia ahí, como en las preguntas de la
+  tanda 2.2): saca la venta de las pendientes y de «Ventas sin cobranza», así que la ruta responde 403 a los demás y la
+  pantalla no les ofrece el botón. Lo mismo en una venta sin cliente en Nexus (no se sabe si revende). Quién revende es
+  una sola regla (`quienRevendeLicencias`), para la lista y para la ruta. Lo que una persona ya decidió no se revisa si
+  después el cliente empieza a revender.
 
 Por qué así: el amarre por cliente escondía una venta sin servicio detrás de lo que su cliente ya facturaba (kölbi Q1,
 US$48.000, no aparecía), y dar por servicio una venta de licencias habría inflado el servicio de 2027.

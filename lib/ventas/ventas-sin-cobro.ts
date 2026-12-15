@@ -22,6 +22,11 @@
  * amarrado aparece aunque su cliente haya facturado mucho (kölbi Q1, US$48.000). Los dos lectores de producción (esta
  * lista y la línea de Finanzas) pasan los amarres; sin ellos se mide por cliente, como antes, para comparar.
  *
+ * ── LA LICENCIA QUE EL CLIENTE LE PAGA A HUBSPOT (2026-12-14) ──────────────────────────────────────────────────────────
+ * Con `parteQueNoSeCobra` (lib/ventas/licencia-de-la-venta.ts), esa parte de la venta no se respalda ni es hueco:
+ * Smarteam solo cobra la comisión. Entera, la venta no aparece; mixta, `descubierto` es solo lo de servicio (o de
+ * reventa). `monto` sigue siendo lo vendido. Los dos lectores de producción la pasan; sin ella todo cuenta como antes.
+ *
  * ── HASTA CUÁNDO ────────────────────────────────────────────────────────────────
  * Hasta que el cobro quede cargado (sale sola de la lista) o alguien diga que no genera cobro, con una razón
  * (`noGeneraCobroEn` + motivo y quién). ⚠ Eso NO es `excluida` («no es una venta»): descartar desde esta lista no le saca
@@ -50,6 +55,8 @@ export interface VentaParaRevisar {
   /** Alguien dijo que no genera cobro (Cobranza › Seguimiento). Sigue siendo venta. */
   noGeneraCobro: boolean;
   responsableCobroEmail: string | null;
+  /** La parte (0 a 1) que es licencia que el cliente le paga a HubSpot (`licenciaDeLaVenta`): no es hueco. Ausente = 0. */
+  parteQueNoSeCobra?: number;
 }
 
 export interface CobroParaRespaldo {
@@ -186,6 +193,7 @@ export function ventasSinCobro(input: {
       excluida: v.excluida,
       sospechaPrueba: false,
       noGeneraCobro: v.noGeneraCobro,
+      parteQueNoSeCobra: v.parteQueNoSeCobra,
     })),
     [...new Set([...facturado.keys(), ...programado.keys()])].map((clientId) => ({
       clientId,
@@ -239,6 +247,7 @@ function porServicio(input: Parameters<typeof ventasSinCobro>[0] & { amarres: Re
         excluida: v.excluida,
         sospechaPrueba: false,
         noGeneraCobro: v.noGeneraCobro,
+        parteQueNoSeCobra: v.parteQueNoSeCobra,
         servicioIds: a && (a.estado === "AMARRADA" || a.estado === "AMARRADA_POR_NEXUS") ? a.servicioIds : [],
       };
     }),

@@ -6,16 +6,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  aceptaElOrigenAproximado,
   cambiosDePagos,
   deshechosSinReemplazo,
   PAGOS_DESDE,
+  sinAproximadoSobreUnDiaMejor,
   textoDeLaCopiaDePagos,
   ultimaCopiaBuenaDePagos,
   type PagoGuardado,
   type PagoLeido,
 } from "./pagos-de-facturas";
 import { pagosDeLasConciliaciones, type ConciliacionDeOdoo } from "./odoo/pagos";
-import { pagosDeMercury, type EntradaDelPago, type FacturaMercuryDelPago } from "./mercury/pagos";
+import { diaAproximadoDelPago, pagosDeMercury, type EntradaDelPago, type FacturaMercuryDelPago } from "./mercury/pagos";
 
 const pago = (idExterno: string, extra: Partial<PagoLeido> = {}): PagoLeido => ({
   idExterno,
@@ -218,13 +220,63 @@ describe("el pago de Mercury, con el día del depósito", () => {
     ]);
   });
 
-  it("sin depósito, el día en que la copia la vio pagada; sin ese día tampoco, ninguna fila", () => {
+  it("sin depósito, el día en que la copia la vio pagada; la que nunca vio sin pagar, su vencimiento (aproximado)", () => {
     const filas = pagosDeMercury(
       [factura("a", { pagadaVistaEn: "2026-10-07", pagadaNoVistaEn: "2026-10-06" }), factura("b"), factura("c", { estado: "Unpaid" })],
       [],
       PAGOS_DESDE,
     );
-    expect(filas.map((f) => [f.idExterno, f.fecha, f.pagoExterno, f.origen])).toEqual([["inv-a", "2026-10-07", null, "VISTA_PAGADA"]]);
+    expect(filas.map((f) => [f.idExterno, f.fecha, f.pagoExterno, f.origen])).toEqual([
+      ["inv-a", "2026-10-07", null, "VISTA_PAGADA"],
+      // Sin vencimiento: la fecha de la factura.
+      ["inv-b", "2026-10-01", null, "VENCIMIENTO"],
+    ]);
+    // Antes del 15 dic (y mientras la base no acepte el origen), ninguna fila.
+    expect(pagosDeMercury([factura("b")], [], PAGOS_DESDE, { conVencimiento: false })).toEqual([]);
+  });
+
+  it("Elías, 15 dic: las pagadas sin depósito y sin día van en su vencimiento (INV-10 de MINEC, INV-5-x de Javier Noel López)", () => {
+    const minec = factura("10", { numero: "INV-10", invoiceDate: "2026-01-26", dueDate: "2026-01-27", monto: 23_687.25, clienteNombre: "Ministerio de Economía" });
+    const javier = (n: string, dia: string, vence: string) => factura(`5-${n}`, { numero: `INV-5-${n}`, invoiceDate: dia, dueDate: vence, monto: 2_100, clienteNombre: "Javier Noel López Pravia" });
+    const filas = pagosDeMercury([minec, javier("1", "2026-01-02", "2026-01-03"), javier("2", "2026-02-02", "2026-02-03")], [], PAGOS_DESDE);
+    expect(filas.map((f) => [f.idExterno, f.fecha, f.monto, f.origen, f.pagoExterno])).toEqual([
+      ["inv-10", "2026-01-27", 23_687.25, "VENCIMIENTO", null],
+      ["inv-5-1", "2026-01-03", 2_100, "VENCIMIENTO", null],
+      ["inv-5-2", "2026-02-03", 2_100, "VENCIMIENTO", null],
+    ]);
+    // Lo que ya tiene depósito o día visto no cambia; el depósito, si llega, manda.
+    const conDeposito = pagosDeMercury([minec], [entrada("9", { monto: 23_687.25, quien: "MINISTERIO DE ECONOMIA", fecha: "2026-02-10" })], PAGOS_DESDE);
+    expect(conDeposito.map((f) => [f.fecha, f.origen])).toEqual([["2026-02-10", "DEPOSITO_POR_NOMBRE"]]);
+  });
+
+  it("el día aproximado no pasa del día en que la copia la guardó (ya pagada), no depende de hoy, y no se usa si la copia la vio alguna vez", () => {
+    // Guardada ya pagada el 16 oct y vencía el 30 oct: se pagó antes de vencer, va la fecha de la factura. Hoy o en un
+    // año, el mismo día (antes se comparaba con hoy y el pago cambiaba de mes solo).
+    expect(diaAproximadoDelPago({ estado: "Paid", invoiceDate: "2026-10-01", dueDate: "2026-10-30", copiadaEn: "2026-10-16" })).toBe("2026-10-01");
+    expect(diaAproximadoDelPago({ estado: "Paid", invoiceDate: "2026-10-01", dueDate: "2026-10-16", copiadaEn: "2026-10-16" })).toBe("2026-10-16");
+    expect(diaAproximadoDelPago({ estado: "Paid", invoiceDate: "2026-10-01", dueDate: null, copiadaEn: "2026-10-16" })).toBe("2026-10-01");
+    expect(diaAproximadoDelPago({ estado: "Unpaid", invoiceDate: "2026-12-10", dueDate: null })).toBeNull();
+    // Vista pagada entre dos meses: se sabe que no fue el vencimiento, sigue sin día.
+    expect(diaAproximadoDelPago({ estado: "Paid", invoiceDate: "2026-10-01", dueDate: "2026-10-02", pagadaVistaEn: "2026-11-01", pagadaNoVistaEn: "2026-10-31" })).toBeNull();
+    expect(diaAproximadoDelPago({ estado: "Paid", invoiceDate: "2026-10-01", dueDate: "2026-10-02", pagadaNoVistaEn: "2026-10-31" })).toBeNull();
+  });
+
+  it("revisión del 15 dic: la base sin el CHECK nuevo no recibe el día aproximado, y el aproximado no pisa un día mejor", () => {
+    expect(aceptaElOrigenAproximado(null)).toBe(false);
+    expect(aceptaElOrigenAproximado([])).toBe(true);
+    expect(aceptaElOrigenAproximado(["CHECK ((origen = ANY (ARRAY['CONCILIACION'::text, 'VISTA_PAGADA'::text])))"])).toBe(false);
+    expect(aceptaElOrigenAproximado(["CHECK ((origen = ANY (ARRAY['CONCILIACION'::text, 'VENCIMIENTO'::text])))"])).toBe(true);
+    // INV-90 tenía el depósito del 5 oct; INV-89, igual y anterior, se lo lleva: INV-90 conserva el suyo.
+    const leidos = [
+      { facturaId: "inv-89", origen: "DEPOSITO_POR_NOMBRE" as const },
+      { facturaId: "inv-90", origen: "VENCIMIENTO" as const },
+      { facturaId: "inv-91", origen: "VENCIMIENTO" as const },
+    ];
+    const previos = [
+      { facturaId: "inv-90", origen: "DEPOSITO_POR_NOMBRE", vigente: true },
+      { facturaId: "inv-91", origen: "DEPOSITO_POR_NOMBRE", vigente: false },
+    ];
+    expect(sinAproximadoSobreUnDiaMejor(leidos, previos).map((l) => l.facturaId)).toEqual(["inv-89", "inv-91"]);
   });
 
   it("vista pagada entre dos meses no tiene día: no se le inventa un mes", () => {

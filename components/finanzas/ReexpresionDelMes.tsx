@@ -98,6 +98,12 @@ export default function ReexpresionDelMes({ v }: { v: VistaDeLaReexpresion }) {
           con su día: no se cuentan como cobrado de ningún mes.
         </p>
       )}
+      {v.conFacturas.conDiaAproximado > 0 && (
+        <p className="px-4 py-2 text-xs text-fg-muted">
+          De lo cobrado con facturas, {usd(v.conFacturas.conDiaAproximado)} van en un día aproximado: el vencimiento (o la
+          fecha) de facturas de Mercury pagadas sin depósito, porque Mercury no dice qué día se pagaron.
+        </p>
+      )}
       <details className="border-t border-line">
         <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-semibold text-fg-secondary hover:text-fg">
           Lo que mueve lo facturado de hoy a la fuente nueva

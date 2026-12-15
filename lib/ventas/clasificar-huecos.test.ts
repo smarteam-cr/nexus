@@ -365,3 +365,33 @@ describe("F. cada venta contra los servicios que la cobran", () => {
     expect(corto.ventas[0]).toMatchObject({ clase: "PARCIAL", descubierto: 300 });
   });
 });
+
+describe("G. la licencia que el cliente le paga a HubSpot no es hueco (2026-12-14)", () => {
+  it("entera: sigue en lo vendido, no se respalda ni consume lo facturado; en parte, solo se respalda lo demás", () => {
+    const r = clasificarVentasPorServicio(
+      [
+        { ...v("Kaizen | HUBS NUEVOS", 15_500, { clientId: "c1", parteQueNoSeCobra: 1 }), servicioIds: ["s1"] },
+        // 10.000 vendidos, 3.000 de licencia del cliente: se cobran 7.000 y su servicio factura 5.000.
+        { ...v("Onboarding con Sales Hub", 10_000, { clientId: "c1", parteQueNoSeCobra: 0.3 }), servicioIds: ["s1"] },
+        { ...v("Sin cliente, mitad licencia", 4_000, { parteQueNoSeCobra: 0.5 }), servicioIds: [] },
+      ],
+      new Map([["s1", { facturado: 5_000, programado: 0 }]]),
+      { anio: 2026 },
+    );
+    expect(r.vendido).toBe(29_500);
+    expect(r.ventas.map((x) => [x.nombre, x.clase, x.descubierto])).toEqual([
+      ["Kaizen | HUBS NUEVOS", "NO_GENERA_COBRO", 0],
+      ["Onboarding con Sales Hub", "PARCIAL", 2_000],
+      ["Sin cliente, mitad licencia", "SIN_CLIENTE", 2_000],
+    ]);
+    expect(r.hueco).toBe(4_000);
+  });
+
+  it("sin la parte (o en 0), todo como antes", () => {
+    const antes = clasificarVentasPorServicio([{ ...v("a", 8_000, { clientId: "c1" }), servicioIds: [] }], new Map(), { anio: 2026 });
+    const conCero = clasificarVentasPorServicio([{ ...v("a", 8_000, { clientId: "c1", parteQueNoSeCobra: 0 }), servicioIds: [] }], new Map(), { anio: 2026 });
+    const enCorto = (r: typeof antes) => [r.vendido, r.hueco, r.ventas.map((x) => [x.clase, x.descubierto, x.enPlan])];
+    expect(enCorto(conCero)).toEqual(enCorto(antes));
+    expect(clasificarVentas([v("b", 6_000, { clientId: "c2", parteQueNoSeCobra: 0.5 })], [cob("c2", 1_000)], { anio: 2026 }).ventas[0]).toMatchObject({ clase: "PARCIAL", descubierto: 2_000 });
+  });
+});

@@ -7,7 +7,8 @@
  * (/api/finanzas/decisiones, solo Super Admin). Quien solo lee ve la fuente y quién la eligió. Va debajo de la cabecera
  * del punto de equilibrio, que vuelve a traer los números después del clic (`onCambio`).
  *
- * Con las facturas, dice lo que no entra: lo pagado sin el día del pago y lo que no tiene tipo de cambio.
+ * Con las facturas, dice lo que no entra: lo pagado sin el día del pago y lo que no tiene tipo de cambio. Y lo que entra
+ * con un día aproximado (el vencimiento de una factura de Mercury pagada sin ningún día, 15 dic).
  */
 import { useState } from "react";
 import Link from "next/link";
@@ -29,6 +30,7 @@ export default function FuenteDelFacturado({
   anio,
   moneda,
   pagadoSinFecha,
+  cobradoConDiaAproximado = 0,
   sinTasa,
   decididoPor,
   decididoEn,
@@ -44,6 +46,8 @@ export default function FuenteDelFacturado({
   moneda: string;
   /** Con las facturas: lo pagado sin el día del pago, que no entra en lo cobrado. */
   pagadoSinFecha: number;
+  /** Con las facturas: de lo cobrado, lo que va con el día aproximado (el vencimiento de la factura). */
+  cobradoConDiaAproximado?: number;
   /** Con las facturas: cuántos montos (netos, saldos y pagos) no se sumaron por falta de tipo de cambio. */
   sinTasa: number;
   /** El nombre de pila de quien la cambió, o null si nadie la cambió todavía. */
@@ -95,6 +99,10 @@ export default function FuenteDelFacturado({
   const avisos: string[] = [];
   if (activa === "FACTURAS" && pagadoSinFecha > 0)
     avisos.push(`${fmtMontoLibro(pagadoSinFecha, moneda)} pagados sin el día del pago no entran en lo cobrado de ningún mes.`);
+  if (activa === "FACTURAS" && cobradoConDiaAproximado > 0)
+    avisos.push(
+      `${fmtMontoLibro(cobradoConDiaAproximado, moneda)} de lo cobrado van en un día aproximado: el vencimiento (o la fecha) de facturas de Mercury pagadas sin depósito, porque Mercury no dice qué día se pagaron.`,
+    );
   if (activa === "FACTURAS" && sinTasa > 0)
     avisos.push(`${sinTasa === 1 ? "Un monto" : `${sinTasa} montos`} de facturas sin el tipo de cambio de su mes no ${sinTasa === 1 ? "está sumado" : "están sumados"}.`);
   return (

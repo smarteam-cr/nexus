@@ -63,6 +63,9 @@ export interface MesAntesYDespues {
     pagadoSinFecha: number;
     diferencia: number;
     sinFecha: LineaDelDetalle[];
+    /** De `conFacturas`, lo que va en un día aproximado: el vencimiento de la factura (Mercury sin ningún día, 15 dic). */
+    conDiaAproximado: number;
+    diaAproximado: LineaDelDetalle[];
   };
 }
 
@@ -73,7 +76,7 @@ export interface AntesYDespues {
   meses: MesAntesYDespues[];
   total: {
     facturado: { hoy: number; conFacturas: number; diferencia: number; piezas: Record<Pieza, number> };
-    cobrado: { hoy: number; conFacturas: number; pagadoSinFecha: number; diferencia: number };
+    cobrado: { hoy: number; conFacturas: number; pagadoSinFecha: number; diferencia: number; conDiaAproximado: number };
   };
 }
 
@@ -200,6 +203,13 @@ export function armarAntesYDespues(e: EntradaAntesYDespues): AntesYDespues {
       .filter((d) => d.pagadoSinFecha > 0 && d.fechaISO.slice(0, 7) === periodo)
       .map((d) => ({ texto: nombreDeFactura(d), monto: round2(d.pagadoSinFecha * parteQueCuenta(d, e.conLicencias)) }))
       .filter((l) => l.monto !== 0);
+    const diaAproximado = e.documentos.documentos
+      .flatMap((d) =>
+        d.conDiaAproximado
+          .filter((p) => p.periodo === periodo)
+          .map((p) => ({ texto: `${nombreDeFactura(d)}: día aproximado (su vencimiento o su fecha)`, monto: round2(p.servicio + (e.conLicencias ? p.licencias : 0)) })),
+      )
+      .filter((l) => l.monto !== 0);
     return {
       periodo,
       facturado: { hoy: hoyF, conFacturas: conF, diferencia: round2(conF - hoyF), piezas: ps, detalle: detalle.get(periodo)! },
@@ -209,6 +219,8 @@ export function armarAntesYDespues(e: EntradaAntesYDespues): AntesYDespues {
         pagadoSinFecha: round2(sinFecha.reduce((s, l) => s + l.monto, 0)),
         diferencia: round2(conC - hoyC),
         sinFecha,
+        conDiaAproximado: round2(diaAproximado.reduce((s, l) => s + l.monto, 0)),
+        diaAproximado,
       },
     };
   });
@@ -227,6 +239,7 @@ export function armarAntesYDespues(e: EntradaAntesYDespues): AntesYDespues {
         conFacturas: suma((m) => m.cobrado.conFacturas),
         pagadoSinFecha: suma((m) => m.cobrado.pagadoSinFecha),
         diferencia: suma((m) => m.cobrado.diferencia),
+        conDiaAproximado: suma((m) => m.cobrado.conDiaAproximado),
       },
     },
   };

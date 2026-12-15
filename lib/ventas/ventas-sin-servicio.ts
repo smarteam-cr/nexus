@@ -9,9 +9,16 @@
  *  · ESPERA_A_ALEX: la pregunta para dirección y, si nombra un trimestre, la cuota que Nexus estima para proponérsela.
  *  · Con la respuesta «Sí, es solo el servicio» y su cuota: el plan de ese trimestre, que se crea con un clic.
  * Aparte, plegadas, las que Nexus amarró solo, con «No es este servicio».
+ *
+ * La licencia de cada venta (2026-12-14, lib/ventas/licencia-de-la-venta.ts): las pendientes van en tres grupos —
+ * servicio, licencia que revendemos, y las que Nexus no sabe si son licencia o servicio («Por decidir»)—, y las que son
+ * licencia que el cliente le paga a HubSpot salen de las pendientes a un grupo plegado, con su porqué: no son ventas sin
+ * plan de cobro (Smarteam cobra la comisión). Una mixta dice cuánto es servicio y cuánto licencia; solo cuenta lo que se
+ * cobra. Cada una se corrige con un clic.
  */
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import type { VentaSinCobro } from "./ventas-sin-cobro";
+import { partesDeLaVenta, type DecisionDeLicencia, type GrupoDeLaVenta, type LicenciaDeLaVenta } from "./licencia-de-la-venta";
 import {
   TEXTO_DE_LA_RESPUESTA,
   type AmarreDeUnaVenta,
@@ -58,6 +65,37 @@ export interface VentaSinServicio {
   plan: PlanPropuesto | null;
   /** El contrato del cliente ya terminó (lo dijo Alex): la venta se marca «no genera cobro» con un clic (tanda 3.4). */
   contratoTerminado: ContratoTerminado | null;
+  /** Qué es la venta: servicio, licencia que revendemos o por decidir (sin dato, servicio). */
+  licencia: LicenciaEnLaLista;
+}
+
+export interface LicenciaEnLaLista {
+  grupo: GrupoDeLaVenta;
+  porque: string;
+  fuente: LicenciaDeLaVenta["fuente"];
+  propuesta: DecisionDeLicencia | null;
+  /** Quién la corrigió (el correo) y qué dijo, si alguien lo hizo. */
+  decididoPor: string | null;
+  decision: DecisionDeLicencia | null;
+  /** La venta repartida en dólares, solo si es mixta (parte servicio y parte licencia). */
+  partes: { servicio: number; reventa: number; directa: number } | null;
+  /** «La paga el cliente a HubSpot» solo la ofrece y la acepta dirección: el cliente revende, o la venta no tiene cliente. */
+  laDecideDireccion: boolean;
+}
+
+/** Una venta que es licencia que el cliente le paga a HubSpot: no va a las pendientes. */
+export interface LicenciaDelCliente {
+  id: string;
+  nombre: string;
+  clienteNombre: string | null;
+  fechaCierre: string;
+  /** En dólares. null = HubSpot no trae monto. */
+  monto: number | null;
+  porque: string;
+  fuente: LicenciaDeLaVenta["fuente"];
+  decididoPor: string | null;
+  /** Como en la lista: «La paga el cliente a HubSpot» ahí la decide dirección. */
+  laDecideDireccion: boolean;
 }
 
 export interface ContratoTerminado {
@@ -102,8 +140,30 @@ export interface AmarradaPorNexus {
 export interface ListaDeVentasSinServicio {
   pendientes: VentaSinServicio[];
   amarradasPorNexus: AmarradaPorNexus[];
+  /** Las ventas del año que son licencia que el cliente le paga a HubSpot, enteras (no son pendientes). */
+  pagaElCliente: LicenciaDelCliente[];
   /** false = falta el SQL de la tanda 2: los clics responden 503. */
   conSql: boolean;
+  /** false = falta el SQL de las correcciones de la licencia: esos clics responden 503. */
+  conSqlDeLicencias: boolean;
+}
+
+const SIN_DATO: LicenciaDeLaVenta = { grupo: "SERVICIO", directa: 0, reventa: 0, fuente: "NOMBRE", porque: "", propuesta: null, decision: null, laDecideDireccion: false };
+
+/** Lo que muestra la lista de la licencia de una venta. */
+export function licenciaEnLaLista(l: LicenciaDeLaVenta | undefined, montoUsd: number | null): LicenciaEnLaLista {
+  const x = l ?? SIN_DATO;
+  const mixta = (x.directa > 0 && x.directa < 1) || (x.reventa > 0 && x.reventa < 1);
+  return {
+    grupo: x.grupo,
+    porque: x.porque,
+    fuente: x.fuente,
+    propuesta: x.propuesta,
+    decididoPor: x.decision?.por ?? null,
+    decision: x.decision?.decision ?? null,
+    partes: mixta && montoUsd !== null ? partesDeLaVenta(montoUsd, x) : null,
+    laDecideDireccion: x.laDecideDireccion,
+  };
 }
 
 const nombreDe = (s: ServicioDeLaLista | undefined) => s?.descripcion?.trim() || "Servicio sin descripción";
@@ -117,10 +177,13 @@ export function armarVentasSinServicio(p: {
   lista: readonly VentaSinCobro[];
   amarres: ReadonlyMap<string, AmarreDeUnaVenta>;
   servicios: ReadonlyMap<string, ServicioDeLaLista>;
-  ventas: ReadonlyArray<{ id: string; nombre: string; clienteNombre: string | null; montoUsd: number | null }>;
+  ventas: ReadonlyArray<{ id: string; nombre: string; clienteNombre: string | null; montoUsd: number | null; fechaCierre?: string; noGeneraCobro?: boolean }>;
   /** La cuota estimada de una venta con pregunta de trimestre (lo calcula el servidor con el contrato y la tasa). */
   cuotaSugeridaDe?: (ventaId: string) => { monto: number; moneda: string } | null;
   conSql: boolean;
+  /** Qué parte de cada venta es licencia (`cargarLicenciasDeLasVentas`). Sin él, todas son servicio, como antes. */
+  licencias?: ReadonlyMap<string, LicenciaDeLaVenta>;
+  conSqlDeLicencias?: boolean;
 }): ListaDeVentasSinServicio {
   const delCliente = new Map<string, ServicioDeLaLista[]>();
   for (const s of p.servicios.values()) delCliente.set(s.clientId, [...(delCliente.get(s.clientId) ?? []), s]);
@@ -154,8 +217,26 @@ export function armarVentasSinServicio(p: {
       cuotaSugerida: a?.estado === "ESPERA_A_ALEX" && a.pregunta?.tipo === "SOLO_EL_SERVICIO" ? (p.cuotaSugeridaDe?.(v.id) ?? null) : null,
       plan: a?.plan ?? null,
       contratoTerminado: contratoTerminadoDe(v.clienteNombre, v.fechaCierre),
+      licencia: licenciaEnLaLista(p.licencias?.get(v.id), v.monto),
     };
   });
+  const pagaElCliente: LicenciaDelCliente[] = [];
+  for (const v of p.ventas) {
+    const l = p.licencias?.get(v.id);
+    if (!l || l.grupo !== "DIRECTA" || v.noGeneraCobro) continue;
+    pagaElCliente.push({
+      id: v.id,
+      nombre: v.nombre,
+      clienteNombre: v.clienteNombre,
+      fechaCierre: v.fechaCierre ?? "",
+      monto: v.montoUsd,
+      porque: l.porque,
+      fuente: l.fuente,
+      decididoPor: l.decision?.por ?? null,
+      laDecideDireccion: l.laDecideDireccion,
+    });
+  }
+  pagaElCliente.sort((x, y) => (y.monto ?? 0) - (x.monto ?? 0));
   const porVenta = new Map(p.ventas.map((v) => [v.id, v]));
   const amarradasPorNexus: AmarradaPorNexus[] = [];
   for (const a of p.amarres.values()) {
@@ -166,5 +247,5 @@ export function armarVentasSinServicio(p: {
     amarradasPorNexus.push({ id: v.id, nombre: v.nombre, clienteNombre: v.clienteNombre, monto: v.montoUsd, servicioId: s.id, servicio: nombreDe(s), porque: a.porque ?? "" });
   }
   amarradasPorNexus.sort((x, y) => (y.monto ?? 0) - (x.monto ?? 0));
-  return { pendientes, amarradasPorNexus, conSql: p.conSql };
+  return { pendientes, amarradasPorNexus, pagaElCliente, conSql: p.conSql, conSqlDeLicencias: p.conSqlDeLicencias ?? true };
 }

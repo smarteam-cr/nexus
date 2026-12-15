@@ -38,9 +38,11 @@ import { esBorradoMasivo } from "@/lib/cobranza/odoo/espejo";
 import { facturasPorLeer, leerConciliacionesDeOdoo, pagosDeLasConciliaciones } from "@/lib/cobranza/odoo/pagos";
 import type { OdooTransport } from "@/lib/cobranza/odoo/transporte";
 import {
+  aceptaElOrigenAproximado,
   CLAVE_PAGOS_DE_MERCURY,
   CLAVE_PAGOS_DE_ODOO,
   cambiosDePagos,
+  sinAproximadoSobreUnDiaMejor,
   deshechosSinReemplazo,
   PAGOS_DESDE,
   type CambiosDePagos,
@@ -310,6 +312,22 @@ export async function copiarPagosDeOdoo(t: OdooTransport, ahora: Date): Promise<
 }
 
 /**
+ * ¿La base acepta el origen «VENCIMIENTO» (el día aproximado, 15 dic)? Lo dice el CHECK "PagoDeFactura_origen" de
+ * scripts/sql/2026-12-15-pago-con-dia-aproximado.sql. Sin él, guardar ese pago rompería la copia entera: esas facturas
+ * siguen como antes, pagadas sin el día del pago. Se pregunta en cada copia (una consulta al catálogo por hora): con la
+ * respuesta guardada, volver atrás el SQL con el servidor encendido rompería la copia hasta reiniciar.
+ */
+async function aceptaElDiaAproximado(): Promise<boolean> {
+  const filas = await prisma.$queryRaw<{ def: string }[]>`
+    SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+    WHERE conname = 'PagoDeFactura_origen' AND conrelid = '"PagoDeFactura"'::regclass`.catch((e: unknown) => {
+    console.warn("[mercury/pagos] no se pudo leer si la base acepta el día aproximado; esta copia va sin él:", e instanceof Error ? e.message : e);
+    return null;
+  });
+  return aceptaElOrigenAproximado(filas ? filas.map((f) => f.def) : null);
+}
+
+/**
  * Los pagos de las facturas de Mercury: el día del depósito que ya se busca para cobrar (lib/cobranza/mercury/pagos.ts).
  * Se recalcula entero en cada copia, sin pedirle nada a Mercury: un depósito nuevo puede cambiar a qué factura se ata
  * otro. Nunca lanza.
@@ -324,6 +342,7 @@ export async function copiarPagosDeMercury(ahora: Date): Promise<ResultadoDePago
         select: {
           id: true, mercuryInvoiceId: true, numero: true, invoiceDate: true, dueDate: true, monto: true, moneda: true, estado: true,
           mercuryCustomerId: true, clienteNombre: true, actualizadaEnMercury: true, pagadaVistaEn: true, pagadaNoVistaEn: true,
+          createdAt: true,
         },
         /* Con desempate: dos facturas del mismo día se cruzan siempre en el mismo orden, y el pago no cambia de una hora a
            otra. */
@@ -345,6 +364,7 @@ export async function copiarPagosDeMercury(ahora: Date): Promise<ResultadoDePago
       monto: Number(f.monto), moneda: f.moneda, estado: f.estado, mercuryCustomerId: f.mercuryCustomerId, clienteNombre: f.clienteNombre,
       actualizadaEn: diaCR(f.actualizadaEnMercury),
       pagadaVistaEn: f.pagadaVistaEn ? diaCR(f.pagadaVistaEn) : null, pagadaNoVistaEn: f.pagadaNoVistaEn ? diaCR(f.pagadaNoVistaEn) : null,
+      copiadaEn: diaCR(f.createdAt),
     }));
     const entradas = movimientosDb
       .filter((m) => esEntradaDeCliente({ monto: Number(m.monto), estado: m.estado, tipo: m.tipo, contraparteNombre: m.contraparteNombre, conTarjeta: m.conTarjeta }))
@@ -352,7 +372,12 @@ export async function copiarPagosDeMercury(ahora: Date): Promise<ResultadoDePago
         id: m.id, mercuryTransactionId: m.mercuryTransactionId, monto: Number(m.monto), fecha: diaCR(m.posteadoEn ?? m.creadoEnMercury),
         quien: m.contraparteNombre ?? "",
       }));
-    const leidos = pagosDeMercury(facturas, entradas, PAGOS_DESDE);
+    /* El día aproximado no pisa un pago que ya tiene un día mejor: si otra factura igual se lleva su depósito, la factura
+       conserva el que tenía, como antes del 15 dic. */
+    const leidos = sinAproximadoSobreUnDiaMejor(
+      pagosDeMercury(facturas, entradas, PAGOS_DESDE, { conVencimiento: await aceptaElDiaAproximado() }),
+      previosDb.map((p) => ({ facturaId: p.facturaMercuryId, origen: p.origen, vigente: p.estadoEspejo === "VIGENTE" })),
+    );
     res.facturasLeidas = facturas.length;
     res.pagosLeidos = leidos.length;
     const previos = guardados(previosDb);

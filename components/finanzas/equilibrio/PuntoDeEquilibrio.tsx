@@ -388,6 +388,7 @@ export default function PuntoDeEquilibrio({
         anio={r.anio}
         moneda={moneda}
         pagadoSinFecha={r.fuenteDelFacturado.pagadoSinFecha}
+        cobradoConDiaAproximado={r.fuenteDelFacturado.cobradoConDiaAproximado}
         sinTasa={r.fuenteDelFacturado.sinTasa}
         decididoPor={r.fuenteDelFacturado.decididoPor ? (nombres[r.fuenteDelFacturado.decididoPor.toLowerCase()] ?? r.fuenteDelFacturado.decididoPor) : null}
         decididoEn={r.fuenteDelFacturado.decididoEn}

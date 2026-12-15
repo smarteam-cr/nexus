@@ -51,7 +51,8 @@ export function huellaConDocumentos(
 export type NumerosReexpresados = { facturado: number; cobrado: number };
 
 /** Lo que se guarda en `ReexpresionDelMes.despues`: los números y las piezas que los explican. */
-export type DespuesDeLaReexpresion = NumerosReexpresados & { pagadoSinFecha: number; piezas: Record<Pieza, number> };
+/** `conDiaAproximado` (15 dic): de lo cobrado, lo que va en el vencimiento de la factura. Las de antes no lo traen. */
+export type DespuesDeLaReexpresion = NumerosReexpresados & { pagadoSinFecha: number; conDiaAproximado?: number; piezas: Record<Pieza, number> };
 
 export interface ReexpresionGuardada {
   antes: NumerosReexpresados;
@@ -69,7 +70,7 @@ export interface VistaDeLaReexpresion {
   /** Lo que muestra hoy el punto de equilibrio (las cuotas). */
   hoy: NumerosReexpresados;
   /** Con la fuente nueva. */
-  conFacturas: NumerosReexpresados & { pagadoSinFecha: number };
+  conFacturas: NumerosReexpresados & { pagadoSinFecha: number; conDiaAproximado: number };
   /** La fuente nueva contra el cierre. */
   contraElCierre: NumerosReexpresados;
   piezas: Record<Pieza, number>;
@@ -146,7 +147,12 @@ export function vistaDeLaReexpresion(e: {
   /** La copia de los pagos de Odoo y la de Mercury terminaron bien al menos una vez. */
   pagosCopiados: boolean;
 }): VistaDeLaReexpresion {
-  const conFacturas = { facturado: e.mes.facturado.conFacturas, cobrado: e.mes.cobrado.conFacturas, pagadoSinFecha: e.mes.cobrado.pagadoSinFecha };
+  const conFacturas = {
+    facturado: e.mes.facturado.conFacturas,
+    cobrado: e.mes.cobrado.conFacturas,
+    pagadoSinFecha: e.mes.cobrado.pagadoSinFecha,
+    conDiaAproximado: e.mes.cobrado.conDiaAproximado,
+  };
   const confirmada = e.ultima ? { ...e.ultima, cambioDesde: cambioDespuesDeLaReexpresion(e.ultima, e.huella) } : null;
   const igual = (a: number, b: number) => Math.abs(a - b) <= TOLERANCIA_DEL_CLIC;
   return {
@@ -174,7 +180,13 @@ export function vistaDeLaReexpresion(e: {
 export function filaDeLaReexpresion(v: VistaDeLaReexpresion): { antes: NumerosReexpresados; despues: DespuesDeLaReexpresion; huella: HuellaDelMes } {
   return {
     antes: v.alCerrar,
-    despues: { facturado: v.conFacturas.facturado, cobrado: v.conFacturas.cobrado, pagadoSinFecha: v.conFacturas.pagadoSinFecha, piezas: v.piezas },
+    despues: {
+      facturado: v.conFacturas.facturado,
+      cobrado: v.conFacturas.cobrado,
+      pagadoSinFecha: v.conFacturas.pagadoSinFecha,
+      conDiaAproximado: v.conFacturas.conDiaAproximado,
+      piezas: v.piezas,
+    },
     huella: v.huella,
   };
 }

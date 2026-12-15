@@ -774,6 +774,8 @@ describe("P6b · el amarre de ventas: el guard de cada ruta, lo primero de cada 
     ["app/api/finanzas/suscripciones/route.ts", "guardCobranzaEditor"],
     ["app/api/finanzas/suscripciones/respuesta/route.ts", "guardCostosAccess"],
     ["app/api/finanzas/recurrente-vendido/route.ts", "guardCobranzaEditor"],
+    // La licencia de cada venta (2026-12-14): corregir si es servicio, la paga el cliente a HubSpot o la revendemos.
+    ["app/api/finanzas/amarre-de-ventas/licencia/route.ts", "guardCobranzaEditor"],
   ];
 
   for (const [rel, guard] of RUTAS) {

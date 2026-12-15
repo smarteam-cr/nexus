@@ -74,6 +74,8 @@ export const NO_SON_VOSEO: ReadonlySet<string> = new Set([
   "estimate", "estate", "rationale", "realtime", "datetime", "filename", "website", "iframe", "infinite", "polite",
   "authenticate", "createdate", "closedate", "dealname", "lastmodifieddate", "lastactivitydate", "assigneddate",
   "firstname", "lastname", "reconcile",
+  // La columna del catálogo de Postgres en una consulta (`pg_constraint.conname`, pagos-de-facturas-copia.ts, 2026-12-15)
+  "conname",
   // El rótulo en inglés de una propuesta (`modPlazo.en`, components/landing/i18n.ts, 2026-12-02)
   "timeframe",
   // El texto en inglés de la forma de pago («once the implementation is complete», sections-forma-de-pago.tsx, 2026-12-02)

@@ -14,6 +14,9 @@
  *    pago vigente de una factura de venta es cobrado (`porQueNoEsCobrado`).
  *  - Lo que la fuente da por pagado y no tiene pago guardado es PAGADO SIN FECHA, en el mes de su factura: no se le
  *    inventa un mes.
+ *  - Un pago con el día APROXIMADO (una factura de Mercury pagada sin ningún día: su vencimiento, 15 dic) es cobrado en
+ *    ese día y además se anota aparte en el documento (`conDiaAproximado`, por mes, sin las comisiones: lo suma
+ *    `cobradoConDiaAproximadoQueCuenta`), para decirlo donde se muestra lo cobrado.
  *  - Las comisiones con factura salen en su línea para que lo facturado cuadre con Odoo, pero son la misma plata que la
  *    comisión cargada en Comisiones de aliados: ⛔ quien arme el reporte NO las suma a esas comisiones.
  *  - Las de colones se pasan a la moneda del reporte con la tasa de su mes (`convertir`, el único punto). Sin tasa, el
@@ -55,6 +58,8 @@ export interface PagoDeUnDocumento {
   monto: number;
   tipo: string;
   estadoEspejo: string;
+  /** El día es el vencimiento de la factura y no un día del pago (`ORIGEN_APROXIMADO`, Mercury sin ningún día). */
+  aproximado?: boolean;
 }
 
 export type PorQueNoEsCobrado = "DESHECHO" | "NO_ES_UN_PAGO" | "EN_CERO" | "ENTRE_SOCIEDADES" | "NO_ES_VENTA";
@@ -117,6 +122,8 @@ export interface DocumentoDelAnio {
   cobradoEnElAnio: number;
   porCobrar: number;
   pagadoSinFecha: number;
+  /** Lo cobrado en el año con el día aproximado (el vencimiento), por mes del pago: servicio y licencia. */
+  conDiaAproximado: Array<{ periodo: string; servicio: number; licencias: number }>;
 }
 
 export interface DocumentosDelAnio {
@@ -213,6 +220,7 @@ export function armarDocumentosDelAnio(p: {
       cobradoEnElAnio: 0,
       porCobrar: 0,
       pagadoSinFecha: 0,
+      conDiaAproximado: [],
     };
 
     if (delAnio) {
@@ -261,6 +269,9 @@ export function armarDocumentosDelAnio(p: {
       }
       const { servicio, licencias, comisiones } = repartirEnLineas(c, v);
       sumarLineas(m.cobrado, { servicio, licencias, comisiones });
+      if (pago.aproximado) {
+        salida.conDiaAproximado.push({ periodo: periodoDelPago, servicio: round2(servicio), licencias: round2(licencias) });
+      }
       if (d.sinConciliar) m.pagadoSinConciliar += v;
       salida.cobradoEnElAnio = round2(salida.cobradoEnElAnio + v);
     }
