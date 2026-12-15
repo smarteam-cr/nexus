@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LO_QUE_PUEDE_HACER, herramientasExplicadas } from "./como-funciona";
-import { AREAS_DE_FINANZAS, FINANZAS_EN_LA_PAGINA } from "./finanzas-en-la-pagina";
+import { AREAS_DE_FINANZAS, FINANZAS_EN_LA_PAGINA, armarLaPestanaDeFinanzas, type HerramientaQueVe } from "./finanzas-en-la-pagina";
 import { PREFIJO_DE_FINANZAS } from "./finanzas-guardas";
 
 const CARPETA = join(process.cwd(), "lib", "conector-claude");
@@ -95,5 +95,61 @@ describe("La pestaña «Finanzas»: toda herramienta de Finanzas, con sus pregun
       expect(h.preguntas.length, h.nombre).toBeLessThanOrEqual(3);
       for (const p of h.preguntas) expect(doc.includes(`| ${p} |`), `${h.nombre}: «${p}» no está en el documento de las preguntas`).toBe(true);
     }
+  });
+});
+
+describe("La pestaña «Finanzas» muestra solo lo que la persona ve en Claude", () => {
+  const ESCRIBEN = new Set(["finanzas_marcar_incobrable", "finanzas_registrar_extracto_bcr", "finanzas_cargar_saldo"]);
+  const viendo = (nombres: readonly string[]): HerramientaQueVe[] =>
+    nombres.map((nombre) => ({ nombre, guarda: "cobranza", escribe: ESCRIBEN.has(nombre) }));
+  const TODAS = FINANZAS_EN_LA_PAGINA.map((h) => h.nombre);
+  // Quien registra (María José, 15 dic): Cobranza para leer y editar, la planilla y Gastos; sin «Caja y pagos».
+  const REGISTRA = [
+    "finanzas_cobros",
+    "finanzas_cuenta",
+    "finanzas_facturas",
+    "finanzas_vendido_sin_facturar",
+    "finanzas_revision",
+    "finanzas_gastos",
+    "finanzas_planilla",
+    "finanzas_marcar_incobrable",
+  ];
+
+  it("sin ninguna herramienta de Finanzas no hay pestaña (la página manda a «Cómo funciona»)", () => {
+    expect(armarLaPestanaDeFinanzas([])).toBeNull();
+    // Un nombre que la pestaña no conoce tampoco abre la pestaña.
+    expect(armarLaPestanaDeFinanzas(viendo(["finanzas_que_no_existe"]))).toBeNull();
+  });
+
+  it("un Super Admin: las 15, doce que leen por bloque y las tres que guardan aparte", () => {
+    const p = armarLaPestanaDeFinanzas(viendo(TODAS))!;
+    expect(p.suyas).toHaveLength(15);
+    expect(p.lecturas).toHaveLength(12);
+    expect(p.escrituras.map((h) => h.nombre).sort()).toEqual([...ESCRIBEN].sort());
+    expect(p.areas.map((a) => a.clave)).toEqual(AREAS_DE_FINANZAS.map((a) => a.clave));
+  });
+
+  it("quien registra: sus 8 (7 leen y 1 guarda), sin el bloque de bancos ni ninguna que no ve", () => {
+    const p = armarLaPestanaDeFinanzas(viendo(REGISTRA))!;
+    expect(p.suyas.map((h) => h.nombre).sort()).toEqual([...REGISTRA].sort());
+    expect(p.lecturas).toHaveLength(7);
+    expect(p.escrituras.map((h) => h.nombre)).toEqual(["finanzas_marcar_incobrable"]);
+    expect(p.areas.map((a) => a.clave)).not.toContain("bancos");
+    const enBloques = p.areas.flatMap((a) => a.herramientas.map((h) => h.nombre));
+    expect(enBloques.sort()).toEqual(p.lecturas.map((h) => h.nombre).sort());
+  });
+
+  it("si guarda lo dice la definición que da el servidor, no la página", () => {
+    const p = armarLaPestanaDeFinanzas([{ nombre: "finanzas_cobros", guarda: "cobranza", escribe: true }])!;
+    expect(p.escrituras.map((h) => h.nombre)).toEqual(["finanzas_cobros"]);
+    expect(p.lecturas).toEqual([]);
+  });
+
+  it("⛔ la página se guarda en el servidor: arma con lo que la persona ve y, sin nada, redirige", () => {
+    const pagina = readFileSync(join(process.cwd(), "app", "(shell)", "claude-connector", "finance", "page.tsx"), "utf8");
+    expect(pagina).toMatch(/herramientasDeFinanzasQueVe\(ctx\.teamMember\)/);
+    expect(pagina).toMatch(/const pestana = armarLaPestanaDeFinanzas\(ve\);\s*if \(!pestana\) redirect\(PESTANAS_DEL_CONECTOR\.comoFunciona\.href\);/);
+    // Ni la lista entera ni el registro: solo lo armado.
+    expect(pagina).not.toMatch(/FINANZAS_EN_LA_PAGINA|HERRAMIENTAS_DEL_CONECTOR/);
   });
 });

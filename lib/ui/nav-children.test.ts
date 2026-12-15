@@ -197,18 +197,14 @@ describe("groupNavChildren — los bloques con encabezado del flyout", () => {
   const panel = (vista: "REGISTRA" | "SUPERVISA" | "DIRECCION", isCostos: boolean) =>
     groupNavChildren(visibleNavChildren(finanzas, { isCostos, vista, permissions: conGastos }));
 
-  it("quien registra con Cobranza: suma el bloque Reportes, solo con los reportes de cobranza", () => {
-    const conCobranza = { v: 1 as const, sections: { gastos: { read: true }, cobranza: { read: true } } };
-    const bloques = groupNavChildren(visibleNavChildren(finanzas, { isCostos: false, vista: "REGISTRA", permissions: conCobranza }));
-    const reportes = bloques.find((b) => b.section === "Reportes");
-    expect(reportes?.items.map((i) => i.href)).toEqual(["/finanzas/reportes"]);
-  });
-
-  it("quien registra: Mi día · Ingresos · Costos y gastos (sin planilla) · Cuadre, sin reportes", () => {
-    const bloques = panel("REGISTRA", false);
-    expect(bloques.map((b) => b.section)).toEqual(["Mi día", "Ingresos", "Costos y gastos", "Cuadre"]);
+  it("quien registra: Mi día · Ingresos · Costos y gastos (sin planilla) · Cuadre · Reportes, solo los de cobranza (2026-12-15)", () => {
+    // Con lo que trae su rol (ADMIN, «Asistente administrativo»): Cobranza y Gastos. Sin Cobranza no vería Finanzas.
+    const deSuRol = { v: 1 as const, sections: { gastos: { read: true, write: true }, cobranza: { read: true, write: true } } };
+    const bloques = groupNavChildren(visibleNavChildren(finanzas, { isCostos: false, vista: "REGISTRA", permissions: deSuRol }));
+    expect(bloques.map((b) => b.section)).toEqual(["Mi día", "Ingresos", "Costos y gastos", "Cuadre", "Reportes"]);
     expect(bloques[2].items.map((i) => i.href)).toEqual(["/finanzas/gastos", "/finanzas/recurrentes", "/finanzas/tarjetas"]);
     expect(bloques[0].items.map((i) => i.href)).toEqual(["/finanzas/pendientes"]);
+    expect(bloques[4].items.map((i) => i.href)).toEqual(["/finanzas/reportes"]);
     const hrefs = bloques.flatMap((b) => b.items.map((i) => i.href));
     expect(hrefs).not.toContain("/finanzas/equilibrio");
     expect(hrefs).not.toContain("/finanzas/costos/planillas/calendario");

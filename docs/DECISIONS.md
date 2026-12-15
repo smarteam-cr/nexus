@@ -10300,7 +10300,8 @@ concilie cada mañana María José. El análisis, la evidencia y lo que quedó h
 - **Reportes son tres** —Punto de equilibrio (con Tipo de cambio adentro), Reportes de cobranza y el modelo de Comisiones—
   más Caja neta, que queda como está hasta que decida Alex. Rentabilidad sale del menú de Finanzas y queda en Éxito del
   cliente. Desde el 15 dic (Elías), Reportes de cobranza lo ve en el menú quien tiene Cobranza (`cobranza.read`, como su
-  página), en las vistas Registra y Supervisa: María José lo ve. Los demás reportes siguen siendo de dirección.
+  página), en las vistas Registra y Supervisa: María José lo ve, y su recorrido también. Los demás reportes siguen
+  siendo de dirección.
 - **Las hojas viejas de Costos llevan a su página nueva**: Costos, Fijos y Herramientas a Recurrentes; Tarjetas a Tarjetas.
   Siguen con su gate de costos antes del redirect (P4 de costos-privacy).
 - **Quien concilia cada mañana es María José**, con el rol de Dinia («Asistente administrativo», ADMIN): `cobranza` leer y

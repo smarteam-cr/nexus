@@ -11,13 +11,10 @@ import "server-only";
 import type { TeamMember } from "@prisma/client";
 import { veLaHerramienta } from "./finanzas-acceso-server";
 import type { GuardaDeFinanzas } from "./finanzas-guardas";
+import type { HerramientaQueVe } from "./finanzas-en-la-pagina";
 import { HERRAMIENTAS_DEL_CONECTOR } from "./registro-server";
 
-export interface HerramientaDeFinanzasQueVe {
-  nombre: string;
-  guarda: GuardaDeFinanzas;
-  escribe: boolean;
-}
+export type HerramientaDeFinanzasQueVe = HerramientaQueVe;
 
 /** Las herramientas de Finanzas que esta persona ve en Claude, en el orden del registro. */
 export async function herramientasDeFinanzasQueVe(tm: TeamMember): Promise<HerramientaDeFinanzasQueVe[]> {

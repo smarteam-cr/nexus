@@ -128,7 +128,7 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "lista",
     area: "mes",
     responde:
-      "Los gastos de un mes o de un rango, por categoría y por proveedor, contra los meses anteriores. Sin el permiso de la planilla, la planilla va solo sumada.",
+      "Los gastos de un mes o de un rango, por categoría y por proveedor, contra los meses anteriores. La planilla va siempre sumada, sin el salario de nadie (por plataforma, en «La planilla»).",
     preguntas: [
       "¿En qué se nos fue la plata en noviembre?",
       "¿Cuánto gastamos de septiembre a noviembre, mes a mes?",
@@ -215,4 +215,42 @@ export const QUIEN_LA_PUEDE_USAR: Record<GuardaDeFinanzas, string> = {
 /** «La usa quien tiene el permiso de editar Cobranza y los Super Admin.» */
 export function quienLaPuedeUsar(g: GuardaDeFinanzas): string {
   return `La usa ${QUIEN_LA_PUEDE_USAR[g]} y los Super Admin.`;
+}
+
+/** Una herramienta que la persona ve en Claude, como la da el servidor (./finanzas-pestana-server.ts). */
+export interface HerramientaQueVe {
+  nombre: string;
+  guarda: GuardaDeFinanzas;
+  escribe: boolean;
+}
+
+export type HerramientaDeLaPestana = HerramientaDeFinanzasEnLaPagina & { real: HerramientaQueVe };
+
+export interface LaPestanaDeFinanzas {
+  /** Todas las suyas, en el orden de la página. */
+  suyas: HerramientaDeLaPestana[];
+  /** Las que solo leen, por bloque (sin bloques vacíos). */
+  areas: { clave: AreaDeFinanzas; titulo: string; herramientas: HerramientaDeLaPestana[] }[];
+  lecturas: HerramientaDeLaPestana[];
+  /** Las que guardan: van aparte. Si escribe o no lo dice la definición, no esta página. */
+  escrituras: HerramientaDeLaPestana[];
+}
+
+/**
+ * Lo que muestra la pestaña a esta persona: SOLO las herramientas que ve en Claude. Sin ninguna, `null`: la página la
+ * manda a «Cómo funciona».
+ */
+export function armarLaPestanaDeFinanzas(ve: readonly HerramientaQueVe[]): LaPestanaDeFinanzas | null {
+  const porNombre = new Map(ve.map((h) => [h.nombre, h]));
+  const suyas: HerramientaDeLaPestana[] = FINANZAS_EN_LA_PAGINA.flatMap((h) => {
+    const real = porNombre.get(h.nombre);
+    return real ? [{ ...h, real }] : [];
+  });
+  if (suyas.length === 0) return null;
+  const lecturas = suyas.filter((h) => !h.real.escribe);
+  const escrituras = suyas.filter((h) => h.real.escribe);
+  const areas = AREAS_DE_FINANZAS.map((a) => ({ clave: a.clave, titulo: a.titulo, herramientas: lecturas.filter((h) => h.area === a.clave) })).filter(
+    (a) => a.herramientas.length > 0,
+  );
+  return { suyas, areas, lecturas, escrituras };
 }
