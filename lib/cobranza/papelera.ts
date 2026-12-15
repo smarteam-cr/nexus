@@ -69,6 +69,8 @@ export interface FotoPlan {
   numCuotas: number | null;
   activo: boolean;
   notas: string | null;
+  /** Desde qué mes genera cuotas una suscripción (tanda 3.2). Ausente en las fotos de antes del 14 dic. */
+  desdePeriodo?: string | null;
   createdAt: string;
   cuotas: FotoCuota[];
 }
@@ -122,6 +124,10 @@ export interface FotoServicio {
     contratoRenovacion: string | null;
     desactivacionConfirmadaPor: string | null;
     desactivacionConfirmadaEn: string | null;
+    /** El tipo para Finanzas y quién lo confirmó (tanda 3.1). Ausentes en las fotos de antes del 14 dic. */
+    tipoFinanzas?: string | null;
+    tipoFinanzasPor?: string | null;
+    tipoFinanzasEn?: string | null;
     createdAt: string;
   };
   planes: FotoPlan[];

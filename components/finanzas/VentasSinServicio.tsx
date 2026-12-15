@@ -8,7 +8,8 @@
  * servicio cuando cliente, monto y fecha se parecen; una persona confirma con «Amarrar» o lo descarta con «No es este
  * servicio», o elige otro. Las de un cliente que revende licencias esperan a dirección: «¿los US$48.000 son solo el
  * servicio de enero a marzo?». Con «Sí» y la cuota del contrato, Nexus muestra el plan de los tres meses y quien edita
- * Cobranza lo crea con un clic. Aparte, plegadas, las que Nexus amarró solo.
+ * Cobranza lo crea con un clic. Aparte, plegadas, las que Nexus amarró solo. La venta de un cliente cuyo contrato ya
+ * terminó (ACCCSA, en junio: tanda 3.4) se marca «no genera cobro» con un clic, y sus servicios quedan terminados.
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +20,7 @@ import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import { RESPUESTAS_DE, TEXTO_DE_LA_RESPUESTA, type RespuestaALaPregunta } from "@/lib/ventas/amarre-de-ventas";
 import type { ListaDeVentasSinServicio, VentaSinServicio } from "@/lib/ventas/ventas-sin-servicio";
 import { numeroDelCampo } from "@/lib/finanzas/licencias-formulario";
+import { mesLargo } from "@/lib/finanzas/suscripciones-propuestas";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -46,6 +48,7 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
   const [enviando, setEnviando] = useState<string | null>(null);
   const [respondiendo, setRespondiendo] = useState<Respondiendo | null>(null);
   const [creando, setCreando] = useState<VentaSinServicio | null>(null);
+  const [terminando, setTerminando] = useState<VentaSinServicio | null>(null);
   /** La venta cuya respuesta de dirección se está corrigiendo (muestra otra vez las respuestas). */
   const [cambiando, setCambiando] = useState<string | null>(null);
   const [verAmarradas, setVerAmarradas] = useState(false);
@@ -118,6 +121,16 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
             </div>
           ) : (
             <>
+              {v.contratoTerminado && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface-muted px-3 py-2 text-[13px]">
+                  <span className="min-w-0 flex-[1_1_320px] leading-[1.45] text-fg-secondary">
+                    <span className="font-semibold text-fg">El contrato terminó:</span> {v.contratoTerminado.motivo} La venta no genera cobro.
+                  </span>
+                  <Button size="xs" variant="primary" disabled={enviando !== null} onClick={() => setTerminando(v)}>
+                    {enviando === `t:${v.id}` ? "Guardando…" : v.contratoTerminado.boton}
+                  </Button>
+                </div>
+              )}
               {v.respuesta && (
                 <span className="text-xs text-fg-secondary">
                   Dirección dijo: {v.respuesta.texto} <span className="text-fg-muted">({v.respuesta.por.split("@")[0]})</span>
@@ -259,6 +272,33 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
             await enviar<{ cuotas: number }>(`p:${v.id}`, "/api/finanzas/amarre-de-ventas/plan", { ventaId: v.id }, (r) => `Quedó el plan con ${r.cuotas === 1 ? "una cuota" : `${r.cuotas} cuotas`}.`);
           }}
           onCancel={() => setCreando(null)}
+        />
+      )}
+      {terminando?.contratoTerminado && (
+        <ConfirmDialog
+          open
+          title={`¿«${terminando.nombre}» no genera cobro?`}
+          description={
+            `${terminando.contratoTerminado.motivo} La venta sale de esta lista y de Seguimiento con ese motivo (sigue contando como vendida). ` +
+            `Los servicios activos de ${terminando.clienteNombre ?? "la cuenta"} que empezaron hasta ${mesLargo(terminando.contratoTerminado.mes)} ` +
+            `quedan terminados, sin pasar por la papelera. Uno con cuotas sin cobrar no se termina, y uno que empezó después tampoco: ` +
+            `al guardar, Nexus te dice cuáles terminó y cuáles siguen. Para reactivar uno, hazlo en Cobranza.`
+          }
+          confirmLabel="Sí, no genera cobro"
+          onConfirm={async () => {
+            const v = terminando;
+            setTerminando(null);
+            await enviar<{ venta: string; terminados: string[]; siguenActivos: string[] }>(
+              `t:${v.id}`,
+              "/api/finanzas/amarre-de-ventas/contrato-terminado",
+              { ventaId: v.id },
+              (r) =>
+                `«${r.venta}» no genera cobro.` +
+                (r.terminados.length ? ` ${r.terminados.length === 1 ? "Quedó terminado 1 servicio" : `Quedaron terminados ${r.terminados.length} servicios`}.` : "") +
+                (r.siguenActivos.length ? ` Siguen activos, con cuotas sin cobrar: ${r.siguenActivos.join(", ")}.` : ""),
+            );
+          }}
+          onCancel={() => setTerminando(null)}
         />
       )}
     </section>

@@ -23,6 +23,8 @@ import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { cargarLicenciasDelReporte } from "@/lib/finanzas/lo-vendido-server";
 import { parteDeServicio, rigeEn, type LicenciaDeContrato } from "@/lib/finanzas/licencias";
 import { cargarGruposDeEmpresa } from "./grupo-de-empresa-server";
+import { datosDeNoGeneraCobro } from "@/lib/cobranza/seguimiento-server";
+import { contratoTerminadoDe } from "./ventas-sin-servicio";
 import { NOTA_DEL_PLAN, cobraLosMeses, planDelTrimestre, preguntaDe, revendeLicencias, RESPUESTAS_DE, type PreguntaSobreLaVenta, type RespuestaALaPregunta } from "./amarre-de-ventas";
 
 const SQL = "2026-12-14-costos-de-licencia-y-amarre-de-ventas.sql";
@@ -267,5 +269,52 @@ export async function crearElPlanDelTrimestre(ventaId: string, actor: string, to
       }
       throw e;
     }
+  });
+}
+
+/**
+ * El contrato del cliente ya terminó, según dirección (`CONTRATOS_TERMINADOS`: ACCCSA, en junio de 2026; plan «Finanzas
+ * para 2027», tanda 3.4). Con un clic de quien edita Cobranza, la venta queda «no genera cobro» con ese motivo (sale de
+ * las ventas sin servicio y de Seguimiento, y sigue en lo vendido) y los servicios activos de la cuenta quedan terminados
+ * ese mes. Uno con cuotas sin cobrar no se termina: se dice cuál, para mirarlo en Cobranza.
+ */
+export async function marcarContratoTerminado(ventaId: string, actor: string): Promise<{ venta: string; terminados: string[]; siguenActivos: string[] }> {
+  const v = await prisma.ventaGanada.findFirst({
+    where: { id: ventaId, ...VENTA_QUE_CUENTA },
+    select: { id: true, nombre: true, fechaCierre: true, noGeneraCobroEn: true, client: { select: { name: true, cuentaFinanciera: { select: { id: true } } } } },
+  });
+  if (!v) throw new CobranzaError("Esa venta ya no está entre las ganadas.", 404);
+  const c = contratoTerminadoDe(v.client?.name ?? null, v.fechaCierre.toISOString().slice(0, 10));
+  if (!c) throw new CobranzaError("Nexus no sabe que el contrato de esta venta haya terminado (o la venta es de después).", 409);
+  const [a, m] = c.mes.split("-").map(Number) as [number, number];
+  const ultimoDia = new Date(Date.UTC(a, m, 0));
+  const cuentaId = v.client?.cuentaFinanciera?.id ?? null;
+  return prisma.$transaction(async (tx) => {
+    if (!v.noGeneraCobroEn) await tx.ventaGanada.update({ where: { id: v.id }, data: datosDeNoGeneraCobro(c.motivo, actor, new Date()) });
+    const servicios = cuentaId
+      ? await tx.servicioContratado.findMany({
+          // Solo los que empezaron hasta el último mes del contrato: uno de una venta posterior no es de este contrato.
+          where: { cuentaId, estado: "ACTIVO", OR: [{ fechaInicioFacturacion: null }, { fechaInicioFacturacion: { lte: ultimoDia } }] },
+          select: {
+            id: true, descripcion: true, contratoFin: true,
+            cobros: { orderBy: { periodo: "desc" }, select: { periodo: true, estado: true } },
+          },
+        })
+      : [];
+    const terminados: string[] = [];
+    const siguenActivos: string[] = [];
+    for (const s of servicios) {
+      const nombre = s.descripcion?.trim() || "Servicio sin descripción";
+      if (s.cobros.some((x) => x.estado === "PROGRAMADO" || x.estado === "POR_COBRAR" || x.estado === "SIN_DATO")) {
+        siguenActivos.push(nombre);
+        continue;
+      }
+      // El fin no queda antes de la última cuota que el servicio ya tuvo (el stand de ACCCSA se facturó en julio).
+      const ultimaCuota = s.cobros[0]?.periodo;
+      const finDeLaUltima = ultimaCuota && ultimaCuota > c.mes ? new Date(Date.UTC(Number(ultimaCuota.slice(0, 4)), Number(ultimaCuota.slice(5, 7)), 0)) : null;
+      await tx.servicioContratado.update({ where: { id: s.id }, data: { estado: "FINALIZADO", contratoFin: s.contratoFin ?? finDeLaUltima ?? ultimoDia } });
+      terminados.push(nombre);
+    }
+    return { venta: v.nombre, terminados, siguenActivos };
   });
 }

@@ -768,6 +768,12 @@ describe("P6b · el amarre de ventas: el guard de cada ruta, lo primero de cada 
     ["app/api/finanzas/amarre-de-ventas/route.ts", "guardCobranzaEditor"],
     ["app/api/finanzas/amarre-de-ventas/plan/route.ts", "guardCobranzaEditor"],
     ["app/api/finanzas/amarre-de-ventas/respuesta/route.ts", "guardCostosAccess"],
+    // Tanda 3 (2026-12-14): lo recurrente que sigue solo.
+    ["app/api/finanzas/amarre-de-ventas/contrato-terminado/route.ts", "guardCobranzaEditor"],
+    ["app/api/finanzas/tipo-de-servicio/route.ts", "guardCobranzaEditor"],
+    ["app/api/finanzas/suscripciones/route.ts", "guardCobranzaEditor"],
+    ["app/api/finanzas/suscripciones/respuesta/route.ts", "guardCostosAccess"],
+    ["app/api/finanzas/recurrente-vendido/route.ts", "guardCobranzaEditor"],
   ];
 
   for (const [rel, guard] of RUTAS) {

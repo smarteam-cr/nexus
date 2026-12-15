@@ -46,6 +46,12 @@ export interface PlanEngineInput {
   template: "PAREJO" | "ENTRADA_Y_RESTO" | "SUSCRIPCION" | "PERSONALIZADO";
   numCuotas: number | null;
   cuotas: CuotaPlanInput[];
+  /**
+   * Solo SUSCRIPCION (tanda 3.2 del plan «Finanzas para 2027», 2026-12-14): desde qué mes ('AAAA-MM') genera cuotas. Los
+   * meses de antes que no tienen cuota cargada no se rellenan: se facturaron por fuera de Cobranza (Electrocaribe tiene
+   * cuotas hasta julio y facturas hasta noviembre). Ausente = desde el inicio del servicio, como siempre.
+   */
+  desdePeriodo?: string | null;
 }
 
 export interface CobroDraft {
@@ -275,6 +281,18 @@ export interface OpcionesDeExpansion {
   horizonMeses?: number;
   /** El numCuota más alto que el servicio ya tiene cargado (`ultimaCuotaCargada`). null = ninguno. */
   ultimaCuotaCargada?: number | null;
+  /**
+   * Solo con `desdePeriodo` (tanda 3.2): el numCuota más alto ya cargado en un mes ANTERIOR al «desde»
+   * (`ultimaCuotaAntesDe`). Esas cuotas siguen en el plan; las demás de antes del «desde» no existen. Sin el dato, ninguna:
+   * el plan empieza en el «desde» (es lo que quiere la proyección). No sirve `ultimaCuotaCargada`: con cuotas importadas
+   * sin número, la primera cuota de la suscripción la subía a 13 y el corte siguiente rellenaba enero a diciembre.
+   */
+  ultimaCuotaAntesDelDesde?: number | null;
+}
+
+/** El numCuota más alto entre los cobros de un mes anterior a `desde` (para `ultimaCuotaAntesDelDesde`). */
+export function ultimaCuotaAntesDe(cobros: ReadonlyArray<{ numCuota: number | null; periodo: string }>, desde: string | null | undefined): number | null {
+  return desde ? ultimaCuotaCargada(cobros.filter((c) => c.periodo < desde)) : null;
 }
 
 /** El numCuota más alto entre los cobros del servicio. Los que no tienen cuota (manuales) no cuentan. */
@@ -358,8 +376,13 @@ export function expandPlanCuotas(
       const transcurridos = monthsBetween(servicio.fechaInicioFacturacion, opts.todayISO);
       // En la suscripción la cuota N es el offset N-1: llegar a la última cargada es llegar a su offset.
       const hasta = Math.max(transcurridos + horizonte, (opts.ultimaCuotaCargada ?? 0) - 1);
+      const desde = plan.desdePeriodo ?? null;
+      const antes = opts.ultimaCuotaAntesDelDesde ?? 0;
       const out: CuotaExpandida[] = [];
       for (let off = 0; off <= hasta; off++) {
+        // Con «desde», un mes anterior sin cuota numerada cargada se salta; la numeración no se corre (la cuota de
+        // enero de 2027 sigue siendo la 13), así el corte siguiente la reconoce.
+        if (desde && off + 1 > antes && cobroDateFor(servicio.fechaInicioFacturacion, off, null).periodo < desde) continue;
         out.push({ numCuota: off + 1, offsetMeses: off, monto: round2(total) });
       }
       return out;

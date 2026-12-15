@@ -42,7 +42,7 @@ import {
 import { DEFAULT_CREDITO_DIAS } from "@/lib/cobranza/engine";
 import { BLOQUEO_LABEL, planDeCambios } from "@/lib/cobranza/plan-vs-cobros";
 import { viaSegunTipo } from "@/lib/cobranza/via-por-tipo";
-import { materializeCobros, ultimaCuotaCargada } from "@/lib/cobranza/engine";
+import { materializeCobros, ultimaCuotaAntesDe, ultimaCuotaCargada } from "@/lib/cobranza/engine";
 import ServicioForm from "./ServicioForm";
 import CronogramaCobros from "./CronogramaCobros";
 import SociedadesQueFacturan from "./SociedadesQueFacturan";
@@ -1022,6 +1022,7 @@ function DesfaseDelCronograma({
       {
         template: plan.template === "PAREJO" || plan.template === "ENTRADA_Y_RESTO" || plan.template === "SUSCRIPCION" ? plan.template : "PERSONALIZADO",
         numCuotas: plan.numCuotas,
+        ...(plan.desdePeriodo ? { desdePeriodo: plan.desdePeriodo } : {}),
         cuotas: plan.cuotas.map((q) => ({
           orden: q.orden,
           base: q.base === "PORCENTAJE" ? "PORCENTAJE" : "MONTO_FIJO",
@@ -1033,7 +1034,11 @@ function DesfaseDelCronograma({
         })),
       },
       // Igual que el servidor: la suscripción no anuncia como «sobrante» la cuota cargada más allá del horizonte.
-      { todayISO, ultimaCuotaCargada: ultimaCuotaCargada(servicio.cobros) },
+      {
+        todayISO,
+        ultimaCuotaCargada: ultimaCuotaCargada(servicio.cobros),
+        ...(plan.desdePeriodo ? { ultimaCuotaAntesDelDesde: ultimaCuotaAntesDe(servicio.cobros, plan.desdePeriodo) } : {}),
+      },
     );
     d = planDeCambios(
       drafts,
