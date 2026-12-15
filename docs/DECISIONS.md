@@ -19935,6 +19935,18 @@ Plan «Finanzas para 2027» (docs/plan-finanzas-2027.md, aprobado por Elías el 
   plazo que los cubre, o uno sin fecha que vale lo mismo). Una suscripción abierta que arrancó antes no cuenta: es el
   contrato del año. Si el plan o las cuotas fallan, se deshace el servicio; si eso también falla, el segundo clic lo
   termina.
+- **Licencia o servicio, en cada venta** (Elías, 14 dic; `DecisionDeLicenciaDeVenta`, append-only, vale la más nueva).
+  Una venta de licencias que el cliente le paga directo a HubSpot no es una venta sin plan de cobro: Smarteam cobra solo
+  la comisión, que ya entra por las comisiones de HubSpot. Sale de la lista a un grupo plegado y no cuenta en las ventas
+  sin plan ni en la línea de Finanzas (las dos usan `parteQueNoSeCobra`); sigue en lo vendido. La licencia que
+  revendemos sí necesita su plan, como el servicio. Nexus propone y una persona corrige con un clic. El orden: lo que
+  dijo una persona; las líneas de la venta (un producto de HubSpot es licencia, lo demás servicio, y una venta mixta se
+  parte por lo que suma cada lado); el nombre. Por el nombre, un hub o una licencia sin trabajo de Smarteam es licencia;
+  si el cliente revende (un contrato de licencias, o un servicio activo de licenciamiento como el de Fundauna), o un
+  servicio de Cobranza ya cobra la venta, la revendemos; si no, la paga el cliente. «Renovación» sola, licencia con
+  trabajo en el mismo nombre (Hotel Alta «Upgrade + Refresh») y Shared Selling sin un hub en el nombre quedan «¿licencia o
+  servicio?» y cuentan enteras hasta que alguien decida: lo que no se sabe no se saca de la lista. La comisión de HubSpot
+  Partner no sirve de señal: trae a casi todos los clientes, a kölbi también.
 
 Por qué así: el amarre por cliente escondía una venta sin servicio detrás de lo que su cliente ya facturaba (kölbi Q1,
 US$48.000, no aparecía), y dar por servicio una venta de licencias habría inflado el servicio de 2027.

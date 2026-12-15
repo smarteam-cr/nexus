@@ -7,6 +7,8 @@
  *    servicio»). Se guarda una fila por clic; vale la más nueva de cada par venta–servicio.
  *  · `responderSobreLaVenta`: dirección dice qué es una venta de un cliente que revende licencias («¿los US$48.000 son
  *    solo el servicio de enero a marzo?»). Hasta esa respuesta, la venta no se amarra ni se ofrece confirmarla.
+ *  · `decidirLicenciaDeLaVenta`: una persona corrige qué es la licencia de una venta (servicio, la paga el cliente a
+ *    HubSpot o la revendemos). Sin su SQL (2026-12-14-licencia-de-cada-venta.sql), 503.
  *  · `crearElPlanDelTrimestre`: con «Sí, es solo el servicio» y la cuota del contrato, quien edita Cobranza crea el servicio
  *    de esos tres meses (cuotas parejas) y queda amarrado. La parte de licencia la separa el contrato de licencias de la
  *    cuenta, como en cualquier cuota: sin un contrato que rija esos meses en esa moneda, no se crea. Tampoco si la cuenta
@@ -25,6 +27,7 @@ import { parteDeServicio, rigeEn, type LicenciaDeContrato } from "@/lib/finanzas
 import { cargarGruposDeEmpresa } from "./grupo-de-empresa-server";
 import { datosDeNoGeneraCobro } from "@/lib/cobranza/seguimiento-server";
 import { contratoTerminadoDe } from "./ventas-sin-servicio";
+import type { DecisionDeLicencia } from "./licencia-de-la-venta";
 import { NOTA_DEL_PLAN, cobraLosMeses, planDelTrimestre, preguntaDe, revendeLicencias, RESPUESTAS_DE, type PreguntaSobreLaVenta, type RespuestaALaPregunta } from "./amarre-de-ventas";
 
 const SQL = "2026-12-14-costos-de-licencia-y-amarre-de-ventas.sql";
@@ -317,4 +320,30 @@ export async function marcarContratoTerminado(ventaId: string, actor: string): P
     }
     return { venta: v.nombre, terminados, siguenActivos };
   });
+}
+
+const SQL_DE_LICENCIAS = "2026-12-14-licencia-de-cada-venta.sql";
+
+/**
+ * Una persona corrige qué es la licencia de una venta (2026-12-14): «Es servicio», «La paga el cliente a HubSpot» (no es
+ * una venta sin plan: Smarteam cobra la comisión) o «La revendemos». Una fila por clic; vale la más nueva de la venta. Con
+ * líneas de licencia, dice de quién son esas líneas; sin ellas, la venta entera (lib/ventas/licencia-de-la-venta.ts).
+ */
+export async function decidirLicenciaDeLaVenta(
+  input: { ventaId: string; decision: DecisionDeLicencia; nota?: string | null },
+  actor: string,
+): Promise<{ venta: string; decision: DecisionDeLicencia }> {
+  const sinTabla = () => new CobranzaError(`Falta correr el SQL de la licencia de cada venta (${SQL_DE_LICENCIAS}). Avísale a quien mantiene Nexus.`, 503);
+  if (!modeloDisponible(prisma.decisionDeLicenciaDeVenta)) throw sinTabla();
+  const v = await prisma.ventaGanada.findFirst({ where: { id: input.ventaId, ...VENTA_QUE_CUENTA }, select: { id: true, nombre: true } });
+  if (!v) throw new CobranzaError("Esa venta ya no está entre las ganadas.", 404);
+  try {
+    await prisma.decisionDeLicenciaDeVenta.create({
+      data: { ventaId: v.id, decision: input.decision, nota: input.nota?.trim() || null, decididoPor: actor.trim().toLowerCase() },
+    });
+  } catch (e) {
+    if (esquemaDesactualizado(e)) throw sinTabla();
+    throw e;
+  }
+  return { venta: v.nombre, decision: input.decision };
 }

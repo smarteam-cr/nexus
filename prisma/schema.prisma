@@ -6418,6 +6418,8 @@ model VentaGanada {
   respuestas          RespuestaSobreLaVenta[]
   /// Sus líneas en HubSpot, copiadas por la sincronización (tanda 3.3, 2026-12-14).
   lineas              LineaDeVenta[]
+  /// Qué es su licencia, según una persona: servicio, la paga el cliente a HubSpot o la revendemos (2026-12-14).
+  decisionesDeLicencia DecisionDeLicenciaDeVenta[]
 
   @@index([fechaCierre])
   @@index([clientId])
@@ -7653,6 +7655,26 @@ model DecisionDeRecurrenteVendido {
   decididoEn        DateTime @default(now())
 
   @@index([hubspotLineItemId, decididoEn])
+}
+
+/// Lo que corrige una persona sobre la licencia de una venta ganada en «Ventas sin servicio que las cobre» (2026-12-14):
+/// «Es servicio» (SERVICIO), «La paga el cliente a HubSpot» (LICENCIA_DIRECTA: Smarteam solo cobra la comisión, no es
+/// una venta sin plan) o «La revendemos» (LICENCIA_REVENTA). Lo que propone Nexus (con las líneas o el nombre) no se
+/// guarda: se calcula en lib/ventas/licencia-de-la-venta.ts. APPEND-ONLY: vale la más nueva de cada venta. Lo escribe
+/// lib/ventas/amarre-de-ventas-escritura-server.ts.
+model DecisionDeLicenciaDeVenta {
+  id          String      @id @default(cuid())
+  ventaId     String
+  venta       VentaGanada @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  /// SERVICIO · LICENCIA_DIRECTA · LICENCIA_REVENTA (CHECK).
+  decision    String
+  /// Lo que la persona quiso dejar escrito. nullable porque el clic no lo pide.
+  nota        String?     @db.Text
+  /// El correo de quien hizo clic.
+  decididoPor String
+  decididoEn  DateTime    @default(now())
+
+  @@index([ventaId, decididoEn])
 }
 
 /// Un cliente de Mercury (`/ar/customers`) y la cuenta de Nexus a la que corresponde. Es el emparejado: sin él, las

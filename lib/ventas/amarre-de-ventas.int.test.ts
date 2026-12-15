@@ -5,7 +5,9 @@
  *    guardar el contrato los pasa a la tabla nueva sin perder nada;
  *  · la venta de un cliente que revende licencias no se amarra hasta que dirección responde qué es;
  *  · con «Sí, es solo el servicio» y la cuota del contrato, el plan de los tres meses (kölbi Q1) queda creado y amarrado,
- *    una sola vez.
+ *    una sola vez;
+ *  · la licencia de cada venta (14 dic): la que el cliente le paga a HubSpot sale de las ventas sin plan, de una mixta
+ *    solo cuenta el servicio, y la corrección de una persona manda.
  * Correr con la base local: `npm run test:int`.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -16,7 +18,10 @@ import { CobranzaError } from "@/lib/cobranza/mutations";
 import { actualizarLicencia } from "@/lib/finanzas/licencias-escritura-server";
 import { cargarLicencias } from "@/lib/finanzas/licencias-server";
 import { cargarAmarres } from "./amarre-de-ventas-server";
-import { crearElPlanDelTrimestre, decidirAmarre, responderSobreLaVenta } from "./amarre-de-ventas-escritura-server";
+import { crearElPlanDelTrimestre, decidirAmarre, decidirLicenciaDeLaVenta, responderSobreLaVenta } from "./amarre-de-ventas-escritura-server";
+import { cargarLicenciasDeLasVentas } from "./licencia-de-la-venta-server";
+import { cargarVentasSinServicio } from "./ventas-sin-servicio-server";
+import { medirVentasSinCobro } from "@/lib/cobranza/seguimiento-server";
 import { NOTA_DEL_PLAN } from "./amarre-de-ventas";
 import { clientesQueRevendenLicencias } from "@/lib/rentabilidad/queries";
 
@@ -290,5 +295,73 @@ describe("las cuentas que revenden licencias, para el aviso de las fotos viejas 
     expect([...r.get("2027-04")!]).toEqual([k.client.id]);
     expect(r.get("2027-01")!.has(otro.client.id)).toBe(false);
     expect(r.get("2027-01")!.has(todoServicio.client.id)).toBe(false);
+  });
+});
+
+describe("la licencia de cada venta, con filas reales (14 dic)", () => {
+  async function kaizenConSusVentas() {
+    const k = await cliente("KAIZEN KAPITAL");
+    const hubs = await venta(k.client.id, "KAIZEN KAPITAL | HUBS NUEVOS", 15_500, "2026-09-29");
+    const mixta = await venta(k.client.id, "Kaizen - Onboarding", 10_000, "2026-10-01");
+    const reimpl = await venta(k.client.id, "Kaizen - Reimplementación CRM", 6_000, "2026-10-15");
+    await prisma.lineaDeVenta.createMany({
+      data: [
+        { ventaId: mixta.id, hubspotLineItemId: "li-1", nombre: "Sales Hub Professional", monto: 3_000, moneda: "USD", sincronizadoEn: AHORA },
+        { ventaId: mixta.id, hubspotLineItemId: "li-2", nombre: "Implementación Sales Hub", monto: 7_000, moneda: "USD", sincronizadoEn: AHORA },
+      ],
+    });
+    return { k, hubs, mixta, reimpl };
+  }
+  const paraCargar = (vs: Array<{ id: string; nombre: string; pipelineId: string; clientId: string | null }>) =>
+    vs.map((v) => ({ id: v.id, nombre: v.nombre, pipelineId: v.pipelineId, clientId: v.clientId }));
+
+  it("por el nombre, con las líneas y con un servicio de licencias; la corrección de una persona manda, y vale la más nueva", async () => {
+    const { hubs, mixta } = await kaizenConSusVentas();
+    const f = await cliente("Fundauna");
+    // Fundauna factura su licenciamiento en Cobranza sin contrato de licencias cargado: la revendemos.
+    await prisma.servicioContratado.create({
+      data: { cuentaId: f.cuenta.id, tipoServicio: "IMPLEMENTACION", modalidad: "PROYECTO", montoTotal: 12_444_012, moneda: "CRC", descripcion: "Licenciamiento Mensual" },
+    });
+    const mkt = await venta(f.client.id, "Fundauna - MKT+Sales+Service+Creditos", 8_000, "2026-03-01");
+    const ventas = paraCargar([hubs, mixta, mkt]);
+
+    let r = await cargarLicenciasDeLasVentas({ ventas, clientesConLicencias: new Set() });
+    expect(r.conSql).toBe(true);
+    expect([hubs, mixta, mkt].map((v) => [v.nombre, r.licencias.get(v.id)?.grupo, r.licencias.get(v.id)?.directa, r.licencias.get(v.id)?.reventa])).toEqual([
+      ["KAIZEN KAPITAL | HUBS NUEVOS", "DIRECTA", 1, 0],
+      ["Kaizen - Onboarding", "SERVICIO", 0.3, 0],
+      ["Fundauna - MKT+Sales+Service+Creditos", "REVENTA", 0, 1],
+    ]);
+
+    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "LICENCIA_REVENTA" }, MJ);
+    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "SERVICIO", nota: "Era la implementación" }, ALEX);
+    r = await cargarLicenciasDeLasVentas({ ventas, clientesConLicencias: new Set() });
+    expect(r.licencias.get(hubs.id)).toMatchObject({ grupo: "SERVICIO", fuente: "PERSONA", decision: { decision: "SERVICIO", por: ALEX, nota: "Era la implementación" } });
+
+    // La base solo acepta las tres decisiones; una venta que no está entre las ganadas, 404.
+    await expect(prisma.decisionDeLicenciaDeVenta.create({ data: { ventaId: hubs.id, decision: "OTRA", decididoPor: MJ } })).rejects.toThrow();
+    await prisma.ventaGanada.update({ where: { id: mkt.id }, data: { excluida: true } });
+    expect((await rechazo(decidirLicenciaDeLaVenta({ ventaId: mkt.id, decision: "SERVICIO" }, MJ))).status).toBe(404);
+  });
+
+  it("Seguimiento y Pendientes: la licencia del cliente sale de las ventas sin plan a su grupo; de la mixta solo cuenta el servicio", async () => {
+    const { hubs, mixta, reimpl } = await kaizenConSusVentas();
+    const { lista } = await medirVentasSinCobro(HOY);
+    expect(lista.map((v) => [v.nombre, v.monto, v.descubierto])).toEqual([
+      ["Kaizen - Onboarding", 10_000, 7_000],
+      ["Kaizen - Reimplementación CRM", 6_000, 6_000],
+    ]);
+    const p = await cargarVentasSinServicio(HOY);
+    expect(p.pendientes.map((v) => [v.id, v.licencia.grupo, v.licencia.partes])).toEqual([
+      [mixta.id, "SERVICIO", { servicio: 7_000, reventa: 0, directa: 3_000 }],
+      [reimpl.id, "SERVICIO", null],
+    ]);
+    expect(p.pagaElCliente.map((x) => [x.id, x.monto])).toEqual([[hubs.id, 15_500]]);
+
+    // Una persona dice que los hubs nuevos son servicio: vuelven a las pendientes, enteros.
+    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "SERVICIO" }, ALEX);
+    const despues = await medirVentasSinCobro(HOY);
+    expect(despues.lista.find((v) => v.id === hubs.id)?.descubierto).toBe(15_500);
+    expect((await cargarVentasSinServicio(HOY)).pagaElCliente).toEqual([]);
   });
 });

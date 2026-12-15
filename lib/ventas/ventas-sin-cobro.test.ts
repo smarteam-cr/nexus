@@ -14,6 +14,16 @@ import {
   type VentaParaAmarrar,
 } from "./amarre-de-ventas";
 import { armarVentasSinServicio, contratoTerminadoDe } from "./ventas-sin-servicio";
+import {
+  clasificarLicencias,
+  esLineaDeLicencia,
+  licenciaDeLaVenta,
+  partesDeLaVenta,
+  PIPELINE_SHARED_SELLING,
+  type LineaParaLicencia,
+  type VentaParaLicencia,
+} from "./licencia-de-la-venta";
+import { PIPELINES } from "./pipelines";
 
 const PIPE = "default";
 const HOY = "2026-11-13";
@@ -338,5 +348,107 @@ describe("la lista de ventas sin servicio (hoy / con el cambio)", () => {
     // Una venta de ACCCSA cerrada después de junio (una renovación) no es del contrato que terminó.
     expect(contratoTerminadoDe("ACCCSA", "2026-06-30")).not.toBeNull();
     expect(contratoTerminadoDe("ACCCSA", "2027-02-10")).toBeNull();
+  });
+});
+
+// ── La licencia de cada venta (2026-12-14): servicio, licencia que revendemos o licencia que el cliente le paga a HubSpot ──
+const paraLicencia = (nombre: string, p: Partial<VentaParaLicencia> = {}): VentaParaLicencia => ({ id: nombre, nombre, pipelineId: "default", revende: false, lineas: [], ...p });
+const linea = (nombre: string, monto: number, p: Partial<LineaParaLicencia> = {}): LineaParaLicencia => ({ nombre, descripcion: null, monto, cantidad: 1, precio: monto, moneda: "USD", ...p });
+const grupo = (nombre: string, p: Partial<VentaParaLicencia> = {}) => {
+  const l = licenciaDeLaVenta(paraLicencia(nombre, p));
+  return [l.grupo, l.directa, l.reventa, l.propuesta];
+};
+
+describe("la licencia de cada venta (2026-12-14)", () => {
+  it("por el nombre, con las ventas reales de la lista del 14 dic", () => {
+    // Hoy las siete salen como ventas sin plan (US$34.780); con el cambio, a «La paga el cliente a HubSpot».
+    expect(grupo("KAIZEN KAPITAL | HUBS NUEVOS", { pipelineId: PIPELINE_SHARED_SELLING })).toEqual(["DIRECTA", 1, 0, null]);
+    expect(grupo("BLUESAT - SERVICE HUB")).toEqual(["DIRECTA", 1, 0, null]);
+    expect(grupo("SERVICE PRO + SALES ENT | SFERA LEGAL")).toEqual(["DIRECTA", 1, 0, null]);
+    expect(grupo("Intercert - MHP")).toEqual(["DIRECTA", 1, 0, null]);
+    expect(grupo("Selvatura - Licencias SALES PRO")).toEqual(["DIRECTA", 1, 0, null]);
+    // El mismo nombre de un cliente que le compra las licencias a Smarteam: la revendemos.
+    expect(grupo("KOLBI ICE | SALES HUB", { revende: true })).toEqual(["REVENTA", 0, 1, null]);
+    expect(grupo("Fundauna - MKT+Sales+Service+Creditos", { revende: true })).toEqual(["REVENTA", 0, 1, null]);
+    // …o si un servicio de Cobranza ya la cobra (Spectrum «MKT + SALES», 7.000 contra 6.999 programados).
+    const spectrum = licenciaDeLaVenta(paraLicencia("Spectrum - MKT + SALES", { cobradaPor: "Licencias Spectrum" }));
+    expect([spectrum.grupo, spectrum.reventa, spectrum.porque]).toEqual(["REVENTA", 1, expect.stringContaining("«Licencias Spectrum»")]);
+    // Implementar un hub es servicio, también en inglés.
+    expect(grupo("Secure Title - Implementación Sales Hub")).toEqual(["SERVICIO", 0, 0, null]);
+    expect(grupo("Euro Stone CR - Re implementación Sales Pro")).toEqual(["SERVICIO", 0, 0, null]);
+    expect(grupo("MARKETING HUB | IMPLEMENTATION | CICADEX")).toEqual(["SERVICIO", 0, 0, null]);
+    expect(grupo("PLASTIMEX | POTENCIANDO EL USO DE HUBSPOT CRM")).toEqual(["SERVICIO", 0, 0, null]);
+    expect(grupo("EXTENSIÓN DE CONTRATO | KOLBI Q1", { revende: true })).toEqual(["SERVICIO", 0, 0, null]);
+  });
+
+  it("lo que Nexus no sabe queda por decidir y cuenta entero como sin plan", () => {
+    expect(grupo("Coocique | CRM", { pipelineId: PIPELINE_SHARED_SELLING })).toEqual(["POR_DECIDIR", 0, 0, null]);
+    expect(grupo("Grupo Printer - WhatsApp", { pipelineId: PIPELINE_SHARED_SELLING })).toEqual(["POR_DECIDIR", 0, 0, "SERVICIO"]);
+    expect(grupo("Hotel Alta - Upgrade + Refresh", { pipelineId: PIPELINE_SHARED_SELLING })).toEqual(["POR_DECIDIR", 0, 0, null]);
+    expect(grupo("Ministerio de economía | Renovación")).toEqual(["POR_DECIDIR", 0, 0, null]);
+    expect(grupo("KOLBI | RENOVACIÓN MARKETING", { revende: true })).toEqual(["POR_DECIDIR", 0, 0, "LICENCIA_REVENTA"]);
+    // Fuera de Shared Selling, un nombre sin licencias es servicio.
+    expect(grupo("Coocique | CRM")).toEqual(["SERVICIO", 0, 0, null]);
+    expect(PIPELINES.find((p) => p.label === "HubSpot Shared Selling")?.id).toBe(PIPELINE_SHARED_SELLING);
+  });
+
+  it("con las líneas de HubSpot manda lo que suman las de licencia; una mixta se parte", () => {
+    const lineas = [linea("Sales Hub Professional", 3_000), linea("Implementación Sales Hub", 7_000)];
+    expect(esLineaDeLicencia(lineas[0]!)).toBe(true);
+    expect(esLineaDeLicencia(lineas[1]!)).toBe(false);
+    expect(esLineaDeLicencia(linea("Smarteam SAP ↔ HubSpot Connector", 300))).toBe(false);
+    const mixta = licenciaDeLaVenta(paraLicencia("Kaizen | HUBS NUEVOS", { lineas }));
+    expect([mixta.grupo, mixta.directa, mixta.fuente]).toEqual(["SERVICIO", 0.3, "LINEAS"]);
+    expect(partesDeLaVenta(10_000, mixta)).toEqual({ servicio: 7_000, reventa: 0, directa: 3_000 });
+    expect(licenciaDeLaVenta(paraLicencia("x", { lineas, revende: true }))).toMatchObject({ grupo: "REVENTA", reventa: 0.3, directa: 0 });
+    // Ninguna línea de licencia: servicio, aunque el nombre hable de un hub.
+    expect(licenciaDeLaVenta(paraLicencia("BLUESAT - SERVICE HUB", { lineas: [linea("Horas de consultoría", 6_000)] }))).toMatchObject({ grupo: "SERVICIO", fuente: "LINEAS" });
+    // Líneas sin monto: no dicen nada, manda el nombre.
+    expect(licenciaDeLaVenta(paraLicencia("BLUESAT - SERVICE HUB", { lineas: [linea("Service Hub", 0, { monto: null, precio: null })] }))).toMatchObject({ grupo: "DIRECTA", fuente: "NOMBRE" });
+  });
+
+  it("la corrección de una persona manda (vale la más nueva); con líneas, dice de quién son las de licencia", () => {
+    const d = (decision: "SERVICIO" | "LICENCIA_DIRECTA" | "LICENCIA_REVENTA", en: string) => ({ ventaId: "Coocique | CRM", decision, nota: null, por: "alex@smarteam.test", en });
+    const coocique = paraLicencia("Coocique | CRM", { pipelineId: PIPELINE_SHARED_SELLING });
+    expect(licenciaDeLaVenta(coocique, [d("SERVICIO", "2026-12-15T10:00:00Z"), d("LICENCIA_DIRECTA", "2026-12-15T11:00:00Z")])).toMatchObject({ grupo: "DIRECTA", directa: 1, fuente: "PERSONA" });
+    expect(licenciaDeLaVenta(coocique, [d("LICENCIA_DIRECTA", "2026-12-15T10:00:00Z"), d("SERVICIO", "2026-12-15T11:00:00Z")])).toMatchObject({ grupo: "SERVICIO", directa: 0 });
+    const conLineas = { ...coocique, lineas: [linea("Sales Hub Professional", 3_000), linea("Implementación", 7_000)] };
+    expect(licenciaDeLaVenta(conLineas, [d("LICENCIA_REVENTA", "2026-12-15T10:00:00Z")])).toMatchObject({ grupo: "REVENTA", reventa: 0.3 });
+    expect(clasificarLicencias([coocique, paraLicencia("BLUESAT - SERVICE HUB")], [d("SERVICIO", "2026-12-15T10:00:00Z")]).get("BLUESAT - SERVICE HUB")?.grupo).toBe("DIRECTA");
+  });
+
+  it("hoy / con el cambio: la venta de licencia del cliente sale de las pendientes a su grupo plegado; de una mixta solo cuenta el servicio", () => {
+    const kaizen = venta("kaizen", { nombre: "KAIZEN KAPITAL | HUBS NUEVOS", monto: 15_500 });
+    const mixta = venta("mixta", { nombre: "Kaizen - Onboarding", monto: 10_000 });
+    const amarres = amarrar({ ventas: [paraAmarrar("kaizen"), paraAmarrar("mixta")], servicios: [] });
+    const hoy = ventasSinCobro({ anio: 2026, hoyISO: "2026-12-14", monedaPresentacion: "USD", tasas: [], ventas: [kaizen, mixta], cobros: [], amarres });
+    expect(hoy.map((v) => [v.id, v.descubierto])).toEqual([["kaizen", 15_500], ["mixta", 10_000]]);
+
+    const licencias = clasificarLicencias(
+      [paraLicencia("KAIZEN KAPITAL | HUBS NUEVOS", { id: "kaizen" }), paraLicencia("Kaizen - Onboarding", { id: "mixta", lineas: [linea("Sales Hub Professional", 3_000), linea("Implementación", 7_000)] })],
+      [],
+    );
+    const conLaLicencia = [kaizen, mixta].map((v) => ({ ...v, parteQueNoSeCobra: licencias.get(v.id)!.directa }));
+    const lista = ventasSinCobro({ anio: 2026, hoyISO: "2026-12-14", monedaPresentacion: "USD", tasas: [], ventas: conLaLicencia, cobros: [], amarres });
+    expect(lista.map((v) => [v.id, v.monto, v.descubierto])).toEqual([["mixta", 10_000, 7_000]]);
+
+    const r = armarVentasSinServicio({
+      lista,
+      amarres,
+      servicios: new Map(),
+      ventas: [
+        { id: "kaizen", nombre: kaizen.nombre, clienteNombre: "KAIZEN KAPITAL", montoUsd: 15_500, fechaCierre: "2026-09-29", noGeneraCobro: false },
+        { id: "mixta", nombre: mixta.nombre, clienteNombre: "KAIZEN KAPITAL", montoUsd: 10_000, fechaCierre: "2026-10-01", noGeneraCobro: false },
+      ],
+      conSql: true,
+      licencias,
+      conSqlDeLicencias: false,
+    });
+    expect(r.pendientes.map((v) => [v.id, v.licencia.grupo, v.licencia.partes])).toEqual([["mixta", "SERVICIO", { servicio: 7_000, reventa: 0, directa: 3_000 }]]);
+    expect(r.pagaElCliente).toEqual([expect.objectContaining({ id: "kaizen", monto: 15_500, fuente: "NOMBRE", decididoPor: null })]);
+    expect(r.conSqlDeLicencias).toBe(false);
+    // Sin licencias (como antes del cambio), todas son servicio y no hay grupo plegado.
+    const antes = armarVentasSinServicio({ lista: hoy, amarres, servicios: new Map(), ventas: [], conSql: true });
+    expect([antes.pendientes.map((v) => v.licencia.grupo), antes.pagaElCliente]).toEqual([["SERVICIO", "SERVICIO"], []]);
   });
 });
