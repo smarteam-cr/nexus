@@ -18,8 +18,16 @@ import { armarDocumentosDelAnio, type DocumentosDelAnio, type PagoDeUnDocumento 
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Los documentos de un año, por mes, en la moneda que se pide. */
-export async function cargarDocumentosDelAnio(anio: number, hoyISO: string, moneda: MonedaEq = "USD"): Promise<DocumentosDelAnio> {
+/**
+ * Los documentos de un año, por mes, en la moneda que se pide. Con `sinLasCuentas`, sin los documentos ligados a esas
+ * cuentas ANTES de sumar los meses (lo comprometido sin kölbi): quitarlos después dejaba sus montos en los meses.
+ */
+export async function cargarDocumentosDelAnio(
+  anio: number,
+  hoyISO: string,
+  moneda: MonedaEq = "USD",
+  sinLasCuentas?: ReadonlySet<string>,
+): Promise<DocumentosDelAnio> {
   const desde = new Date(`${anio}-01-01T00:00:00Z`);
   const hasta = new Date(`${anio + 1}-01-01T00:00:00Z`);
   const rango = { gte: desde, lt: hasta };
@@ -40,10 +48,11 @@ export async function cargarDocumentosDelAnio(anio: number, hoyISO: string, mone
     tipo: p.tipo,
     estadoEspejo: p.estadoEspejo,
   }));
-  const documentos = await leerDocumentosDeVenta(desde, hasta, {
+  const leidos = await leerDocumentosDeVenta(desde, hasta, {
     odoo: [...new Set(filas.flatMap((p) => (p.facturaOdooId ? [p.facturaOdooId] : [])))],
     mercury: [...new Set(filas.flatMap((p) => (p.facturaMercuryId ? [p.facturaMercuryId] : [])))],
   });
+  const documentos = sinLasCuentas?.size ? leidos.filter((d) => !d.cuentaId || !sinLasCuentas.has(d.cuentaId)) : leidos;
   return armarDocumentosDelAnio({ anio, moneda, documentos, pagos, tasas: new Map(tasas.tasas.map((t) => [t.periodo, t])) });
 }
 

@@ -35,7 +35,7 @@ async function sinSql<T>(vacia: T, f: () => Promise<T>): Promise<T> {
  * Las líneas de venta de cada servicio: las de las ventas que una persona amarró a él («Amarrar», tanda 2.2; vale el clic
  * más nuevo de cada par). Las amarradas solas por Nexus no entran: se calculan en la lista de ventas, no se guardan.
  */
-async function lineasDeLosServicios(): Promise<Map<string, LineaParaTipo[]>> {
+export async function lineasDeLosServicios(): Promise<Map<string, LineaParaTipo[]>> {
   const out = new Map<string, LineaParaTipo[]>();
   if (!modeloDisponible(prisma.amarreDeVenta)) return out;
   const clics = await prisma.amarreDeVenta.findMany({ orderBy: { decididoEn: "asc" }, select: { ventaId: true, servicioId: true, decision: true } });

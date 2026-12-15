@@ -20,10 +20,10 @@
 import { partesDeLaFactura } from "./antes-y-despues";
 import type { DocumentoDelAnio, DocumentosDelAnio } from "./documentos";
 import type { IngresoDeMes, MonedaEq } from "./equilibrio";
+import { LICENCIAS_CON_FACTURAS, SERVICIO_CON_FACTURAS } from "./claves-con-facturas";
 
-/** Las dos claves del desglose por servicio con las facturas: las facturas dicen servicio o licencia, no qué servicio. */
-export const SERVICIO_CON_FACTURAS = "FACTURAS_SERVICIO";
-export const LICENCIAS_CON_FACTURAS = "FACTURAS_LICENCIAS";
+/** Las dos claves del desglose por servicio con las facturas (viven en un módulo sin imports: lo usa el equilibrio). */
+export { LICENCIAS_CON_FACTURAS, SERVICIO_CON_FACTURAS };
 export const ETIQUETAS_CON_FACTURAS: Record<string, string> = {
   [SERVICIO_CON_FACTURAS]: "Servicio (facturas)",
   [LICENCIAS_CON_FACTURAS]: "Licencias (facturas)",
@@ -81,6 +81,11 @@ export function ingresosDeLasFacturas(p: {
   /** Cuándo vence cada documento con saldo, por id: la fecha de la factura más el crédito de su cuenta (`vencimientoDe`). */
   vencimientos: ReadonlyMap<string, string | null>;
   hoyISO: string;
+  /**
+   * Las cuentas marcadas incobrables (2026-12-15, lib/cobranza/incobrable-server.ts): el saldo de sus documentos va a la
+   * línea aparte (INCOBRABLE) y no a lo por cobrar. Lo facturado no cambia: lo trae FACTURADO.
+   */
+  incobrables?: ReadonlySet<string>;
 }): IngresoDeMes[] {
   const moneda: MonedaEq = p.documentos.moneda;
   const filas: IngresoDeMes[] = [];
@@ -97,8 +102,13 @@ export function ingresosDeLasFacturas(p: {
   for (const d of p.documentos.documentos) {
     const saldo = saldoQueCuenta(d, p.conLicencias);
     if (saldo.servicio === 0 && saldo.licencias === 0) continue;
-    const enPlazo = !estaVencida(d, p.vencimientos.get(d.id), p.hoyISO);
     const periodo = d.fechaISO.slice(0, 7);
+    if (d.cuentaId && p.incobrables?.has(d.cuentaId)) {
+      fila(periodo, "INCOBRABLE", saldo.servicio, SERVICIO_CON_FACTURAS);
+      fila(periodo, "INCOBRABLE", saldo.licencias, LICENCIAS_CON_FACTURAS);
+      continue;
+    }
+    const enPlazo = !estaVencida(d, p.vencimientos.get(d.id), p.hoyISO);
     fila(periodo, "SALDO", saldo.servicio, SERVICIO_CON_FACTURAS, enPlazo);
     fila(periodo, "SALDO", saldo.licencias, LICENCIAS_CON_FACTURAS, enPlazo);
   }

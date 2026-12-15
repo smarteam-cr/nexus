@@ -21,7 +21,7 @@ import { cargarContextoLibro, leerLoteDelLibro } from "@/lib/cobranza/libro-alex
 import { enLaCalleContraExcel, type ComparacionConExcel, type PorCobrarDeNexus } from "./cobranza-contra-excel";
 
 /** Lo que el reporte ya sabe de cada cobro por cobrar. El nombre y el número los pone el contexto del libro. */
-export type PorCobrarParaExcel = Pick<PorCobrarDeNexus, "cobroId" | "cuentaId" | "moneda" | "monto" | "fechaEmision">;
+export type PorCobrarParaExcel = Pick<PorCobrarDeNexus, "cobroId" | "cuentaId" | "moneda" | "monto" | "fechaEmision" | "incobrable">;
 
 export async function cargarEnLaCalleContraExcel(
   porCobrar: readonly PorCobrarParaExcel[],

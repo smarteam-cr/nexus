@@ -162,7 +162,8 @@ En **cada llamada**, sin excepción:
    Es la misma regla que `requireAccessToClient`, pero recibe a la persona en vez de leer la cookie: está probada contra
    ella cuenta por cuenta.
 4. La sección: los montos de los negocios solo con `ventas.read` (como el chat «Nexus», `veMontos`); la preventa con su
-   permiso; nunca finanzas, cobranza, salarios ni comisiones (la memoria ya lo prohíbe y lo vigila
+   permiso; nunca finanzas, cobranza, salarios ni comisiones fuera de las herramientas `finanzas_*`, que piden el
+   permiso de su pantalla (DECISIONS «Finanzas en el conector de Claude», 15 dic) (la memoria ya lo prohíbe y lo vigila
    `lib/memoria/frontera.test.ts`).
 
 Las personas externas (clientes con acceso al portal) nunca reciben un token: el filtro 2 lo impide.
@@ -229,7 +230,8 @@ No es que esté bloqueado: **no existe la herramienta.**
 - Publicar al cliente, crear o cortar un acceso, ni marcar algo como presentado o aceptado por el cliente (eso sube el
   peso en la escalera y lo decide una persona en Nexus): `publicarDocumento`, `publicarLaEscala`, `crearAcceso`,
   `anotarHito`, `publishBusinessCase`, `publicarElPlan`, la ruta `publish-timeline`.
-- Cobranza, facturación, Partner, rentabilidad, comisiones ni salarios.
+- Cobranza, facturación, Partner, rentabilidad, comisiones ni salarios, salvo las herramientas `finanzas_*` (15 dic),
+  cada una con el permiso de su pantalla: DECISIONS «Finanzas en el conector de Claude».
 - Escribir en HubSpot (notas, siguiente paso, negocios, handoff).
 - Borrar nada ni tocar permisos. (Regenerar un documento sí, desde el 4 dic: `generar_documento` pide confirmar antes de
   reescribir lo que escribió la IA.)

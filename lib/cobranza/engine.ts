@@ -117,6 +117,12 @@ export interface CarteraEngineInput {
     cuentaId: string;
     clienteNombre: string;
     excluidaOperacion: boolean;
+    /**
+     * Marcada incobrable (2026-12-15, lib/cobranza/incobrable-server.ts): no abre alertas ni entra a la cobertura ni al
+     * riesgo de pago, pero SIGUE evaluada (`cuentasEvaluadas`): sus alertas vivas se cierran como «ya no aplica».
+     * Ausente = no.
+     */
+    incobrable?: boolean;
     tieneCuenta: boolean; // false = cliente con proyecto activo SIN CuentaFinanciera
     /**
      * false = empresa creada/importada en Cobranza SIN proyecto en Nexus: sus
@@ -918,6 +924,7 @@ export function computeAlertSet(
 
   for (const cuenta of cartera.cuentas) {
     if (cuenta.excluidaOperacion) continue; // Colby: fuera de la operación estándar
+    if (cuenta.incobrable) continue; // ya no se le cobra: nada que alertar (sus alertas vivas se cierran)
 
     // Sin proyecto real (empresa creada/importada en Cobranza), los "sin datos" son
     // backlog de captura, no operación en riesgo → urgencia BAJA (no inundar el digest).
@@ -1509,7 +1516,7 @@ export function computeMetricasCartera(
   };
 
   for (const cuenta of cartera.cuentas) {
-    if (cuenta.excluidaOperacion) continue;
+    if (cuenta.excluidaOperacion || cuenta.incobrable) continue;
     cobertura.cuentasTotales++;
     if (!cuenta.tieneCuenta) continue; // sin configurar: cuenta en el universo, nada que medir
     cobertura.cuentasConfiguradas++;
@@ -1685,7 +1692,7 @@ export function computeRiesgoPago(
   const out: RiesgoPagoItem[] = [];
 
   for (const cuenta of cartera.cuentas) {
-    if (cuenta.excluidaOperacion || !cuenta.tieneCuenta) continue;
+    if (cuenta.excluidaOperacion || cuenta.incobrable || !cuenta.tieneCuenta) continue;
 
     const cobrados = cuenta.cobros.filter((c) => c.estado === "COBRADO" && c.fechaCobroISO);
     const promedio =

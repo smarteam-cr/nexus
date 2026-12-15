@@ -505,6 +505,7 @@ export default function PuntoDeEquilibrio({
             hoyISO={hoyISO}
             indicadores={r.indicadores}
             meses={r.meses}
+            incobrableDeAniosAnteriores={r.incobrableDeAniosAnteriores}
             porServicio={r.ingresosPorServicio}
             inconsistencias={r.inconsistencias}
             etiquetasDeServicio={etiquetasDeServicio}

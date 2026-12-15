@@ -11,7 +11,7 @@
  */
 import "server-only";
 import { prisma } from "@/lib/db/prisma";
-import { loadComisionesVendedor, loadProyeccion } from "@/lib/cobranza";
+import { CUENTA_QUE_SE_COBRA, loadComisionesVendedor, loadProyeccion } from "@/lib/cobranza";
 import { proyectarCostos, proyectarGastos, type CostoProyeccionInput } from "@/lib/cobranza/engine";
 import {
   COMISIONISTAS_EL_DIA_7,
@@ -210,7 +210,8 @@ export async function cargarCaja(hoyISO: string): Promise<CajaDTO> {
       }),
       prisma.revisionDeCaja.findMany({ orderBy: { fecha: "desc" }, take: 1 }),
       prisma.cobro.findMany({
-        where: { estado: { not: "COBRADO" }, cuenta: { excluidaOperacion: false } },
+        // El mismo universo que la cola y la proyección: sin Colby ni las cuentas incobrables.
+        where: { estado: { not: "COBRADO" }, cuenta: CUENTA_QUE_SE_COBRA },
         orderBy: { fechaProgramada: "asc" },
         take: 300,
         select: { id: true, fechaProgramada: true, monto: true, moneda: true, cuenta: { select: { client: { select: { name: true } } } } },

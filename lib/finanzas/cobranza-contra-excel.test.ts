@@ -429,6 +429,16 @@ describe("E · rendimientoPorMoneda — la tarjeta por moneda", () => {
     enPlazo: 0,
   };
 
+  it("E0 con una cuenta incobrable: «En la calle» es su monto sobre lo facturado y lo incobrable va en su fila; los tres suman 100", () => {
+    const conIncobrable: CobranzaDeMoneda = { facturado: 100, cobrado: 60, porCobrar: 20, vencido: 20, incobrable: 20, sobreFacturado: 0.6, sobreExigible: 0.6, enPlazo: 0 };
+    const [d] = rendimientoPorMoneda({ cobranza: { USD: conIncobrable }, deAniosAnteriores: {}, excel: { estado: "SIN_EXCEL" } });
+    expect(d).toMatchObject({ facturado: 100, cobrado: 60, enLaCalle: 20, incobrable: 20, pctCobrado: 0.6, pctEnLaCalle: 0.2, pctIncobrable: 0.2 });
+    // Solo incobrable: nada en la calle.
+    const soloIncobrable: CobranzaDeMoneda = { facturado: 50, cobrado: 0, porCobrar: 0, vencido: 0, incobrable: 50, sobreFacturado: 0, sobreExigible: 0, enPlazo: 0 };
+    const [c] = rendimientoPorMoneda({ cobranza: { CRC: soloIncobrable }, deAniosAnteriores: {}, excel: { estado: "SIN_EXCEL" } });
+    expect(c).toMatchObject({ enLaCalle: 0, pctEnLaCalle: 0, incobrable: 50, pctIncobrable: 1 });
+  });
+
   it("E1 EL CASO REAL: dólares primero, cada moneda en la suya, y los dos % suman 100", () => {
     const [d, c] = rendimientoPorMoneda({ cobranza: { CRC: crc, USD: usd }, deAniosAnteriores: {}, excel: { estado: "SIN_EXCEL" } });
     expect(d).toEqual({
@@ -436,6 +446,9 @@ describe("E · rendimientoPorMoneda — la tarjeta por moneda", () => {
       facturado: 249_881.15,
       cobrado: 199_112.32,
       enLaCalle: 50_768.83,
+      // Sin cuentas incobrables: la fila no aparece y los dos % de siempre suman 100.
+      incobrable: 0,
+      pctIncobrable: null,
       vencido: 33_870,
       enPlazo: 16_898.83,
       pctCobrado: 0.797,

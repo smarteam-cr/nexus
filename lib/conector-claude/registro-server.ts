@@ -19,6 +19,8 @@ import { LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
 import { NEGOCIOS_Y_PERSONAS, PREVENTA, TAREAS } from "./cuenta-server";
 import { ESCRITURAS_DEL_CONECTOR } from "./escrituras-server";
 import { ESTADO_DEL_PROYECTO } from "./proyecto-server";
+import { LECTURAS_DE_FINANZAS } from "./finanzas-server";
+import { ESCRITURAS_DE_FINANZAS } from "./finanzas-escrituras-server";
 import { NO_EXISTE, type Herramienta, type Resultado } from "./base-server";
 import { cuentaPorNombre, mensajeDeNinguna, mensajeDeVarias } from "./cuenta-por-nombre";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
@@ -59,7 +61,10 @@ export const HERRAMIENTAS_DEL_CONECTOR: readonly Herramienta<z.ZodObject>[] = ([
   TAREAS,
   PREVENTA,
   NEGOCIOS_Y_PERSONAS,
+  // Finanzas (2026-12-15): con la guarda de su pantalla; la ruta las esconde a quien no la tiene.
+  ...LECTURAS_DE_FINANZAS,
   ...ESCRITURAS_DEL_CONECTOR,
+  ...ESCRITURAS_DE_FINANZAS,
 ] as unknown as readonly Herramienta<z.ZodObject>[]).map(conCuentaPorNombre);
 
 /** El resultado como respuesta de una herramienta de MCP: JSON en texto, o el error. */

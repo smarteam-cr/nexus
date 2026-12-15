@@ -158,6 +158,7 @@ function Moneda({ f }: { f: RendimientoDeMoneda }) {
         <Fila etiqueta="Facturado" valor={fmtMonto(f.facturado, m)} />
         <Fila etiqueta="Cobrado" valor={fmtMonto(f.cobrado, m)} porcentaje={pct(f.pctCobrado)} />
         <Fila etiqueta="En la calle" valor={fmtMonto(f.enLaCalle, m)} porcentaje={pct(f.pctEnLaCalle)} fuerte />
+        {f.incobrable > 0 && <Fila etiqueta="Incobrable" valor={fmtMonto(f.incobrable, m)} porcentaje={pct(f.pctIncobrable)} />}
       </dl>
       {f.enLaCalle > 0 && (
         <p className="text-[11px] text-fg-muted mt-1 tabular-nums">
@@ -190,6 +191,12 @@ function ContraExcel({ e }: { e: EnLaCalleContraExcel }) {
         <p className="text-[12px] text-fg-secondary">En la calle según el Excel</p>
         <p className="text-sm tabular-nums text-fg">{fmtMonto(e.excel, m)}</p>
       </div>
+      {!!e.incobrable && (
+        <p className="text-[11px] text-fg-muted tabular-nums">
+          La comparación cuenta {fmtMonto(e.incobrable, m)} de cuentas marcadas incobrables, como el Excel; «En la calle» de
+          arriba ya no los tiene.
+        </p>
+      )}
       {e.causas.length === 0 ? (
         <p className="text-[11px] text-success-ink">Coincide con Nexus, factura por factura.</p>
       ) : (

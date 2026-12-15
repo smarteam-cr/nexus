@@ -8,19 +8,30 @@
  *
  * Los atajos (2026-12-09): uno por plantilla HTML activa, la versión del protocolo que se negocia, y el completado de la
  * cuenta, que sale solo de las cuentas que ve quien llama (sin las de Smarteam).
+ *
+ * Finanzas (2026-12-15): una CSE no las ve en la lista y, si llama a una, recibe la negativa en español; un Super Admin
+ * las ve todas (las dos que guardan, con aprobación).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUJOS } from "./flujos";
 
 vi.mock("server-only", () => ({}));
 // Sin base: el token de prueba no la lee, y uno de OAuth no encuentra su conexión.
-// Con el token de prueba, la persona de prueba es una CSE activa.
+// Con el token de prueba, la persona de prueba es una CSE activa (o, con su correo, una Super Admin).
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     conexionDeClaude: { findUnique: async () => null },
     appUser: {
-      findUnique: async () => ({ id: "u1", email: "cse@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm1", roleEnum: "CSE", deactivatedAt: null } }),
+      findUnique: async ({ where }: { where: { email?: string } }) =>
+        where.email === "sa@smarteamcr.com"
+          ? { id: "u2", email: "sa@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm2", roleEnum: "SUPER_ADMIN", deactivatedAt: null } }
+          : where.email === "caja@smarteamcr.com"
+            ? // Con «Caja y pagos» marcado por persona (la planilla sumada) y nada más de Finanzas.
+              { id: "u3", email: "caja@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm3", roleEnum: "CSE", deactivatedAt: null, permissionOverrides: { v: 1, sections: { tesoreria: { read: true } } } } }
+            : { id: "u1", email: "cse@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm1", roleEnum: "CSE", deactivatedAt: null } },
     },
+    // Sin plantillas de rol: cada rol con su permiso de siempre (la CSE, sin Finanzas).
+    rolePermission: { aggregate: async () => ({ _max: { updatedAt: null } }), findUnique: async () => null },
     // Una plantilla HTML activa con su versión vigente, y otra sin versión (no da atajo).
     plantillaHtml: {
       findMany: async () => [
@@ -152,6 +163,67 @@ describe("⛔ /api/mcp solo abre con el token de prueba y la base local", () => 
     ]);
     const escriben = new Set(["reuniones_al_contexto", "nota_en_la_cuenta", "generar_documento", "subir_documento"]);
     for (const h of herramientas) expect(h.annotations?.readOnlyHint, h.name).toBe(!escriben.has(h.name));
+  });
+});
+
+/* ── Finanzas (2026-12-15) ──────────────────────────────────────────────────────────────────────────────────────────── */
+
+const FINANZAS = [
+  "finanzas_cobros",
+  "finanzas_cuenta",
+  "finanzas_facturas",
+  "finanzas_vendido_sin_facturar",
+  "finanzas_bancos",
+  "finanzas_flujo",
+  "finanzas_revision",
+  "finanzas_crecimiento",
+  "finanzas_mes",
+  "finanzas_gastos",
+  "finanzas_planilla",
+  "finanzas_licencias",
+  "finanzas_marcar_incobrable",
+  "finanzas_registrar_extracto_bcr",
+  "finanzas_cargar_saldo",
+];
+
+describe("⛔ Finanzas en el conector: solo quien tiene el permiso de su pantalla", () => {
+  const como = (correo: string) => {
+    vi.stubEnv("NEXUS_CONECTOR_TOKEN_DE_PRUEBA", TOKEN);
+    vi.stubEnv("NEXUS_CONECTOR_PERSONA_DE_PRUEBA", correo);
+    vi.stubEnv("DATABASE_URL", LOCAL);
+  };
+
+  it("un Super Admin ve las 15 de Finanzas; las tres que guardan piden aprobación", async () => {
+    como("sa@smarteamcr.com");
+    const r = await pedir("tools/list");
+    const herramientas = r.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[];
+    const nombres = herramientas.map((h) => h.name);
+    expect(nombres.filter((n) => n.startsWith("finanzas_")).sort()).toEqual([...FINANZAS].sort());
+    const guardan = new Set(["finanzas_marcar_incobrable", "finanzas_registrar_extracto_bcr", "finanzas_cargar_saldo"]);
+    for (const h of herramientas.filter((x) => x.name.startsWith("finanzas_"))) expect(h.annotations?.readOnlyHint, h.name).toBe(!guardan.has(h.name));
+  });
+
+  it("una CSE no las ve, y si llama a una recibe la negativa en español (no el «disabled» del SDK)", async () => {
+    como("cse@smarteamcr.com");
+    const lista = ((await pedir("tools/list")).tools as { name: string }[]).map((h) => h.name);
+    expect(lista.filter((n) => n.startsWith("finanzas_"))).toEqual([]);
+    for (const nombre of ["finanzas_cobros", "finanzas_marcar_incobrable"]) {
+      const r = (await pedir("tools/call", { name: nombre, arguments: nombre === "finanzas_cobros" ? {} : { cliente: "Kaizen Kapital", motivo: "no paga" } })) as {
+        isError?: boolean;
+        content: { text: string }[];
+      };
+      expect(r.isError, nombre).toBe(true);
+      expect(r.content[0].text, nombre).toMatch(/^No tienes acceso a esto en Nexus\./);
+    }
+  });
+
+  it("con «Caja y pagos» pero sin Cobranza, Gastos ni la planilla: ve la caja, el mes y el crecimiento, y nada más", async () => {
+    como("caja@smarteamcr.com");
+    const lista = ((await pedir("tools/list")).tools as { name: string }[]).map((h) => h.name).filter((n) => n.startsWith("finanzas_"));
+    expect(lista.sort()).toEqual(["finanzas_bancos", "finanzas_crecimiento", "finanzas_flujo", "finanzas_licencias", "finanzas_mes"]);
+    const r = (await pedir("tools/call", { name: "finanzas_planilla", arguments: {} })) as { isError?: boolean; content: { text: string }[] };
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toMatch(/^No tienes acceso a esto en Nexus\..*planilla/i);
   });
 });
 

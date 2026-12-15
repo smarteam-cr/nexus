@@ -109,6 +109,12 @@ export const EXPLICACIONES_EQUILIBRIO = {
     queMide: "Lo facturado que el cliente todavía no paga, y cuánto de eso ya pasó su plazo de crédito.",
     deDondeSale: "Cobranza: las facturas emitidas sin cobrar, con el crédito de cada cuenta (o el de siempre).",
   },
+  incobrable: {
+    queMide:
+      "Lo que deben las cuentas marcadas incobrables: lo facturado sin cobrar y lo programado. No cuenta como por cobrar, por facturar ni en la caja; lo ya facturado sigue en lo facturado de su mes.",
+    deDondeSale:
+      "Cobranza: las cuentas que alguien con permiso de editar Cobranza marcó incobrables (en la cuenta o desde Claude), con quién y cuándo. Se deshace desde la cuenta.",
+  },
   cobranzaPorMoneda: {
     queMide: "Lo facturado del año en cada moneda, qué parte ya se cobró y cuánto está vencido, sin pasar a dólares.",
     deDondeSale: "Cobranza, en la moneda de cada factura: así un tipo de cambio no esconde lo que falta cobrar en colones.",

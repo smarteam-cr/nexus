@@ -132,7 +132,7 @@ export function indicadoresDe(meses: readonly MesEfectivo[]): IndicadoresAnio {
     // El % de cobranza se mide contra lo facturado REAL: dividir por uno simulado
     // produciría un porcentaje de cobro inventado, que es de las cifras que más se
     // citan sueltas fuera de la pantalla. Mismas tres sumas que el servidor.
-    cobranza: lecturaDeCobranza({ cobrado: cobradoTotal, porCobrar: porCobrarTotal, vencido: porCobrarVencidoTotal }),
+    cobranza: lecturaDeCobranza({ cobrado: cobradoTotal, porCobrar: porCobrarTotal, vencido: porCobrarVencidoTotal, incobrable: suma((m) => m.incobrableEnLaCobranza ?? 0) }),
     mesesQueCubren: meses.filter((m) => m.cubreEgresos === true).length,
     mesesEgresoCompleto: meses.filter((m) => m.estado === "COMPLETO").length,
     mesesSimulados: meses.filter((m) => m.simulado).length,

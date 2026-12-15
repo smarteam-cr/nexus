@@ -4,7 +4,15 @@
 import { z } from "zod";
 import { ADELANTO_MAXIMO_PCT, CATEGORIAS_DE_PAGO } from "./politica";
 
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha va como AAAA-MM-DD.");
+/** «2026-11-31» pasa el formato pero no existe (la base lo guardaría como 1 de diciembre). */
+export const esUnDiaReal = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+};
+const fecha = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha va como AAAA-MM-DD.")
+  .refine(esUnDiaReal, "Esa fecha no existe en el calendario.");
 const moneda = z.enum(["CRC", "USD"]);
 /** Una sociedad de la lista oficial (`SociedadPropia.id`), o ninguna. Que exista lo comprueba la mutación. */
 const sociedadId = z

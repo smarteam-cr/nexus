@@ -17470,7 +17470,8 @@ revirtió.
   herramientas piden aprobación y el contenido no se usa para entrenar por defecto. Con planes personales, las
   transcripciones de los clientes quedarían en cuentas de cada persona, fuera del control de Smarteam.
 - **Se mantiene del 15 oct:** el servidor verifica la cuenta en cada llamada y las reuniones salen solo por el chokepoint
-  de sesiones; desde Claude no se publica nada al cliente ni se toca cobranza; lo automático (leer reuniones, el vigía,
+  de sesiones; desde Claude no se publica nada al cliente ni se toca cobranza (salvo Finanzas, desde el 15 dic: «Finanzas
+  en el conector de Claude»); lo automático (leer reuniones, el vigía,
   los documentos) sigue en Nexus con su medidor. Antes de la fase 1 se cierran las cuatro lecturas de reuniones que se
   saltan el chokepoint (en curso el 23 nov, en otra sesión).
 - **Las etapas 2 y 5 del plan maestro de «Hablar con Nexus» esperan al piloto; se sigue con las 1, 3 y 4** (Elías, el
@@ -19552,6 +19553,45 @@ situaciones de un consultor: `docs/conector-claude-analisis.md`.
   (`estadoDeLaPropuesta` = vigente) y con el motivo armado con las señales de hoy (`razonDelRiesgo`), no el guardado.
 - **Un documento armado en Claude no se sube a una cuenta sin proyecto, por ahora**: no hay dónde verlo ni compartirlo.
   La respuesta lo dice y pide no subirlo a otra cuenta; la propuesta (P9 del análisis) espera a Elías.
+## Finanzas en el conector de Claude (2026-12-15)
+
+Pedido de Elías: que Alex (CFO), Marco y María José le pregunten a Claude por la plata y la respuesta salga de Nexus.
+Corrige la regla del 23 nov («desde Claude no se toca cobranza») y la del plan del conector (§2.6 «no existe la
+herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para estas herramientas.
+
+- **Quince herramientas `finanzas_*`** (`lib/conector-claude/finanzas-*.ts`): doce leen, tres guardan con aprobación
+  (marcar una cuenta incobrable, el extracto mensual del BCR y el saldo de un banco en un día que ya pasó).
+- **Cada una pide el permiso de la PANTALLA de donde salen sus números** (`puedeEnFinanzas`, `finanzas-acceso-server.ts`):
+  Cobranza para cobros, cuentas, facturas y la revisión; «Caja y pagos» por persona para bancos, flujo, el mes, el
+  crecimiento y las licencias; la planilla por persona para la planilla; Gastos para los gastos. Quien no tiene el
+  permiso no ve la herramienta en la lista y, si la llama, recibe «No tienes acceso a esto en Nexus». Lo cliente por
+  cliente dentro de una herramienta de la Caja (la concentración, kölbi en lo comprometido, cada cobro esperado, cada
+  entrada de un banco) pide además Cobranza. Las licencias, como su pantalla: con la Caja, cada contrato con su cliente, su % de servicio y lo que se
+  le paga al proveedor; el monto del contrato y el cliente de cada pago a HubSpot, solo dirección. Una prueba fija qué guarda lleva cada herramienta y qué celda pide cada guarda.
+- **Ninguna LÍNEA de una persona sin la planilla**: el punto de equilibrio llega con la planilla sumada a quien no la ve,
+  y los movimientos de un banco no listan las salidas una por una (van sumadas por tipo). La rentabilidad de la cuenta,
+  solo a quien la ve en Nexus.
+- **Los números salen de los cargadores de las pantallas**, sin recalcular. Lo que ninguna pantalla muestra (los días
+  que tarda un cliente en pagar, la concentración por cliente) lo arma el conector con las cuotas y las facturas de Nexus
+  y la respuesta lo dice. Lo comprometido sin kölbi es el MISMO reporte del punto de equilibrio sin sus cuentas
+  (`loadReporteAnual` › `sinLasCuentas`): restar sus cuotas enteras contaba la parte de licencia y el mes de la cuota,
+  que la pantalla no usa. Los cobros esperados del flujo se fechan con la proyección de la caja, y el resultado de un mes
+  solo se da cuando la pantalla lo da (cerrado o con el gasto completo). Cada respuesta trae su fuente y la fecha de sus datos (la
+  última copia buena de Odoo, de Mercury y de HubSpot).
+- **Las cuentas de Finanzas leen la cartera entera**: son la excepción a «una cuenta por pedido». Nada se le publica a
+  un cliente.
+- **Incobrable** es un estado de la cuenta, firmado y reversible, que la saca de lo por cobrar, la cola, la caja, la
+  proyección y lo comprometido, y la pone en su propia línea del punto de equilibrio (lo facturado no cambia). Lo marca
+  una persona desde Cobranza o desde Claude, nunca Nexus solo.
+- **El extracto del BCR** se registra con el mes ya cerrado y solo si cuadra al centavo; marca cada movimiento (traslado,
+  cobro, pago nuestro, intereses u otro) y deja su saldo final como el del último día del mes.
+- **Un saldo cargado desde Claude** no pisa otro sin `reemplazar` y, si es el mismo monto, no escribe (pisaría quién lo
+  cargó y su nota). El rastro guarda el saldo anterior con su autor. Una fecha que no existe se rechaza en toda la caja.
+- **«Por pagar» de una factura** es el saldo de una factura vigente: el residual de Odoo de una nota de crédito sin
+  aplicar, una anulada o una revertida no es deuda del cliente.
+
+Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
+
 ## Las plantillas del conector se arman con secciones comunes (2026-12-11)
 
 Pedido del 11 dic: más plantillas HTML para el conector, y que una sección que está en varias (las propiedades, los

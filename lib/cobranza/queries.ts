@@ -306,6 +306,11 @@ export interface CuentaDetailDTO {
   notas: string | null;
   estadoActualizadoPor: string | null;
   estadoActualizadoEn: string | null;
+  /**
+   * La cuenta INCOBRABLE (2026-12-15, lib/cobranza/incobrable-server.ts): cuándo, quién y por qué. null = se cobra como
+   * siempre. Marcada, sale de la cola, la proyección, la caja y lo por cobrar del punto de equilibrio.
+   */
+  incobrable: { en: string; por: string; motivo: string } | null;
   servicios: ServicioDTO[];
   bitacora: BitacoraDTO[];
   /** Proyectos activos reales del cliente (para el select de ServicioForm). */
@@ -320,6 +325,8 @@ export interface CarteraRow {
   moneda: string | null;
   estadoCuenta: string | null;
   excluidaOperacion: boolean;
+  /** Marcada incobrable (lib/cobranza/incobrable-server.ts): su semáforo queda gris, ya no se le cobra. */
+  incobrable?: boolean;
   tieneProyectoReal: boolean; // false = empresa creada/importada en Cobranza sin proyecto en Nexus
   tiposServicio: string[];
   ultimoCobro: string | null; // max fechaCobro
@@ -483,6 +490,7 @@ export async function loadCartera(todayISO: string): Promise<CarteraRow[]> {
       moneda: true,
       estadoCuenta: true,
       excluidaOperacion: true,
+      incobrableEn: true,
       creditoDias: true,
       servicios: { select: { tipoServicio: true, estado: true } },
       cobros: {
@@ -538,12 +546,14 @@ export async function loadCartera(todayISO: string): Promise<CarteraRow[]> {
       moneda: cuenta.moneda,
       estadoCuenta: cuenta.estadoCuenta,
       excluidaOperacion: false,
+      incobrable: cuenta.incobrableEn !== null,
       tieneProyectoReal,
       tiposServicio: [...new Set(cuenta.servicios.filter((s) => s.estado === "ACTIVO").map((s) => s.tipoServicio))],
       ultimoCobro: isoDay(ultimo),
       proximoCobro: proximo ? isoDay(proximo.fechaProgramada) : null,
       proximoMonto: proximo ? num(proximo.monto) : null,
-      semaforo: semaforoCuenta(
+      // Incobrable: ya no se le cobra, así que no se pinta en rojo (lo que debía se ve en su línea del punto de equilibrio).
+      semaforo: cuenta.incobrableEn !== null ? "gris" : semaforoCuenta(
         cuenta.cobros.map((c) => ({
           estado: c.estado,
           fechaProgramadaISO: isoDay(c.fechaProgramada)!,
@@ -571,6 +581,11 @@ export async function loadCartera(todayISO: string): Promise<CarteraRow[]> {
 }
 
 // ── Detalle de cuenta ───────────────────────────────────────────────────────────
+
+/** La marca de incobrable de una cuenta, o null. Las tres columnas van juntas (CHECK del SQL del 2026-12-15). */
+export function incobrableDe(c: { incobrableEn: Date | null; incobrablePor: string | null; incobrableMotivo: string | null }) {
+  return c.incobrableEn && c.incobrablePor ? { en: c.incobrableEn.toISOString(), por: c.incobrablePor, motivo: c.incobrableMotivo ?? "" } : null;
+}
 
 export async function getCuentaDetail(cuentaId: string): Promise<CuentaDetailDTO | null> {
   const cuenta = await prisma.cuentaFinanciera.findUnique({
@@ -643,6 +658,7 @@ export async function getCuentaDetail(cuentaId: string): Promise<CuentaDetailDTO
     notas: cuenta.notas,
     estadoActualizadoPor: cuenta.estadoActualizadoPor,
     estadoActualizadoEn: iso(cuenta.estadoActualizadoEn),
+    incobrable: incobrableDe(cuenta),
     servicios: cuenta.servicios.map((s) => ({
       id: s.id,
       tipoServicio: s.tipoServicio,
@@ -830,6 +846,7 @@ export async function buildCarteraEngineInput(opts: { cuentaId?: string } = {}):
       id: true,
       clientId: true,
       excluidaOperacion: true,
+      incobrableEn: true,
       estadoCuenta: true,
       creditoDias: true,
       servicios: {
@@ -896,6 +913,7 @@ export async function buildCarteraEngineInput(opts: { cuentaId?: string } = {}):
       cuentaId: cuenta.id,
       clienteNombre: name,
       excluidaOperacion: cuenta.excluidaOperacion,
+      incobrable: cuenta.incobrableEn !== null,
       tieneCuenta: true,
       tieneProyectoReal,
       estadoCuenta: cuenta.estadoCuenta,
@@ -955,6 +973,13 @@ export async function buildCarteraEngineInput(opts: { cuentaId?: string } = {}):
 // ── Proyección de ingresos ──────────────────────────────────────────────────────
 
 /**
+ * Las cuentas cuya plata pendiente se espera: dentro de la operación (no Colby) y no marcadas incobrables
+ * (lib/cobranza/incobrable-server.ts). Lo comparten la cola, la proyección y la caja (lib/finanzas/caja/caja-server.ts):
+ * si una cambia el universo y otra no, divergen.
+ */
+export const CUENTA_QUE_SE_COBRA = { excluidaOperacion: false, incobrableEn: null } satisfies Prisma.CuentaFinancieraWhereInput;
+
+/**
  * Proyección "plata que viene": todos los cobros NO cobrados de cuentas dentro
  * de la operación → proyectarIngresos (vencidos en riesgo APARTE + buckets por
  * quincena/mes con CRC y USD separados). Decimal/Date se serializan ACÁ (regla
@@ -962,7 +987,7 @@ export async function buildCarteraEngineInput(opts: { cuentaId?: string } = {}):
  */
 export async function loadProyeccion(todayISO: string): Promise<ProyeccionIngresos> {
   const cobros = await prisma.cobro.findMany({
-    where: { estado: { not: "COBRADO" }, cuenta: { excluidaOperacion: false } },
+    where: { estado: { not: "COBRADO" }, cuenta: CUENTA_QUE_SE_COBRA },
     select: {
       id: true,
       cuentaId: true,
@@ -1077,7 +1102,7 @@ export async function cargarPausadosPorCliente(clientIds: ReadonlyArray<string>)
  */
 export async function loadColaCobros(todayISO: string): Promise<ColaCobroRow[]> {
   const cobros = await prisma.cobro.findMany({
-    where: { estado: { not: "COBRADO" }, cuenta: { excluidaOperacion: false } },
+    where: { estado: { not: "COBRADO" }, cuenta: CUENTA_QUE_SE_COBRA },
     select: {
       id: true,
       servicioId: true,
@@ -2809,6 +2834,11 @@ export async function loadReporteAnual(
     partnershipCubreElPiso?: boolean;
     /** Default: la decisión de dirección (`fuente-del-facturado`). Existe para medir con la otra. */
     fuente?: FuenteDelFacturado;
+    /**
+     * El mismo reporte sin estas cuentas de cobro: sin sus cuotas, sus facturas ligadas a la cuenta ni su recurrencia
+     * (2026-12-15, «lo comprometido sin kölbi» del conector de Claude: lo de un cliente con la MISMA regla que la pantalla).
+     */
+    sinLasCuentas?: ReadonlySet<string>;
   },
 ): Promise<ReporteAnualDTO> {
   const periodos = Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, "0")}`);
@@ -2861,7 +2891,8 @@ export async function loadReporteAnual(
         // Con la fuente en FACTURAS, una cuota programada cuyo número ya está en Odoo o Mercury cuenta por su factura.
         numeroFactura: true,
         servicio: { select: { tipoServicio: true } },
-        cuenta: { select: { creditoDias: true } },
+        // `incobrableEn`: lo que esa cuenta debe va a su línea aparte (INCOBRABLE), no a lo por cobrar ni por facturar.
+        cuenta: { select: { creditoDias: true, incobrableEn: true } },
         // Solo para poner cada cobro por cobrar al lado de su factura del Excel de Alex.
         id: true,
         cuentaId: true,
@@ -2933,7 +2964,10 @@ export async function loadReporteAnual(
   let cobradosTotales = 0;
   /** Lo facturado como licencia (la parte que no es servicio) con las cuotas: la ganancia sobre licencias (tanda 2.1). */
   const licenciaDeLasCuotas: LicenciaFacturada[] = [];
+  /** Las cuentas incobrables con alguna cuota en el reporte: con las facturas, el saldo de sus documentos tampoco se cobra. */
+  const cuentasIncobrables = new Set<string>();
   for (const c of filasCobro) {
+    if (opciones?.sinLasCuentas?.has(c.cuentaId)) continue;
     // Como qué y en qué mes lo decide `tipoIngresoDeCobro`, no el estado: facturado es tener
     // factura. El reloj del dinero es `fechaCobro`; cuando falta, el cobro se imputa por su
     // período —que es lo único que hay— y se CUENTA, para poder rotularlo.
@@ -2967,15 +3001,20 @@ export async function loadReporteAnual(
         moneda: c.moneda,
         monto: num(c.monto)!,
         fechaEmision: isoDay(c.fechaEmision)!,
+        ...(c.cuenta.incobrableEn !== null ? { incobrable: true } : {}),
       });
     }
     const parte = parteDeServicio(licencias, c.cuentaId, c.moneda, c.periodo);
     if (parte < 1 && (t.tipo === "COBRADO" || t.tipo === "POR_COBRAR") && periodos.includes(t.periodo)) {
       licenciaDeLasCuotas.push({ cuentaId: c.cuentaId, periodo: t.periodo, monto: num(c.monto)! * (1 - parte), moneda: c.moneda });
     }
+    /* La cuenta incobrable (2026-12-15): lo facturado sin cobrar y lo programado van a su línea aparte. Lo facturado
+       sigue contando como facturado (`facturada`); lo cobrado no cambia. */
+    const incobrable = c.cuenta.incobrableEn !== null && (t.tipo === "POR_COBRAR" || t.tipo === "PROGRAMADO");
     const fila: IngresoDeMes = {
       periodo: t.periodo,
-      tipo: t.tipo,
+      tipo: incobrable ? "INCOBRABLE" : t.tipo,
+      ...(incobrable ? { facturada: t.tipo === "POR_COBRAR" } : {}),
       /* Con SOLO_SERVICIO, de un contrato con licencias cuenta solo su parte de servicio; con INGRESO_Y_COSTO, todo (y el
          costo de la licencia sale como gasto, abajo). lib/finanzas/licencias.ts. */
       monto: modoLicencias === "SOLO_SERVICIO" ? Math.round(num(c.monto)! * parte * 100) / 100 : num(c.monto)!,
@@ -2987,6 +3026,7 @@ export async function loadReporteAnual(
     };
     ingresos.push(fila);
     if (t.tipo === "PROGRAMADO" && normalizarNumero(c.numeroFactura)) numeroDeLaProgramada.set(fila, normalizarNumero(c.numeroFactura));
+    if (c.cuenta.incobrableEn !== null) cuentasIncobrables.add(c.cuentaId);
   }
 
   for (const c of filasComision) {
@@ -3024,9 +3064,11 @@ export async function loadReporteAnual(
   const monedaPresentacion = opciones?.monedaPresentacion ?? "USD";
   // Import dinámico a propósito: documentos-server lleva `server-only` (y su cadena también), y este archivo lo cargan las
   // pruebas unitarias y scripts sin el shim. Solo se carga cuando hace falta.
+  // Sin las cuentas que se piden quitar (lo comprometido sin kölbi): sus documentos salen antes de sumar los meses, o lo
+  // facturado y lo cobrado del mes las seguirían contando.
   const documentos =
     fuente === "FACTURAS" || cierresConFacturas
-      ? await (await import("@/lib/finanzas/documentos-server")).cargarDocumentosDelAnio(anio, hoyISO, monedaPresentacion)
+      ? await (await import("@/lib/finanzas/documentos-server")).cargarDocumentosDelAnio(anio, hoyISO, monedaPresentacion, opciones?.sinLasCuentas)
       : null;
   /* Con las facturas, lo facturado, lo cobrado y lo por cobrar del año salen de los documentos: de las cuotas quedan lo
      programado (por facturar) y lo por cobrar de años anteriores. Una cuota programada cuyo número de factura ya está en
@@ -3038,6 +3080,8 @@ export async function loadReporteAnual(
       ? [
           ...ingresos.filter((i) => {
             if (i.tipo === "COBRADO" || (i.tipo === "POR_COBRAR" && periodos.includes(i.periodo))) return false;
+            // Lo incobrable ya facturado del año: su factura lo trae (como saldo incobrable).
+            if (i.tipo === "INCOBRABLE" && i.facturada && periodos.includes(i.periodo)) return false;
             const numero = numeroDeLaProgramada.get(i);
             return !(numero && numerosDeDocumentos.has(numero));
           }),
@@ -3046,6 +3090,7 @@ export async function loadReporteAnual(
             conLicencias,
             vencimientos: await vencimientosDeLosDocumentos(documentos.documentos.filter((d) => d.porCobrar > 0)),
             hoyISO,
+            incobrables: await cuentasIncobrablesDe(documentos.documentos, cuentasIncobrables),
           }),
         ]
       : null;
@@ -3216,9 +3261,24 @@ export async function loadReporteAnual(
     }),
     huellas: Object.fromEntries(periodos.map((p) => [p, huellas.get(p) ?? { gastos: {}, facturas: {} }])),
     ajustesContables: filasAjustes.map((f) => ({ periodo: f.periodo, nota: f.ajustesContablesNota })),
-    recurrenciaProyectada: await cargarRecurrenciaProyectada(periodos, hoyISO, tasas, reporte.monedaPresentacion, modoLicencias === "SOLO_SERVICIO" ? licencias : null),
+    recurrenciaProyectada: await cargarRecurrenciaProyectada(periodos, hoyISO, tasas, reporte.monedaPresentacion, modoLicencias === "SOLO_SERVICIO" ? licencias : null, opciones?.sinLasCuentas),
     paseASmartAgro: await cargarPaseASmartAgro(periodos, tasas, reporte.monedaPresentacion),
   };
+}
+
+/**
+ * Las cuentas incobrables entre las de los documentos con saldo: las que ya salieron de las cuotas y las que solo tienen
+ * facturas (una cuenta sin cuotas en el año). Una consulta, solo si hay documentos con saldo.
+ */
+async function cuentasIncobrablesDe(
+  docs: ReadonlyArray<{ cuentaId: string | null; porCobrar: number }>,
+  yaSabidas: ReadonlySet<string>,
+): Promise<Set<string>> {
+  const ids = [...new Set(docs.flatMap((d) => (d.cuentaId && d.porCobrar > 0 && !yaSabidas.has(d.cuentaId) ? [d.cuentaId] : [])))];
+  const otras = ids.length
+    ? await prisma.cuentaFinanciera.findMany({ where: { id: { in: ids }, incobrableEn: { not: null } }, select: { id: true } })
+    : [];
+  return new Set([...yaSabidas, ...otras.map((c) => c.id)]);
 }
 
 /**
@@ -3248,11 +3308,13 @@ async function cargarRecurrenciaProyectada(
   tasas: readonly TasaDeMes[],
   moneda: MonedaEq,
   licenciasSoloServicio: Parameters<typeof parteDeServicio>[0] | null,
+  sinLasCuentas?: ReadonlySet<string>,
 ): Promise<Record<string, number>> {
   const ultimo = periodos[periodos.length - 1]!;
   if (ultimo < hoyISO.slice(0, 7)) return {};
   const servicios = await prisma.servicioContratado.findMany({
-    where: { estado: "ACTIVO", planes: { some: { activo: true, template: "SUSCRIPCION" } } },
+    // Una cuenta incobrable no proyecta recurrencia: no se le va a cobrar (lib/cobranza/incobrable-server.ts).
+    where: { estado: "ACTIVO", planes: { some: { activo: true, template: "SUSCRIPCION" } }, cuenta: { incobrableEn: null } },
     select: {
       cuentaId: true, montoTotal: true, moneda: true, fechaInicioFacturacion: true, duracionMeses: true, contratoFin: true,
       cuenta: { select: { diaCobroAncla: true } },
@@ -3264,6 +3326,7 @@ async function cargarRecurrenciaProyectada(
   const ultimaTasa = [...tasas].sort((a, b) => b.periodo.localeCompare(a.periodo))[0] ?? null;
   const out: Record<string, number> = {};
   for (const s of servicios) {
+    if (sinLasCuentas?.has(s.cuentaId)) continue;
     const cuotas = recurrenciaProyectada(
       [{
         montoMensual: num(s.montoTotal)!,

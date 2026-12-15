@@ -89,11 +89,66 @@ export const LO_QUE_PUEDE_HACER: readonly LoQuePuedeHacer[] = [
     herramientas: ["nota_en_la_cuenta"],
     guarda: true,
   },
+  // Finanzas (2026-12-15, ./finanzas-server.ts): cada una pide el permiso de su pantalla; quien no lo tiene no la ve.
+  {
+    titulo: "Facturación y cobranza (Finanzas)",
+    icono: "lista",
+    texto:
+      "Con el permiso de Cobranza (lo vendido sin facturar y la revisión, con el de editarla). Qué toca facturar esta quincena o mañana, qué facturas están por cobrar, quién nos debe y desde cuándo, las cuentas incobrables, el estado de cuenta de un cliente (servicios, cuotas, facturas con sus pagos, lo vencido, cuánto tarda en pagar, licencias y comisiones de aliados), buscar una factura por número, cliente o monto, y lo vendido que no se está facturando. Son los números de Cobranza y de Pendientes.",
+    herramientas: ["finanzas_cobros", "finanzas_cuenta", "finanzas_facturas", "finanzas_vendido_sin_facturar"],
+  },
+  {
+    titulo: "Bancos y saldos (Finanzas)",
+    icono: "candado",
+    texto:
+      "Solo con el permiso de «Caja y pagos». El saldo de cada cuenta de Mercury, BAC y BCR, hoy o a una fecha, en colones y en dólares; los movimientos de un mes, cada uno marcado (pago de un cliente, traslado entre cuentas propias o pago nuestro); y el flujo de las próximas semanas: lo que entra y sale por quincena, los pagos de estas dos semanas, los cobros esperados (los contra entrega aparte) y las licencias de HubSpot con sus meses de crédito.",
+    herramientas: ["finanzas_bancos", "finanzas_flujo"],
+  },
+  {
+    titulo: "Revisar lo que no cuadra (Finanzas)",
+    icono: "ojo",
+    texto:
+      "Solo con el permiso de editar Cobranza. Lo que te toca hoy y esta semana en Finanzas y cuántos hay en cada lista de Pendientes; cobros sin factura, notas de crédito que no rebajan ninguna factura, lo que parece contado o cobrado dos veces y las facturas pagadas sin el día del pago. Son las listas de Pendientes y Conciliación: ahí se corrige.",
+    herramientas: ["finanzas_revision"],
+  },
+  {
+    titulo: "El mes, el crecimiento y los gastos (Finanzas)",
+    icono: "medidor",
+    texto:
+      "Solo con el permiso de «Caja y pagos» (los gastos, con el de Gastos; la planilla por persona, con el de la planilla). El resumen de un mes: facturado, cobrado, gasto, piso, comisiones de aliados, lo que pasó a Smart Agro, si está cerrado y el tipo de cambio. El ingreso recurrente por tipo, lo vendido contra lo facturado, lo comprometido del año que viene con y sin kölbi, la concentración por cliente, los gastos por categoría y por proveedor contra los meses anteriores, la planilla de Ontop y de Deel, y las licencias revendidas (el cliente de cada pago a HubSpot, solo para dirección).",
+    herramientas: ["finanzas_mes", "finanzas_crecimiento", "finanzas_gastos", "finanzas_planilla", "finanzas_licencias"],
+  },
+  {
+    titulo: "Marcar una cuenta incobrable (Finanzas)",
+    icono: "escudo",
+    texto:
+      "Solo con el permiso de editar Cobranza. Marca la cuenta con el motivo, firmada a tu nombre: sale de lo por cobrar y de lo comprometido y su monto va aparte. Se deshace igual, o desde la cuenta en Cobranza.",
+    herramientas: ["finanzas_marcar_incobrable"],
+    guarda: true,
+  },
+  {
+    titulo: "Registrar el extracto del BCR (Finanzas)",
+    icono: "libro",
+    texto:
+      "Solo con el permiso de cargar los saldos de «Caja y pagos». Los movimientos de un mes y el saldo final, con los traslados entre cuentas propias marcados. Si el saldo final no cuadra con el inicial más los movimientos, te dice la diferencia y no guarda nada.",
+    herramientas: ["finanzas_registrar_extracto_bcr"],
+    guarda: true,
+  },
+  {
+    titulo: "Cargar el saldo de un banco (Finanzas)",
+    icono: "libro",
+    texto:
+      "Solo con el permiso de cargar los saldos de «Caja y pagos». El saldo de una cuenta del BCR o del BAC en un día que ya pasó (el 1 de enero, por ejemplo), firmado a tu nombre. Si ese día ya tenía otro saldo, te lo muestra y no lo cambia hasta que digas que lo reemplace. Los de Mercury no: los trae la copia diaria.",
+    herramientas: ["finanzas_cargar_saldo"],
+    guarda: true,
+  },
 ];
 
 /**
  * Cuántas cuentas toca cada pedido: una. Toda herramienta que recibe una cuenta pide UNA y empieza por `laCuenta`
  * (./base-server.ts); ninguna junta dos cuentas en la misma respuesta. Si eso cambia, cambia esta cifra de la portada.
+ * Las de Finanzas son la excepción a propósito: leen la cartera entera, como la pantalla de Cobranza, y solo las ve
+ * quien tiene su permiso.
  */
 export const CUENTAS_POR_PEDIDO = 1;
 

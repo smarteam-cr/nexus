@@ -44,6 +44,7 @@ import {
 } from "@/lib/cobranza/antiguedad";
 import { DEFAULT_CREDITO_DIAS } from "@/lib/cobranza/engine";
 import { mensualizado } from "@/lib/cobranza/tarjetas";
+import { LICENCIAS_CON_FACTURAS, SERVICIO_CON_FACTURAS } from "./claves-con-facturas";
 import { tasaDelDia } from "./tipo-cambio";
 
 // ── La pregunta abierta de Dirección ────────────────────────────────────────────
@@ -144,7 +145,7 @@ export interface EgresoDeMes {
  * directo inflaba lo facturado con lo que nunca se facturó (decisión de Alex, 2026-09-12: el % de
  * cobranza cuenta solo lo facturado).
  */
-export type TipoIngreso = "COBRADO" | "POR_COBRAR" | "PROGRAMADO" | "COMISION_PARTNER" | "NO_VENTA" | TipoIngresoDeFacturas;
+export type TipoIngreso = "COBRADO" | "POR_COBRAR" | "PROGRAMADO" | "COMISION_PARTNER" | "NO_VENTA" | "INCOBRABLE" | TipoIngresoDeFacturas;
 
 /**
  * Los tres de las facturas (plan «Finanzas sin diferencias», paso 8, 2026-12-13): con la fuente en FACTURAS, lo facturado
@@ -175,6 +176,12 @@ export interface IngresoDeMes {
   enPlazo?: boolean;
   /** El día del movimiento (cobrado: el de entrada; facturado: el de emisión). Ver `EgresoDeMes.fechaISO`. */
   fechaISO?: string;
+  /**
+   * Solo para INCOBRABLE (2026-12-15, la cuenta marcada incobrable en Cobranza): ya se facturó. Con las cuotas, lo
+   * facturado lo sigue contando (se facturó: el mes no cambia) pero no suma a lo por cobrar; sin facturar, no suma a lo
+   * por facturar. Con las facturas, lo facturado sale de FACTURADO y esta fila va sin la marca.
+   */
+  facturada?: boolean;
 }
 
 /** Lo que hace falta de un cobro para saber en qué mes y como qué entra al reporte. */
@@ -192,7 +199,7 @@ export interface CobroParaImputar {
 }
 
 export interface ImputacionDeCobro {
-  tipo: Exclude<TipoIngreso, "COMISION_PARTNER" | "NO_VENTA">;
+  tipo: Exclude<TipoIngreso, "COMISION_PARTNER" | "NO_VENTA" | "INCOBRABLE">;
   periodo: string;
   /** Solo POR_COBRAR: facturado y dentro del crédito. */
   enPlazo: boolean;
@@ -369,6 +376,14 @@ export interface FilaMes {
   noVenta: number;
   /** La parte de `noVenta` cuya fecha ya llegó. Es la única que suma a la caja. */
   noVentaCobrado: number;
+  /**
+   * Lo de las cuentas marcadas INCOBRABLES en Cobranza (2026-12-15): lo facturado sin cobrar y lo programado sin
+   * facturar de esas cuentas. NO suma a lo por cobrar, a lo por facturar ni a la caja; lo ya facturado sigue en
+   * `facturado` (se facturó). Su línea aparte del punto de equilibrio. Opcional: las filas armadas a mano no lo traen.
+   */
+  incobrable?: number;
+  /** De `incobrable`, lo ya facturado: entra en los divisores de la cobranza (`lecturaDeCobranza`). Opcional, como arriba. */
+  incobrableEnLaCobranza?: number;
   ingresosTotales: number; // facturado + partnershipEnIngresos
   /**
    * Lo vendido en el mes en que cerró el trato. NO suma a los ingresos ni entra en la
@@ -542,6 +557,12 @@ export interface ReporteEquilibrio {
    * lo facturado, a los ingresos, a la brecha ni al % de cobranza. Es caja de este año por una venta de otro.
    */
   cobradoDeAniosAnteriores: Record<string, { cobrado: number; facturas: number }>;
+  /**
+   * Lo incobrable de facturas de años ANTERIORES, por moneda nativa y sin convertir (2026-12-15). Es la parte de
+   * `porCobrarDeAniosAnteriores` de las cuentas marcadas: no está en la calle, pero tampoco puede desaparecer.
+   * Opcional: los reportes armados a mano no lo traen.
+   */
+  incobrableDeAniosAnteriores?: Record<string, { monto: number; facturas: number }>;
   /** Con qué criterios se armó. Viaja para que la pantalla lo diga en vez de suponerlo. */
   criterios: { partnershipCubreElPiso: boolean };
   /**
@@ -1127,6 +1148,11 @@ export function calcularEquilibrio(
     partnershipProyectado: number;
     noVenta: number;
     noVentaCobrado: number;
+    /** INCOBRABLE: todo (facturado o no) y la parte ya facturada, que con las cuotas sigue en lo facturado. */
+    incobrable: number;
+    incobrableFacturado: number;
+    /** Lo incobrable ya facturado, con las cuotas o con las facturas: el de la cobranza. */
+    incobrableEnLaCobranza: number;
     porServicio: Record<string, number>;
   };
   const ingMes = new Map<string, AccIngreso>();
@@ -1142,12 +1168,20 @@ export function calcularEquilibrio(
       partnershipProyectado: 0,
       noVenta: 0,
       noVentaCobrado: 0,
+      incobrable: 0,
+      incobrableFacturado: 0,
+      incobrableEnLaCobranza: 0,
       porServicio: {},
     });
   }
   const porServicioAnual = new Map<string, { facturado: number; cobrado: number; porCobrar: number }>();
   /** La cobranza en moneda nativa. Se anota ANTES de convertir: lo que no tiene tasa existe igual. */
-  const cobranzaNativa: Array<{ moneda: string; clase: ClaseDeCobranza; monto: number }> = [];
+  const cobranzaNativa: Array<{ moneda: string; clase: ClaseDeCobranza | "INCOBRABLE"; monto: number }> = [];
+  const incobrableDeAniosAnteriores: NonNullable<ReporteEquilibrio["incobrableDeAniosAnteriores"]> = {};
+  /** Lo incobrable que ya se facturó (con las cuotas, la marca `facturada`; con las facturas, el saldo de una). */
+  let incobrableFacturadoTotal = 0;
+  const esIncobrableFacturado = (i: IngresoDeMes) =>
+    i.tipo === "INCOBRABLE" && (!!i.facturada || i.tipoServicio === SERVICIO_CON_FACTURAS || i.tipoServicio === LICENCIAS_CON_FACTURAS);
   const deAniosAnteriores: ReporteEquilibrio["porCobrarDeAniosAnteriores"] = {};
   /** La fuente de lo facturado son las facturas: llega al menos una fila de las suyas. */
   const conFacturas = ingresos.some((i) => i.tipo === "FACTURADO" || i.tipo === "PAGO" || i.tipo === "SALDO");
@@ -1161,6 +1195,12 @@ export function calcularEquilibrio(
         const a = (deAniosAnteriores[i.moneda] ??= { porCobrar: 0, vencido: 0, facturas: 0 });
         a.porCobrar = round2(a.porCobrar + i.monto);
         if (!i.enPlazo) a.vencido = round2(a.vencido + i.monto);
+        a.facturas++;
+      }
+      // Lo incobrable de una factura de otro año: no está en la calle, pero se dice aparte (no se pierde de vista).
+      if (i.tipo === "INCOBRABLE" && periodos.length > 0 && i.periodo < periodos[0]!) {
+        const a = (incobrableDeAniosAnteriores[i.moneda] ??= { monto: 0, facturas: 0 });
+        a.monto = round2(a.monto + i.monto);
         a.facturas++;
       }
       // Cobrado en el año por una factura de otro año: ya contó en su año. Se declara, no se suma (`anioDeLaFactura`).
@@ -1178,6 +1218,8 @@ export function calcularEquilibrio(
         clase: i.tipo === "COBRADO" || i.tipo === "PAGO" ? "COBRADO" : i.enPlazo ? "EN_PLAZO" : "VENCIDO",
       });
     }
+    // Lo incobrable facturado, también antes de convertir (la misma regla: sin tasa existe igual).
+    if (esIncobrableFacturado(i)) cobranzaNativa.push({ moneda: i.moneda, monto: i.monto, clase: "INCOBRABLE" });
     const concepto =
       i.tipo === "NO_VENTA" ? "ingreso que no es venta" : (i.tipoServicio ?? "comisión de aliado");
     const monto = aPresentacion(i.monto, i.moneda, i.periodo, concepto, i.fechaISO);
@@ -1205,6 +1247,24 @@ export function calcularEquilibrio(
     }
     if (i.tipo === "PROGRAMADO") {
       acc.pendiente = round2(acc.pendiente + monto);
+      continue;
+    }
+    // La cuenta incobrable: su línea aparte. Lo ya facturado sigue siendo facturado (con las cuotas, y en su desglose),
+    // pero no es plata por cobrar ni por facturar. Antes que las facturas: con ellas llega sin `facturada`.
+    if (i.tipo === "INCOBRABLE") {
+      acc.incobrable = round2(acc.incobrable + monto);
+      if (esIncobrableFacturado(i)) {
+        incobrableFacturadoTotal = round2(incobrableFacturadoTotal + monto);
+        acc.incobrableEnLaCobranza = round2(acc.incobrableEnLaCobranza + monto);
+      }
+      if (i.facturada) {
+        acc.incobrableFacturado = round2(acc.incobrableFacturado + monto);
+        const k = i.tipoServicio ?? "OTRO";
+        acc.porServicio[k] = round2((acc.porServicio[k] ?? 0) + monto);
+        const g = porServicioAnual.get(k) ?? { facturado: 0, cobrado: 0, porCobrar: 0 };
+        g.facturado = round2(g.facturado + monto);
+        porServicioAnual.set(k, g);
+      }
       continue;
     }
     // Las facturas: cada fila suma a una sola cosa. El desglose por servicio es de lo facturado (FACTURADO); lo cobrado
@@ -1269,7 +1329,8 @@ export function calcularEquilibrio(
     const egresosMes = round2(RUBROS.reduce((n, r) => n + eg.rubros[r], 0));
     // Con las cuotas, lo facturado es lo cobrado más lo por cobrar. Con las facturas, es lo de FACTURADO: lo cobrado va en
     // el día del pago y lo por cobrar en el mes de su factura (`TipoIngresoDeFacturas`); el llamador no mezcla las dos.
-    const facturado = conFacturas ? ing.facturadoAparte : round2(ing.cobrado + ing.porCobrar);
+    // Lo incobrable ya facturado sigue en lo facturado con las cuotas: se facturó, y marcar la cuenta no cambia el mes.
+    const facturado = conFacturas ? ing.facturadoAparte : round2(ing.cobrado + ing.porCobrar + ing.incobrableFacturado);
     const partnershipEnIngresos = cubreElPiso ? ing.partnership : 0;
     const ingresosTotales = round2(facturado + partnershipEnIngresos);
     const futuro = periodo > periodoHoy;
@@ -1298,6 +1359,8 @@ export function calcularEquilibrio(
       partnershipEnIngresos,
       noVenta: ing.noVenta,
       noVentaCobrado: ing.noVentaCobrado,
+      incobrable: ing.incobrable,
+      ...(ing.incobrableEnLaCobranza ? { incobrableEnLaCobranza: ing.incobrableEnLaCobranza } : {}),
       ingresosTotales,
       vendido: vendidoPorMes.get(periodo) ?? 0,
       brecha,
@@ -1517,7 +1580,7 @@ export function calcularEquilibrio(
       vendidoPorOrigen: [...porOrigen].map(([origen, o]) => ({ origen, ...o })).sort((a, b) => b.monto - a.monto),
       ventasSinMonto: opciones.ventasSinMonto ?? 0,
       // El navegador lo recalcula con las mismas tres sumas (`indicadoresDe`): mismo número.
-      cobranza: lecturaDeCobranza({ cobrado: cobradoTotal, porCobrar: porCobrarTotal, vencido: porCobrarVencidoTotal }),
+      cobranza: lecturaDeCobranza({ cobrado: cobradoTotal, porCobrar: porCobrarTotal, vencido: porCobrarVencidoTotal, incobrable: incobrableFacturadoTotal }),
       mesesQueCubren: meses.filter((m) => m.cubreEgresos === true).length,
       mesesConDato: meses.filter((m) => m.facturado > 0 || m.egresos > 0).length,
       mesesEgresoCompleto: meses.filter((m) => m.estado === "COMPLETO").length,
@@ -1560,6 +1623,7 @@ export function calcularEquilibrio(
     cobranzaPorMoneda: cobranzaPorMoneda(cobranzaNativa),
     porCobrarDeAniosAnteriores: deAniosAnteriores,
     cobradoDeAniosAnteriores,
+    ...(Object.keys(incobrableDeAniosAnteriores).length ? { incobrableDeAniosAnteriores } : {}),
     criterios: { partnershipCubreElPiso: cubreElPiso },
     faltantesDeSalario,
   };
