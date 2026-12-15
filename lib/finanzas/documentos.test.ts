@@ -169,8 +169,8 @@ describe("lo cobrado", () => {
     const hoy = armar([minec]);
     expect([mes(hoy, 1).cobrado.servicio, mes(hoy, 1).pagadoSinFecha]).toEqual([0, 23_687.25]);
     const r = armar([minec, doc("2")], [pago("10", "2026-01-27", 23_687.25, { aproximado: true }), pago("2", "2026-01-20", 1130)]);
-    expect(mes(r, 1)).toMatchObject({ cobrado: { servicio: 24_687.25 }, cobradoConDiaAproximado: { servicio: 23_687.25, licencias: 0, comisiones: 0 }, pagadoSinFecha: 0 });
-    expect(r.total.cobradoConDiaAproximado.servicio).toBe(23_687.25);
+    expect(mes(r, 1)).toMatchObject({ cobrado: { servicio: 24_687.25 }, pagadoSinFecha: 0 });
+    expect(r.documentos.flatMap((d) => d.conDiaAproximado)).toEqual([{ periodo: "2026-01", servicio: 23_687.25, licencias: 0 }]);
     expect(r.documentos.find((d) => d.id === "10")?.conDiaAproximado).toEqual([{ periodo: "2026-01", servicio: 23_687.25, licencias: 0 }]);
     expect(r.documentos.find((d) => d.id === "2")?.conDiaAproximado).toEqual([]);
   });

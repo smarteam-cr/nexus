@@ -100,8 +100,8 @@ export default function ReexpresionDelMes({ v }: { v: VistaDeLaReexpresion }) {
       )}
       {v.conFacturas.conDiaAproximado > 0 && (
         <p className="px-4 py-2 text-xs text-fg-muted">
-          De lo cobrado con facturas, {usd(v.conFacturas.conDiaAproximado)} van en un día aproximado: el vencimiento de
-          facturas de Mercury pagadas sin depósito, porque Mercury no dice qué día se pagaron.
+          De lo cobrado con facturas, {usd(v.conFacturas.conDiaAproximado)} van en un día aproximado: el vencimiento (o la
+          fecha) de facturas de Mercury pagadas sin depósito, porque Mercury no dice qué día se pagaron.
         </p>
       )}
       <details className="border-t border-line">

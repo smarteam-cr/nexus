@@ -390,8 +390,17 @@ describe("la licencia de cada venta, con filas reales (14 dic)", () => {
     expect(await prisma.decisionDeLicenciaDeVenta.count()).toBe(3);
     // La lista lo sabe, para no ofrecer el botón.
     const p = await cargarVentasSinServicio(HOY);
-    expect(p.pendientes.find((v) => v.id === q1.id)?.licencia.revende).toBe(true);
-    expect(p.pagaElCliente.find((x) => x.id === mkt.id)?.revende).toBe(true);
+    expect(p.pendientes.find((v) => v.id === q1.id)?.licencia.laDecideDireccion).toBe(true);
+    expect(p.pagaElCliente.find((x) => x.id === mkt.id)?.laDecideDireccion).toBe(true);
+    // Una venta sin cliente tampoco: no se sabe si revende (revisión del 15 dic).
+    const suelta = await prisma.ventaGanada.create({
+      data: {
+        hubspotDealId: "suelta-1", nombre: "Nueva Empresa SA - Sales Hub Pro", fechaCierre: new Date("2026-11-01T00:00:00Z"), monto: 2_000, montoConvertidoHubspot: 2_000,
+        moneda: "USD", pipelineId: "default", etapaId: "closedwon", sincronizadoEn: AHORA,
+      },
+    });
+    expect((await rechazo(decidirLicenciaDeLaVenta({ ventaId: suelta.id, decision: "LICENCIA_DIRECTA" }, MJ, false))).status).toBe(403);
+    await decidirLicenciaDeLaVenta({ ventaId: suelta.id, decision: "LICENCIA_DIRECTA" }, ALEX, true);
   });
 
   it("sin la tabla de las correcciones: la lista se lee con lo que propone Nexus y corregir responde 503 con el SQL", async () => {

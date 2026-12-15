@@ -7346,7 +7346,8 @@ model PagoDeFactura {
   moneda           String
   /// PAGO · NOTA_DE_CREDITO · OTRO: qué saldó la factura. Solo un PAGO puede ser cobrado.
   tipo             String
-  /// De dónde sale el día. CONCILIACION (Odoo) · DEPOSITO_POR_NOMBRE · DEPOSITO_POR_MONTO · VISTA_PAGADA (Mercury).
+  /// De dónde sale el día. CONCILIACION (Odoo) · DEPOSITO_POR_NOMBRE · DEPOSITO_POR_MONTO · VISTA_PAGADA (Mercury) ·
+  /// VENCIMIENTO (Mercury pagada sin ningún día: el día es APROXIMADO, su vencimiento o su fecha; 15 dic).
   origen           String
   /// Odoo: el diario de la contrapartida («BAC Dolares (USD)»). nullable porque en Mercury no hay diario.
   diario           String?

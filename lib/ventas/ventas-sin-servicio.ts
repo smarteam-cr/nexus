@@ -79,8 +79,8 @@ export interface LicenciaEnLaLista {
   decision: DecisionDeLicencia | null;
   /** La venta repartida en dólares, solo si es mixta (parte servicio y parte licencia). */
   partes: { servicio: number; reventa: number; directa: number } | null;
-  /** El cliente le compra licencias a Smarteam: «La paga el cliente a HubSpot» solo la ofrece y la acepta dirección. */
-  revende: boolean;
+  /** «La paga el cliente a HubSpot» solo la ofrece y la acepta dirección: el cliente revende, o la venta no tiene cliente. */
+  laDecideDireccion: boolean;
 }
 
 /** Una venta que es licencia que el cliente le paga a HubSpot: no va a las pendientes. */
@@ -94,8 +94,8 @@ export interface LicenciaDelCliente {
   porque: string;
   fuente: LicenciaDeLaVenta["fuente"];
   decididoPor: string | null;
-  /** Como en la lista: «La paga el cliente a HubSpot» en un cliente que revende la decide dirección. */
-  revende: boolean;
+  /** Como en la lista: «La paga el cliente a HubSpot» ahí la decide dirección. */
+  laDecideDireccion: boolean;
 }
 
 export interface ContratoTerminado {
@@ -148,7 +148,7 @@ export interface ListaDeVentasSinServicio {
   conSqlDeLicencias: boolean;
 }
 
-const SIN_DATO: LicenciaDeLaVenta = { grupo: "SERVICIO", directa: 0, reventa: 0, fuente: "NOMBRE", porque: "", propuesta: null, decision: null, revende: false };
+const SIN_DATO: LicenciaDeLaVenta = { grupo: "SERVICIO", directa: 0, reventa: 0, fuente: "NOMBRE", porque: "", propuesta: null, decision: null, laDecideDireccion: false };
 
 /** Lo que muestra la lista de la licencia de una venta. */
 export function licenciaEnLaLista(l: LicenciaDeLaVenta | undefined, montoUsd: number | null): LicenciaEnLaLista {
@@ -162,7 +162,7 @@ export function licenciaEnLaLista(l: LicenciaDeLaVenta | undefined, montoUsd: nu
     decididoPor: x.decision?.por ?? null,
     decision: x.decision?.decision ?? null,
     partes: mixta && montoUsd !== null ? partesDeLaVenta(montoUsd, x) : null,
-    revende: x.revende,
+    laDecideDireccion: x.laDecideDireccion,
   };
 }
 
@@ -233,7 +233,7 @@ export function armarVentasSinServicio(p: {
       porque: l.porque,
       fuente: l.fuente,
       decididoPor: l.decision?.por ?? null,
-      revende: l.revende,
+      laDecideDireccion: l.laDecideDireccion,
     });
   }
   pagaElCliente.sort((x, y) => (y.monto ?? 0) - (x.monto ?? 0));

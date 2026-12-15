@@ -18,7 +18,6 @@ function mesVacio(periodo: string): MesDeDocumentos {
     porCobrar: 0,
     pagadoSinFecha: 0,
     pagosQueNoSonCobrado: 0,
-    cobradoConDiaAproximado: { servicio: 0, licencias: 0, comisiones: 0 },
   };
 }
 
@@ -226,7 +225,7 @@ describe("lo cobrado con el día aproximado (15 dic)", () => {
       numerosDeOtroAnio: new Map(),
     });
     expect(r.meses[0]!.cobrado).toMatchObject({ conFacturas: 23_687.25, conDiaAproximado: 23_687.25, pagadoSinFecha: 0 });
-    expect(r.meses[0]!.cobrado.diaAproximado).toEqual([{ texto: "INV-10 · Ministerio de Economía: el día es su vencimiento", monto: 23_687.25 }]);
+    expect(r.meses[0]!.cobrado.diaAproximado).toEqual([{ texto: "INV-10 · Ministerio de Economía: día aproximado (su vencimiento o su fecha)", monto: 23_687.25 }]);
     expect(r.total.cobrado.conDiaAproximado).toBe(23_687.25);
     expect(r.meses[1]!.cobrado.diaAproximado).toEqual([]);
   });

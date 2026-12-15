@@ -392,8 +392,16 @@ describe("la licencia de cada venta (2026-12-14)", () => {
     }
   });
 
-  it("revisión del 15 dic: una venta sin cliente en Nexus queda por decidir (no se sabe si revende)", () => {
+  it("revisión del 15 dic: el nivel en español también es la licencia", () => {
+    expect(grupo("Grupo X - Marketing Hub Profesional")).toEqual(["DIRECTA", 1, 0, null]);
+    expect(grupo("Grupo X - Service Hub Empresarial")).toEqual(["DIRECTA", 1, 0, null]);
+  });
+
+  it("revisión del 15 dic: una venta sin cliente en Nexus queda por decidir (no se sabe si revende) y la decide dirección", () => {
     expect(grupo("Nueva Empresa SA - Sales Hub Pro", { sinCliente: true })).toEqual(["POR_DECIDIR", 0, 0, null]);
+    expect(licenciaDeLaVenta(paraLicencia("Nueva Empresa SA - Sales Hub Pro", { sinCliente: true })).laDecideDireccion).toBe(true);
+    expect(licenciaDeLaVenta(paraLicencia("KOLBI | SERVICE HUB", { revende: true })).laDecideDireccion).toBe(true);
+    expect(licenciaDeLaVenta(paraLicencia("Intercert - MHP")).laDecideDireccion).toBe(false);
     const conLineas = licenciaDeLaVenta(paraLicencia("Nueva Empresa SA", { sinCliente: true, lineas: [linea("Sales Hub Professional", 3_000)] }));
     expect([conLineas.grupo, conLineas.directa, conLineas.fuente]).toEqual(["POR_DECIDIR", 0, "LINEAS"]);
     // Amarrada a un servicio, aunque no tenga cliente, la factura Smarteam.

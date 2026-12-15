@@ -28,8 +28,8 @@
  * Licencia de un cliente que revende → la revendemos; de uno que no → la paga el cliente a HubSpot, salvo que un servicio
  * de Cobranza ya cobre la venta (está amarrada, con líneas o sin ellas): entonces Smarteam la factura y la revendemos. Una
  * venta sin cliente en Nexus no se sabe de quién es: queda POR_DECIDIR hasta que tenga su ficha.
- * «La paga el cliente a HubSpot» en la venta de un cliente que revende la decide solo dirección (`revende`, la ruta lo
- * exige): saca la venta de las pendientes y su monto de «Ventas sin cobranza».
+ * «La paga el cliente a HubSpot» en la venta de un cliente que revende, o de una sin cliente, la decide solo dirección
+ * (`laDecideDireccion`, la ruta lo exige): saca la venta de las pendientes y su monto de «Ventas sin cobranza».
  * ⚠ La comisión de HubSpot (`detalleDePartner`) NO sirve para distinguirlas: casi todos los clientes salen ahí, kölbi
  * también (medido el 14 dic).
  */
@@ -94,8 +94,11 @@ export interface LicenciaDeLaVenta {
   propuesta: DecisionDeLicencia | null;
   /** La decisión de una persona que manda (la más nueva). */
   decision: { decision: DecisionDeLicencia; por: string; en: string; nota: string | null } | null;
-  /** El cliente le compra licencias a Smarteam: «La paga el cliente a HubSpot» la decide solo dirección. */
-  revende: boolean;
+  /**
+   * «La paga el cliente a HubSpot» la decide solo dirección: el cliente le compra licencias a Smarteam, o la venta no
+   * tiene cliente en Nexus y no se sabe (revisión del 15 dic).
+   */
+  laDecideDireccion: boolean;
 }
 
 /** El pipeline «HubSpot Shared Selling» (lib/ventas/pipelines.ts: la prueba fija que es el mismo). */
@@ -110,8 +113,8 @@ const normal = (s: string) =>
 /** Palabras que solo se dicen de una licencia. */
 const LICENCIA_FUERTE = /\b(upgrade|licencias?|licenciamiento|seats?|asientos|hubs nuevos|nuevos hubs)\b/;
 const PRODUCTO = String.raw`(sales|service|marketing|content|cms|operations|ops|commerce|data|mkt)`;
-/** Un hub con su nivel: «Sales Hub Pro», «Service Professional», «Sales Ent», «MHP», «SHP», «MHE». Es la licencia. */
-const HUB_CON_NIVEL = new RegExp(String.raw`\b${PRODUCTO}\s*(hub\s*)?(pro|professional|enterprise|ent|starter)\b|\bm[hs]p\b|\bshp\b|\bmhe\b`);
+/** Un hub con su nivel: «Sales Hub Pro», «Service Professional», «Marketing Hub Profesional», «Sales Ent», «MHP». Es la licencia. */
+const HUB_CON_NIVEL = new RegExp(String.raw`\b${PRODUCTO}\s*(hub\s*)?(pro|professional|profesional|enterprise|empresarial|ent|starter)\b|\bm[hs]p\b|\bshp\b|\bmhe\b`);
 /** Un hub sin nivel: «Service Hub», «Hubs», «MKT+Sales+Service». Puede ser la licencia o el trabajo sobre ese hub. */
 const HUB_SOLO = new RegExp(String.raw`\b${PRODUCTO}\s*hub\b|\bhubs?\b|\b(mkt|sales|service|marketing)\s*\+\s*(sales|service|marketing)\b`);
 /**
@@ -157,19 +160,19 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
   const lineas = segunLasLineas(v.lineas);
   const ultima = [...decisiones].sort((a, b) => a.en.localeCompare(b.en)).pop() ?? null;
 
-  const revende = v.revende;
+  const laDecideDireccion = v.revende || !!v.sinCliente;
   if (ultima) {
     const d = { decision: ultima.decision, por: ultima.por, en: ultima.en, nota: ultima.nota };
     const quien = `Lo decidió ${ultima.por.split("@")[0]}${ultima.nota ? ` («${ultima.nota}»)` : ""}.`;
     // Vale para la venta entera, con líneas o sin ellas.
     const directa = ultima.decision === "LICENCIA_DIRECTA" ? 1 : 0;
     const reventa = ultima.decision === "LICENCIA_REVENTA" ? 1 : 0;
-    return { grupo: grupoDe(directa, reventa), directa, reventa, fuente: "PERSONA", porque: quien, propuesta: null, decision: d, revende };
+    return { grupo: grupoDe(directa, reventa), directa, reventa, fuente: "PERSONA", porque: quien, propuesta: null, decision: d, laDecideDireccion };
   }
 
   // Quién se queda con la licencia: el cliente que revende, o el servicio de Cobranza que ya cobra la venta.
-  const laFactura = revende || !!v.cobradaPor;
-  const deQuien = revende
+  const laFactura = v.revende || !!v.cobradaPor;
+  const deQuien = v.revende
     ? "el cliente le compra las licencias a Smarteam: las revendemos"
     : v.cobradaPor
       ? `la cobra «${v.cobradaPor}» en Cobranza: Smarteam la factura, la revendemos`
@@ -177,7 +180,7 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
   const sinCliente = !laFactura && !!v.sinCliente;
   const SIN_CLIENTE = "La venta todavía no tiene su cliente en Nexus: no se sabe si le compra las licencias a Smarteam o se las paga a HubSpot.";
   const porDecidir = (porque: string, propuesta: DecisionDeLicencia | null, fuente: LicenciaDeLaVenta["fuente"] = "NOMBRE"): LicenciaDeLaVenta => ({
-    grupo: "POR_DECIDIR", directa: 0, reventa: 0, fuente, porque, propuesta, decision: null, revende,
+    grupo: "POR_DECIDIR", directa: 0, reventa: 0, fuente, porque, propuesta, decision: null, laDecideDireccion,
   });
 
   if (lineas) {
@@ -185,7 +188,7 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
       return {
         grupo: "SERVICIO", directa: 0, reventa: 0, fuente: "LINEAS",
         porque: lineas.cuantas === 1 ? "Su línea en HubSpot no es una licencia." : `Ninguna de sus ${lineas.cuantas} líneas en HubSpot es una licencia.`,
-        propuesta: null, decision: null, revende,
+        propuesta: null, decision: null, laDecideDireccion,
       };
     }
     if (sinCliente) return porDecidir(`Según sus líneas en HubSpot, es licencia ${lineasEnPalabras(lineas.licencias)}. ${SIN_CLIENTE}`, null, "LINEAS");
@@ -195,7 +198,7 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
     return {
       grupo: grupoDe(directa, reventa), directa, reventa, fuente: "LINEAS",
       porque: `Según sus líneas en HubSpot, es licencia ${lineasEnPalabras(lineas.licencias)}${resto}, y ${deQuien}.`,
-      propuesta: null, decision: null, revende,
+      propuesta: null, decision: null, laDecideDireccion,
     };
   }
 
@@ -218,7 +221,7 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
       return {
         grupo: "REVENTA", directa: 0, reventa: 1, fuente: "NOMBRE",
         porque: `El nombre es el de una licencia de HubSpot y ${deQuien}. Sin sus líneas de HubSpot todavía: lo dice el nombre.`,
-        propuesta: null, decision: null, revende,
+        propuesta: null, decision: null, laDecideDireccion,
       };
     }
     if (sinCliente) return porDecidir(SIN_CLIENTE, null);
@@ -226,7 +229,7 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
       return {
         grupo: "DIRECTA", directa: 1, reventa: 0, fuente: "NOMBRE",
         porque: `El nombre es el de una licencia de HubSpot y ${deQuien}. Sin sus líneas de HubSpot todavía: lo dice el nombre.`,
-        propuesta: null, decision: null, revende,
+        propuesta: null, decision: null, laDecideDireccion,
       };
     }
     return porDecidir(
@@ -243,7 +246,7 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
   return {
     grupo: "SERVICIO", directa: 0, reventa: 0, fuente: "NOMBRE",
     porque: conNivel || soloHub ? "Se implementa o se trabaja un producto de HubSpot: es servicio." : "El nombre no habla de licencias.",
-    propuesta: null, decision: null, revende,
+    propuesta: null, decision: null, laDecideDireccion,
   };
 }
 

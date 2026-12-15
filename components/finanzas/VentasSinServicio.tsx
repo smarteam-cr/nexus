@@ -297,7 +297,7 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
                     </span>
                   </span>
                   <span className="flex flex-wrap gap-1.5">
-                    {!x.decididoPor && (!x.revende || responde) && (
+                    {!x.decididoPor && (!x.laDecideDireccion || responde) && (
                       <Button size="xs" variant="primary" disabled={enviando !== null} onClick={() => void decidirLicencia(x.id, "LICENCIA_DIRECTA")}>
                         {enviando === `l:${x.id}` ? "Guardando…" : "Confirmar"}
                       </Button>
@@ -424,7 +424,7 @@ function LicenciaDeLaFila({
   onDecidir,
 }: {
   v: VentaSinServicio;
-  /** Quien mira es dirección: en un cliente que revende, solo dirección dice «La paga el cliente a HubSpot». */
+  /** Quien mira es dirección: en un cliente que revende, o sin cliente, solo dirección dice «La paga el cliente a HubSpot». */
   responde: boolean;
   enviando: boolean;
   guardando: boolean;
@@ -438,7 +438,7 @@ function LicenciaDeLaFila({
   // La propuesta de Nexus primero; lo que ya decidió una persona no se ofrece otra vez.
   const opciones = [...DECISIONES_DE_LICENCIA]
     .sort((a, b) => Number(b === l.propuesta) - Number(a === l.propuesta))
-    .filter((d) => d !== l.decision && (d !== "LICENCIA_DIRECTA" || !l.revende || responde));
+    .filter((d) => d !== l.decision && (d !== "LICENCIA_DIRECTA" || !l.laDecideDireccion || responde));
   const botones = (
     <div className="flex flex-wrap items-center gap-1.5">
       {l.partes && <span className="w-full text-xs text-fg-muted">Lo que elijas vale para la venta entera.</span>}
@@ -452,7 +452,11 @@ function LicenciaDeLaFila({
           Cancelar
         </Button>
       )}
-      {l.revende && !responde && <span className="text-xs text-fg-muted">Si la paga directo a HubSpot, lo dice dirección: el cliente le compra licencias a Smarteam.</span>}
+      {l.laDecideDireccion && !responde && (
+        <span className="text-xs text-fg-muted">
+          Si la paga directo a HubSpot, lo dice dirección: {v.clienteNombre ? "el cliente le compra licencias a Smarteam." : "la venta todavía no tiene cliente en Nexus."}
+        </span>
+      )}
     </div>
   );
   const quien = l.decididoPor ? "" : "Nexus: ";

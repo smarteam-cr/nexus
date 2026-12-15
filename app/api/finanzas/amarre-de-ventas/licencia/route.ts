@@ -4,7 +4,8 @@
  *   POST { ventaId, decision: SERVICIO | LICENCIA_DIRECTA | LICENCIA_REVENTA, nota? } → `decidirLicenciaDeLaVenta`. Vale
  *     la más nueva de la venta, para la venta entera. 503 sin el SQL 2026-12-14-licencia-de-cada-venta.sql.
  * Acceso: `guardCobranzaEditor` (cobranza.write), quien ve la lista en Pendientes. «La paga el cliente a HubSpot» en la
- * venta de un cliente que revende licencias, solo dirección (`isCostosRole`, como las preguntas de la tanda 2.2): 403.
+ * venta de un cliente que revende licencias, o de una sin cliente, solo dirección (`isCostosRole`, como las preguntas de
+ * la tanda 2.2): 403.
  * ⛔ No escribe en Odoo, Mercury ni HubSpot.
  */
 import { NextRequest, NextResponse } from "next/server";

@@ -49,7 +49,7 @@ function DetalleDelMes({ m }: { m: MesAntesYDespues }) {
           <Lineas key={p} titulo={`${p} · ${NOMBRE_DE_LA_PIEZA[p]}`} total={f.piezas[p]} lineas={f.detalle[p]} />
         ))}
         <Lineas titulo="Pagado sin fecha (lo cobrado)" total={m.cobrado.pagadoSinFecha} lineas={m.cobrado.sinFecha} />
-        <Lineas titulo="Cobrado en un día aproximado: el vencimiento de la factura" total={m.cobrado.conDiaAproximado} lineas={m.cobrado.diaAproximado} />
+        <Lineas titulo="Cobrado en un día aproximado: el vencimiento o la fecha de la factura" total={m.cobrado.conDiaAproximado} lineas={m.cobrado.diaAproximado} />
       </div>
     </details>
   );
@@ -126,7 +126,7 @@ export default function AntesYDespues({ datos, conFacturas = false }: { datos: D
               <th className={`${TH} text-left`}>Lo cobrado</th>
               <th className={TH}>{conFacturas ? "Con cuotas" : "Hoy"}</th>
               <th className={TH}>Con el día de cada pago</th>
-              <th className={TH} title="De lo cobrado con facturas, lo que va en el vencimiento de la factura: Mercury no dijo qué día se pagó">
+              <th className={TH} title="De lo cobrado con facturas, lo que va en el vencimiento o la fecha de la factura: Mercury no dijo qué día se pagó">
                 De eso, día aproximado
               </th>
               <th className={TH}>Pagado sin fecha</th>
@@ -158,8 +158,8 @@ export default function AntesYDespues({ datos, conFacturas = false }: { datos: D
       <p className="px-4 py-2.5 text-xs leading-[1.5] text-fg-muted">
         Lo cobrado con facturas va en el día de cada pago. Lo que Odoo o Mercury dan por pagado sin un pago con su día va en
         «pagado sin fecha», en el mes de su factura: no se le inventa un mes. La diferencia no lo cuenta. Una factura de
-        Mercury pagada sin depósito y que Nexus nunca vio sin pagar va en su vencimiento: es cobrado, pero su día es
-        aproximado («de eso, día aproximado»).
+        Mercury pagada sin depósito y que Nexus nunca vio sin pagar va en su vencimiento (o en su fecha, si no tiene o si
+        vencía después de que Nexus la vio pagada): es cobrado, pero su día es aproximado («de eso, día aproximado»).
       </p>
 
       {datos.meses.map((m) => (

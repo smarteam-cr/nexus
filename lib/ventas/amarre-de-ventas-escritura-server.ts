@@ -28,7 +28,7 @@ import { cargarGruposDeEmpresa } from "./grupo-de-empresa-server";
 import { datosDeNoGeneraCobro } from "@/lib/cobranza/seguimiento-server";
 import { contratoTerminadoDe } from "./ventas-sin-servicio";
 import type { DecisionDeLicencia } from "./licencia-de-la-venta";
-import { clientesConServicioDeLicencias } from "./licencia-de-la-venta-server";
+import { quienRevendeLicencias } from "./licencia-de-la-venta-server";
 import { NOTA_DEL_PLAN, cobraLosMeses, planDelTrimestre, preguntaDe, revendeLicencias, RESPUESTAS_DE, type PreguntaSobreLaVenta, type RespuestaALaPregunta } from "./amarre-de-ventas";
 
 const SQL = "2026-12-14-costos-de-licencia-y-amarre-de-ventas.sql";
@@ -326,29 +326,28 @@ export async function marcarContratoTerminado(ventaId: string, actor: string): P
 const SQL_DE_LICENCIAS = "2026-12-14-licencia-de-cada-venta.sql";
 
 /**
- * ¿El cliente de la venta le compra licencias a Smarteam? Con un contrato de licencias (a mano o de una propuesta ganada),
- * con un servicio de licencias en Cobranza, o por otra ficha de su empresa: la misma regla que la lista
- * (`cargarLicenciasDeLasVentas`).
+ * ¿«La paga el cliente a HubSpot» la decide dirección en esta venta? Si no tiene cliente (no se sabe si revende), o si su
+ * cliente le compra licencias a Smarteam: un contrato de licencias (a mano o de una propuesta ganada), un servicio de
+ * licencias en Cobranza, u otra ficha de su empresa. La misma regla que la lista (`quienRevendeLicencias`).
  */
-async function clienteRevende(clientId: string | null): Promise<boolean> {
-  if (!clientId) return false;
+async function laDecideDireccion(clientId: string | null): Promise<boolean> {
+  if (!clientId) return true;
   const licencias = await cargarLicenciasDelReporte();
   const cuentas = [...new Set(licencias.map((l) => l.cuentaId))];
-  const [conContrato, conServicio, grupos] = await Promise.all([
+  const [conContrato, grupos] = await Promise.all([
     cuentas.length ? prisma.cuentaFinanciera.findMany({ where: { id: { in: cuentas } }, select: { clientId: true } }) : Promise.resolve([]),
-    clientesConServicioDeLicencias(),
     cargarGruposDeEmpresa(),
   ]);
-  return revendeLicencias(new Set([...conContrato.map((c) => c.clientId), ...conServicio]), grupos)(clientId);
+  return (await quienRevendeLicencias(conContrato.map((c) => c.clientId), grupos))(clientId);
 }
 
 /**
  * Una persona corrige qué es la licencia de una venta (2026-12-14): «Es servicio», «La paga el cliente a HubSpot» (no es
  * una venta sin plan: Smarteam cobra la comisión) o «La revendemos». Una fila por clic; vale la más nueva de la venta, y
  * para la venta entera (lib/ventas/licencia-de-la-venta.ts).
- * «La paga el cliente a HubSpot» en la venta de un cliente que revende la decide solo dirección (`esDireccion`): saca la
- * venta de las pendientes y su monto de «Ventas sin cobranza», y es dirección quien dice qué es licencia ahí (las
- * preguntas de la tanda 2.2). 403 para los demás.
+ * «La paga el cliente a HubSpot» en la venta de un cliente que revende, o de una sin cliente, la decide solo dirección
+ * (`esDireccion`): saca la venta de las pendientes y su monto de «Ventas sin cobranza», y es dirección quien dice qué es
+ * licencia ahí (las preguntas de la tanda 2.2). 403 para los demás.
  */
 export async function decidirLicenciaDeLaVenta(
   input: { ventaId: string; decision: DecisionDeLicencia; nota?: string | null },
@@ -359,8 +358,13 @@ export async function decidirLicenciaDeLaVenta(
   if (!modeloDisponible(prisma.decisionDeLicenciaDeVenta)) throw sinTabla();
   const v = await prisma.ventaGanada.findFirst({ where: { id: input.ventaId, ...VENTA_QUE_CUENTA }, select: { id: true, nombre: true, clientId: true } });
   if (!v) throw new CobranzaError("Esa venta ya no está entre las ganadas.", 404);
-  if (input.decision === "LICENCIA_DIRECTA" && !esDireccion && (await clienteRevende(v.clientId))) {
-    throw new CobranzaError("Ese cliente le compra licencias a Smarteam: si esta la paga directo a HubSpot, lo decide dirección.", 403);
+  if (input.decision === "LICENCIA_DIRECTA" && !esDireccion && (await laDecideDireccion(v.clientId))) {
+    throw new CobranzaError(
+      v.clientId
+        ? "Ese cliente le compra licencias a Smarteam: si esta la paga directo a HubSpot, lo decide dirección."
+        : "La venta todavía no tiene cliente en Nexus: si la paga directo a HubSpot, lo decide dirección.",
+      403,
+    );
   }
   try {
     await prisma.decisionDeLicenciaDeVenta.create({

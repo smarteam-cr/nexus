@@ -101,7 +101,7 @@ export default function FuenteDelFacturado({
     avisos.push(`${fmtMontoLibro(pagadoSinFecha, moneda)} pagados sin el día del pago no entran en lo cobrado de ningún mes.`);
   if (activa === "FACTURAS" && cobradoConDiaAproximado > 0)
     avisos.push(
-      `${fmtMontoLibro(cobradoConDiaAproximado, moneda)} de lo cobrado van en un día aproximado: el vencimiento de facturas de Mercury pagadas sin depósito, porque Mercury no dice qué día se pagaron.`,
+      `${fmtMontoLibro(cobradoConDiaAproximado, moneda)} de lo cobrado van en un día aproximado: el vencimiento (o la fecha) de facturas de Mercury pagadas sin depósito, porque Mercury no dice qué día se pagaron.`,
     );
   if (activa === "FACTURAS" && sinTasa > 0)
     avisos.push(`${sinTasa === 1 ? "Un monto" : `${sinTasa} montos`} de facturas sin el tipo de cambio de su mes no ${sinTasa === 1 ? "está sumado" : "están sumados"}.`);

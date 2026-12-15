@@ -26,6 +26,28 @@ export type TipoDePago = "PAGO" | "NOTA_DE_CREDITO" | "OTRO";
 export type OrigenDelDia = "CONCILIACION" | "DEPOSITO_POR_NOMBRE" | "DEPOSITO_POR_MONTO" | "VISTA_PAGADA" | "VENCIMIENTO";
 /** El origen de un día aproximado: quien muestre lo cobrado lo dice aparte. */
 export const ORIGEN_APROXIMADO: OrigenDelDia = "VENCIMIENTO";
+
+/**
+ * ¿La base acepta el origen aproximado? `defs`: las definiciones del CHECK "PagoDeFactura_origen" (null = no se pudo
+ * leer). Sin CHECK no hay nada que lo frene; con uno que no lo nombra, guardar ese pago rompería la copia entera.
+ */
+export function aceptaElOrigenAproximado(defs: readonly string[] | null): boolean {
+  if (!defs) return false;
+  return defs.every((d) => d.includes(ORIGEN_APROXIMADO));
+}
+
+/**
+ * Los pagos con día aproximado que no se escriben: los de una factura que ya tiene un pago vigente con un día mejor (un
+ * depósito, o el día en que se la vio pagada). Pasa cuando otra factura igual se lleva su depósito: antes del 15 dic
+ * conservaba ese pago, y lo sigue conservando (lo encontró la revisión del 15 dic con INV-89 e INV-90 de Visual Branding).
+ */
+export function sinAproximadoSobreUnDiaMejor<T extends Pick<PagoLeido, "facturaId" | "origen">>(
+  leidos: readonly T[],
+  previos: ReadonlyArray<{ facturaId: string | null; origen: string; vigente: boolean }>,
+): T[] {
+  const conDiaMejor = new Set(previos.filter((p) => p.vigente && p.facturaId && p.origen !== ORIGEN_APROXIMADO).map((p) => p.facturaId!));
+  return leidos.filter((l) => l.origen !== ORIGEN_APROXIMADO || !conDiaMejor.has(l.facturaId));
+}
 export type EstadoDelPago = "VIGENTE" | "DESHECHO";
 
 /** Un pago como lo da la fuente, ya en el idioma de Nexus. */

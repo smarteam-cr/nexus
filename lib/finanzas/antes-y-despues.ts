@@ -207,7 +207,7 @@ export function armarAntesYDespues(e: EntradaAntesYDespues): AntesYDespues {
       .flatMap((d) =>
         d.conDiaAproximado
           .filter((p) => p.periodo === periodo)
-          .map((p) => ({ texto: `${nombreDeFactura(d)}: el día es su vencimiento`, monto: round2(p.servicio + (e.conLicencias ? p.licencias : 0)) })),
+          .map((p) => ({ texto: `${nombreDeFactura(d)}: día aproximado (su vencimiento o su fecha)`, monto: round2(p.servicio + (e.conLicencias ? p.licencias : 0)) })),
       )
       .filter((l) => l.monto !== 0);
     return {

@@ -28,7 +28,6 @@ function mes(periodo: string, extra: Partial<MesDeDocumentos> = {}): MesDeDocume
     porCobrar: 0,
     pagadoSinFecha: 0,
     pagosQueNoSonCobrado: 0,
-    cobradoConDiaAproximado: { servicio: 0, licencias: 0, comisiones: 0 },
     ...extra,
   };
 }

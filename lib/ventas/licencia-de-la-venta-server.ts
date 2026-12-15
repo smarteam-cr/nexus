@@ -71,7 +71,7 @@ async function decisionesDe(ventaIds: readonly string[]): Promise<{ decisiones: 
 }
 
 /** Los clientes con un servicio activo de licencias en Cobranza. */
-export async function clientesConServicioDeLicencias(): Promise<Set<string>> {
+async function clientesConServicioDeLicencias(): Promise<Set<string>> {
   const deLicencias = { OR: [{ descripcion: { contains: "licenci", mode: "insensitive" as const } }, { tipoFinanzas: "LICENCIA" }] };
   const leer = (where: object) =>
     prisma.servicioContratado.findMany({ where: { estado: "ACTIVO", ...where }, select: { cuenta: { select: { clientId: true } } } });
@@ -86,6 +86,19 @@ export async function clientesConServicioDeLicencias(): Promise<Set<string>> {
   return new Set(filas.flatMap((s) => (s.cuenta.clientId ? [s.cuenta.clientId] : [])));
 }
 
+/**
+ * Quién le compra licencias a Smarteam: los clientes con un contrato de licencias (`clientesConContrato`), los que tienen
+ * un servicio activo de licencias en Cobranza, y las otras fichas de su empresa. La ÚNICA regla: la usan la lista y la
+ * escritura que exige a dirección (revisión del 15 dic: estaba escrita dos veces).
+ */
+export async function quienRevendeLicencias(
+  clientesConContrato: Iterable<string>,
+  grupos?: ReadonlyMap<string, string>,
+): Promise<(clientId: string) => boolean> {
+  const conServicio = await clientesConServicioDeLicencias();
+  return revendeLicencias(new Set([...clientesConContrato, ...conServicio]), grupos);
+}
+
 export async function cargarLicenciasDeLasVentas(p: {
   ventas: ReadonlyArray<{ id: string; nombre: string; pipelineId: string; clientId: string | null }>;
   /** Los del amarre (`AmarresDelAnio.clientesConLicencias`). */
@@ -96,8 +109,7 @@ export async function cargarLicenciasDeLasVentas(p: {
   descripcionDe?: (servicioId: string) => string | null;
 }): Promise<{ licencias: Map<string, LicenciaDeLaVenta>; conSql: boolean }> {
   const ids = p.ventas.map((v) => v.id);
-  const [lineas, { decisiones, conSql }, conServicio] = await Promise.all([lineasDe(ids), decisionesDe(ids), clientesConServicioDeLicencias()]);
-  const revende = revendeLicencias(new Set([...p.clientesConLicencias, ...conServicio]), p.grupos);
+  const [lineas, { decisiones, conSql }, revende] = await Promise.all([lineasDe(ids), decisionesDe(ids), quienRevendeLicencias(p.clientesConLicencias, p.grupos)]);
   const cobradaPor = (ventaId: string): string | null => {
     const a = p.amarres?.get(ventaId);
     if (!a || (a.estado !== "AMARRADA" && a.estado !== "AMARRADA_POR_NEXUS") || !a.servicioIds.length) return null;
