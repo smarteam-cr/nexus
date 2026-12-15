@@ -71,7 +71,7 @@ async function decisionesDe(ventaIds: readonly string[]): Promise<{ decisiones: 
 }
 
 /** Los clientes con un servicio activo de licencias en Cobranza. */
-async function clientesConServicioDeLicencias(): Promise<Set<string>> {
+export async function clientesConServicioDeLicencias(): Promise<Set<string>> {
   const deLicencias = { OR: [{ descripcion: { contains: "licenci", mode: "insensitive" as const } }, { tipoFinanzas: "LICENCIA" }] };
   const leer = (where: object) =>
     prisma.servicioContratado.findMany({ where: { estado: "ACTIVO", ...where }, select: { cuenta: { select: { clientId: true } } } });
@@ -111,6 +111,7 @@ export async function cargarLicenciasDeLasVentas(p: {
       revende: v.clientId ? revende(v.clientId) : false,
       lineas: lineas.get(v.id) ?? [],
       cobradaPor: cobradaPor(v.id),
+      sinCliente: !v.clientId,
     })),
     decisiones,
   );

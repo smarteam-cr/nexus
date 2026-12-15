@@ -361,9 +361,8 @@ const grupo = (nombre: string, p: Partial<VentaParaLicencia> = {}) => {
 
 describe("la licencia de cada venta (2026-12-14)", () => {
   it("por el nombre, con las ventas reales de la lista del 14 dic", () => {
-    // Hoy las siete salen como ventas sin plan (US$34.780); con el cambio, a «La paga el cliente a HubSpot».
+    // Hoy salen como ventas sin plan; con el cambio, las de una señal clara van a «La paga el cliente a HubSpot».
     expect(grupo("KAIZEN KAPITAL | HUBS NUEVOS", { pipelineId: PIPELINE_SHARED_SELLING })).toEqual(["DIRECTA", 1, 0, null]);
-    expect(grupo("BLUESAT - SERVICE HUB")).toEqual(["DIRECTA", 1, 0, null]);
     expect(grupo("SERVICE PRO + SALES ENT | SFERA LEGAL")).toEqual(["DIRECTA", 1, 0, null]);
     expect(grupo("Intercert - MHP")).toEqual(["DIRECTA", 1, 0, null]);
     expect(grupo("Selvatura - Licencias SALES PRO")).toEqual(["DIRECTA", 1, 0, null]);
@@ -379,6 +378,26 @@ describe("la licencia de cada venta (2026-12-14)", () => {
     expect(grupo("MARKETING HUB | IMPLEMENTATION | CICADEX")).toEqual(["SERVICIO", 0, 0, null]);
     expect(grupo("PLASTIMEX | POTENCIANDO EL USO DE HUBSPOT CRM")).toEqual(["SERVICIO", 0, 0, null]);
     expect(grupo("EXTENSIÓN DE CONTRATO | KOLBI Q1", { revende: true })).toEqual(["SERVICIO", 0, 0, null]);
+  });
+
+  it("revisión del 15 dic: un nombre que solo nombra un hub no se da por licencia, y el trabajo por horas es servicio", () => {
+    // Puede ser la licencia o el trabajo sobre ese hub: por decidir, con la propuesta; cuenta entera.
+    expect(grupo("BLUESAT - SERVICE HUB")).toEqual(["POR_DECIDIR", 0, 0, "LICENCIA_DIRECTA"]);
+    expect(grupo("Spectrum - Service Hub")).toEqual(["POR_DECIDIR", 0, 0, "LICENCIA_DIRECTA"]);
+    // De un cliente que revende o amarrada, se cobra: la revendemos (cuenta entera igual).
+    expect(grupo("KOLBI | SERVICE HUB", { revende: true })).toEqual(["REVENTA", 0, 1, null]);
+    // Trabajo de Smarteam con nombre de hub: servicio.
+    for (const n of ["Mantenimiento Sales Hub", "Bolsa de horas Service Hub", "Retainer Marketing Hub", "Auditoría Sales Hub", "Horas adicionales - Sales Pro", "Acompañamiento Marketing Hub", "Optimización Service Hub", "Diagnóstico Sales Hub", "Chatbot Service Hub"]) {
+      expect(grupo(n)).toEqual(["SERVICIO", 0, 0, null]);
+    }
+  });
+
+  it("revisión del 15 dic: una venta sin cliente en Nexus queda por decidir (no se sabe si revende)", () => {
+    expect(grupo("Nueva Empresa SA - Sales Hub Pro", { sinCliente: true })).toEqual(["POR_DECIDIR", 0, 0, null]);
+    const conLineas = licenciaDeLaVenta(paraLicencia("Nueva Empresa SA", { sinCliente: true, lineas: [linea("Sales Hub Professional", 3_000)] }));
+    expect([conLineas.grupo, conLineas.directa, conLineas.fuente]).toEqual(["POR_DECIDIR", 0, "LINEAS"]);
+    // Amarrada a un servicio, aunque no tenga cliente, la factura Smarteam.
+    expect(grupo("Nueva Empresa SA - Sales Hub Pro", { sinCliente: true, cobradaPor: "Licencias" })).toEqual(["REVENTA", 0, 1, null]);
   });
 
   it("lo que Nexus no sabe queda por decidir y cuenta entero como sin plan", () => {
@@ -401,20 +420,35 @@ describe("la licencia de cada venta (2026-12-14)", () => {
     expect([mixta.grupo, mixta.directa, mixta.fuente]).toEqual(["SERVICIO", 0.3, "LINEAS"]);
     expect(partesDeLaVenta(10_000, mixta)).toEqual({ servicio: 7_000, reventa: 0, directa: 3_000 });
     expect(licenciaDeLaVenta(paraLicencia("x", { lineas, revende: true }))).toMatchObject({ grupo: "REVENTA", reventa: 0.3, directa: 0 });
-    // Ninguna línea de licencia: servicio, aunque el nombre hable de un hub.
-    expect(licenciaDeLaVenta(paraLicencia("BLUESAT - SERVICE HUB", { lineas: [linea("Horas de consultoría", 6_000)] }))).toMatchObject({ grupo: "SERVICIO", fuente: "LINEAS" });
+    // Amarrada a un servicio de Cobranza: con líneas también la revendemos (no se pasa sola al grupo plegado, 15 dic).
+    const amarrada = licenciaDeLaVenta(paraLicencia("Spectrum - MKT + SALES", { cobradaPor: "Licencias Spectrum", lineas: [linea("Marketing Hub Professional", 7_000)] }));
+    expect([amarrada.grupo, amarrada.reventa, amarrada.directa, amarrada.porque]).toEqual(["REVENTA", 1, 0, expect.stringContaining("«Licencias Spectrum»")]);
+    // Ninguna línea de licencia: servicio, aunque el nombre hable de un hub. Con una sola línea, en singular.
+    expect(licenciaDeLaVenta(paraLicencia("BLUESAT - SERVICE HUB", { lineas: [linea("Horas de consultoría", 6_000)] }))).toMatchObject({
+      grupo: "SERVICIO", fuente: "LINEAS", porque: "Su línea en HubSpot no es una licencia.",
+    });
+    expect(licenciaDeLaVenta(paraLicencia("x", { lineas: [linea("Horas", 1), linea("Soporte", 2)] })).porque).toBe("Ninguna de sus 2 líneas en HubSpot es una licencia.");
+    // Una línea de catálogo con un hub sin nivel sí es licencia.
+    expect(esLineaDeLicencia(linea("Service Hub", 1))).toBe(true);
     // Líneas sin monto: no dicen nada, manda el nombre.
-    expect(licenciaDeLaVenta(paraLicencia("BLUESAT - SERVICE HUB", { lineas: [linea("Service Hub", 0, { monto: null, precio: null })] }))).toMatchObject({ grupo: "DIRECTA", fuente: "NOMBRE" });
+    expect(licenciaDeLaVenta(paraLicencia("Intercert - MHP", { lineas: [linea("Service Hub", 0, { monto: null, precio: null })] }))).toMatchObject({ grupo: "DIRECTA", fuente: "NOMBRE" });
   });
 
-  it("la corrección de una persona manda (vale la más nueva); con líneas, dice de quién son las de licencia", () => {
+  it("la corrección de una persona manda (vale la más nueva) y vale para la venta entera, con líneas o sin ellas", () => {
     const d = (decision: "SERVICIO" | "LICENCIA_DIRECTA" | "LICENCIA_REVENTA", en: string) => ({ ventaId: "Coocique | CRM", decision, nota: null, por: "alex@smarteam.test", en });
     const coocique = paraLicencia("Coocique | CRM", { pipelineId: PIPELINE_SHARED_SELLING });
     expect(licenciaDeLaVenta(coocique, [d("SERVICIO", "2026-12-15T10:00:00Z"), d("LICENCIA_DIRECTA", "2026-12-15T11:00:00Z")])).toMatchObject({ grupo: "DIRECTA", directa: 1, fuente: "PERSONA" });
     expect(licenciaDeLaVenta(coocique, [d("LICENCIA_DIRECTA", "2026-12-15T10:00:00Z"), d("SERVICIO", "2026-12-15T11:00:00Z")])).toMatchObject({ grupo: "SERVICIO", directa: 0 });
     const conLineas = { ...coocique, lineas: [linea("Sales Hub Professional", 3_000), linea("Implementación", 7_000)] };
-    expect(licenciaDeLaVenta(conLineas, [d("LICENCIA_REVENTA", "2026-12-15T10:00:00Z")])).toMatchObject({ grupo: "REVENTA", reventa: 0.3 });
-    expect(clasificarLicencias([coocique, paraLicencia("BLUESAT - SERVICE HUB")], [d("SERVICIO", "2026-12-15T10:00:00Z")]).get("BLUESAT - SERVICE HUB")?.grupo).toBe("DIRECTA");
+    expect(licenciaDeLaVenta(conLineas, [d("LICENCIA_REVENTA", "2026-12-15T10:00:00Z")])).toMatchObject({ grupo: "REVENTA", reventa: 1 });
+    // «Marketing Hub Professional Onboarding» se lee como servicio, pero es la tarifa que se le paga a HubSpot: la persona
+    // dice que la paga el cliente y sale entera (antes quedaban los US$3.000 de servicio para siempre).
+    const onboarding = { ...coocique, lineas: [linea("Marketing Hub Professional Onboarding", 3_000)] };
+    expect(licenciaDeLaVenta(onboarding).grupo).toBe("SERVICIO");
+    expect(licenciaDeLaVenta(onboarding, [d("LICENCIA_DIRECTA", "2026-12-15T10:00:00Z")])).toMatchObject({ grupo: "DIRECTA", directa: 1 });
+    // Lo que decidió una persona sin líneas no cambia de alcance cuando llegan.
+    expect(licenciaDeLaVenta(conLineas, [d("LICENCIA_DIRECTA", "2026-12-15T10:00:00Z")])).toMatchObject({ grupo: "DIRECTA", directa: 1 });
+    expect(clasificarLicencias([coocique, paraLicencia("Intercert - MHP")], [d("SERVICIO", "2026-12-15T10:00:00Z")]).get("Intercert - MHP")?.grupo).toBe("DIRECTA");
   });
 
   it("hoy / con el cambio: la venta de licencia del cliente sale de las pendientes a su grupo plegado; de una mixta solo cuenta el servicio", () => {

@@ -154,6 +154,7 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
           </span>
           <LicenciaDeLaFila
             v={v}
+            responde={responde}
             enviando={enviando !== null}
             guardando={enviando === `l:${v.id}`}
             corrigiendo={corrigiendo === v.id}
@@ -296,7 +297,7 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
                     </span>
                   </span>
                   <span className="flex flex-wrap gap-1.5">
-                    {!x.decididoPor && (
+                    {!x.decididoPor && (!x.revende || responde) && (
                       <Button size="xs" variant="primary" disabled={enviando !== null} onClick={() => void decidirLicencia(x.id, "LICENCIA_DIRECTA")}>
                         {enviando === `l:${x.id}` ? "Guardando…" : "Confirmar"}
                       </Button>
@@ -414,6 +415,7 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
  */
 function LicenciaDeLaFila({
   v,
+  responde,
   enviando,
   guardando,
   corrigiendo,
@@ -422,6 +424,8 @@ function LicenciaDeLaFila({
   onDecidir,
 }: {
   v: VentaSinServicio;
+  /** Quien mira es dirección: en un cliente que revende, solo dirección dice «La paga el cliente a HubSpot». */
+  responde: boolean;
   enviando: boolean;
   guardando: boolean;
   corrigiendo: boolean;
@@ -432,9 +436,12 @@ function LicenciaDeLaFila({
   const l = v.licencia;
   const porDecidir = l.grupo === "POR_DECIDIR";
   // La propuesta de Nexus primero; lo que ya decidió una persona no se ofrece otra vez.
-  const opciones = [...DECISIONES_DE_LICENCIA].sort((a, b) => Number(b === l.propuesta) - Number(a === l.propuesta)).filter((d) => d !== l.decision);
+  const opciones = [...DECISIONES_DE_LICENCIA]
+    .sort((a, b) => Number(b === l.propuesta) - Number(a === l.propuesta))
+    .filter((d) => d !== l.decision && (d !== "LICENCIA_DIRECTA" || !l.revende || responde));
   const botones = (
     <div className="flex flex-wrap items-center gap-1.5">
+      {l.partes && <span className="w-full text-xs text-fg-muted">Lo que elijas vale para la venta entera.</span>}
       {opciones.map((d) => (
         <Button key={d} size="xs" variant={d === l.propuesta ? "primary" : "secondary"} disabled={enviando} onClick={() => onDecidir(d)}>
           {guardando && d === l.propuesta ? "Guardando…" : TEXTO_DE_LA_DECISION[d]}
@@ -445,6 +452,7 @@ function LicenciaDeLaFila({
           Cancelar
         </Button>
       )}
+      {l.revende && !responde && <span className="text-xs text-fg-muted">Si la paga directo a HubSpot, lo dice dirección: el cliente le compra licencias a Smarteam.</span>}
     </div>
   );
   const quien = l.decididoPor ? "" : "Nexus: ";

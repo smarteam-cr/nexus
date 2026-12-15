@@ -14,15 +14,22 @@
  *
  * ── DE DÓNDE LO SACA NEXUS, EN ORDEN ───────────────────────────────────────────────────────────────────────────────
  *  1. Lo que decidió una persona (la decisión más nueva de la venta: «Es servicio», «La paga el cliente a HubSpot», «La
- *     revendemos»). Con líneas, la decisión dice qué son las líneas de licencia; sin líneas, la venta entera.
+ *     revendemos»). Vale para la venta ENTERA, con líneas o sin ellas (revisión del 15 dic): así una persona puede corregir
+ *     una línea que Nexus leyó mal («Professional Onboarding», que se le paga a HubSpot), y lo que decidió no cambia de
+ *     alcance cuando llegan las líneas. Para una mixta bien leída no hace falta ningún clic.
  *  2. Las líneas de la venta en HubSpot (`LineaDeVenta`, tanda 3): un producto de HubSpot (Sales/Service/Marketing Hub,
  *     licencias, seats, upgrade) es licencia; lo demás, servicio. La parte de licencia es lo que suman esas líneas.
- *  3. El nombre de la venta y su pipeline, cuando no hay líneas. Un nombre que solo habla de licencia es licencia; uno que
- *     habla de implementar un hub es servicio; «Renovación», licencia y servicio juntos, o «HubSpot Shared Selling» sin
- *     decir qué, quedan POR_DECIDIR: Nexus no adivina y la venta sigue contando entera como sin plan hasta que alguien
- *     decida (o lleguen sus líneas).
+ *  3. El nombre de la venta y su pipeline, cuando no hay líneas. Solo una señal clara da licencia: la palabra (licencia,
+ *     upgrade, seats, hubs nuevos) o un hub con su nivel («Sales Hub Pro», «MHP»). Un nombre que solo nombra un hub
+ *     («BLUESAT - SERVICE HUB», «Mantenimiento Sales Hub») puede ser el trabajo sobre ese hub: queda POR_DECIDIR, con la
+ *     propuesta. Uno que habla de trabajo (implementar, horas, mantenimiento, auditoría…) es servicio; «Renovación»,
+ *     licencia y servicio juntos, o «HubSpot Shared Selling» sin decir qué, quedan POR_DECIDIR: Nexus no adivina y la
+ *     venta sigue contando entera como sin plan hasta que alguien decida (o lleguen sus líneas).
  * Licencia de un cliente que revende → la revendemos; de uno que no → la paga el cliente a HubSpot, salvo que un servicio
- * de Cobranza ya cobre la venta (está amarrada): entonces Smarteam la factura y la revendemos.
+ * de Cobranza ya cobre la venta (está amarrada, con líneas o sin ellas): entonces Smarteam la factura y la revendemos. Una
+ * venta sin cliente en Nexus no se sabe de quién es: queda POR_DECIDIR hasta que tenga su ficha.
+ * «La paga el cliente a HubSpot» en la venta de un cliente que revende la decide solo dirección (`revende`, la ruta lo
+ * exige): saca la venta de las pendientes y su monto de «Ventas sin cobranza».
  * ⚠ La comisión de HubSpot (`detalleDePartner`) NO sirve para distinguirlas: casi todos los clientes salen ahí, kölbi
  * también (medido el 14 dic).
  */
@@ -70,6 +77,8 @@ export interface VentaParaLicencia {
    * licencia no la paga el cliente a HubSpot. null o ausente = ninguno.
    */
   cobradaPor?: string | null;
+  /** La venta no tiene cliente en Nexus: no se sabe si le compra licencias a Smarteam. */
+  sinCliente?: boolean;
 }
 
 export interface LicenciaDeLaVenta {
@@ -85,6 +94,8 @@ export interface LicenciaDeLaVenta {
   propuesta: DecisionDeLicencia | null;
   /** La decisión de una persona que manda (la más nueva). */
   decision: { decision: DecisionDeLicencia; por: string; en: string; nota: string | null } | null;
+  /** El cliente le compra licencias a Smarteam: «La paga el cliente a HubSpot» la decide solo dirección. */
+  revende: boolean;
 }
 
 /** El pipeline «HubSpot Shared Selling» (lib/ventas/pipelines.ts: la prueba fija que es el mismo). */
@@ -98,18 +109,24 @@ const normal = (s: string) =>
 
 /** Palabras que solo se dicen de una licencia. */
 const LICENCIA_FUERTE = /\b(upgrade|licencias?|licenciamiento|seats?|asientos|hubs nuevos|nuevos hubs)\b/;
-/** Un producto de HubSpot por su nombre: «Sales Hub», «Service Pro», «Sales Ent», «MHP», «MKT+Sales+Service». */
-const LICENCIA_HUB =
-  /\b(sales|service|marketing|content|cms|operations|ops|commerce|data|mkt)\s*(hub|pro|professional|enterprise|ent|starter)\b|\bm[hs]p\b|\bshp\b|\bmhe\b|\bhubs?\b|\b(mkt|sales|service|marketing)\s*\+\s*(sales|service|marketing)\b/;
-/** Trabajo de Smarteam: un hub que se implementa es servicio (también en inglés: «MARKETING HUB | IMPLEMENTATION»). */
+const PRODUCTO = String.raw`(sales|service|marketing|content|cms|operations|ops|commerce|data|mkt)`;
+/** Un hub con su nivel: «Sales Hub Pro», «Service Professional», «Sales Ent», «MHP», «SHP», «MHE». Es la licencia. */
+const HUB_CON_NIVEL = new RegExp(String.raw`\b${PRODUCTO}\s*(hub\s*)?(pro|professional|enterprise|ent|starter)\b|\bm[hs]p\b|\bshp\b|\bmhe\b`);
+/** Un hub sin nivel: «Service Hub», «Hubs», «MKT+Sales+Service». Puede ser la licencia o el trabajo sobre ese hub. */
+const HUB_SOLO = new RegExp(String.raw`\b${PRODUCTO}\s*hub\b|\bhubs?\b|\b(mkt|sales|service|marketing)\s*\+\s*(sales|service|marketing)\b`);
+/**
+ * Trabajo de Smarteam: un hub que se implementa es servicio (también en inglés: «MARKETING HUB | IMPLEMENTATION»), y lo que
+ * se cobra por horas, mantenimiento, auditoría o acompañamiento (revisión del 15 dic).
+ */
 const SERVICIO =
-  /implementaci|implementation|setup|training|\bsupport\b|integration|capacitaci|refresh|conexion|connect|integraci|soporte|desarrollo|\bweb\b|migraci|dashboards?|limpieza|sesion|add-?on|continuidad|potenciando|consultor|onboarding|configuraci|casos de uso|\bapi\b|docusign|\bsap\b|automatizaci|whatsapp|\bagents?\b|revops|reportes?\b|webmaster/;
+  /implementaci|implementation|setup|training|\bsupport\b|integration|capacitaci|refresh|conexion|connect|integraci|soporte|desarrollo|\bweb\b|migraci|dashboards?|limpieza|sesion|add-?on|continuidad|potenciando|consultor|onboarding|configuraci|casos de uso|\bapi\b|docusign|\bsap\b|automatizaci|whatsapp|\bagents?\b|revops|reportes?\b|webmaster|mantenimiento|\bhoras?\b|retainer|auditori|acompanamiento|optimizaci|diagnostic|chatbot|\bbolsa\b/;
 const RENOVACION = /\brenovaci/;
 
 /** ¿Esta línea de HubSpot es una licencia? (un producto de HubSpot, y no el trabajo de implementarlo). */
 export function esLineaDeLicencia(l: Pick<LineaParaLicencia, "nombre" | "descripcion">): boolean {
+  // Una línea es un producto del catálogo: ahí un hub sin nivel también es la licencia.
   const t = normal(`${l.nombre} ${l.descripcion ?? ""}`);
-  return (LICENCIA_FUERTE.test(t) || LICENCIA_HUB.test(t)) && !SERVICIO.test(t);
+  return (LICENCIA_FUERTE.test(t) || HUB_CON_NIVEL.test(t) || HUB_SOLO.test(t)) && !SERVICIO.test(t);
 }
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -140,63 +157,82 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
   const lineas = segunLasLineas(v.lineas);
   const ultima = [...decisiones].sort((a, b) => a.en.localeCompare(b.en)).pop() ?? null;
 
+  const revende = v.revende;
   if (ultima) {
     const d = { decision: ultima.decision, por: ultima.por, en: ultima.en, nota: ultima.nota };
     const quien = `Lo decidió ${ultima.por.split("@")[0]}${ultima.nota ? ` («${ultima.nota}»)` : ""}.`;
-    if (ultima.decision === "SERVICIO") return { grupo: "SERVICIO", directa: 0, reventa: 0, fuente: "PERSONA", porque: quien, propuesta: null, decision: d };
-    // Con líneas de licencia, la decisión dice de quién son ESAS líneas; sin ellas, la venta entera.
-    const parte = lineas && lineas.parte > 0 ? lineas.parte : 1;
-    const directa = ultima.decision === "LICENCIA_DIRECTA" ? parte : 0;
-    const reventa = ultima.decision === "LICENCIA_REVENTA" ? parte : 0;
-    return { grupo: grupoDe(directa, reventa), directa, reventa, fuente: "PERSONA", porque: quien, propuesta: null, decision: d };
+    // Vale para la venta entera, con líneas o sin ellas.
+    const directa = ultima.decision === "LICENCIA_DIRECTA" ? 1 : 0;
+    const reventa = ultima.decision === "LICENCIA_REVENTA" ? 1 : 0;
+    return { grupo: grupoDe(directa, reventa), directa, reventa, fuente: "PERSONA", porque: quien, propuesta: null, decision: d, revende };
   }
 
-  const deQuien = v.revende
+  // Quién se queda con la licencia: el cliente que revende, o el servicio de Cobranza que ya cobra la venta.
+  const laFactura = revende || !!v.cobradaPor;
+  const deQuien = revende
     ? "el cliente le compra las licencias a Smarteam: las revendemos"
-    : "el cliente no le compra licencias a Smarteam: la paga a HubSpot y Smarteam cobra la comisión";
+    : v.cobradaPor
+      ? `la cobra «${v.cobradaPor}» en Cobranza: Smarteam la factura, la revendemos`
+      : "el cliente no le compra licencias a Smarteam: la paga a HubSpot y Smarteam cobra la comisión";
+  const sinCliente = !laFactura && !!v.sinCliente;
+  const SIN_CLIENTE = "La venta todavía no tiene su cliente en Nexus: no se sabe si le compra las licencias a Smarteam o se las paga a HubSpot.";
+  const porDecidir = (porque: string, propuesta: DecisionDeLicencia | null, fuente: LicenciaDeLaVenta["fuente"] = "NOMBRE"): LicenciaDeLaVenta => ({
+    grupo: "POR_DECIDIR", directa: 0, reventa: 0, fuente, porque, propuesta, decision: null, revende,
+  });
 
   if (lineas) {
     if (lineas.parte <= 0) {
       return {
         grupo: "SERVICIO", directa: 0, reventa: 0, fuente: "LINEAS",
-        porque: `Ninguna de sus ${lineas.cuantas === 1 ? "línea" : `${lineas.cuantas} líneas`} en HubSpot es una licencia.`,
-        propuesta: null, decision: null,
+        porque: lineas.cuantas === 1 ? "Su línea en HubSpot no es una licencia." : `Ninguna de sus ${lineas.cuantas} líneas en HubSpot es una licencia.`,
+        propuesta: null, decision: null, revende,
       };
     }
-    const directa = v.revende ? 0 : lineas.parte;
-    const reventa = v.revende ? lineas.parte : 0;
+    if (sinCliente) return porDecidir(`Según sus líneas en HubSpot, es licencia ${lineasEnPalabras(lineas.licencias)}. ${SIN_CLIENTE}`, null, "LINEAS");
+    const directa = laFactura ? 0 : lineas.parte;
+    const reventa = laFactura ? lineas.parte : 0;
     const resto = lineas.parte < 1 ? "; lo demás es servicio" : "";
     return {
       grupo: grupoDe(directa, reventa), directa, reventa, fuente: "LINEAS",
       porque: `Según sus líneas en HubSpot, es licencia ${lineasEnPalabras(lineas.licencias)}${resto}, y ${deQuien}.`,
-      propuesta: null, decision: null,
+      propuesta: null, decision: null, revende,
     };
   }
 
   const n = normal(v.nombre);
   const fuerte = LICENCIA_FUERTE.test(n);
-  const hub = LICENCIA_HUB.test(n);
+  const conNivel = HUB_CON_NIVEL.test(n);
+  const soloHub = HUB_SOLO.test(n);
   const servicio = SERVICIO.test(n);
   const compartida = v.pipelineId === PIPELINE_SHARED_SELLING;
-  const porDecidir = (porque: string, propuesta: DecisionDeLicencia | null): LicenciaDeLaVenta => ({
-    grupo: "POR_DECIDIR", directa: 0, reventa: 0, fuente: "NOMBRE", porque, propuesta, decision: null,
-  });
 
   if (RENOVACION.test(n)) {
-    return porDecidir("«Renovación» no dice si se renueva la licencia o el servicio, y la venta todavía no tiene sus líneas de HubSpot.", v.revende ? "LICENCIA_REVENTA" : null);
+    return porDecidir("«Renovación» no dice si se renueva la licencia o el servicio, y la venta todavía no tiene sus líneas de HubSpot.", laFactura ? "LICENCIA_REVENTA" : null);
   }
   if (fuerte && servicio) {
     return porDecidir("El nombre habla de licencia y de servicio; sus líneas de HubSpot dirán cuánto es cada cosa, y todavía no llegan.", null);
   }
-  if ((fuerte || hub) && !servicio) {
-    // Si un servicio de Cobranza ya la cobra, Smarteam factura la licencia: la revendemos (Spectrum «MKT + SALES», 14 dic).
-    const directa = v.revende || v.cobradaPor ? 0 : 1;
-    const deQuienAqui = !v.revende && v.cobradaPor ? `la cobra «${v.cobradaPor}» en Cobranza: Smarteam la factura, la revendemos` : deQuien;
-    return {
-      grupo: grupoDe(directa, 1 - directa), directa, reventa: 1 - directa, fuente: "NOMBRE",
-      porque: `El nombre es el de una licencia de HubSpot y ${deQuienAqui}. Sin sus líneas de HubSpot todavía: lo dice el nombre.`,
-      propuesta: null, decision: null,
-    };
+  if ((fuerte || conNivel || soloHub) && !servicio) {
+    // Revendida o amarrada: se cobra igual que el servicio, así que cuenta entera (Spectrum «MKT + SALES», 14 dic).
+    if (laFactura) {
+      return {
+        grupo: "REVENTA", directa: 0, reventa: 1, fuente: "NOMBRE",
+        porque: `El nombre es el de una licencia de HubSpot y ${deQuien}. Sin sus líneas de HubSpot todavía: lo dice el nombre.`,
+        propuesta: null, decision: null, revende,
+      };
+    }
+    if (sinCliente) return porDecidir(SIN_CLIENTE, null);
+    if (fuerte || conNivel) {
+      return {
+        grupo: "DIRECTA", directa: 1, reventa: 0, fuente: "NOMBRE",
+        porque: `El nombre es el de una licencia de HubSpot y ${deQuien}. Sin sus líneas de HubSpot todavía: lo dice el nombre.`,
+        propuesta: null, decision: null, revende,
+      };
+    }
+    return porDecidir(
+      "El nombre solo nombra un hub: puede ser la licencia o el trabajo sobre ese hub, y sus líneas de HubSpot todavía no llegan.",
+      "LICENCIA_DIRECTA",
+    );
   }
   if (compartida) {
     return porDecidir(
@@ -206,8 +242,8 @@ export function licenciaDeLaVenta(v: VentaParaLicencia, decisiones: readonly Dec
   }
   return {
     grupo: "SERVICIO", directa: 0, reventa: 0, fuente: "NOMBRE",
-    porque: hub ? "Se implementa o se trabaja un producto de HubSpot: es servicio." : "El nombre no habla de licencias.",
-    propuesta: null, decision: null,
+    porque: conNivel || soloHub ? "Se implementa o se trabaja un producto de HubSpot: es servicio." : "El nombre no habla de licencias.",
+    propuesta: null, decision: null, revende,
   };
 }
 

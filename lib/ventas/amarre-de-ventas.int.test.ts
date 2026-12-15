@@ -333,15 +333,15 @@ describe("la licencia de cada venta, con filas reales (14 dic)", () => {
       ["Fundauna - MKT+Sales+Service+Creditos", "REVENTA", 0, 1],
     ]);
 
-    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "LICENCIA_REVENTA" }, MJ);
-    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "SERVICIO", nota: "Era la implementación" }, ALEX);
+    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "LICENCIA_REVENTA" }, MJ, false);
+    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "SERVICIO", nota: "Era la implementación" }, ALEX, true);
     r = await cargarLicenciasDeLasVentas({ ventas, clientesConLicencias: new Set() });
     expect(r.licencias.get(hubs.id)).toMatchObject({ grupo: "SERVICIO", fuente: "PERSONA", decision: { decision: "SERVICIO", por: ALEX, nota: "Era la implementación" } });
 
     // La base solo acepta las tres decisiones; una venta que no está entre las ganadas, 404.
     await expect(prisma.decisionDeLicenciaDeVenta.create({ data: { ventaId: hubs.id, decision: "OTRA", decididoPor: MJ } })).rejects.toThrow();
     await prisma.ventaGanada.update({ where: { id: mkt.id }, data: { excluida: true } });
-    expect((await rechazo(decidirLicenciaDeLaVenta({ ventaId: mkt.id, decision: "SERVICIO" }, MJ))).status).toBe(404);
+    expect((await rechazo(decidirLicenciaDeLaVenta({ ventaId: mkt.id, decision: "SERVICIO" }, MJ, false))).status).toBe(404);
   });
 
   it("Seguimiento y Pendientes: la licencia del cliente sale de las ventas sin plan a su grupo; de la mixta solo cuenta el servicio", async () => {
@@ -359,9 +359,56 @@ describe("la licencia de cada venta, con filas reales (14 dic)", () => {
     expect(p.pagaElCliente.map((x) => [x.id, x.monto])).toEqual([[hubs.id, 15_500]]);
 
     // Una persona dice que los hubs nuevos son servicio: vuelven a las pendientes, enteros.
-    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "SERVICIO" }, ALEX);
+    await decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "SERVICIO" }, ALEX, true);
     const despues = await medirVentasSinCobro(HOY);
     expect(despues.lista.find((v) => v.id === hubs.id)?.descubierto).toBe(15_500);
     expect((await cargarVentasSinServicio(HOY)).pagaElCliente).toEqual([]);
+  });
+
+  it("revisión del 15 dic: en un cliente que revende, «La paga el cliente a HubSpot» solo la dice dirección", async () => {
+    const k = await cliente("kölbi");
+    await contratoEnColones(k.cuenta.id);
+    const q1 = await venta(k.client.id, "KOLBI Q1", 48_000, "2026-12-01");
+    const f = await cliente("Fundauna");
+    await prisma.servicioContratado.create({
+      data: { cuentaId: f.cuenta.id, tipoServicio: "IMPLEMENTACION", modalidad: "PROYECTO", montoTotal: 1_000, moneda: "CRC", descripcion: "Licenciamiento Mensual" },
+    });
+    const mkt = await venta(f.client.id, "Fundauna - Sales Hub Pro", 8_000, "2026-03-01");
+    const { reimpl } = await kaizenConSusVentas();
+
+    // Quien edita Cobranza sin ser dirección: 403 en kölbi (contrato) y en Fundauna (servicio de licencias), y no se guarda.
+    for (const v of [q1, mkt]) {
+      const e = await rechazo(decidirLicenciaDeLaVenta({ ventaId: v.id, decision: "LICENCIA_DIRECTA" }, MJ, false));
+      expect([e.status, e.message]).toEqual([403, expect.stringContaining("lo decide dirección")]);
+    }
+    expect(await prisma.decisionDeLicenciaDeVenta.count()).toBe(0);
+    // Las otras dos decisiones las sigue viendo cuenta entera: se guardan. Y en un cliente que no revende, también la directa.
+    await decidirLicenciaDeLaVenta({ ventaId: q1.id, decision: "SERVICIO" }, MJ, false);
+    await decidirLicenciaDeLaVenta({ ventaId: reimpl.id, decision: "LICENCIA_DIRECTA" }, MJ, false);
+    // Dirección sí.
+    await decidirLicenciaDeLaVenta({ ventaId: mkt.id, decision: "LICENCIA_DIRECTA" }, ALEX, true);
+    expect(await prisma.decisionDeLicenciaDeVenta.count()).toBe(3);
+    // La lista lo sabe, para no ofrecer el botón.
+    const p = await cargarVentasSinServicio(HOY);
+    expect(p.pendientes.find((v) => v.id === q1.id)?.licencia.revende).toBe(true);
+    expect(p.pagaElCliente.find((x) => x.id === mkt.id)?.revende).toBe(true);
+  });
+
+  it("sin la tabla de las correcciones: la lista se lee con lo que propone Nexus y corregir responde 503 con el SQL", async () => {
+    const { hubs } = await kaizenConSusVentas();
+    const falta = () => Promise.reject(Object.assign(new Error('The table `public.DecisionDeLicenciaDeVenta` does not exist in the current database.'), { code: "P2021" }));
+    const lee = vi.spyOn(prisma.decisionDeLicenciaDeVenta, "findMany").mockImplementation(falta as never);
+    const escribe = vi.spyOn(prisma.decisionDeLicenciaDeVenta, "create").mockImplementation(falta as never);
+    try {
+      const r = await cargarLicenciasDeLasVentas({ ventas: paraCargar([hubs]), clientesConLicencias: new Set() });
+      expect([r.conSql, r.licencias.get(hubs.id)?.grupo]).toEqual([false, "DIRECTA"]);
+      const p = await cargarVentasSinServicio(HOY);
+      expect([p.conSqlDeLicencias, p.pagaElCliente.map((x) => x.id)]).toEqual([false, [hubs.id]]);
+      const e = await rechazo(decidirLicenciaDeLaVenta({ ventaId: hubs.id, decision: "SERVICIO" }, ALEX, true));
+      expect([e.status, e.message]).toEqual([503, expect.stringContaining("2026-12-14-licencia-de-cada-venta.sql")]);
+    } finally {
+      lee.mockRestore();
+      escribe.mockRestore();
+    }
   });
 });

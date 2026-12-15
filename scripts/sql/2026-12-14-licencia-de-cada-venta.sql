@@ -12,8 +12,9 @@
 --     borra con la venta.
 --   Ninguna fila existente cambia.
 --
--- ⛔ ORDEN: ANTES del deploy del código que la usa. Sin la tabla, la lista y las cuentas salen con lo que propone Nexus,
---   sin nada decidido, y cada clic responde 503 con el nombre de este archivo.
+-- ⛔ ORDEN: ANTES del deploy del código que la usa. En producción, sin la tabla /api/health responde 503 (el código la
+--   usa) y deploy.sh revierte el deploy solo. Donde el código corre igual sin ella (una base local atrasada), la lista y
+--   las cuentas salen con lo que propone Nexus, sin nada decidido, y cada clic responde 503 con el nombre de este archivo.
 --
 -- Volver atrás (mirar antes cuántas filas tiene: se pierden las correcciones):
 --   DROP TABLE IF EXISTS "DecisionDeLicenciaDeVenta";

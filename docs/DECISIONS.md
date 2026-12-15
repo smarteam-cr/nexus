@@ -19951,12 +19951,19 @@ Plan «Finanzas para 2027» (docs/plan-finanzas-2027.md, aprobado por Elías el 
   sin plan ni en la línea de Finanzas (las dos usan `parteQueNoSeCobra`); sigue en lo vendido. La licencia que
   revendemos sí necesita su plan, como el servicio. Nexus propone y una persona corrige con un clic. El orden: lo que
   dijo una persona; las líneas de la venta (un producto de HubSpot es licencia, lo demás servicio, y una venta mixta se
-  parte por lo que suma cada lado); el nombre. Por el nombre, un hub o una licencia sin trabajo de Smarteam es licencia;
-  si el cliente revende (un contrato de licencias, o un servicio activo de licenciamiento como el de Fundauna), o un
-  servicio de Cobranza ya cobra la venta, la revendemos; si no, la paga el cliente. «Renovación» sola, licencia con
-  trabajo en el mismo nombre (Hotel Alta «Upgrade + Refresh») y Shared Selling sin un hub en el nombre quedan «¿licencia o
+  parte por lo que suma cada lado); el nombre. Por el nombre, solo una señal clara sin trabajo de Smarteam es licencia: la
+  palabra (licencia, upgrade, seats, hubs nuevos) o un hub con su nivel («Sales Hub Pro», «MHP»). Si el cliente revende
+  (un contrato de licencias, o un servicio activo de licenciamiento como el de Fundauna), o un servicio de Cobranza ya
+  cobra la venta, la revendemos, por el nombre y por las líneas; si no, la paga el cliente. «Renovación» sola, licencia con
+  trabajo en el mismo nombre (Hotel Alta «Upgrade + Refresh»), un hub sin nivel («BLUESAT - SERVICE HUB»: puede ser el
+  trabajo sobre ese hub), una venta sin cliente en Nexus y Shared Selling sin un hub en el nombre quedan «¿licencia o
   servicio?» y cuentan enteras hasta que alguien decida: lo que no se sabe no se saca de la lista. La comisión de HubSpot
   Partner no sirve de señal: trae a casi todos los clientes, a kölbi también.
+  Revisión del 15 dic: lo que decide una persona vale para la venta entera (así corrige una línea mal leída, y no cambia
+  de alcance cuando llegan las líneas); para una mixta bien leída no hace falta ningún clic. En un cliente que revende,
+  «La paga el cliente a HubSpot» la dice solo dirección (es quien dice qué es licencia ahí, como en las preguntas de la
+  tanda 2.2): saca la venta de las pendientes y de «Ventas sin cobranza», así que la ruta responde 403 a los demás y la
+  pantalla no les ofrece el botón.
 
 Por qué así: el amarre por cliente escondía una venta sin servicio detrás de lo que su cliente ya facturaba (kölbi Q1,
 US$48.000, no aparecía), y dar por servicio una venta de licencias habría inflado el servicio de 2027.
