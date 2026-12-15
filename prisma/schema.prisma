@@ -7505,6 +7505,10 @@ model CostoDeLicencia {
   /// guarda y se muestra; la caja lo usará en su tanda (`mesDelPago`). nullable porque no se sabe de todos: sin el dato,
   /// se paga el mes de la factura.
   mesesDeCredito Int?
+  /// Desde y hasta qué mes vale ('AAAA-MM', inclusive; CHECK de formato y de orden). nullable porque un costo sin fecha
+  /// vale en todos los meses del contrato, como antes. La ganancia de un mes usa solo los vigentes (`costoVigenteEn`).
+  desdeMes   String?
+  hastaMes   String?
   /// El orden en que se cargó: el primero lleva la clave de egreso de antes (`licencia-<id>`).
   orden      Int               @default(0)
   /// El correo de quien guardó el contrato.

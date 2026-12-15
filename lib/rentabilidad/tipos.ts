@@ -108,4 +108,9 @@ export interface DatosDeRentabilidad {
    * cuentas. Lo lee `rotuloDelIngreso` para no llamar «Cobrado» a lo facturado.
    */
   fuentesDelIngreso?: FuenteDelIngreso[];
+  /**
+   * Las cuentas (clientId) cuyo ingreso, en una foto de antes de restar la licencia, la incluye (tanda 2.1). Sin el campo:
+   * ninguna. Lo lee la página de la cuenta para decirlo en su mes.
+   */
+  sinRestarLaLicencia?: string[];
 }

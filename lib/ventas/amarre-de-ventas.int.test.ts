@@ -70,7 +70,14 @@ describe("los costos de un contrato de licencias (tanda 2.1)", () => {
     // Al guardar, el de HubSpot lleva sus dos meses de crédito (Alex, 14 dic) y se suma otro proveedor sin el dato.
     await actualizarLicencia(
       l.id,
-      { ...antes!, costos: [{ ...antes!.costos[0]!, mesesDeCredito: 2 }, { proveedor: "WhatsApp", monto: 400_000, moneda: "CRC", cadaMeses: 1 }] },
+      {
+        ...antes!,
+        costos: [
+          // Lo de HubSpot, desde octubre de 2026 (14 dic: el costo de kölbi no es de todo el año).
+          { ...antes!.costos[0]!, mesesDeCredito: 2, desdeMes: "2026-10" },
+          { proveedor: "WhatsApp", monto: 400_000, moneda: "CRC", cadaMeses: 1, hastaMes: "2027-06" },
+        ],
+      },
       ALEX,
     );
     // Una pestaña de antes del deploy (un solo costo, sin la lista) no borra los demás: pide recargar.
@@ -80,9 +87,15 @@ describe("los costos de un contrato de licencias (tanda 2.1)", () => {
     expect([fila.costoMonto, fila.costoMoneda, fila.costoCadaMeses]).toEqual([null, null, null]);
     expect(await prisma.costoDeLicencia.count({ where: { licenciaId: l.id } })).toBe(2);
     expect((await cargarLicencias())[0]!.costos).toEqual([
-      { proveedor: "HubSpot", monto: 9_000, moneda: "USD", cadaMeses: 3, mesesDeCredito: 2 },
-      { proveedor: "WhatsApp", monto: 400_000, moneda: "CRC", cadaMeses: 1, mesesDeCredito: null },
+      { proveedor: "HubSpot", monto: 9_000, moneda: "USD", cadaMeses: 3, mesesDeCredito: 2, desdeMes: "2026-10", hastaMes: null },
+      { proveedor: "WhatsApp", monto: 400_000, moneda: "CRC", cadaMeses: 1, mesesDeCredito: null, desdeMes: null, hastaMes: "2027-06" },
     ]);
+    // La base repite la regla: un mes mal escrito o al revés no entra aunque alguien se salte la validación.
+    for (const meses of [{ desdeMes: "2026-13" }, { desdeMes: "2027-01", hastaMes: "2026-12" }]) {
+      await expect(
+        prisma.costoDeLicencia.create({ data: { licenciaId: l.id, proveedor: "HubSpot", monto: 1, moneda: "USD", cadaMeses: 1, creadoPor: ALEX, ...meses } }),
+      ).rejects.toThrow();
+    }
 
     // Quitar todos los costos los quita de verdad (no vuelve el de las columnas de antes).
     await actualizarLicencia(l.id, { ...antes!, costos: [] }, ALEX);

@@ -70,11 +70,19 @@ async function costosPorContrato(ids: readonly string[]): Promise<Map<string, Co
     const filas = await prisma.costoDeLicencia.findMany({
       where: { licenciaId: { in: [...ids] } },
       orderBy: [{ orden: "asc" }, { createdAt: "asc" }],
-      select: { licenciaId: true, proveedor: true, monto: true, moneda: true, cadaMeses: true, mesesDeCredito: true },
+      select: { licenciaId: true, proveedor: true, monto: true, moneda: true, cadaMeses: true, mesesDeCredito: true, desdeMes: true, hastaMes: true },
     });
     for (const f of filas) {
       const lista = out.get(f.licenciaId) ?? [];
-      lista.push({ proveedor: f.proveedor, monto: Number(f.monto), moneda: f.moneda, cadaMeses: f.cadaMeses, mesesDeCredito: f.mesesDeCredito });
+      lista.push({
+        proveedor: f.proveedor,
+        monto: Number(f.monto),
+        moneda: f.moneda,
+        cadaMeses: f.cadaMeses,
+        mesesDeCredito: f.mesesDeCredito,
+        desdeMes: f.desdeMes,
+        hastaMes: f.hastaMes,
+      });
       out.set(f.licenciaId, lista);
     }
   } catch (e) {

@@ -1,7 +1,8 @@
 -- 2026-12-14 · Plan «Finanzas para 2027», tanda 2 («kölbi y la ganancia sobre licencias»).
 --
 --   1. Lo que se le paga al proveedor, por contrato (2.1): un contrato de licencias tiene uno o varios costos (HubSpot,
---      Infobip, WhatsApp), cada uno con su monto, su moneda y cada cuántos meses. Va en "CostoDeLicencia". Las tres
+--      Infobip, WhatsApp), cada uno con su monto, su moneda, cada cuántos meses y desde y hasta qué mes vale (sin
+--      fecha, en todos los meses del contrato). Va en "CostoDeLicencia". Las tres
 --      columnas de antes ("costoMonto", "costoMoneda", "costoCadaMeses" de "LicenciaRevendida") NO se tocan: un contrato
 --      sin filas de costo se sigue leyendo con ellas, como su primer costo, y guardar el contrato las vacía al pasar sus
 --      costos a la tabla nueva. Medido el 14 dic: ningún contrato tiene costo cargado.
@@ -40,6 +41,8 @@ CREATE TABLE IF NOT EXISTS "CostoDeLicencia" (
   "moneda"     TEXT NOT NULL,
   "cadaMeses"  INTEGER NOT NULL,
   "mesesDeCredito" INTEGER,
+  "desdeMes"   TEXT,
+  "hastaMes"   TEXT,
   "orden"      INTEGER NOT NULL DEFAULT 0,
   "creadoPor"  TEXT NOT NULL,
   "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -49,6 +52,11 @@ CREATE TABLE IF NOT EXISTS "CostoDeLicencia" (
 -- se muestran; la caja los usará para proyectar el pago en su tanda (lib/finanzas/licencias.ts › mesDelPago). Aparte del
 -- CREATE: una base que ya tenía la tabla también la recibe.
 ALTER TABLE "CostoDeLicencia" ADD COLUMN IF NOT EXISTS "mesesDeCredito" INTEGER;
+-- Desde y hasta qué mes vale el costo ('AAAA-MM', inclusive; 14 dic, Elías). Sin fecha vale en todos los meses del
+-- contrato. La ganancia sobre licencias de un mes usa solo los costos vigentes ese mes (lib/finanzas/licencias.ts ›
+-- costoVigenteEn): kölbi tiene contratos sin fecha y lo que se le paga a HubSpot no es de todo el año.
+ALTER TABLE "CostoDeLicencia" ADD COLUMN IF NOT EXISTS "desdeMes" TEXT;
+ALTER TABLE "CostoDeLicencia" ADD COLUMN IF NOT EXISTS "hastaMes" TEXT;
 CREATE INDEX IF NOT EXISTS "CostoDeLicencia_licenciaId_idx" ON "CostoDeLicencia" ("licenciaId");
 DO $$
 BEGIN
@@ -67,6 +75,13 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'CostoDeLicencia_mesesDeCredito') THEN
     ALTER TABLE "CostoDeLicencia" ADD CONSTRAINT "CostoDeLicencia_mesesDeCredito" CHECK ("mesesDeCredito" IS NULL OR "mesesDeCredito" BETWEEN 0 AND 12);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'CostoDeLicencia_meses') THEN
+    ALTER TABLE "CostoDeLicencia" ADD CONSTRAINT "CostoDeLicencia_meses" CHECK (
+      ("desdeMes" IS NULL OR "desdeMes" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$')
+      AND ("hastaMes" IS NULL OR "hastaMes" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$')
+      AND ("desdeMes" IS NULL OR "hastaMes" IS NULL OR "desdeMes" <= "hastaMes")
+    );
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'CostoDeLicencia_proveedor') THEN
     ALTER TABLE "CostoDeLicencia" ADD CONSTRAINT "CostoDeLicencia_proveedor" CHECK (length(btrim("proveedor")) > 0);

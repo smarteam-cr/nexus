@@ -14,9 +14,9 @@ import "server-only";
 import { prisma } from "@/lib/db/prisma";
 import { esquemaDesactualizado } from "@/lib/db/esquema";
 import { CobranzaError } from "@/lib/cobranza/mutations";
-import { problemasDeLicencia, type DatosDeLicencia } from "./licencias";
+import { fechasDelCostoCuentan, problemasDeLicencia, type DatosDeLicencia } from "./licencias";
 
-const SIN_SQL = "Para guardar más de un costo falta aplicar el SQL de la tanda 2 (2026-12-14-costos-de-licencia-y-amarre-de-ventas.sql).";
+const SIN_SQL = "Para guardar más de un costo, o un costo con sus meses, falta aplicar el SQL de la tanda 2 (2026-12-14-costos-de-licencia-y-amarre-de-ventas.sql).";
 
 const dia = (s: string | null) => (s ? new Date(`${s}T00:00:00.000Z`) : null);
 
@@ -65,6 +65,8 @@ async function guardarCostos(tx: Tx, licenciaId: string, d: DatosDeLicencia, act
       moneda: c.moneda,
       cadaMeses: c.cadaMeses,
       mesesDeCredito: c.mesesDeCredito ?? null,
+      desdeMes: c.desdeMes || null,
+      hastaMes: c.hastaMes || null,
       orden,
       creadoPor: actor,
     })),
@@ -80,7 +82,9 @@ async function conLaTablaOSinElla<T>(d: DatosDeLicencia, escribir: (tx: Tx, conT
     return await prisma.$transaction((tx) => escribir(tx, true));
   } catch (e) {
     if (!esquemaDesactualizado(e)) throw e;
-    if (d.costos.length > 1) throw new CobranzaError(SIN_SQL, 503);
+    /* Sin la tabla cabe un solo costo y sin fechas. Unas fechas que no cambian nada (el costo empieza cuando el contrato,
+       lo que propone el formulario) se pueden perder; unas que sí cambian la ganancia, no. */
+    if (d.costos.length > 1 || d.costos.some((c) => fechasDelCostoCuentan(c, d))) throw new CobranzaError(SIN_SQL, 503);
     return prisma.$transaction((tx) => escribir(tx, false));
   }
 }

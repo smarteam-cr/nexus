@@ -128,6 +128,7 @@ export default function MargenDeLaCuenta({ datos, contenedor }: { datos: Datos; 
                       )}
                       <td className={cn("px-4 py-2.5 text-xs", m.origen.origen === "foto" ? "text-fg-muted" : "text-warn-ink")}>
                         {m.origen.origen === "foto" && m.origen.tomadaAt ? `Foto del ${fecha(m.origen.tomadaAt)}` : "En vivo"}
+                        {m.sinRestarLaLicencia && <span className="block text-warn-ink">Con la licencia adentro</span>}
                       </td>
                     </tr>
                   ))}
@@ -136,6 +137,9 @@ export default function MargenDeLaCuenta({ datos, contenedor }: { datos: Datos; 
             </div>
             <p className="px-4 text-xs text-fg-muted">
               «Foto»: lo que el cálculo decía del mes al cerrarlo. «En vivo»: el mes no tiene foto y se calcula con los datos de hoy.
+              {datos.meses.some((m) => m.sinRestarLaLicencia)
+                ? " «Con la licencia adentro»: la foto es de antes de restar la licencia que esta cuenta revende, y su ingreso la incluye. «Volver a tomar» en Rentabilidad la resta."
+                : ""}
             </p>
           </section>
 

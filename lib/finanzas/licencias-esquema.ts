@@ -7,7 +7,7 @@
  * como el primer costo: así no se pierde en silencio.
  */
 import { z } from "zod";
-import { MAXIMO_DE_COSTOS, type CostoDeContrato } from "./licencias";
+import { FORMATO_DE_MES, MAXIMO_DE_COSTOS, type CostoDeContrato } from "./licencias";
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const fecha = z.string().regex(FECHA, "Las fechas van como AAAA-MM-DD.").nullable();
@@ -19,6 +19,9 @@ const costo = z.object({
   moneda,
   cadaMeses: z.number().int().min(1).max(36),
   mesesDeCredito: z.number().int().min(0).max(12).nullish(),
+  /** Desde y hasta qué mes vale (`AAAA-MM`). Sin fecha, en todos los meses del contrato. */
+  desdeMes: z.string().regex(FORMATO_DE_MES, "Los meses van como AAAA-MM.").nullish(),
+  hastaMes: z.string().regex(FORMATO_DE_MES, "Los meses van como AAAA-MM.").nullish(),
 });
 
 const base = z.object({

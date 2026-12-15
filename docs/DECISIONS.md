@@ -19908,8 +19908,17 @@ Plan «Finanzas para 2027» (docs/plan-finanzas-2027.md, aprobado por Elías el 
   las tres columnas de antes (`costoMonto/costoMoneda/costoCadaMeses`) se lee como el primer costo y guardar el contrato
   lo pasa a la tabla: nada se pierde. La ganancia sobre licencias va en su propia línea del Punto de equilibrio y no
   cubre el piso; la rentabilidad por cliente le resta la parte de licencia a lo facturado (kölbi deja de verse al 96 %).
-  Las fotos de los meses cerrados no se tocan: la versión 3 de la foto avisa que una anterior incluye la licencia.
+  Las fotos de los meses cerrados no se tocan: una foto anterior a la versión 3 avisa que incluye la licencia, solo si en
+  ella hay una cuenta que revende licencias ese mes, y la nombra (en la pantalla general y en el mes de la página de esa
+  cuenta). Elías, 14 dic: el aviso salía en todas las fotos aunque solo kölbi cambia.
   Los meses de crédito (Alex, 14 dic: HubSpot da dos) hoy solo se guardan: la caja los usará en su tanda.
+- **Cada costo dice desde y hasta qué mes vale** (`desdeMes`/`hastaMes`, `AAAA-MM`; Elías, 14 dic). La ganancia de un
+  mes usa solo los costos vigentes ese mes, y lo facturado en un mes sin ningún costo vigente no entra en la ganancia:
+  se dice aparte. Sin esto, los contratos de kölbi, que no tienen fecha, ponían los US$70.524 por trimestre en todos los
+  meses de 2026 (una ganancia de −US$70.415) cuando en Mercury hay un solo pago, el de octubre. Un costo sin mes vale en
+  todos los meses del contrato, como antes. El formulario propone como «desde» el primer mes del contrato (su «Rige
+  desde»), que vale lo mismo que sin mes; kölbi no tiene «Rige desde», así que su mes lo escribe Alex. Sin el SQL, un
+  costo con meses que cambian algo no se guarda (503): perderlos cambiaría la ganancia.
 - **Cada venta con el servicio que la cobra** (`AmarreDeVenta`, append-only; vale el clic más nuevo de cada par). Nexus
   amarra solo cuando el cliente (o una ficha de su empresa), el monto (2 % o un dólar) y la fecha coinciden con un único
   servicio que nadie más reclama; si no, propone y una persona confirma. Un clic a un servicio borrado no cuenta.

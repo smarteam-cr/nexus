@@ -31,6 +31,7 @@ import {
   type ResumenDeLicencia,
 } from "@/lib/finanzas/licencias";
 import {
+  conDesdeDelContrato,
   costoDeLaPropuesta,
   costoNuevo,
   datosDelFormulario,
@@ -134,6 +135,8 @@ export default function LicenciasRevendidas({
                     .map(
                       (k) =>
                         (k.mensual === null ? `${k.proveedor}: ${fmtMontoLibro(k.monto, k.moneda)}` : `${k.proveedor}: ${fmtMontoLibro(k.mensual, k.moneda)} al mes`) +
+                        (k.desdeMes ? ` desde ${mesLargo(k.desdeMes)}` : "") +
+                        (k.hastaMes ? ` hasta ${mesLargo(k.hastaMes)}` : "") +
                         (k.mesesDeCredito ? ` (se paga ${k.mesesDeCredito === 1 ? "un mes" : `${k.mesesDeCredito} meses`} después de la factura)` : ""),
                     )
                     .join(" · ")
@@ -318,10 +321,10 @@ function GananciaDeLasLicencias({ g, modo }: { g: GananciaSobreLicencias; modo: 
           Ganancia sobre licencias{periodo ? `, de ${periodo}` : ""}: {fmtMontoLibro(g.ganancia, g.moneda)}
         </span>
         <span className="text-xs text-fg-muted">
-          Lo facturado como licencia menos lo que se le paga al proveedor, repartido parejo por mes. Va aparte del servicio y de
-          las comisiones: no cubre el piso.
+          Lo facturado como licencia menos lo que se le paga al proveedor, repartido parejo por mes: cada mes, solo con los
+          costos que valen ese mes. Va aparte del servicio y de las comisiones: no cubre el piso.
           {modo === "INGRESO_Y_COSTO" ? " Con «ingreso completo» ya está adentro del margen: esta línea solo lo separa." : ""}
-          {g.facturadoSinCosto > 0 ? ` ${fmtMontoLibro(g.facturadoSinCosto, g.moneda)} facturados como licencia no entran: su cliente no tiene costo cargado.` : ""}
+          {g.facturadoSinCosto > 0 ? ` ${fmtMontoLibro(g.facturadoSinCosto, g.moneda)} facturados como licencia no entran: son de meses sin costo cargado.` : ""}
           {g.sinTasa > 0 ? ` ${g.sinTasa === 1 ? "Un monto" : `${g.sinTasa} montos`} sin tipo de cambio de su mes no suman.` : ""}
         </span>
       </div>
@@ -329,7 +332,10 @@ function GananciaDeLasLicencias({ g, modo }: { g: GananciaSobreLicencias; modo: 
         {g.porCuenta.map((c) => (
           <li key={c.cuentaId} className="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 border-t border-line py-2 text-[13px] first:border-t-0">
             <span className="min-w-0 flex-[1_1_200px] font-semibold text-fg">{c.cuentaNombre}</span>
-            <span className="text-fg-secondary">Facturado como licencia {fmtMontoLibro(c.facturado, g.moneda)}</span>
+            <span className="text-fg-secondary">
+              Facturado como licencia {fmtMontoLibro(c.facturado, g.moneda)}
+              {c.costo !== null && c.facturadoSinCosto > 0 ? ` (${fmtMontoLibro(c.facturadoSinCosto, g.moneda)} de meses sin costo no entran)` : ""}
+            </span>
             {c.costo === null ? (
               <span className="text-warn-ink">sin costo cargado</span>
             ) : (
@@ -454,7 +460,12 @@ function EditorDeContratos({
     return (
       <label className="flex flex-col gap-1">
         <span className="text-[13px] font-medium text-fg">{etiqueta}</span>
-        <Input type={tipo} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} />
+        <Input
+          type={tipo}
+          value={f[k]}
+          // «Rige desde» mueve con él el «desde» que Nexus propuso en cada costo.
+          onChange={(e) => setF((x) => (k === "desde" ? conDesdeDelContrato(x, e.target.value) : { ...x, [k]: e.target.value }))}
+        />
         {leido !== null && (
           <span className={cn("text-xs", Number.isFinite(leido) ? "text-fg-secondary" : "text-danger-ink")}>
             {Number.isFinite(leido) ? `Se guarda: ${fmtMontoLibro(leido, monedaDelMonto ?? null)}` : "No se entiende el número."}
@@ -566,10 +577,12 @@ function EditorDeContratos({
                     setF((x) => {
                       const fila = costoDeLaPropuesta(propuesto, x);
                       const i = x.costos.findIndex((c) => c.proveedor.trim().toLowerCase() === propuesto.proveedor.toLowerCase());
-                      // Reemplaza la fila de ese proveedor (o una vacía); si no hay, la suma.
+                      // Reemplaza la fila de ese proveedor (o una vacía); si no hay, la suma. Los meses que la persona ya
+                      // eligió en esa fila se quedan: la propuesta sabe el monto, no desde cuándo.
                       const vacia = x.costos.findIndex((c) => c.monto.trim() === "");
                       const donde = i >= 0 ? i : vacia;
-                      return { ...x, costos: donde >= 0 ? x.costos.map((c, j) => (j === donde ? fila : c)) : [...x.costos, fila] };
+                      const con = (c: CostoDelFormulario) => ({ ...fila, desdeMes: c.desdeMes || fila.desdeMes, hastaMes: c.hastaMes });
+                      return { ...x, costos: donde >= 0 ? x.costos.map((c, j) => (j === donde ? con(c) : c)) : [...x.costos, fila] };
                     })
                   }
                 >
@@ -618,10 +631,25 @@ function EditorDeContratos({
                   size="xs"
                   variant="secondary"
                   aria-label={`Quitar el costo de ${c.proveedor || "este proveedor"}`}
-                  onClick={() => setF((x) => ({ ...x, costos: x.costos.length > 1 ? x.costos.filter((_, j) => j !== i) : [costoNuevo(x.proveedor)] }))}
+                  onClick={() => setF((x) => ({ ...x, costos: x.costos.length > 1 ? x.costos.filter((_, j) => j !== i) : [costoNuevo(x.proveedor, x.desde)] }))}
                 >
                   Quitar
                 </Button>
+                <div className="col-span-6 grid grid-cols-[1fr_1fr_2fr] items-end gap-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-fg">Vale desde (mes)</span>
+                    <Input type="month" value={c.desdeMes} onChange={(e) => cambiarCosto(i, { desdeMes: e.target.value })} />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-fg">Hasta (mes)</span>
+                    <Input type="month" value={c.hastaMes} onChange={(e) => cambiarCosto(i, { hastaMes: e.target.value })} />
+                  </label>
+                  <span className="pb-2 text-xs text-fg-muted">
+                    {c.desdeMes || c.hastaMes
+                      ? "La ganancia de cada mes usa solo los costos que valen ese mes."
+                      : "Sin meses, cuenta en todos los meses del contrato. Si se le paga desde un mes, elígelo."}
+                  </span>
+                </div>
                 {c.monto.trim() !== "" && (
                   <span className={cn("col-span-6 text-xs", Number.isFinite(numeroDelCampo(c.monto) ?? Number.NaN) ? "text-fg-secondary" : "text-danger-ink")}>
                     {Number.isFinite(numeroDelCampo(c.monto) ?? Number.NaN)
@@ -632,7 +660,7 @@ function EditorDeContratos({
               </div>
             ))}
             {f.costos.length < MAXIMO_DE_COSTOS && (
-              <Button size="xs" variant="secondary" onClick={() => setF((x) => ({ ...x, costos: [...x.costos, costoNuevo("")] }))}>
+              <Button size="xs" variant="secondary" onClick={() => setF((x) => ({ ...x, costos: [...x.costos, costoNuevo("", x.desde)] }))}>
                 Sumar otro proveedor
               </Button>
             )}

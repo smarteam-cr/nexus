@@ -66,7 +66,7 @@ import { leerFotos } from "./foto-lectura-server";
 import { leerDecisionFuente, type FuenteDelFacturado } from "@/lib/finanzas/decisiones-server";
 import { cargarFacturadoPorAnio } from "@/lib/finanzas/documentos-server";
 import { facturadoQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
-import { parteDeServicio } from "@/lib/finanzas/licencias";
+import { cuentasQueRevendenEn, parteDeServicio } from "@/lib/finanzas/licencias";
 import { cargarLicencias } from "@/lib/finanzas/licencias-server";
 import { combinarLicencias, contratosDeLasPropuestas } from "@/lib/finanzas/lo-vendido";
 import { cargarLoVendido } from "@/lib/finanzas/lo-vendido-server";
@@ -97,6 +97,9 @@ interface MesCalculado {
 async function mesesDelRango(rango: RangoDelPeriodo, ahora: Date): Promise<MesCalculado[] | null> {
   const fotos = await leerFotos(rango.meses);
   if (fotos.size === 0) return null;
+  // Una foto de antes de restar la licencia (v2 o anterior) lo avisa solo si tiene una cuenta que revende licencias.
+  const viejas = [...fotos.entries()].filter(([, f]) => f.mes.version < 3).map(([mes]) => mes);
+  const revenden = viejas.length ? await clientesQueRevendenLicencias(viejas) : new Map<string, Set<string>>();
   const out: MesCalculado[] = [];
   for (const mes of rango.meses) {
     const r = rangoDelMes(mes);
@@ -104,7 +107,7 @@ async function mesesDelRango(rango: RangoDelPeriodo, ahora: Date): Promise<MesCa
     if (f) {
       out.push({
         mes,
-        datos: datosDesdeLaFoto(r, f.mes, f.cuentas),
+        datos: datosDesdeLaFoto(r, f.mes, f.cuentas, revenden.get(mes) ?? new Set()),
         origen: { mes, etiqueta: r.etiqueta, origen: "foto", tomadaAt: f.tomadaAt.toISOString(), tomadaPor: f.tomadaPor, motivo: f.motivo },
       });
     } else {
@@ -112,6 +115,23 @@ async function mesesDelRango(rango: RangoDelPeriodo, ahora: Date): Promise<MesCa
     }
   }
   return out;
+}
+
+/**
+ * Los clientes que revenden licencias en cada mes dado: los mismos contratos que restan la licencia del ingreso (los
+ * cargados a mano y los de las propuestas ganadas), llevados de la cuenta de cobro al cliente.
+ */
+async function clientesQueRevendenLicencias(meses: readonly string[]): Promise<Map<string, Set<string>>> {
+  const [aMano, loVendido] = await Promise.all([cargarLicencias(), cargarLoVendido()]);
+  const licencias = combinarLicencias(aMano, contratosDeLasPropuestas(loVendido));
+  const porMes = new Map(meses.map((m) => [m, cuentasQueRevendenEn(licencias, m)]));
+  const cuentaIds = [...new Set([...porMes.values()].flatMap((s) => [...s]))];
+  const clienteDe = new Map(
+    cuentaIds.length
+      ? (await prisma.cuentaFinanciera.findMany({ where: { id: { in: cuentaIds } }, select: { id: true, clientId: true } })).map((c) => [c.id, c.clientId])
+      : [],
+  );
+  return new Map([...porMes].map(([m, s]) => [m, new Set([...s].flatMap((id) => (clienteDe.has(id) ? [clienteDe.get(id)!] : [])))]));
 }
 
 const enVivo = (meses: string[]): OrigenDelMes[] =>
@@ -673,6 +693,8 @@ export interface MesDeLaCuenta {
   fila: FilaDeMargen | null;
   /** Si el mes sale de su foto o en vivo. */
   origen: OrigenDelMes;
+  /** La foto del mes es de antes de restar la licencia y el ingreso de esta cuenta la incluye. */
+  sinRestarLaLicencia: boolean;
 }
 
 export interface MargenDeLaCuenta {
@@ -739,7 +761,13 @@ export async function cargarMargenDeLaCuenta(clienteId: string, ahora = new Date
     etiqueta: total.rango.etiqueta,
     total: fila(total, "persona"),
     totalCargado: fila(total, "cargado"),
-    meses: porMes.map((d, i) => ({ mes: rango.meses[i], etiqueta: d.rango.etiqueta, fila: fila(d, "persona"), origen: origenes[i] })),
+    meses: porMes.map((d, i) => ({
+      mes: rango.meses[i],
+      etiqueta: d.rango.etiqueta,
+      fila: fila(d, "persona"),
+      origen: origenes[i],
+      sinRestarLaLicencia: d.sinRestarLaLicencia?.includes(clienteId) ?? false,
+    })),
     atendidaPor: (cuenta?.porPersona ?? []).map((x) => {
       const p = personaDe.get(x.email);
       const costoHora = p?.costoHora ?? null;

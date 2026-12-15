@@ -7,7 +7,8 @@
  * veía el botón Guardar apagado y no sabía por qué (prueba 33 del roadmap, Elías). Ahora la moneda y la frecuencia de un
  * costo nuevo se ven elegidas: la del contrato y cada mes, que es como se lee en la pantalla («HubSpot: US$70.000 al
  * mes»). Desde la tanda 2.1 (2026-12-14) un contrato tiene una fila por costo (HubSpot, Infobip, WhatsApp): una fila sin
- * monto no se guarda.
+ * monto no se guarda. Cada costo dice desde y hasta qué mes vale; Nexus propone como «desde» el primer mes del contrato
+ * (su «Rige desde») y la persona lo corrige. Vacío = vale en todos los meses del contrato.
  */
 import { parseMontoLocal } from "@/lib/cobranza/montos";
 import type { CostoPropuesto, DatosDeLicencia, LicenciaDeContrato } from "./licencias";
@@ -24,6 +25,9 @@ export interface CostoDelFormulario {
   cadaMeses: string;
   /** Los meses que da el proveedor para pagar cada factura, como texto ("" = no se sabe). */
   mesesDeCredito: string;
+  /** Desde y hasta qué mes vale (`AAAA-MM`; "" = sin límite de ese lado). */
+  desdeMes: string;
+  hastaMes: string;
 }
 
 export interface FormularioDeLicencia {
@@ -57,8 +61,32 @@ const creditoSugerido = (proveedor: string) => {
   return m === undefined ? "" : String(m);
 };
 
-/** Una fila de costo nueva: el proveedor del contrato, la moneda del contrato, cada mes y el crédito que se sabe. */
-export const costoNuevo = (proveedor = "HubSpot"): CostoDelFormulario => ({ proveedor, monto: "", moneda: "", cadaMeses: "1", mesesDeCredito: creditoSugerido(proveedor) });
+/** El mes que Nexus propone como «desde» de un costo: el primero del contrato (su «Rige desde»). "" si no tiene. */
+export const mesDelContrato = (desde: string): string => (/^\d{4}-\d{2}/.test(desde) ? desde.slice(0, 7) : "");
+
+/**
+ * Una fila de costo nueva: el proveedor del contrato, la moneda del contrato, cada mes, el crédito que se sabe y, como
+ * «desde», el primer mes del contrato.
+ */
+export const costoNuevo = (proveedor = "HubSpot", desdeDelContrato = ""): CostoDelFormulario => ({
+  proveedor,
+  monto: "",
+  moneda: "",
+  cadaMeses: "1",
+  mesesDeCredito: creditoSugerido(proveedor),
+  desdeMes: mesDelContrato(desdeDelContrato),
+  hastaMes: "",
+});
+
+/**
+ * Cambiar el «Rige desde» del contrato: los costos que tenían el mes que Nexus había propuesto (el del «Rige desde»
+ * anterior, o vacío si no había) se mueven con él; los que la persona cambió a otro mes se quedan.
+ */
+export function conDesdeDelContrato(f: FormularioDeLicencia, desde: string): FormularioDeLicencia {
+  const antes = mesDelContrato(f.desde);
+  const ahora = mesDelContrato(desde);
+  return { ...f, desde, costos: f.costos.map((c) => (c.desdeMes === antes ? { ...c, desdeMes: ahora } : c)) };
+}
 
 export const FORMULARIO_VACIO: FormularioDeLicencia = {
   cuentaId: "",
@@ -106,6 +134,8 @@ export function datosDelFormulario(f: FormularioDeLicencia): DatosDeLicencia {
         moneda: monedaDelCosto(c, f),
         cadaMeses: numeroDelCampo(c.cadaMeses) ?? Number.NaN,
         mesesDeCredito: numeroDelCampo(c.mesesDeCredito),
+        desdeMes: c.desdeMes.trim() || null,
+        hastaMes: c.hastaMes.trim() || null,
       })),
     desde: f.desde || null,
     hasta: f.hasta || null,
@@ -114,7 +144,10 @@ export function datosDelFormulario(f: FormularioDeLicencia): DatosDeLicencia {
   };
 }
 
-/** El formulario de un contrato guardado. Sin costos, una fila vacía para empezar. */
+/**
+ * El formulario de un contrato guardado. Sin costos, una fila vacía para empezar. Un costo guardado sin «desde» muestra
+ * el primer mes del contrato: vale lo mismo (el contrato no rige antes) y la persona ve desde cuándo cuenta.
+ */
 export function formularioDeContrato(l: LicenciaDeContrato): FormularioDeLicencia {
   const moneda: MonedaDeContrato = l.moneda === "CRC" ? "CRC" : "USD";
   return {
@@ -130,8 +163,10 @@ export function formularioDeContrato(l: LicenciaDeContrato): FormularioDeLicenci
           moneda: c.moneda === "CRC" || c.moneda === "USD" ? (c.moneda === moneda ? "" : c.moneda) : "",
           cadaMeses: String(c.cadaMeses),
           mesesDeCredito: c.mesesDeCredito === null || c.mesesDeCredito === undefined ? "" : String(c.mesesDeCredito),
+          desdeMes: c.desdeMes ?? mesDelContrato(l.desde ?? ""),
+          hastaMes: c.hastaMes ?? "",
         }))
-      : [costoNuevo(l.proveedor)],
+      : [costoNuevo(l.proveedor, l.desde ?? "")],
     desde: l.desde ?? "",
     hasta: l.hasta ?? "",
     fuente: l.fuente,
@@ -140,7 +175,7 @@ export function formularioDeContrato(l: LicenciaDeContrato): FormularioDeLicenci
 }
 
 /** La fila que deja la propuesta de Nexus (sin frecuencia si Nexus no la sabe: la elige la persona). */
-export function costoDeLaPropuesta(p: CostoPropuesto, f: Pick<FormularioDeLicencia, "moneda">): CostoDelFormulario {
+export function costoDeLaPropuesta(p: CostoPropuesto, f: Pick<FormularioDeLicencia, "moneda" | "desde">): CostoDelFormulario {
   const moneda = p.moneda === "CRC" || p.moneda === "USD" ? p.moneda : "USD";
   return {
     proveedor: p.proveedor,
@@ -148,5 +183,7 @@ export function costoDeLaPropuesta(p: CostoPropuesto, f: Pick<FormularioDeLicenc
     moneda: moneda === f.moneda ? "" : moneda,
     cadaMeses: p.cadaMeses === null ? "" : String(p.cadaMeses),
     mesesDeCredito: creditoSugerido(p.proveedor),
+    desdeMes: mesDelContrato(f.desde),
+    hastaMes: "",
   };
 }

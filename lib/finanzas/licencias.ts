@@ -47,6 +47,33 @@ export interface CostoDeContrato {
    * dato (null o ausente), se paga el mes de la factura.
    */
   mesesDeCredito?: number | null;
+  /**
+   * Desde y hasta qué mes vale (`AAAA-MM`, inclusive; 14 dic, Elías). Sin fecha (null o ausente) vale en todos los meses
+   * del contrato, como antes de que existieran. Así un contrato que rige desde siempre (kölbi) puede decir que lo que se
+   * le paga a HubSpot es desde octubre, y el costo no cae sobre meses que no lo tenían.
+   */
+  desdeMes?: string | null;
+  hastaMes?: string | null;
+}
+
+/** El formato de un mes de costo: `AAAA-MM`. */
+export const FORMATO_DE_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Si el costo vale en ese mes (`AAAA-MM`). Sin fechas, en todos. */
+export function costoVigenteEn(c: Pick<CostoDeContrato, "desdeMes" | "hastaMes">, periodo: string): boolean {
+  if (c.desdeMes && periodo < c.desdeMes) return false;
+  if (c.hastaMes && periodo > c.hastaMes) return false;
+  return true;
+}
+
+/**
+ * Si las fechas del costo dicen algo que las del contrato no dicen: empieza después de que el contrato rige, o termina
+ * antes. Un costo que empieza el mismo mes que el contrato (lo que propone el formulario) no cambia nada.
+ */
+export function fechasDelCostoCuentan(c: Pick<CostoDeContrato, "desdeMes" | "hastaMes">, contrato: { desde: string | null; hasta: string | null }): boolean {
+  const desde = contrato.desde?.slice(0, 7) ?? null;
+  const hasta = contrato.hasta?.slice(0, 7) ?? null;
+  return Boolean((c.desdeMes && (!desde || c.desdeMes > desde)) || (c.hastaMes && (!hasta || c.hastaMes < hasta)));
 }
 
 /** El mes en que se paga una factura del proveedor de ese mes (`AAAA-MM`), con su crédito. */
@@ -111,6 +138,14 @@ export function cuentasSinCosto(licencias: readonly LicenciaDeContrato[]): numbe
   return [...conLicencia].filter((c) => !conCosto.has(c)).length;
 }
 
+/**
+ * Las cuentas que revenden licencias en ese mes (`AAAA-MM`): las de un contrato que rige ese mes y tiene parte de
+ * licencia. Un contrato todo servicio no cuenta: no resta nada.
+ */
+export function cuentasQueRevendenEn(licencias: readonly LicenciaDeContrato[], periodo: string): Set<string> {
+  return new Set(licencias.filter((l) => parteDeServicioDe(l) < 1 && rigeEn(l, periodo)).map((l) => l.cuentaId));
+}
+
 /** Lo que se le paga a un proveedor en un mes: el costo repartido en los meses que cubre. null = no se puede repartir. */
 export function costoMensual(c: Pick<CostoDeContrato, "monto" | "cadaMeses">): number | null {
   if (!Number.isFinite(c.monto) || !c.cadaMeses || c.cadaMeses < 1) return null;
@@ -160,6 +195,7 @@ export function egresosDeLicencias(licencias: readonly LicenciaDeContrato[], per
          esto, el costo de la licencia se contaría dos veces. */
       if (tapado(licencias, i, periodo)) continue;
       for (const [j, c] of l.costos.entries()) {
+        if (!costoVigenteEn(c, periodo)) continue;
         const mensual = costoMensual(c);
         if (mensual === null || mensual <= 0 || !c.moneda) continue;
         out.push({
@@ -185,7 +221,16 @@ export interface ResumenDeLicencia {
   /** Porcentaje de servicio, con un decimal (16,5). */
   pctServicio: number;
   /** Lo que se le paga a cada proveedor, repartido por mes. Vacío = sin costo cargado. */
-  costos: Array<{ proveedor: string; mensual: number | null; moneda: string; monto: number; cadaMeses: number; mesesDeCredito: number | null }>;
+  costos: Array<{
+    proveedor: string;
+    mensual: number | null;
+    moneda: string;
+    monto: number;
+    cadaMeses: number;
+    mesesDeCredito: number | null;
+    desdeMes: string | null;
+    hastaMes: string | null;
+  }>;
   fuente: string;
 }
 
@@ -205,6 +250,8 @@ export function resumenDeLicencias(licencias: readonly LicenciaDeContrato[]): Re
         monto: c.monto,
         cadaMeses: c.cadaMeses,
         mesesDeCredito: c.mesesDeCredito ?? null,
+        desdeMes: c.desdeMes ?? null,
+        hastaMes: c.hastaMes ?? null,
       })),
       fuente: l.fuente,
     }))
@@ -253,6 +300,9 @@ export function problemasDeLicencia(d: DatosDeLicencia): string[] {
     if (credito !== undefined && credito !== null && (!Number.isInteger(credito) || credito < 0 || credito > 12)) {
       out.push(`Los meses de crédito de ${quien}: de 0 a 12.`);
     }
+    if (c.desdeMes && !FORMATO_DE_MES.test(c.desdeMes)) out.push(`Desde qué mes vale lo de ${quien}: elige un mes.`);
+    if (c.hastaMes && !FORMATO_DE_MES.test(c.hastaMes)) out.push(`Hasta qué mes vale lo de ${quien}: elige un mes.`);
+    if (c.desdeMes && c.hastaMes && c.desdeMes > c.hastaMes) out.push(`Lo de ${quien}: «desde» va antes de «hasta».`);
   }
   if (d.desde && d.hasta && d.desde > d.hasta) out.push("«Desde» va antes de «hasta».");
   if (!d.fuente.trim()) out.push("Di de dónde salen los números (el anexo, la propuesta).");
@@ -399,9 +449,12 @@ export interface GananciaDeCuenta {
   cuentaNombre: string;
   /** Lo facturado como licencia en los meses que se miran, en la moneda del reporte. */
   facturado: number;
-  /** Lo que se le paga a los proveedores en esos meses, repartido parejo. null = sin costo cargado. */
+  /** Lo que se le paga a los proveedores en esos meses, repartido parejo. null = ningún mes con costo. */
   costo: number | null;
+  /** Lo facturado en los meses con costo menos el costo. null = ningún mes con costo. */
   ganancia: number | null;
+  /** Lo facturado en los meses sin ningún costo vigente: no entra en la ganancia. */
+  facturadoSinCosto: number;
 }
 
 export interface GananciaSobreLicencias {
@@ -410,11 +463,11 @@ export interface GananciaSobreLicencias {
   desde: string | null;
   hasta: string | null;
   porCuenta: GananciaDeCuenta[];
-  /** De las cuentas con costo. */
+  /** De los meses con costo, de todas las cuentas. */
   facturado: number;
   costo: number;
   ganancia: number;
-  /** Lo facturado como licencia de las cuentas sin costo cargado: no suma a la ganancia. */
+  /** Lo facturado como licencia en meses sin ningún costo vigente (una cuenta sin costo, o meses antes de su «desde»): no suma. */
   facturadoSinCosto: number;
   /** Cuántos montos no se pudieron pasar a la moneda del reporte (sin la tasa del mes): no suman. */
   sinTasa: number;
@@ -424,6 +477,10 @@ export interface GananciaSobreLicencias {
  * La ganancia sobre licencias de los meses dados. `convertir` pasa un monto a la moneda del reporte con la tasa de su mes
  * (null = sin tasa). El costo es el mismo estimado parejo que `egresosDeLicencias` (con su «manda el primero»): el pago
  * real cae en un solo mes, así que la ganancia se lee por el año, no por mes.
+ *
+ * Mes por mes y cuenta por cuenta (14 dic): un mes cuenta solo con los costos vigentes en ese mes (`costoVigenteEn`). Lo
+ * facturado en un mes sin ningún costo vigente no entra: se dice aparte (`facturadoSinCosto`). Sin esto, un costo cargado
+ * desde octubre dejaba de ganancia toda la licencia de enero a septiembre.
  */
 export function gananciaSobreLicencias(p: {
   licencias: readonly LicenciaDeContrato[];
@@ -434,10 +491,10 @@ export function gananciaSobreLicencias(p: {
 }): GananciaSobreLicencias {
   const meses = new Set(p.periodos);
   const ordenados = [...meses].sort();
-  const cuentas = new Map<string, { nombre: string; facturado: number; costo: number; conCosto: boolean }>();
+  const cuentas = new Map<string, { nombre: string; facturado: Map<string, number>; costo: number; mesesConCosto: Set<string> }>();
   const cuenta = (id: string, nombre?: string) => {
     let c = cuentas.get(id);
-    if (!c) cuentas.set(id, (c = { nombre: nombre ?? "", facturado: 0, costo: 0, conCosto: false }));
+    if (!c) cuentas.set(id, (c = { nombre: nombre ?? "", facturado: new Map(), costo: 0, mesesConCosto: new Set() }));
     if (!c.nombre && nombre) c.nombre = nombre;
     return c;
   };
@@ -449,16 +506,18 @@ export function gananciaSobreLicencias(p: {
       sinTasa++;
       continue;
     }
-    cuenta(f.cuentaId, f.cuentaNombre).facturado += m;
+    const c = cuenta(f.cuentaId, f.cuentaNombre);
+    c.facturado.set(f.periodo, (c.facturado.get(f.periodo) ?? 0) + m);
   }
   for (const [i, l] of p.licencias.entries()) {
     for (const periodo of ordenados) {
       if (!rigeEn(l, periodo) || tapado(p.licencias, i, periodo)) continue;
       const c = cuenta(l.cuentaId, l.cuentaNombre);
       for (const k of l.costos) {
+        if (!costoVigenteEn(k, periodo)) continue;
         const mensual = costoMensual(k);
         if (mensual === null) continue;
-        c.conCosto = true;
+        c.mesesConCosto.add(periodo);
         const m = p.convertir(mensual, k.moneda, periodo);
         if (m === null) {
           sinTasa++;
@@ -469,25 +528,37 @@ export function gananciaSobreLicencias(p: {
     }
   }
   const porCuenta: GananciaDeCuenta[] = [...cuentas.entries()]
-    .filter(([, c]) => c.facturado !== 0 || c.conCosto)
-    .map(([cuentaId, c]) => ({
-      cuentaId,
-      cuentaNombre: c.nombre || "Sin nombre",
-      facturado: round2(c.facturado),
-      costo: c.conCosto ? round2(c.costo) : null,
-      ganancia: c.conCosto ? round2(c.facturado - c.costo) : null,
-    }))
+    .map(([cuentaId, c]) => {
+      let conCosto = 0;
+      let sinCosto = 0;
+      for (const [periodo, monto] of c.facturado) {
+        if (c.mesesConCosto.has(periodo)) conCosto += monto;
+        else sinCosto += monto;
+      }
+      const tieneCosto = c.mesesConCosto.size > 0;
+      return {
+        cuentaId,
+        cuentaNombre: c.nombre || "Sin nombre",
+        facturado: round2(conCosto + sinCosto),
+        costo: tieneCosto ? round2(c.costo) : null,
+        ganancia: tieneCosto ? round2(conCosto - c.costo) : null,
+        facturadoSinCosto: round2(sinCosto),
+      };
+    })
+    .filter((c) => c.facturado !== 0 || c.costo !== null)
     .sort((a, b) => a.cuentaNombre.localeCompare(b.cuentaNombre, "es"));
   const con = porCuenta.filter((c) => c.costo !== null);
+  const costo = round2(con.reduce((t, c) => t + c.costo!, 0));
+  const ganancia = round2(con.reduce((t, c) => t + c.ganancia!, 0));
   return {
     moneda: p.monedaPresentacion,
     desde: ordenados[0] ?? null,
     hasta: ordenados.at(-1) ?? null,
     porCuenta,
-    facturado: round2(con.reduce((t, c) => t + c.facturado, 0)),
-    costo: round2(con.reduce((t, c) => t + c.costo!, 0)),
-    ganancia: round2(con.reduce((t, c) => t + c.ganancia!, 0)),
-    facturadoSinCosto: round2(porCuenta.filter((c) => c.costo === null).reduce((t, c) => t + c.facturado, 0)),
+    facturado: round2(con.reduce((t, c) => t + c.facturado - c.facturadoSinCosto, 0)),
+    costo,
+    ganancia,
+    facturadoSinCosto: round2(porCuenta.reduce((t, c) => t + c.facturadoSinCosto, 0)),
     sinTasa,
   };
 }
