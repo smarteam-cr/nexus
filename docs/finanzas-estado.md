@@ -165,6 +165,11 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   que revendemos (2, US$116.000) y «por decidir» (14, US$160.060); las 16 que el cliente le paga a HubSpot
   (US$23.480) salen a un grupo plegado. Es provisional, por el nombre de la venta, hasta que lleguen las líneas de
   HubSpot; se corrige con un clic, y «la paga el cliente» la decide dirección cuando el cliente nos compra licencias.
+- **Finanzas en la página del conector y Reportes de cobranza para quien cobra (ebf7731d, 15 dic):** Conector Claude
+  tiene la pestaña «Finanzas», que ve solo quien tiene herramientas de Finanzas (hoy María José y los Super Admin),
+  con las suyas y preguntas de ejemplo. «Reportes de cobranza» aparece en el menú de quien tiene Cobranza. Dinia Marín
+  quedó desactivada en Nexus el 15 dic (ya no trabaja en Smarteam); su salario sigue en la planilla hasta saber su
+  último día.
 - **Mercury sin día del pago (2ee870e6, 15 dic, decisión de Elías):** las 23 facturas pagadas sin día (US$60.375,26)
   cuentan como cobradas en su vencimiento, marcado «día aproximado». Entran con la próxima copia horaria de Mercury.
   Con el interruptor apagado, ningún número cambia en pantalla.
