@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractoSchema, finDelMesAnterior, revisarExtracto, ultimoDiaDelMes, type ExtractoInput } from "./extracto";
+import { extractoSchema, finDelMesAnterior, movimientoDeExtractoSchema, revisarExtracto, ultimoDiaDelMes, type ExtractoInput } from "./extracto";
 
 const formato = (n: number) => `₡${n.toFixed(2)}`;
 
@@ -59,6 +59,17 @@ describe("el extracto del BCR: si no cuadra al centavo, no se guarda nada", () =
     expect(otroMes.ok).toBe(false);
     expect(!otroMes.ok && otroMes.motivo).toContain("Un extracto es de un solo mes");
     expect(revisarExtracto(extracto({ periodo: "2027-01", movimientos: [] }), "2026-12-15", formato).ok).toBe(false);
+    // El mes en curso tampoco: su saldo final quedaría con fecha futura (el 31) y taparía los saldos de la Caja.
+    expect(revisarExtracto(extracto({ periodo: "2026-12", movimientos: [] }), "2026-12-15", formato).ok).toBe(false);
+  });
+
+  it("una fecha que no existe y un monto con más de dos decimales no pasan", () => {
+    const mov = { descripcion: "x", referencia: null, tipo: "OTRO" as const };
+    expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2026-11-31", monto: 10 }).success).toBe(false);
+    expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2026-02-30", monto: 10 }).success).toBe(false);
+    expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2026-11-30", monto: 1.005 }).success).toBe(false);
+    expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2026-11-30", monto: 1234.56 }).success).toBe(true);
+    expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2024-02-29", monto: -0.1 }).success).toBe(true);
   });
 
   it("avisa sin frenar: un cobro que sale o un gasto que entra", () => {

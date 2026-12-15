@@ -44,6 +44,7 @@ import {
 } from "@/lib/cobranza/antiguedad";
 import { DEFAULT_CREDITO_DIAS } from "@/lib/cobranza/engine";
 import { mensualizado } from "@/lib/cobranza/tarjetas";
+import { LICENCIAS_CON_FACTURAS, SERVICIO_CON_FACTURAS } from "./fuente-del-facturado";
 import { tasaDelDia } from "./tipo-cambio";
 
 // ── La pregunta abierta de Dirección ────────────────────────────────────────────
@@ -554,6 +555,12 @@ export interface ReporteEquilibrio {
    * lo facturado, a los ingresos, a la brecha ni al % de cobranza. Es caja de este año por una venta de otro.
    */
   cobradoDeAniosAnteriores: Record<string, { cobrado: number; facturas: number }>;
+  /**
+   * Lo incobrable de facturas de años ANTERIORES, por moneda nativa y sin convertir (2026-12-15). Es la parte de
+   * `porCobrarDeAniosAnteriores` de las cuentas marcadas: no está en la calle, pero tampoco puede desaparecer.
+   * Opcional: los reportes armados a mano no lo traen.
+   */
+  incobrableDeAniosAnteriores?: Record<string, { monto: number; facturas: number }>;
   /** Con qué criterios se armó. Viaja para que la pantalla lo diga en vez de suponerlo. */
   criterios: { partnershipCubreElPiso: boolean };
   /**
@@ -1164,7 +1171,12 @@ export function calcularEquilibrio(
   }
   const porServicioAnual = new Map<string, { facturado: number; cobrado: number; porCobrar: number }>();
   /** La cobranza en moneda nativa. Se anota ANTES de convertir: lo que no tiene tasa existe igual. */
-  const cobranzaNativa: Array<{ moneda: string; clase: ClaseDeCobranza; monto: number }> = [];
+  const cobranzaNativa: Array<{ moneda: string; clase: ClaseDeCobranza | "INCOBRABLE"; monto: number }> = [];
+  const incobrableDeAniosAnteriores: NonNullable<ReporteEquilibrio["incobrableDeAniosAnteriores"]> = {};
+  /** Lo incobrable que ya se facturó (con las cuotas, la marca `facturada`; con las facturas, el saldo de una). */
+  let incobrableFacturadoTotal = 0;
+  const esIncobrableFacturado = (i: IngresoDeMes) =>
+    i.tipo === "INCOBRABLE" && (!!i.facturada || i.tipoServicio === SERVICIO_CON_FACTURAS || i.tipoServicio === LICENCIAS_CON_FACTURAS);
   const deAniosAnteriores: ReporteEquilibrio["porCobrarDeAniosAnteriores"] = {};
   /** La fuente de lo facturado son las facturas: llega al menos una fila de las suyas. */
   const conFacturas = ingresos.some((i) => i.tipo === "FACTURADO" || i.tipo === "PAGO" || i.tipo === "SALDO");
@@ -1178,6 +1190,12 @@ export function calcularEquilibrio(
         const a = (deAniosAnteriores[i.moneda] ??= { porCobrar: 0, vencido: 0, facturas: 0 });
         a.porCobrar = round2(a.porCobrar + i.monto);
         if (!i.enPlazo) a.vencido = round2(a.vencido + i.monto);
+        a.facturas++;
+      }
+      // Lo incobrable de una factura de otro año: no está en la calle, pero se dice aparte (no se pierde de vista).
+      if (i.tipo === "INCOBRABLE" && periodos.length > 0 && i.periodo < periodos[0]!) {
+        const a = (incobrableDeAniosAnteriores[i.moneda] ??= { monto: 0, facturas: 0 });
+        a.monto = round2(a.monto + i.monto);
         a.facturas++;
       }
       // Cobrado en el año por una factura de otro año: ya contó en su año. Se declara, no se suma (`anioDeLaFactura`).
@@ -1228,6 +1246,10 @@ export function calcularEquilibrio(
     // pero no es plata por cobrar ni por facturar. Antes que las facturas: con ellas llega sin `facturada`.
     if (i.tipo === "INCOBRABLE") {
       acc.incobrable = round2(acc.incobrable + monto);
+      if (esIncobrableFacturado(i)) {
+        cobranzaNativa.push({ moneda: i.moneda, monto: i.monto, clase: "INCOBRABLE" });
+        incobrableFacturadoTotal = round2(incobrableFacturadoTotal + monto);
+      }
       if (i.facturada) {
         acc.incobrableFacturado = round2(acc.incobrableFacturado + monto);
         const k = i.tipoServicio ?? "OTRO";
@@ -1550,7 +1572,7 @@ export function calcularEquilibrio(
       vendidoPorOrigen: [...porOrigen].map(([origen, o]) => ({ origen, ...o })).sort((a, b) => b.monto - a.monto),
       ventasSinMonto: opciones.ventasSinMonto ?? 0,
       // El navegador lo recalcula con las mismas tres sumas (`indicadoresDe`): mismo número.
-      cobranza: lecturaDeCobranza({ cobrado: cobradoTotal, porCobrar: porCobrarTotal, vencido: porCobrarVencidoTotal }),
+      cobranza: lecturaDeCobranza({ cobrado: cobradoTotal, porCobrar: porCobrarTotal, vencido: porCobrarVencidoTotal, incobrable: incobrableFacturadoTotal }),
       mesesQueCubren: meses.filter((m) => m.cubreEgresos === true).length,
       mesesConDato: meses.filter((m) => m.facturado > 0 || m.egresos > 0).length,
       mesesEgresoCompleto: meses.filter((m) => m.estado === "COMPLETO").length,
@@ -1593,6 +1615,7 @@ export function calcularEquilibrio(
     cobranzaPorMoneda: cobranzaPorMoneda(cobranzaNativa),
     porCobrarDeAniosAnteriores: deAniosAnteriores,
     cobradoDeAniosAnteriores,
+    ...(Object.keys(incobrableDeAniosAnteriores).length ? { incobrableDeAniosAnteriores } : {}),
     criterios: { partnershipCubreElPiso: cubreElPiso },
     faltantesDeSalario,
   };

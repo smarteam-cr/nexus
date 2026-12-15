@@ -94,7 +94,7 @@ export const LO_QUE_PUEDE_HACER: readonly LoQuePuedeHacer[] = [
     titulo: "Facturación y cobranza (Finanzas)",
     icono: "lista",
     texto:
-      "Solo con el permiso de Finanzas. Qué toca facturar esta quincena o mañana, qué facturas están por cobrar, quién nos debe y desde cuándo, las cuentas incobrables, el estado de cuenta de un cliente (servicios, cuotas, facturas con sus pagos, lo vencido, cuánto tarda en pagar, licencias y comisiones de aliados), buscar una factura por número, cliente o monto, y lo vendido que no se está facturando. Son los números de Cobranza y de Pendientes.",
+      "Con el permiso de Cobranza (lo vendido sin facturar y la revisión, con el de editarla). Qué toca facturar esta quincena o mañana, qué facturas están por cobrar, quién nos debe y desde cuándo, las cuentas incobrables, el estado de cuenta de un cliente (servicios, cuotas, facturas con sus pagos, lo vencido, cuánto tarda en pagar, licencias y comisiones de aliados), buscar una factura por número, cliente o monto, y lo vendido que no se está facturando. Son los números de Cobranza y de Pendientes.",
     herramientas: ["finanzas_cobros", "finanzas_cuenta", "finanzas_facturas", "finanzas_vendido_sin_facturar"],
   },
   {

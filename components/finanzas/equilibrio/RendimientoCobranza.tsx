@@ -190,6 +190,12 @@ function ContraExcel({ e }: { e: EnLaCalleContraExcel }) {
         <p className="text-[12px] text-fg-secondary">En la calle según el Excel</p>
         <p className="text-sm tabular-nums text-fg">{fmtMonto(e.excel, m)}</p>
       </div>
+      {!!e.incobrable && (
+        <p className="text-[11px] text-fg-muted tabular-nums">
+          La comparación cuenta {fmtMonto(e.incobrable, m)} de cuentas marcadas incobrables, como el Excel; «En la calle» de
+          arriba ya no los tiene.
+        </p>
+      )}
       {e.causas.length === 0 ? (
         <p className="text-[11px] text-success-ink">Coincide con Nexus, factura por factura.</p>
       ) : (

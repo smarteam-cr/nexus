@@ -27,6 +27,7 @@ export default function DeLaVentaALaCaja({
   inconsistencias,
   etiquetasDeServicio,
   onAbrirLinea,
+  incobrableDeAniosAnteriores,
 }: {
   moneda: string;
   hoyISO: string;
@@ -36,6 +37,7 @@ export default function DeLaVentaALaCaja({
   inconsistencias: readonly Inconsistencia[];
   etiquetasDeServicio: Record<string, string>;
   onAbrirLinea: (codigo: string) => void;
+  incobrableDeAniosAnteriores?: ReporteEquilibrio["incobrableDeAniosAnteriores"];
 }) {
   const usd = (n: number) => fmtMontoLibro(Math.round(n), moneda);
   const sinRespaldo = inconsistencias.find((l) => l.codigo === "VENTAS_SIN_COBRANZA");
@@ -43,6 +45,11 @@ export default function DeLaVentaALaCaja({
   const programadoPorVenir = meses.filter((m) => m.periodo >= hoyISO.slice(0, 7)).reduce((s, m) => s + m.pendienteFacturar, 0);
   /* Lo de las cuentas marcadas incobrables (2026-12-15): ya no está ni en lo por cobrar ni en lo por facturar. */
   const incobrable = meses.reduce((s, m) => s + (m.incobrable ?? 0), 0);
+  /* Lo de facturas de años anteriores, en su moneda: no se convierte con la tasa de este año. */
+  const incobrableDeAntes = Object.entries(incobrableDeAniosAnteriores ?? {})
+    .filter(([, v]) => v.monto > 0)
+    .map(([m, v]) => fmtMontoLibro(Math.round(v.monto), m))
+    .join(" y ");
   const mayorServicio = Math.max(1, ...porServicio.map((s) => s.facturado));
   /* Cuánto vendió cada área (2026-11-13). Un reporte viejo, armado antes del desglose, no lo trae. */
   const porArea = (ind.vendidoPorOrigen ?? []).filter((o) => o.monto > 0);
@@ -149,10 +156,10 @@ export default function DeLaVentaALaCaja({
                 }
               />
             )}
-            {incobrable > 0 && (
+            {(incobrable > 0 || incobrableDeAntes) && (
               <Fuga
                 titulo="Incobrable."
-                detalle="De las cuentas marcadas incobrables en Cobranza: ya no cuenta como por cobrar ni en la caja."
+                detalle={`De las cuentas marcadas incobrables en Cobranza: ya no cuenta como por cobrar ni en la caja.${incobrableDeAntes ? ` Además, de facturas de años anteriores: ${incobrableDeAntes}.` : ""}`}
                 explicacion={E.incobrable}
                 monto={usd(incobrable)}
                 accion={

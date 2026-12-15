@@ -50,15 +50,24 @@ export default function CuentaIncobrable({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const j = (await r.json().catch(() => null)) as { error?: string } | null;
+      const j = (await r.json().catch(() => null)) as { error?: string; cambio?: boolean; incobrable?: { por: string } | null } | null;
       if (!r.ok) throw new Error(j?.error ?? "No se pudo guardar.");
-      toast.success(body.incobrable ? "Cuenta marcada incobrable." : "La cuenta vuelve a cobrarse.");
+      // Otra persona ya la había cambiado: no se guardó nada (ni tu motivo). Se dice, no se celebra.
+      if (j?.cambio === false)
+        toast.info(
+          body.incobrable
+            ? `Ya estaba marcada incobrable${j.incobrable?.por ? ` (la marcó ${j.incobrable.por})` : ""}: no se cambió nada.`
+            : "Ya se cobraba: no se cambió nada.",
+        );
+      else toast.success(body.incobrable ? "Cuenta marcada incobrable." : "La cuenta vuelve a cobrarse.");
       setMarcando(false);
       setDeshaciendo(false);
       setMotivo("");
       onCambio();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar.");
+      // El diálogo de deshacer no tiene dónde mostrar el error: se cierra para que se vea el aviso del cajón.
+      setDeshaciendo(false);
     } finally {
       setTrabajando(false);
     }

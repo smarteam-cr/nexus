@@ -292,8 +292,11 @@ export default function PanelCartera({
                           Sin configurar
                         </span>
                       ) : (
-                        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${sem.chip}`}>
-                          {sem.label}
+                        <span
+                          title={r.incobrable ? "Marcada incobrable: no cuenta en lo por cobrar ni en la caja" : undefined}
+                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${sem.chip}`}
+                        >
+                          {r.incobrable ? "Incobrable" : sem.label}
                         </span>
                       )}
                     </td>
@@ -320,7 +323,7 @@ export default function PanelCartera({
                     <td className="px-4 py-3 text-fg-secondary whitespace-nowrap">
                       {fmtFecha(r.proximoCobro)}
                       {/* "Próximo" con fecha pasada = vencido: la fecha pelada confunde. */}
-                      {r.proximoCobro && r.proximoCobro < todayISO && (
+                      {r.proximoCobro && r.proximoCobro < todayISO && !r.incobrable && (
                         <span className="ml-1.5 text-red-600 font-medium">
                           · hace {diffDays(r.proximoCobro, todayISO)} d
                         </span>

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { TeamMember } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const estado = vi.hoisted(() => ({ permitido: false, tocadas: [] as string[] }));
+const estado = vi.hoisted(() => ({ permitido: false, tocadas: [] as string[], pedidas: [] as string[] }));
 
 vi.mock("server-only", () => ({}));
 // Una base que anota qué se tocó y nunca responde: sin el permiso, no se tiene que tocar nada.
@@ -45,11 +45,15 @@ vi.mock("@/lib/finanzas/equilibrio-sin-salarios", () => ({
 vi.mock("@/lib/finanzas/recurrencia-proyectada", () => ({ reporteConRecurrenciaProyectada: (r: unknown) => r }));
 vi.mock("@/lib/auth/permissions/engine", async (original) => ({
   ...(await original<typeof import("@/lib/auth/permissions/engine")>()),
-  can: async () => estado.permitido,
+  can: async (_tm: unknown, seccion: string, accion: string) => {
+    estado.pedidas.push(`${seccion}.${accion}`);
+    return estado.permitido;
+  },
 }));
 
 import { HERRAMIENTAS_DEL_CONECTOR } from "./registro-server";
 import { reporteComoLaPantalla } from "./finanzas-server";
+import { puedeEnFinanzas } from "./finanzas-acceso-server";
 import { INICIO_DE_LA_NEGATIVA, PREFIJO_DE_FINANZAS, type GuardaDeFinanzas } from "./finanzas-guardas";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 
@@ -80,6 +84,53 @@ const deFinanzas = () => HERRAMIENTAS_DEL_CONECTOR.filter((h) => h.nombre.starts
 beforeEach(() => {
   estado.permitido = false;
   estado.tocadas.length = 0;
+  estado.pedidas.length = 0;
+});
+
+describe("⛔ qué permiso pide cada herramienta (foto fija: cambiarla es una decisión, no un ajuste)", () => {
+  it("cada herramienta lleva la guarda de la pantalla de donde salen sus números", () => {
+    expect(Object.fromEntries(deFinanzas().map((h) => [h.nombre, h.guarda]))).toEqual({
+      finanzas_cobros: "cobranza",
+      finanzas_cuenta: "cobranza",
+      finanzas_facturas: "cobranza",
+      finanzas_vendido_sin_facturar: "cobranzaEditar",
+      finanzas_revision: "cobranzaEditar",
+      finanzas_marcar_incobrable: "cobranzaEditar",
+      finanzas_bancos: "caja",
+      finanzas_flujo: "caja",
+      finanzas_crecimiento: "caja",
+      finanzas_mes: "caja",
+      finanzas_licencias: "caja",
+      finanzas_registrar_extracto_bcr: "cajaEditar",
+      finanzas_cargar_saldo: "cajaEditar",
+      finanzas_planilla: "planilla",
+      finanzas_gastos: "gastos",
+    });
+  });
+
+  it("Cobranza y Gastos piden su celda; editar Cobranza pide leer y escribir", async () => {
+    estado.permitido = true;
+    await puedeEnFinanzas(persona, "cobranza");
+    expect(estado.pedidas).toEqual(["cobranza.read"]);
+    estado.pedidas.length = 0;
+    await puedeEnFinanzas(persona, "cobranzaEditar");
+    expect(estado.pedidas).toEqual(["cobranza.read", "cobranza.write"]);
+    estado.pedidas.length = 0;
+    await puedeEnFinanzas(persona, "gastos");
+    expect(estado.pedidas).toEqual(["gastos.read"]);
+  });
+
+  it("la Caja y la planilla piden su permiso por persona, no el de Cobranza", async () => {
+    estado.permitido = true; // Todas las celdas de la matriz, sí: no alcanza.
+    for (const g of ["caja", "cajaEditar", "planilla"] as const) expect(await puedeEnFinanzas(persona, g), g).toBe(false);
+    const conCaja = { ...persona, permissionOverrides: { v: 1, sections: { tesoreria: { read: true } } } } as unknown as TeamMember;
+    expect(await puedeEnFinanzas(conCaja, "caja")).toBe(true);
+    expect(await puedeEnFinanzas(conCaja, "cajaEditar")).toBe(false);
+    expect(await puedeEnFinanzas(conCaja, "planilla")).toBe(false);
+    const conPlanilla = { ...persona, permissionOverrides: { v: 1, sections: { planilla: { read: true } } } } as unknown as TeamMember;
+    expect(await puedeEnFinanzas(conPlanilla, "planilla")).toBe(true);
+    expect(await puedeEnFinanzas(conPlanilla, "caja")).toBe(false);
+  });
 });
 
 describe("⛔ las herramientas de Finanzas, en el texto", () => {
@@ -162,5 +213,23 @@ describe("⛔ los salarios de cada persona, solo para quien los ve en Nexus", ()
     // Pasa la guarda y llega a leer: el reporte de mentira no trae meses, así que se cae más adelante, no en la guarda.
     const r2 = await mes.leer(ctxCaja, {} as never).catch((e: unknown) => ({ ok: false as const, texto: String(e) }));
     expect(!r2.ok && r2.texto.startsWith(INICIO_DE_LA_NEGATIVA)).toBe(false);
+  });
+});
+
+describe("⛔ lo de una persona, dentro de las herramientas que lo leen (escaneo del texto)", () => {
+  const texto = readFileSync(join(CARPETA, "finanzas-server.ts"), "utf8").replace(/\r\n/g, "\n");
+
+  it("el cliente de cada pago a HubSpot, solo para dirección (como la pantalla de licencias)", () => {
+    expect(texto).toMatch(/const pagos = isCostosRole\(ctx\.persona\.roleEnum\) \? pagosCompletos : soloLosPagos\(pagosCompletos\);/);
+  });
+
+  it("los movimientos de un banco: sin la planilla, las salidas no van una por una", () => {
+    expect(texto).toMatch(/movimientosDelMes\(c, e\.mes, await puedeEnFinanzas\(ctx\.persona, "planilla"\)\)/);
+    expect(texto).toMatch(/const sePuedeListar = \(f: Fila\) => veLaPlanilla \|\| f\.monto >= 0 \|\| f\.tipo === "TRASLADO" \|\| f\.tipo === "INTERES";/);
+  });
+
+  it("los contratos de licencias de una cuenta, solo con el permiso de la Caja", () => {
+    expect(texto).toMatch(/const conLicencias = await puedeEnFinanzas\(ctx\.persona, "caja"\);/);
+    expect(texto).toMatch(/conLicencias \? cargarLicencias\(\) : Promise\.resolve\(\[\]\)/);
   });
 });

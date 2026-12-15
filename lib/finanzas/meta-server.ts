@@ -142,7 +142,13 @@ async function cuotasPorFacturar(anio: number, hoyISO: string, tasas: Map<string
   const hasta = new Date(`${anio + 1}-01-01T00:00:00Z`);
   const [cobros, licencias] = await Promise.all([
     prisma.cobro.findMany({
-      where: { fechaEmision: null, estado: { not: "COBRADO" }, fechaProgramada: { gte: new Date(+desde - 31 * 86_400_000), lt: hasta } },
+      // Sin las cuentas incobrables (2026-12-15): el reporte las saca de lo por facturar, y esta es su misma regla.
+      where: {
+        fechaEmision: null,
+        estado: { not: "COBRADO" },
+        fechaProgramada: { gte: new Date(+desde - 31 * 86_400_000), lt: hasta },
+        cuenta: { incobrableEn: null },
+      },
       select: {
         periodo: true,
         monto: true,

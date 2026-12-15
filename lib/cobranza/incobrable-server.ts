@@ -46,7 +46,7 @@ export function textoDeLaBitacora(
   p: { incobrable: true; motivo: string; quien: string } | { incobrable: false; quien: string; antes: { por: string; enISO: string; motivo: string } },
 ): string {
   if (p.incobrable) return `Marcada incobrable por ${p.quien}. Motivo: ${p.motivo}`;
-  return `${p.quien} deshizo la marca de incobrable (la puso ${p.antes.por} el ${p.antes.enISO.slice(0, 10)}: «${p.antes.motivo}»). La cuenta vuelve a cobrarse.`;
+  return `${p.quien} deshizo la marca de incobrable (la puso ${p.antes.por} el ${crDateParts(new Date(p.antes.enISO)).dateKey}: «${p.antes.motivo}»). La cuenta vuelve a cobrarse.`;
 }
 
 /**

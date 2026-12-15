@@ -38,6 +38,8 @@ export interface ExtractoRegistrado {
   /** Reemplazó un extracto del mismo mes. */
   reemplazo: boolean;
   /** Lo que no frena pero hay que mirar: el saldo inicial no es el que Nexus tenía, un cobro que sale… */
+  /** El saldo que había ese último día y que el extracto pisó: el rastro lo guarda (la tabla no tiene historia). */
+  saldoAnteriorDelDia: { monto: number; registradoPor: string } | null;
   avisos: string[];
 }
 
@@ -76,6 +78,9 @@ export async function registrarExtracto(input: ExtractoInput, quien: string, ori
   }
 
   const r = await prisma.$transaction(async (tx) => {
+    /* Un candado por cuenta y mes, hasta el fin de la transacción: dos registros a la vez del mismo mes (un reintento, o
+       dos personas) no dejan dos extractos vigentes. El índice del mes no es único. */
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`extracto:${cuenta.id}:${input.periodo}`}))`;
     const vigente = await tx.extractoDeBanco.findFirst({
       where: { cuentaId: cuenta.id, periodo: input.periodo, reemplazadoEn: null },
       orderBy: { createdAt: "desc" },
@@ -84,7 +89,7 @@ export async function registrarExtracto(input: ExtractoInput, quien: string, ori
     if (vigente && !input.reemplazar) {
       throw new ErrorDeCaja(
         `El extracto de ${input.periodo} de ${cuenta.nombre} ya está registrado (lo registró ${vigente.registradoPor} el ` +
-          `${vigente.createdAt.toISOString().slice(0, 10)}). Para cambiarlo, pide reemplazarlo: el anterior queda guardado. No se guardó nada.`,
+          `${crDateParts(vigente.createdAt).dateKey}). Para cambiarlo, pide reemplazarlo: el anterior queda guardado. No se guardó nada.`,
         409,
       );
     }
@@ -142,6 +147,8 @@ export async function registrarExtracto(input: ExtractoInput, quien: string, ori
     porTipo: revision.porTipo,
     saldoDelDia: finDelMes,
     reemplazo: r.reemplazo,
+    /** El saldo que había ese último día y que el extracto pisó (para el rastro: la tabla no guarda historia). */
+    saldoAnteriorDelDia: yaHabia ? { monto: num(yaHabia.monto)!, registradoPor: yaHabia.registradoPor } : null,
     avisos,
   };
 }
@@ -174,7 +181,7 @@ export async function leerExtracto(cuentaId: string, periodo: string) {
     saldoInicial: num(e.saldoInicial)!,
     saldoFinal: num(e.saldoFinal)!,
     registradoPor: e.registradoPor,
-    registradoEl: e.createdAt.toISOString().slice(0, 10),
+    registradoEl: crDateParts(e.createdAt).dateKey,
     movimientos: e.movimientos.map<MovimientoLeido>((m) => ({
       fecha: m.fecha.toISOString().slice(0, 10),
       descripcion: m.descripcion,
@@ -183,15 +190,4 @@ export async function leerExtracto(cuentaId: string, periodo: string) {
       tipo: m.tipo as TipoDeMovimiento,
     })),
   };
-}
-
-/** Los meses con extracto vigente de una cuenta, del más nuevo al más viejo. */
-export async function mesesConExtracto(cuentaId: string): Promise<string[]> {
-  const filas = await prisma.extractoDeBanco.findMany({
-    where: { cuentaId, reemplazadoEn: null },
-    orderBy: { periodo: "desc" },
-    select: { periodo: true },
-    distinct: ["periodo"],
-  });
-  return filas.map((f) => f.periodo);
 }

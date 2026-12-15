@@ -19,8 +19,8 @@ import { prisma } from "@/lib/db/prisma";
 import { esquemaDesactualizado } from "@/lib/db/esquema";
 import { crDateParts } from "@/lib/jobs/time";
 import { getCuentaDetail, loadColaCobros, loadComisionesPartner, loadReporteAnual, type ColaCobroRow } from "@/lib/cobranza";
-import { clasificarCobro, type GrupoCobro } from "@/lib/cobranza/antiguedad";
-import { finQuincenaISO } from "@/lib/cobranza/engine";
+import { BUCKETS_ORDEN, clasificarCobro, type GrupoCobro } from "@/lib/cobranza/antiguedad";
+import { esperaLaEntrega, finQuincenaISO } from "@/lib/cobranza/engine";
 import { quienNosDebe } from "@/lib/cobranza/quien-debe";
 import { armarEstadoDeCuenta } from "@/lib/cobranza/estado-de-cuenta";
 import { veRentabilidad } from "@/lib/rentabilidad/acceso";
@@ -89,7 +89,9 @@ import {
 const hoyDe = (ctx: ContextoDeNexus) => crDateParts(ctx.ahora).dateKey;
 const fechaISO = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha va como AAAA-MM-DD.");
 const mesISO = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "El mes va como AAAA-MM.");
+/** El día de una columna de fecha (`@db.Date`, medianoche UTC). Para un instante (createdAt, la marca de incobrable), `diaEnCostaRica`. */
 const dia = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+const diaEnCostaRica = (d: Date | string) => crDateParts(typeof d === "string" ? new Date(d) : d).dateKey;
 const num = (d: { toString(): string } | null | undefined) => (d == null ? 0 : Number(d.toString()));
 
 /** De dónde salen los números de Cobranza: las cuotas, siempre (la cola no lee las facturas). */
@@ -128,7 +130,10 @@ const cuota = (r: ColaCobroRow) => ({
   ...(r.promesaPago ? { promesaDePago: r.promesaPago } : {}),
 });
 
-const VENCIDOS: ReadonlySet<GrupoCobro> = new Set<GrupoCobro>(["d0_30", "d31_60", "d61_90", "d90mas"]);
+/** Los tramos de antigüedad de Cobranza: todos son vencido. */
+const VENCIDOS: ReadonlySet<GrupoCobro> = new Set<GrupoCobro>(BUCKETS_ORDEN);
+/** La regla de la entrega de Cobranza (engine.ts), con los nombres de la fila de la cola. */
+const esperaSuEntrega = (r: { contraEntrega: boolean; entregadoEn: string | null }) => esperaLaEntrega({ contraEntrega: r.contraEntrega, entregadoEnISO: r.entregadoEn });
 const TOPE_DE_FILAS = 40;
 
 // ── Facturación y cobranza ──────────────────────────────────────────────────────
@@ -157,7 +162,7 @@ export const FINANZAS_COBROS = definirDeFinanzas({
     if (que === "todo" || que === "por_facturar") {
       const hasta = e.hasta ?? finQuincenaISO(hoy);
       // Sin factura y con su día hasta `hasta`. Un contra entrega sin entregar no se factura todavía (como la cola).
-      const sinFactura = cola.filter((r) => !r.fechaEmision && r.fechaProgramada <= hasta && !(r.contraEntrega && !r.entregadoEn));
+      const sinFactura = cola.filter((r) => !r.fechaEmision && r.fechaProgramada <= hasta && !esperaSuEntrega(r));
       const porCliente = new Map<string, ColaCobroRow[]>();
       for (const r of sinFactura) porCliente.set(r.cuentaId, [...(porCliente.get(r.cuentaId) ?? []), r]);
       datos.porFacturar = {
@@ -252,10 +257,13 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     const hoy = hoyDe(ctx);
     const anio = Number(hoy.slice(0, 4));
     const conRentabilidad = veRentabilidad(ctx.persona.roleEnum);
+    // ⛔ Los contratos de licencias (montos y lo que se le paga a HubSpot) se ven en Punto de equilibrio, que pide la
+    // Caja: con Cobranza sola no llegan (la API de licencias es solo de dirección).
+    const conLicencias = await puedeEnFinanzas(ctx.persona, "caja");
     const [d, documentos, licencias, comisiones, serviciosConTipo, lineas, margen] = await Promise.all([
       getCuentaDetail(c.id),
       cargarDocumentosDelAnio(anio, hoy, "USD"),
-      cargarLicencias(),
+      conLicencias ? cargarLicencias() : Promise.resolve([]),
       loadComisionesPartner(),
       prisma.servicioContratado.findMany({ where: { cuentaId: c.id }, select: { id: true, tipoServicio: true, modalidad: true, descripcion: true, tipoFinanzas: true } }),
       lineasDeLosServicios(),
@@ -342,7 +350,7 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
         creditoDias: d.creditoDias,
         ...(d.excluidaOperacion ? { fueraDeLaOperacion: "Esta cuenta no se cobra como las demás (está fuera de la operación)." } : {}),
         incobrable: d.incobrable
-          ? { desde: d.incobrable.en.slice(0, 10), laMarco: d.incobrable.por, motivo: d.incobrable.motivo, nota: "No cuenta en lo por cobrar, la cola, la caja ni lo comprometido; su monto va aparte, en «Incobrable»." }
+          ? { desde: diaEnCostaRica(d.incobrable.en), laMarco: d.incobrable.por, motivo: d.incobrable.motivo, nota: "No cuenta en lo por cobrar, la cola, la caja ni lo comprometido; su monto va aparte, en «Incobrable»." }
           : null,
         estadoDeCuenta: estado.totales.map((t) => ({
           moneda: t.moneda,
@@ -413,7 +421,9 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
               hasta: l.hasta,
               ...(l.costos.length ? { seLePagaAlProveedor: l.costos.map((x) => `${x.proveedor}: ${monto(x.monto, x.moneda)} cada ${x.cadaMeses === 1 ? "mes" : `${x.cadaMeses} meses`}${x.mesesDeCredito ? `, ${x.mesesDeCredito} meses de crédito` : ""}`) } : {}),
             }))
-          : undefined,
+          : conLicencias
+            ? undefined
+            : "Los contratos de licencias se ven con el permiso de la Caja (Finanzas › Punto de equilibrio): esta persona no lo tiene.",
         ...(deLaCuenta.length
           ? {
               comisionesDeAliados: {
@@ -676,7 +686,7 @@ async function leerIncobrables() {
     return {
       cliente: c.client.name,
       cuentaId: c.id,
-      desde: dia(c.incobrableEn),
+      desde: c.incobrableEn ? diaEnCostaRica(c.incobrableEn) : null,
       laMarco: c.incobrablePor,
       motivo: c.incobrableMotivo,
       facturadoSinCobrar: montosPorMoneda(sumarPorMoneda(cobros.filter((x) => x.facturada))),
@@ -689,7 +699,7 @@ async function leerIncobrables() {
     cuentas: filas.length,
     total: montosPorMoneda(sumarPorMoneda(todos)),
     lista: filas,
-    nota: "Ese monto no cuenta en lo por cobrar, la cola, la caja ni lo comprometido: va aparte, en «Incobrable», en el punto de equilibrio. Se marca o se deshace en la cuenta de Cobranza (o con finanzas_marcar_incobrable).",
+    nota: "Estos montos son las cuotas sin cobrar de cada cuenta, de todos los años y en su moneda, con licencias. No cuentan en lo por cobrar, la cola, la caja ni lo comprometido. La línea «Incobrable» del punto de equilibrio es otro número: solo el año que se mira, en dólares y con la parte que cuenta ese reporte (sin licencias, si así está). Se marca o se deshace en la cuenta de Cobranza (o con finanzas_marcar_incobrable).",
   };
 }
 
@@ -774,7 +784,7 @@ export const FINANZAS_BANCOS = definirDeFinanzas({
         ...(e.al && saldo && dia(saldo.fecha) !== e.al ? { aviso: `Nexus no tiene el saldo del ${e.al}: el último antes es del ${dia(saldo.fecha)}.` } : {}),
         ...(e.al && !saldo ? { aviso: `Nexus no tiene ningún saldo de esta cuenta hasta el ${e.al}.` } : {}),
       };
-      if (e.mes) datos.movimientos = await movimientosDelMes(c, e.mes);
+      if (e.mes) datos.movimientos = await movimientosDelMes(c, e.mes, await puedeEnFinanzas(ctx.persona, "planilla"));
       return { ok: true, datos: { ...datos, fuente: "Finanzas › Caja › «Dónde está la plata»: los saldos cargados (Mercury, de su copia diaria)." } };
     }
 
@@ -848,7 +858,14 @@ export const FINANZAS_BANCOS = definirDeFinanzas({
 });
 
 /** Los movimientos de una cuenta en un mes, marcados. Mercury de su copia, BAC de la copia de Odoo, el BCR de su extracto. */
-async function movimientosDelMes(c: { id: string; nombre: string; moneda: string; mercuryAccountId: string | null }, mes: string): Promise<Record<string, unknown>> {
+/** ⛔ `veLaPlanilla`: sin la planilla, las salidas que no son traslados ni intereses no se listan una por una (una
+ *  transferencia puede ser el salario o la comisión de una persona: DECISIONS «ninguna LÍNEA sea de una persona»).
+ *  Van sumadas en `porTipo`, como en la Caja. */
+async function movimientosDelMes(
+  c: { id: string; nombre: string; moneda: string; mercuryAccountId: string | null },
+  mes: string,
+  veLaPlanilla: boolean,
+): Promise<Record<string, unknown>> {
   const desde = new Date(`${mes}-01T00:00:00Z`);
   const hasta = new Date(Date.UTC(desde.getUTCFullYear(), desde.getUTCMonth() + 1, 1));
   const propias = await empresasPropias();
@@ -922,12 +939,20 @@ async function movimientosDelMes(c: { id: string; nombre: string; moneda: string
       salidas: monto(del.filter((f) => f.monto < 0).reduce((n, f) => n - f.monto, 0), c.moneda),
     };
   }).filter((t) => t.movimientos > 0);
+  const sePuedeListar = (f: Fila) => veLaPlanilla || f.monto >= 0 || f.tipo === "TRASLADO" || f.tipo === "INTERES";
+  const listables = filas.filter(sePuedeListar);
+  const sinDetalle = filas.length - listables.length;
   return {
     mes,
     movimientos: filas.length,
     porTipo,
-    lista: filas.slice(0, 80).map((f) => ({ fecha: f.fecha, detalle: f.detalle, monto: monto(f.monto, c.moneda), es: NOMBRE_DEL_MOVIMIENTO[f.tipo] })),
-    ...(filas.length > 80 ? { masMovimientos: filas.length - 80 } : {}),
+    lista: listables.slice(0, 80).map((f) => ({ fecha: f.fecha, detalle: f.detalle, monto: monto(f.monto, c.moneda), es: NOMBRE_DEL_MOVIMIENTO[f.tipo] })),
+    ...(listables.length > 80 ? { masMovimientos: listables.length - 80 } : {}),
+    ...(sinDetalle > 0
+      ? {
+          salidasSoloSumadas: `${sinDetalle} salidas no van una por una: pueden ser pagos a personas, y eso solo lo ve quien tiene la planilla en Nexus. Están sumadas arriba, en porTipo.`,
+        }
+      : {}),
     ...(aviso ? { aviso } : {}),
     fuente,
   };
@@ -976,9 +1001,9 @@ export const FINANZAS_FLUJO = definirDeFinanzas({
     // entrega sin entregar no tienen fecha creíble: van aparte.
     let cobrosEsperados: Record<string, unknown> | string = "Para ver los cobros uno por uno hace falta el permiso de Cobranza.";
     if (cola) {
-      const esperando = cola.filter((r) => r.contraEntrega && !r.entregadoEn);
+      const esperando = cola.filter(esperaSuEntrega);
       const conFecha = cola
-        .filter((r) => !(r.contraEntrega && !r.entregadoEn))
+        .filter((r) => !esperaSuEntrega(r))
         .map((r) => ({ r, dia: r.fechaEmision ? vencimientoDe(r.fechaEmision, r.creditoDias) : r.fechaProgramada }))
         .filter((x) => x.dia >= hoy && x.dia <= hasta)
         .sort((a, b) => a.dia.localeCompare(b.dia));

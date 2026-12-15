@@ -15,7 +15,7 @@
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import { NOMBRE_DEL_TIPO, TIPOS_RECURRENTES, type TipoFinanzas } from "@/lib/finanzas/tipo-de-servicio";
 import type { TipoDeMovimiento } from "@/lib/finanzas/caja/extracto";
-import { normalizarNombre } from "./cuenta-por-nombre";
+import { calzaPorPalabras, normalizarNombre } from "./cuenta-por-nombre";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -221,11 +221,8 @@ export function cuentaDeCobroPorNombre(pedida: string, cuentas: readonly CuentaD
   const iguales = cuentas.filter((c) => normalizarNombre(c.nombre) === buscada);
   if (iguales.length === 1) return { tipo: "una", cuenta: iguales[0] };
   if (iguales.length > 1) return { tipo: "varias", cuentas: iguales };
-  const palabras = buscada.split(" ");
-  const calzan = cuentas.filter((c) => {
-    const del = normalizarNombre(c.nombre).split(" ");
-    return palabras.every((w) => del.some((n) => n.startsWith(w)));
-  });
+  // La misma comparación por palabras que `cuentaPorNombre` (y la misma regla: al escribir, solo el nombre completo).
+  const calzan = cuentas.filter((c) => calzaPorPalabras(buscada, c.nombre));
   if (calzan.length === 1 && !opciones.exacto) return { tipo: "una", cuenta: calzan[0] };
   if (calzan.length >= 1) return { tipo: "varias", cuentas: calzan };
   return { tipo: "ninguna" };

@@ -2995,6 +2995,7 @@ export async function loadReporteAnual(
         moneda: c.moneda,
         monto: num(c.monto)!,
         fechaEmision: isoDay(c.fechaEmision)!,
+        ...(c.cuenta.incobrableEn !== null ? { incobrable: true } : {}),
       });
     }
     const parte = parteDeServicio(licencias, c.cuentaId, c.moneda, c.periodo);

@@ -315,8 +315,12 @@ export interface LecturaDeCobranza {
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
-export function lecturaDeCobranza(m: { cobrado: number; porCobrar: number; vencido: number }): LecturaDeCobranza {
-  const facturado = m.cobrado + m.porCobrar;
+/**
+ * `incobrable` (2026-12-15): lo facturado de las cuentas marcadas incobrables. No es por cobrar, pero se facturó: va en el
+ * divisor de «lo cobrado sobre lo facturado», o marcar una cuenta subiría el % sin que entrara un colón.
+ */
+export function lecturaDeCobranza(m: { cobrado: number; porCobrar: number; vencido: number; incobrable?: number }): LecturaDeCobranza {
+  const facturado = m.cobrado + m.porCobrar + (m.incobrable ?? 0);
   const exigible = m.cobrado + m.vencido;
   return {
     sobreFacturado: facturado > 0 ? round3(m.cobrado / facturado) : null,
@@ -331,6 +335,8 @@ export interface CobranzaDeMoneda extends LecturaDeCobranza {
   cobrado: number;
   porCobrar: number;
   vencido: number;
+  /** Lo facturado de las cuentas incobrables: suma a `facturado`, no a `porCobrar`. Solo cuando hay. */
+  incobrable?: number;
 }
 
 /**
@@ -341,12 +347,16 @@ export interface CobranzaDeMoneda extends LecturaDeCobranza {
  * Lo SIN_FACTURA se ignora: no es cobranza.
  */
 export function cobranzaPorMoneda(
-  filas: ReadonlyArray<{ moneda: string; clase: ClaseDeCobranza; monto: number }>,
+  filas: ReadonlyArray<{ moneda: string; clase: ClaseDeCobranza | "INCOBRABLE"; monto: number }>,
 ): Record<string, CobranzaDeMoneda> {
-  const acc: Record<string, { cobrado: number; porCobrar: number; vencido: number }> = {};
+  const acc: Record<string, { cobrado: number; porCobrar: number; vencido: number; incobrable?: number }> = {};
   for (const f of filas) {
     if (f.clase === "SIN_FACTURA") continue;
     const m = (acc[f.moneda] ??= { cobrado: 0, porCobrar: 0, vencido: 0 });
+    if (f.clase === "INCOBRABLE") {
+      m.incobrable = round2((m.incobrable ?? 0) + f.monto);
+      continue;
+    }
     if (f.clase === "COBRADO") {
       m.cobrado = round2(m.cobrado + f.monto);
       continue;
@@ -356,7 +366,7 @@ export function cobranzaPorMoneda(
   }
   const out: Record<string, CobranzaDeMoneda> = {};
   for (const [moneda, m] of Object.entries(acc)) {
-    out[moneda] = { ...m, facturado: round2(m.cobrado + m.porCobrar), ...lecturaDeCobranza(m) };
+    out[moneda] = { ...m, facturado: round2(m.cobrado + m.porCobrar + (m.incobrable ?? 0)), ...lecturaDeCobranza(m) };
   }
   return out;
 }

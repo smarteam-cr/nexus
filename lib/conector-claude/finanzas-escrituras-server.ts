@@ -83,7 +83,7 @@ export const FINANZAS_MARCAR_INCOBRABLE = definirDeFinanzas({
         cliente: r.cliente,
         guardado: !r.cambio
           ? e.incobrable
-            ? `${r.cliente} ya estaba marcada incobrable (la marcó ${r.incobrable?.por} el ${r.incobrable?.en.slice(0, 10)}). No se cambió nada.`
+            ? `${r.cliente} ya estaba marcada incobrable (la marcó ${r.incobrable?.por} el ${r.incobrable ? crDateParts(new Date(r.incobrable.en)).dateKey : "?"}). No se cambió nada.`
             : `${r.cliente} no estaba marcada incobrable. No se cambió nada.`
           : e.incobrable
             ? `${r.cliente} quedó marcada incobrable a tu nombre. Ya no cuenta en lo por cobrar ni en lo comprometido; su monto va aparte, en «Incobrable». Se deshace con incobrable: false o desde su cuenta en Cobranza.`
@@ -98,6 +98,8 @@ export const FINANZAS_REGISTRAR_EXTRACTO_BCR = definirDeFinanzas({
   titulo: "Registrar el extracto del BCR",
   guarda: "cajaEditar",
   escribe: true,
+  // Pisa el saldo del último día del mes, sin historia (el anterior queda solo en el rastro).
+  reescribe: true,
   descripcion:
     "Registra el extracto de un mes de una cuenta del BCR (colones o dólares): el saldo inicial, cada movimiento y el saldo final, que queda como el saldo de la cuenta el último día del mes. Marca cada movimiento: TRASLADO entre cuentas propias (de o hacia BAC, Mercury o una empresa de la casa), COBRO de un cliente, GASTO nuestro, INTERES o cargo del banco, u OTRO. Si el saldo final no es el inicial más los movimientos, no guarda nada y dice la diferencia. Si el mes ya estaba, pide reemplazar: true. Antes de llamarla, muéstrale a la persona los totales.",
   entrada: z.object({
@@ -132,7 +134,7 @@ export const FINANZAS_REGISTRAR_EXTRACTO_BCR = definirDeFinanzas({
       if (esquemaDesactualizado(err)) return { ok: false, texto: FALTA_EL_SQL };
       throw err;
     }
-    await anotar(ctx, { herramienta: "finanzas_registrar_extracto_bcr", clientId: null, detalle: { cuentaId: cuenta.id, periodo: e.periodo, movimientos: r.movimientos, saldoFinal: e.saldoFinal, reemplazo: r.reemplazo } });
+    await anotar(ctx, { herramienta: "finanzas_registrar_extracto_bcr", clientId: null, detalle: { cuentaId: cuenta.id, periodo: e.periodo, movimientos: r.movimientos, saldoFinal: e.saldoFinal, reemplazo: r.reemplazo, saldoAnteriorDelDia: r.saldoAnteriorDelDia } });
     return {
       ok: true,
       datos: {

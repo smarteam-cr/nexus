@@ -22,10 +22,26 @@ export const NOMBRE_DEL_TIPO: Record<TipoDeMovimiento, string> = {
   OTRO: "otro",
 };
 
-const montoDeBanco = z.number().finite().gt(-1e12).lt(1e12);
+/** Un monto de banco trae céntimos y nada más: con un tercer decimal, el cuadre (en céntimos) y la base (DECIMAL(14,2))
+ *  redondearían distinto y quedaría guardado un extracto que no cuadra por un céntimo. */
+const montoDeBanco = z
+  .number()
+  .finite()
+  .gt(-1e12)
+  .lt(1e12)
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Un monto del banco lleva a lo sumo dos decimales.");
+
+/** «2026-11-31» pasa el formato pero no existe (la base lo guardaría como 1 de diciembre). */
+const esUnDiaReal = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+};
 
 export const movimientoDeExtractoSchema = z.object({
-  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha va como AAAA-MM-DD."),
+  fecha: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha va como AAAA-MM-DD.")
+    .refine(esUnDiaReal, "Esa fecha no existe en el calendario."),
   descripcion: z.string().trim().min(1, "Cada movimiento lleva su descripción.").max(300),
   referencia: z
     .string()
@@ -84,11 +100,15 @@ export function finDelMesAnterior(periodo: string): string {
 }
 
 /**
- * La revisión de un extracto antes de guardarlo: que el mes ya haya empezado, que cada movimiento sea de ese mes y que
+ * La revisión de un extracto antes de guardarlo: que el mes ya haya terminado, que cada movimiento sea de ese mes y que
  * cuadre al centavo. `formato` pone los montos en palabras de la cuenta («₡1.234,50»).
+ *
+ * El mes en curso no: su saldo final quedaría con la fecha del último día del mes, en el futuro, y taparía en la Caja
+ * los saldos que se carguen antes de esa fecha.
  */
 export function revisarExtracto(e: ExtractoInput, hoyISO: string, formato: (n: number) => string): RevisionDelExtracto {
-  if (e.periodo > hoyISO.slice(0, 7)) return { ok: false, motivo: `El mes ${e.periodo} todavía no empezó.` };
+  if (e.periodo >= hoyISO.slice(0, 7))
+    return { ok: false, motivo: `El mes ${e.periodo} todavía no terminó: el extracto de un mes se registra cuando el mes cerró. Para el saldo de hoy, usa el saldo de la cuenta.` };
   const fuera = e.movimientos.filter((m) => m.fecha.slice(0, 7) !== e.periodo);
   if (fuera.length > 0) {
     const m = fuera[0]!;

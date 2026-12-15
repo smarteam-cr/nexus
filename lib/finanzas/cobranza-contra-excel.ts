@@ -47,6 +47,9 @@ export interface PorCobrarDeNexus {
   /** `YYYY-MM-DD` */
   fechaEmision: string;
   numeroFactura: string | null;
+  /** La cuenta está marcada incobrable (2026-12-15): el Excel la sigue contando, así que entra a la comparación, pero
+   *  «En la calle» de arriba ya no la tiene. `EnLaCalleContraExcel.incobrable` lo dice. */
+  incobrable?: boolean;
 }
 
 /** Lo que hace falta de cada documento comparado (`compararLibro`). */
@@ -96,6 +99,8 @@ export interface EnLaCalleContraExcel {
   diferencia: number;
   /** Solo las causas que tienen alguna partida. Suman `diferencia` al centavo. */
   causas: CausaConMonto[];
+  /** De `nexus`, lo de cuentas marcadas incobrables: está en la comparación (el Excel lo cuenta), no en «En la calle». */
+  incobrable?: number;
 }
 
 /* ── Piezas ─────────────────────────────────────────────────────────────────────── */
@@ -166,7 +171,11 @@ export function enLaCalleContraExcel(entrada: {
   const excelPorMoneda = new Map<string, number>();
   const nexusPorMoneda = new Map<string, number>();
   const porCobrar = new Map(entrada.porCobrar.map((c) => [c.cobroId, c]));
-  for (const c of entrada.porCobrar) nexusPorMoneda.set(c.moneda, (nexusPorMoneda.get(c.moneda) ?? 0) + centavos(c.monto));
+  const incobrablePorMoneda = new Map<string, number>();
+  for (const c of entrada.porCobrar) {
+    nexusPorMoneda.set(c.moneda, (nexusPorMoneda.get(c.moneda) ?? 0) + centavos(c.monto));
+    if (c.incobrable) incobrablePorMoneda.set(c.moneda, (incobrablePorMoneda.get(c.moneda) ?? 0) + centavos(c.monto));
+  }
   const usados = new Set<string>();
   /** Lo que Nexus cuenta por cobrar de estos cobros, por moneda. Los marca: un cobro se resta una sola vez. */
   const tomar = (ids: Iterable<string>) => {
@@ -373,7 +382,15 @@ export function enLaCalleContraExcel(entrada: {
           .map(({ cliente, numero, monto, que }) => ({ cliente, numero, monto, que })),
       });
     }
-    out[moneda] = { moneda, excel: deCentavos(excel), nexus: deCentavos(nexus), diferencia: deCentavos(excel - nexus), causas };
+    const incobrable = incobrablePorMoneda.get(moneda) ?? 0;
+    out[moneda] = {
+      moneda,
+      excel: deCentavos(excel),
+      nexus: deCentavos(nexus),
+      diferencia: deCentavos(excel - nexus),
+      causas,
+      ...(incobrable !== 0 ? { incobrable: deCentavos(incobrable) } : {}),
+    };
   }
   return out;
 }
