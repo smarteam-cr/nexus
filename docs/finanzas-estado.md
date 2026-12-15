@@ -1,6 +1,6 @@
 # Finanzas de Smarteam en Nexus: dónde estamos
 
-*Actualizado el 14 de diciembre de 2026. Se pone al día después de cada cambio. Sirve para pegarlo en otra conversación
+*Actualizado el 15 de diciembre de 2026. Se pone al día después de cada cambio. Sirve para pegarlo en otra conversación
 como punto de partida. El plan vigente es `docs/plan-finanzas-2027.md`; el porqué de cada regla, `docs/DECISIONS.md`.*
 
 **El objetivo:** que las finanzas queden ordenadas en Nexus y que de ahí salgan los datos para la estrategia y el
@@ -12,11 +12,11 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
 |---|---|---|
 | Servicio facturado en 2026, con las facturas | US$522.053; unos US$493.000 cuando Alex confirme las propuestas de comisión y MDF | Facturas de Odoo y Mercury, sin licencias ni comisiones |
 | Facturado y cobrado en pantalla hoy | US$471.633 facturado y US$386.009 cobrado | Las cuotas: el interruptor «Usar las facturas» sigue apagado |
-| Cobrado de servicio en 2026, con las facturas | US$319.549, si Alex confirma las propuestas | Pagos de cada factura; quedan fuera unos US$60.000 pagados sin día |
+| Cobrado de servicio en 2026, con las facturas | US$319.549, si Alex confirma las propuestas | Pagos de cada factura; suben US$60.375 cuando la copia de Mercury sume los 23 pagos con día aproximado |
 | Piso de diciembre de 2026 | US$34.988 | Gasto fijo con la planilla nueva desde el 15 dic y Ontop aparte |
 | Piso de enero de 2027 | US$35.746 | Igual; falta un salario por confirmar, que lo subiría entre US$250 y US$1.000 |
 | Caja | US$147.082 | Saldos de los bancos que carga Alex (8 dic); los movimientos del BCR no están. El pago a Tilajari no está descontado y su monto no está en Nexus |
-| Lo comprometido de 2027 (servicio) | US$277.304 si kölbi sigue después de marzo; US$131.504 si no | Plan de 2027 (14 dic), sin RC y sin los US$10.200 de Kaizen, que Alex dio por incobrable (en Nexus sus cuotas siguen hasta que exista el estado «Incobrable») |
+| Lo comprometido de 2027 (servicio) | US$277.304 si kölbi sigue después de marzo; US$131.504 si no | Plan de 2027 (14 dic), sin RC y sin los US$10.200 de Kaizen, que Alex dio por incobrable (en Nexus sus cuotas siguen hasta que Alex lo marque incobrable) |
 | Piso de 2027 en el año | Unos US$428.950 | Lo comprometido cubre el 65 % con kölbi y el 31 % sin kölbi |
 
 ## Decisiones de dinero ya tomadas
@@ -145,6 +145,29 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   - «Recurrente vendido sin facturar»: Nexus copia las líneas de las ventas de HubSpot y lista lo recurrente vendido que
     no se factura (DISTELSA US$300 al mes, Spectrum 6 × US$100), con la nota de Alex; Alex decide si se factura;
   - ACCCSA: el botón «No genera cobro: el contrato terminó en junio» saca su venta de la lista.
+- **Finanzas en el conector de Claude (2ee870e6, 15 dic):**
+  - 15 herramientas: qué facturar y qué cobrar, el estado de cuenta de un cliente, buscar una factura, lo vendido sin
+    facturar, los bancos y sus saldos, el flujo de las próximas semanas, la revisión de errores, los números para
+    crecer (recurrente por tipo, vendido en el año, comisiones, lo comprometido de 2027 con y sin kölbi), el resumen
+    de un mes, los gastos, la planilla, las licencias, y tres escrituras con aprobación en Claude: marcar una cuenta
+    incobrable, registrar el extracto del BCR de un mes cerrado y cargar el saldo de un banco a una fecha;
+  - las ve solo quien tiene el permiso de esa pantalla: Alex, Marco y Elías las 15; María José 8 (no tiene «Caja y
+    pagos»); Dinia 7, sin nombres del equipo en los gastos; el resto, ninguna. Los salarios, solo quien ya los ve;
+  - cada respuesta dice de qué fecha son sus datos; las preguntas de prueba y su resultado están en
+    `docs/conector-finanzas-preguntas.md`.
+- **El estado «Incobrable» de una cuenta (2ee870e6, 15 dic):** se marca en la cuenta de Cobranza o desde Claude, con su
+  motivo, firmado y con Deshacer. Sale de lo por cobrar, la cola, la caja y lo comprometido; en el punto de equilibrio
+  va en su propia línea, y no sube el % cobrado. Nadie está marcado todavía: los marca Alex (Kaizen, Almotec,
+  Construtecho, Sfera Legal y la integración de Aditec).
+- **El extracto mensual del BCR (2ee870e6, 15 dic):** se registra el de un mes cerrado, con aprobación; si no cuadra
+  con el saldo, Nexus lo rechaza.
+- **Licencias en las ventas sin plan (2ee870e6, 15 dic):** la lista separa servicio (46 ventas, US$282.796), licencia
+  que revendemos (2, US$116.000) y «por decidir» (14, US$160.060); las 16 que el cliente le paga a HubSpot
+  (US$23.480) salen a un grupo plegado. Es provisional, por el nombre de la venta, hasta que lleguen las líneas de
+  HubSpot; se corrige con un clic, y «la paga el cliente» la decide dirección cuando el cliente nos compra licencias.
+- **Mercury sin día del pago (2ee870e6, 15 dic, decisión de Elías):** las 23 facturas pagadas sin día (US$60.375,26)
+  cuentan como cobradas en su vencimiento, marcado «día aproximado». Entran con la próxima copia horaria de Mercury.
+  Con el interruptor apagado, ningún número cambia en pantalla.
 - **Los cambios de Marco y Alex del 11 dic:**
   - el gráfico continuo con flechas;
   - el calendario de pagos con fechas, varios por mes o contra entrega;
@@ -176,9 +199,8 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
 
 - **Tanda 5: los datos para la estrategia.** Es la que sigue en el plan; no empezó.
 - **Lo que conviene construir después** (de la comprobación del 14 dic): copiar de Odoo la factura de origen de cada
-  nota; que Nexus proponga amarrar cada cobro sin factura con la factura que ya existe; el estado «Incobrable» (primero
-  Kaizen); los plazos reales de cobro y de pago en la caja; separar licencia y servicio de Fundauna; y Finanzas en el
-  conector de Claude cuando el interruptor esté encendido.
+  nota; que Nexus proponga amarrar cada cobro sin factura con la factura que ya existe; los plazos reales de cobro y
+  de pago en la caja; y separar licencia y servicio de Fundauna.
 
 ## Pendiente, y de quién
 
@@ -203,7 +225,10 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   - Flywheel: los US$28.300 del 5 ene y las cuotas de junio en adelante;
   - si Fruitpoint (y Agrikova, Alpiña y CTA) son de Smart Agro;
   - cómo se reparten los US$19.500 de la renovación de marketing; si FACO · Honda sigue después de marzo;
-  - el saldo del BCR en dólares al 1 de enero, el monto de Tilajari y marcar las cuentas incobrables.
+  - el saldo del BCR en dólares al 1 de enero, el monto de Tilajari y marcar las cuentas incobrables (ya se puede, en
+    la cuenta de Cobranza o desde Claude);
+  - antes de confirmar la versión nueva de un mes cerrado: esperar a que corra una copia de Mercury después del 15
+    dic, para que los 23 pagos con día aproximado ya estén adentro.
 - **María José:**
   - terminar la conciliación de enero a marzo en Odoo, que tenía cuentas duplicadas;
   - confirmar el amarre del pago de Multiquímica cuando Alex confirme la propuesta.
