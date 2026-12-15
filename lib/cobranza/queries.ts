@@ -3064,15 +3064,12 @@ export async function loadReporteAnual(
   const monedaPresentacion = opciones?.monedaPresentacion ?? "USD";
   // Import dinámico a propósito: documentos-server lleva `server-only` (y su cadena también), y este archivo lo cargan las
   // pruebas unitarias y scripts sin el shim. Solo se carga cuando hace falta.
-  const documentosCompletos =
-    fuente === "FACTURAS" || cierresConFacturas
-      ? await (await import("@/lib/finanzas/documentos-server")).cargarDocumentosDelAnio(anio, hoyISO, monedaPresentacion)
-      : null;
-  const sinLasCuentas = opciones?.sinLasCuentas;
+  // Sin las cuentas que se piden quitar (lo comprometido sin kölbi): sus documentos salen antes de sumar los meses, o lo
+  // facturado y lo cobrado del mes las seguirían contando.
   const documentos =
-    documentosCompletos && sinLasCuentas?.size
-      ? { ...documentosCompletos, documentos: documentosCompletos.documentos.filter((d) => !d.cuentaId || !sinLasCuentas.has(d.cuentaId)) }
-      : documentosCompletos;
+    fuente === "FACTURAS" || cierresConFacturas
+      ? await (await import("@/lib/finanzas/documentos-server")).cargarDocumentosDelAnio(anio, hoyISO, monedaPresentacion, opciones?.sinLasCuentas)
+      : null;
   /* Con las facturas, lo facturado, lo cobrado y lo por cobrar del año salen de los documentos: de las cuotas quedan lo
      programado (por facturar) y lo por cobrar de años anteriores. Una cuota programada cuyo número de factura ya está en
      Odoo o Mercury sale: su factura ya cuenta (si no, estaría dos veces). Las comisiones y lo que no es venta no cambian. */

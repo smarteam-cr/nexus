@@ -158,6 +158,7 @@ function Moneda({ f }: { f: RendimientoDeMoneda }) {
         <Fila etiqueta="Facturado" valor={fmtMonto(f.facturado, m)} />
         <Fila etiqueta="Cobrado" valor={fmtMonto(f.cobrado, m)} porcentaje={pct(f.pctCobrado)} />
         <Fila etiqueta="En la calle" valor={fmtMonto(f.enLaCalle, m)} porcentaje={pct(f.pctEnLaCalle)} fuerte />
+        {f.incobrable > 0 && <Fila etiqueta="Incobrable" valor={fmtMonto(f.incobrable, m)} porcentaje={pct(f.pctIncobrable)} />}
       </dl>
       {f.enLaCalle > 0 && (
         <p className="text-[11px] text-fg-muted mt-1 tabular-nums">

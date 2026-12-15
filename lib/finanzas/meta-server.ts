@@ -197,7 +197,11 @@ async function recurrenciaDeLosUltimosMeses(hoyISO: string, tasas: Map<string, T
     meses.push(`${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`);
   }
   const [cobros, licencias] = await Promise.all([
-    prisma.cobro.findMany({ where: { periodo: { in: meses }, servicio: { modalidad: "RECURRENTE" } }, select: { periodo: true, monto: true, moneda: true, cuentaId: true } }),
+    // Sin las cuentas incobrables (2026-12-15): su recurrencia ya no «entra», aunque la haya facturado.
+    prisma.cobro.findMany({
+      where: { periodo: { in: meses }, servicio: { modalidad: "RECURRENTE" }, cuenta: { incobrableEn: null } },
+      select: { periodo: true, monto: true, moneda: true, cuentaId: true },
+    }),
     cargarLicencias(),
   ]);
   const aDolares = aDolaresCon(tasas);

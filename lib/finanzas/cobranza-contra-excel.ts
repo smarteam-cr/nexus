@@ -422,13 +422,17 @@ export interface RendimientoDeMoneda {
   moneda: string;
   facturado: number;
   cobrado: number;
-  /** Facturado y sin cobrar: «Monto pendiente (en la calle)» en el Excel de Alex. */
+  /** Facturado y sin cobrar: «Monto pendiente (en la calle)» en el Excel de Alex. Sin lo incobrable. */
   enLaCalle: number;
+  /** Lo facturado de las cuentas marcadas incobrables: está en `facturado` y no en `enLaCalle`. 0 = nada. */
+  incobrable: number;
+  /** incobrable ÷ facturado. null = no hay nada incobrable o nada facturado. */
+  pctIncobrable: number | null;
   vencido: number;
   enPlazo: number;
   /** cobrado ÷ facturado. null = no hay nada facturado. */
   pctCobrado: number | null;
-  /** en la calle ÷ facturado, como complemento de `pctCobrado`: los dos suman 100 % sin un redondeo de más. */
+  /** en la calle ÷ facturado, como complemento de `pctCobrado` y `pctIncobrable`: suman 100 % sin un redondeo de más. */
   pctEnLaCalle: number | null;
   /**
    * cobrado ÷ (cobrado + vencido): la misma pregunta sin lo que todavía está en plazo. Es el equivalente
@@ -470,15 +474,19 @@ export function rendimientoPorMoneda(entrada: {
     const deAntes = entrada.deAniosAnteriores[moneda];
     const facturado = c?.facturado ?? 0;
     const pctCobrado = c?.sobreFacturado ?? null;
+    const incobrable = c?.incobrable ?? 0;
+    const pctIncobrable = incobrable > 0 && facturado > 0 ? Math.round((incobrable / facturado) * 1000) / 1000 : null;
     return {
       moneda,
       facturado,
       cobrado: c?.cobrado ?? 0,
       enLaCalle: c?.porCobrar ?? 0,
+      incobrable,
+      pctIncobrable,
       vencido: c?.vencido ?? 0,
       enPlazo: c?.enPlazo ?? 0,
       pctCobrado,
-      pctEnLaCalle: pctCobrado === null ? null : Math.round((1 - pctCobrado) * 1000) / 1000,
+      pctEnLaCalle: pctCobrado === null ? null : Math.round((1 - pctCobrado - (pctIncobrable ?? 0)) * 1000) / 1000,
       pctSinLoEnPlazo: c?.sobreExigible ?? null,
       deAniosAnteriores: deAntes && deAntes.porCobrar > 0 ? deAntes : null,
       excel: porMonedaExcel[moneda] ?? null,

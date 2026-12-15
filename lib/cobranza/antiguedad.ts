@@ -307,7 +307,7 @@ export function claseDeCobranza(
 export interface LecturaDeCobranza {
   /** cobrado ÷ (cobrado + por cobrar), a tres decimales. */
   sobreFacturado: number | null;
-  /** cobrado ÷ (cobrado + vencido), a tres decimales. */
+  /** cobrado ÷ (cobrado + vencido + incobrable), a tres decimales. */
   sobreExigible: number | null;
   /** Lo facturado sin cobrar que todavía está dentro del crédito. */
   enPlazo: number;
@@ -316,12 +316,12 @@ export interface LecturaDeCobranza {
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
- * `incobrable` (2026-12-15): lo facturado de las cuentas marcadas incobrables. No es por cobrar, pero se facturó: va en el
- * divisor de «lo cobrado sobre lo facturado», o marcar una cuenta subiría el % sin que entrara un colón.
+ * `incobrable` (2026-12-15): lo facturado de las cuentas marcadas incobrables. No es por cobrar, pero se facturó y se
+ * podía cobrar: va en los DOS divisores, o marcar una cuenta subiría los dos % sin que entrara un colón.
  */
 export function lecturaDeCobranza(m: { cobrado: number; porCobrar: number; vencido: number; incobrable?: number }): LecturaDeCobranza {
   const facturado = m.cobrado + m.porCobrar + (m.incobrable ?? 0);
-  const exigible = m.cobrado + m.vencido;
+  const exigible = m.cobrado + m.vencido + (m.incobrable ?? 0);
   return {
     sobreFacturado: facturado > 0 ? round3(m.cobrado / facturado) : null,
     sobreExigible: exigible > 0 ? round3(m.cobrado / exigible) : null,

@@ -1376,6 +1376,42 @@ describe("INCOBRABLE · la cuenta marcada incobrable va en su línea, fuera de l
     expect(m.pendienteFacturar).toBe(200);
   });
 
+  it("marcar una cuenta deja igual los dos % de cobranza: lo incobrable va en los dos divisores", () => {
+    const antes = calcularEquilibrio([], [ing("2026-05", "COBRADO", 600), ing("2026-05", "POR_COBRAR", 200), ing("2026-05", "POR_COBRAR", 200)], {
+      anio: 2026,
+      hoyISO: "2026-09-13",
+    });
+    const despues = calcularEquilibrio(
+      [],
+      [ing("2026-05", "COBRADO", 600), ing("2026-05", "POR_COBRAR", 200), ing("2026-05", "INCOBRABLE", 200, { facturada: true })],
+      { anio: 2026, hoyISO: "2026-09-13" },
+    );
+    expect(despues.indicadores.cobranza).toEqual(antes.indicadores.cobranza);
+    expect(despues.cobranzaPorMoneda.USD).toMatchObject({ facturado: 1000, cobrado: 600, porCobrar: 200, incobrable: 200, sobreFacturado: 0.6, sobreExigible: 0.6 });
+    expect(antes.cobranzaPorMoneda.USD).toMatchObject({ sobreFacturado: 0.6, sobreExigible: 0.6 });
+    // Lo que no se facturó no es cobranza: no entra.
+    const sinFacturar = calcularEquilibrio([], [ing("2026-05", "COBRADO", 600), ing("2026-05", "INCOBRABLE", 700)], { anio: 2026, hoyISO: "2026-09-13" });
+    expect(sinFacturar.cobranzaPorMoneda.USD?.incobrable).toBeUndefined();
+  });
+
+  it("lo incobrable en colones de un mes sin tasa llega igual a la cobranza en su moneda, como lo cobrado", () => {
+    const r = calcularEquilibrio(
+      [],
+      [ing("2026-08", "COBRADO", 1_000_000, { moneda: "CRC" }), ing("2026-08", "INCOBRABLE", 500_000, { moneda: "CRC", facturada: true })],
+      { anio: 2026, hoyISO: "2026-09-13" },
+    );
+    expect(r.cobranzaPorMoneda.CRC).toMatchObject({ facturado: 1_500_000, incobrable: 500_000, sobreFacturado: 0.667 });
+  });
+
+  it("con las facturas, el saldo incobrable entra a la cobranza aunque no traiga la marca facturada", () => {
+    const r = calcularEquilibrio(
+      [],
+      [ing("2026-05", "PAGO", 600, { tipoServicio: "FACTURAS_SERVICIO" }), ing("2026-05", "INCOBRABLE", 400, { tipoServicio: "FACTURAS_SERVICIO" })],
+      { anio: 2026, hoyISO: "2026-09-13" },
+    );
+    expect(r.cobranzaPorMoneda.USD).toMatchObject({ cobrado: 600, incobrable: 400, sobreFacturado: 0.6 });
+  });
+
   it("con las facturas, lo facturado sale de FACTURADO: la fila incobrable no lo duplica", () => {
     const r = calcularEquilibrio([], [ing("2026-05", "FACTURADO", 2300), ing("2026-05", "INCOBRABLE", 2300)], { anio: 2026, hoyISO: "2026-09-13" });
     const m = r.meses[4]!;

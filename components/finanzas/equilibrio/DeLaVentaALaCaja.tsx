@@ -159,9 +159,9 @@ export default function DeLaVentaALaCaja({
             {(incobrable > 0 || incobrableDeAntes) && (
               <Fuga
                 titulo="Incobrable."
-                detalle={`De las cuentas marcadas incobrables en Cobranza: ya no cuenta como por cobrar ni en la caja.${incobrableDeAntes ? ` Además, de facturas de años anteriores: ${incobrableDeAntes}.` : ""}`}
+                detalle={`De las cuentas marcadas incobrables en Cobranza: ya no cuenta como por cobrar ni en la caja.${incobrableDeAntes ? (incobrable > 0 ? ` Además, de facturas de años anteriores: ${incobrableDeAntes}.` : " Este año, nada: es de facturas de años anteriores.") : ""}`}
                 explicacion={E.incobrable}
-                monto={usd(incobrable)}
+                monto={incobrable > 0 || !incobrableDeAntes ? usd(incobrable) : incobrableDeAntes}
                 accion={
                   <Link href="/cobranza" className="text-[13px] font-semibold text-brand hover:text-brand-light">
                     Ir a Cobranza

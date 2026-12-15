@@ -1213,6 +1213,8 @@ export function calcularEquilibrio(
         clase: i.tipo === "COBRADO" || i.tipo === "PAGO" ? "COBRADO" : i.enPlazo ? "EN_PLAZO" : "VENCIDO",
       });
     }
+    // Lo incobrable facturado, también antes de convertir (la misma regla: sin tasa existe igual).
+    if (esIncobrableFacturado(i)) cobranzaNativa.push({ moneda: i.moneda, monto: i.monto, clase: "INCOBRABLE" });
     const concepto =
       i.tipo === "NO_VENTA" ? "ingreso que no es venta" : (i.tipoServicio ?? "comisión de aliado");
     const monto = aPresentacion(i.monto, i.moneda, i.periodo, concepto, i.fechaISO);
@@ -1246,10 +1248,7 @@ export function calcularEquilibrio(
     // pero no es plata por cobrar ni por facturar. Antes que las facturas: con ellas llega sin `facturada`.
     if (i.tipo === "INCOBRABLE") {
       acc.incobrable = round2(acc.incobrable + monto);
-      if (esIncobrableFacturado(i)) {
-        cobranzaNativa.push({ moneda: i.moneda, monto: i.monto, clase: "INCOBRABLE" });
-        incobrableFacturadoTotal = round2(incobrableFacturadoTotal + monto);
-      }
+      if (esIncobrableFacturado(i)) incobrableFacturadoTotal = round2(incobrableFacturadoTotal + monto);
       if (i.facturada) {
         acc.incobrableFacturado = round2(acc.incobrableFacturado + monto);
         const k = i.tipoServicio ?? "OTRO";

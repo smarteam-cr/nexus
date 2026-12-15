@@ -314,7 +314,10 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     const pendientes = cobros.filter((x) => x.estado !== "COBRADO").sort(porPeriodo);
     const ultima = [...cobros].sort(porPeriodo).at(-1);
     const licencia = licencias.filter((l) => l.cuentaId === c.id);
-    const docs = [...documentosDelAnterior.documentos, ...documentos.documentos].filter((x) => x.cuentaId === c.id).sort((a, b) => a.fechaISO.localeCompare(b.fechaISO));
+    // Cada factura de la carga de SU año: la del año anterior con un pago este año también viene en la carga de este año,
+    // como «de otro año» y sin saldo, y saldría dos veces (una «pagada» aunque deba).
+    const deSuAnio = (r: typeof documentos, a: number) => r.documentos.filter((x) => x.cuentaId === c.id && x.fechaISO.startsWith(`${a}-`));
+    const docs = [...deSuAnio(documentosDelAnterior, anio - 1), ...deSuAnio(documentos, anio)].sort((a, b) => a.fechaISO.localeCompare(b.fechaISO));
     // Los pagos de cada factura del año (la copia de Odoo y de Mercury).
     const pagos = docs.length
       ? await prisma.pagoDeFactura.findMany({
@@ -796,7 +799,11 @@ export const FINANZAS_BANCOS = definirDeFinanzas({
         ...(e.al && saldo && dia(saldo.fecha) !== e.al ? { aviso: `Nexus no tiene el saldo del ${e.al}: el último antes es del ${dia(saldo.fecha)}.` } : {}),
         ...(e.al && !saldo ? { aviso: `Nexus no tiene ningún saldo de esta cuenta hasta el ${e.al}.` } : {}),
       };
-      if (e.mes) datos.movimientos = await movimientosDelMes(c, e.mes, await puedeEnFinanzas(ctx.persona, "planilla"));
+      if (e.mes)
+        datos.movimientos = await movimientosDelMes(c, e.mes, {
+          veLaPlanilla: await puedeEnFinanzas(ctx.persona, "planilla"),
+          veLaCobranza: await puedeEnFinanzas(ctx.persona, "cobranza"),
+        });
       return { ok: true, datos: { ...datos, fuente: "Finanzas › Caja › «Dónde está la plata»: los saldos cargados (Mercury, de su copia diaria)." } };
     }
 
@@ -870,13 +877,13 @@ export const FINANZAS_BANCOS = definirDeFinanzas({
 });
 
 /** Los movimientos de una cuenta en un mes, marcados. Mercury de su copia, BAC de la copia de Odoo, el BCR de su extracto. */
-/** ⛔ `veLaPlanilla`: sin la planilla, las salidas que no son traslados ni intereses no se listan una por una (una
- *  transferencia puede ser el salario o la comisión de una persona: DECISIONS «ninguna LÍNEA sea de una persona»).
- *  Van sumadas en `porTipo`, como en la Caja. */
+/** ⛔ Sin la planilla, las salidas que no son traslados ni intereses no se listan una por una (una transferencia puede
+ *  ser el salario o la comisión de una persona: DECISIONS «ninguna LÍNEA sea de una persona»); sin Cobranza, las
+ *  entradas tampoco (son pagos de clientes). Van sumadas en `porTipo`, como en la Caja. */
 async function movimientosDelMes(
   c: { id: string; nombre: string; moneda: string; mercuryAccountId: string | null },
   mes: string,
-  veLaPlanilla: boolean,
+  ve: { veLaPlanilla: boolean; veLaCobranza: boolean },
 ): Promise<Record<string, unknown>> {
   const desde = new Date(`${mes}-01T00:00:00Z`);
   const hasta = new Date(Date.UTC(desde.getUTCFullYear(), desde.getUTCMonth() + 1, 1));
@@ -951,18 +958,26 @@ async function movimientosDelMes(
       salidas: monto(del.filter((f) => f.monto < 0).reduce((n, f) => n - f.monto, 0), c.moneda),
     };
   }).filter((t) => t.movimientos > 0);
-  const sePuedeListar = (f: Fila) => veLaPlanilla || f.monto >= 0 || f.tipo === "TRASLADO" || f.tipo === "INTERES";
+  // ⛔ Una por una: una salida puede ser el pago a una persona (la planilla) y una entrada, el pago de un cliente
+  // (Cobranza); «Dónde está la plata» no lista ninguna. Los traslados y los intereses, siempre.
+  const sePuedeListar = (f: Fila) => f.tipo === "TRASLADO" || f.tipo === "INTERES" || (f.monto < 0 ? ve.veLaPlanilla : ve.veLaCobranza);
   const listables = filas.filter(sePuedeListar);
-  const sinDetalle = filas.length - listables.length;
+  const salidasSinDetalle = filas.filter((f) => !sePuedeListar(f) && f.monto < 0).length;
+  const entradasSinDetalle = filas.filter((f) => !sePuedeListar(f) && f.monto >= 0).length;
   return {
     mes,
     movimientos: filas.length,
     porTipo,
     lista: listables.slice(0, 80).map((f) => ({ fecha: f.fecha, detalle: f.detalle, monto: monto(f.monto, c.moneda), es: NOMBRE_DEL_MOVIMIENTO[f.tipo] })),
     ...(listables.length > 80 ? { masMovimientos: listables.length - 80 } : {}),
-    ...(sinDetalle > 0
+    ...(salidasSinDetalle > 0
       ? {
-          salidasSoloSumadas: `${sinDetalle} salidas no van una por una: pueden ser pagos a personas, y eso solo lo ve quien tiene la planilla en Nexus. Están sumadas arriba, en porTipo.`,
+          salidasSoloSumadas: `${salidasSinDetalle} salidas no van una por una: pueden ser pagos a personas, y eso solo lo ve quien tiene la planilla en Nexus. Están sumadas arriba, en porTipo.`,
+        }
+      : {}),
+    ...(entradasSinDetalle > 0
+      ? {
+          entradasSoloSumadas: `${entradasSinDetalle} entradas no van una por una: son pagos de clientes, y cliente por cliente lo ve quien tiene Cobranza en Nexus. Están sumadas arriba, en porTipo.`,
         }
       : {}),
     ...(aviso ? { aviso } : {}),

@@ -19565,8 +19565,8 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   Cobranza para cobros, cuentas, facturas y la revisión; «Caja y pagos» por persona para bancos, flujo, el mes, el
   crecimiento y las licencias; la planilla por persona para la planilla; Gastos para los gastos. Quien no tiene el
   permiso no ve la herramienta en la lista y, si la llama, recibe «No tienes acceso a esto en Nexus». Lo cliente por
-  cliente dentro de una herramienta de la Caja (la concentración, kölbi en lo comprometido, cada cobro esperado) pide
-  además Cobranza. Las licencias, como su pantalla: con la Caja, cada contrato con su cliente, su % de servicio y lo que se
+  cliente dentro de una herramienta de la Caja (la concentración, kölbi en lo comprometido, cada cobro esperado, cada
+  entrada de un banco) pide además Cobranza. Las licencias, como su pantalla: con la Caja, cada contrato con su cliente, su % de servicio y lo que se
   le paga al proveedor; el monto del contrato y el cliente de cada pago a HubSpot, solo dirección. Una prueba fija qué guarda lleva cada herramienta y qué celda pide cada guarda.
 - **Ninguna LÍNEA de una persona sin la planilla**: el punto de equilibrio llega con la planilla sumada a quien no la ve,
   y los movimientos de un banco no listan las salidas una por una (van sumadas por tipo). La rentabilidad de la cuenta,

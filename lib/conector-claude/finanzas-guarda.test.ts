@@ -223,9 +223,9 @@ describe("⛔ lo de una persona, dentro de las herramientas que lo leen (escaneo
     expect(texto).toMatch(/const pagos = isCostosRole\(ctx\.persona\.roleEnum\) \? pagosCompletos : soloLosPagos\(pagosCompletos\);/);
   });
 
-  it("los movimientos de un banco: sin la planilla, las salidas no van una por una", () => {
-    expect(texto).toMatch(/movimientosDelMes\(c, e\.mes, await puedeEnFinanzas\(ctx\.persona, "planilla"\)\)/);
-    expect(texto).toMatch(/const sePuedeListar = \(f: Fila\) => veLaPlanilla \|\| f\.monto >= 0 \|\| f\.tipo === "TRASLADO" \|\| f\.tipo === "INTERES";/);
+  it("los movimientos de un banco: sin la planilla, las salidas no van una por una; sin Cobranza, las entradas tampoco", () => {
+    expect(texto).toMatch(/veLaPlanilla: await puedeEnFinanzas\(ctx\.persona, "planilla"\),\n\s*veLaCobranza: await puedeEnFinanzas\(ctx\.persona, "cobranza"\),/);
+    expect(texto).toMatch(/const sePuedeListar = \(f: Fila\) => f\.tipo === "TRASLADO" \|\| f\.tipo === "INTERES" \|\| \(f\.monto < 0 \? ve\.veLaPlanilla : ve\.veLaCobranza\);/);
   });
 
   it("los contratos de licencias de una cuenta, solo con el permiso de la Caja", () => {
@@ -273,5 +273,20 @@ describe("⛔ toda lectura de Finanzas dice de qué fecha son sus datos (escaneo
   it("definirDeFinanzas suma datosAl a cada lectura que sale bien, y a ninguna escritura", () => {
     const texto = readFileSync(join(CARPETA, "finanzas-acceso-server.ts"), "utf8").replace(/\r\n/g, "\n");
     expect(texto).toMatch(/if \(r\.ok && !h\.escribe\) return \{ \.\.\.r, datos: \{ \.\.\.r\.datos, datosAl: await frescuraDeFinanzas\(ctx\.ahora\) \} \};/);
+  });
+});
+
+describe("lo comprometido sin kölbi es el mismo reporte sin sus cuentas (`sinLasCuentas`)", () => {
+  const leer = (ruta: string) => readFileSync(join(CARPETA, "..", "..", ruta), "utf8").replace(/\r\n/g, "\n");
+
+  it("las cuotas, la recurrencia y las facturas salen de las tres fuentes del reporte, antes de sumar", () => {
+    const queries = leer("lib/cobranza/queries.ts");
+    expect(queries).toMatch(/if \(opciones\?\.sinLasCuentas\?\.has\(c\.cuentaId\)\) continue;/);
+    expect(queries).toMatch(/cargarDocumentosDelAnio\(anio, hoyISO, monedaPresentacion, opciones\?\.sinLasCuentas\)/);
+    expect(queries).toMatch(/cargarRecurrenciaProyectada\([^)]*opciones\?\.sinLasCuentas\)/);
+    expect(queries).toMatch(/if \(sinLasCuentas\?\.has\(s\.cuentaId\)\) continue;/);
+    // Las facturas, antes de armar los meses: quitarlas después dejaba sus montos en lo facturado del mes.
+    const documentos = leer("lib/finanzas/documentos-server.ts");
+    expect(documentos).toMatch(/const documentos = sinLasCuentas\?\.size \? leidos\.filter\(\(d\) => !d\.cuentaId \|\| !sinLasCuentas\.has\(d\.cuentaId\)\) : leidos;\n\s*return armarDocumentosDelAnio\(\{ anio, moneda, documentos,/);
   });
 });

@@ -30,7 +30,8 @@ const montoDeBanco = z
   .finite()
   .gt(-1e12)
   .lt(1e12)
-  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Un monto del banco lleva a lo sumo dos decimales.");
+  // Por el texto y no por `n * 100`: desde ₡134 millones la coma flotante de la multiplicación rechazaba montos buenos.
+  .refine((n) => Number(n.toFixed(2)) === n, "Un monto del banco lleva a lo sumo dos decimales.");
 
 export const movimientoDeExtractoSchema = z.object({
   fecha: z

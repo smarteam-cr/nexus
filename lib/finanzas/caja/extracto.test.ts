@@ -58,9 +58,14 @@ describe("el extracto del BCR: si no cuadra al centavo, no se guarda nada", () =
     );
     expect(otroMes.ok).toBe(false);
     expect(!otroMes.ok && otroMes.motivo).toContain("Un extracto es de un solo mes");
-    expect(revisarExtracto(extracto({ periodo: "2027-01", movimientos: [] }), "2026-12-15", formato).ok).toBe(false);
+    // Sin movimientos y con el mismo saldo: cuadraría; lo que lo frena es el mes.
+    const sinMovimientos = { movimientos: [], saldoFinal: 1_000_000 };
+    expect(revisarExtracto(extracto({ ...sinMovimientos, periodo: "2026-11" }), "2026-12-15", formato).ok).toBe(true);
+    const futuro = revisarExtracto(extracto({ ...sinMovimientos, periodo: "2027-01" }), "2026-12-15", formato);
+    expect(!futuro.ok && futuro.motivo).toContain("todavía no terminó");
     // El mes en curso tampoco: su saldo final quedaría con fecha futura (el 31) y taparía los saldos de la Caja.
-    expect(revisarExtracto(extracto({ periodo: "2026-12", movimientos: [] }), "2026-12-15", formato).ok).toBe(false);
+    const enCurso = revisarExtracto(extracto({ ...sinMovimientos, periodo: "2026-12" }), "2026-12-15", formato);
+    expect(!enCurso.ok && enCurso.motivo).toContain("todavía no terminó");
   });
 
   it("una fecha que no existe y un monto con más de dos decimales no pasan", () => {
@@ -70,6 +75,10 @@ describe("el extracto del BCR: si no cuadra al centavo, no se guarda nada", () =
     expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2026-11-30", monto: 1.005 }).success).toBe(false);
     expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2026-11-30", monto: 1234.56 }).success).toBe(true);
     expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2024-02-29", monto: -0.1 }).success).toBe(true);
+    // Montos grandes en colones: con `n * 100` la coma flotante rechazaba estos.
+    for (const monto of [134_218_019.67, 665_606_467.42, -987_654_321.99, 99_999_999_999.99])
+      expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2026-11-30", monto }).success).toBe(true);
+    expect(movimientoDeExtractoSchema.safeParse({ ...mov, fecha: "2026-11-30", monto: 134_218_019.675 }).success).toBe(false);
   });
 
   it("avisa sin frenar: un cobro que sale o un gasto que entra", () => {
