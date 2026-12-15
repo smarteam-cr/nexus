@@ -419,13 +419,14 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
         licencias: licencia.length
           ? licencia.map((l) => ({
               proveedor: l.proveedor,
-              contrato: monto(l.montoContrato, l.moneda),
-              deEsoEsServicio: monto(l.montoServicio, l.moneda),
-              deEsoEsLicencia: monto(l.montoContrato - l.montoServicio, l.moneda),
+              // Como la pantalla de licencias: el % de servicio y lo que se le paga al proveedor, con la Caja; el monto
+              // del contrato, solo dirección.
+              ...(isCostosRole(ctx.persona.roleEnum)
+                ? { contrato: monto(l.montoContrato, l.moneda), deEsoEsServicio: monto(l.montoServicio, l.moneda), deEsoEsLicencia: monto(l.montoContrato - l.montoServicio, l.moneda) }
+                : { servicio: pctDeServicio(l) }),
               desde: l.desde,
               hasta: l.hasta,
-              // Qué se le paga al proveedor por ESTE cliente: solo dirección, como en la pantalla de licencias.
-              ...(l.costos.length && isCostosRole(ctx.persona.roleEnum) ? { seLePagaAlProveedor: l.costos.map((x) => `${x.proveedor}: ${monto(x.monto, x.moneda)} cada ${x.cadaMeses === 1 ? "mes" : `${x.cadaMeses} meses`}${x.mesesDeCredito ? `, ${x.mesesDeCredito} meses de crédito` : ""}`) } : {}),
+              ...(l.costos.length ? { seLePagaAlProveedor: l.costos.map((x) => `${x.proveedor}: ${monto(x.monto, x.moneda)} cada ${x.cadaMeses === 1 ? "mes" : `${x.cadaMeses} meses`}${x.mesesDeCredito ? `, ${x.mesesDeCredito} meses de crédito` : ""}`) } : {}),
             }))
           : conLicencias
             ? undefined
@@ -483,6 +484,10 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
 
 const ESTADO_DE_MERCURY: Record<string, string> = { Paid: "pagada", Unpaid: "sin pagar", Cancelled: "anulada", Processing: "pago en proceso" };
 const TOPE_DE_FACTURAS = 25;
+
+/** «16,5 % servicio»: lo que la pantalla de licencias le muestra a quien no es dirección (sin el monto del contrato). */
+const pctDeServicio = (l: { montoContrato: number; montoServicio: number }) =>
+  l.montoContrato > 0 ? `${(Math.round((l.montoServicio / l.montoContrato) * 1000) / 10).toLocaleString("es-CR")} % servicio` : "sin monto del contrato";
 
 export const FINANZAS_FACTURAS = definirDeFinanzas({
   nombre: "finanzas_facturas",
@@ -1009,15 +1014,14 @@ export const FINANZAS_FLUJO = definirDeFinanzas({
     });
 
     // Los cobros esperados por fecha, con la MISMA proyección que la caja (`loadProyeccion`): cada cuota en el día de su
-    // cuota, y la que ya pasó sin vencer, hoy. Lo vencido y lo pasado sin factura no entran (van en «aparte»). Los contra
-    // entrega sin entregar no tienen fecha creíble: van aparte.
+    // cuota, y la que ya pasó sin vencer, hoy. Lo vencido y lo pasado sin factura no entran (van en «aparte»). Una contra
+    // entrega sin entregar que la caja cuenta en su fecha va en la lista, marcada (no se suma aparte: ya está en el libre).
     let cobrosEsperados: Record<string, unknown> | string = "Para ver los cobros uno por uno hace falta el permiso de Cobranza.";
     if (cola && proyeccion) {
       const esperando = cola.filter(esperaSuEntrega);
       const conFecha = proyeccion.buckets
         .filter((b) => b.desdeISO <= hasta)
         .flatMap((b) => b.cobros)
-        .filter((c) => !esperaLaEntrega(c))
         .map((c) => ({ c, dia: c.fechaProgramadaISO < hoy ? hoy : c.fechaProgramadaISO }))
         .filter((x) => x.dia <= hasta)
         .sort((a, b) => a.dia.localeCompare(b.dia));
@@ -1029,9 +1033,11 @@ export const FINANZAS_FLUJO = definirDeFinanzas({
           dia: x.dia,
           cliente: x.c.clienteNombre,
           monto: monto(x.c.monto, x.c.moneda),
-          es: x.c.fechaEmisionISO
-            ? `facturada; vence el ${vencimientoDe(x.c.fechaEmisionISO, x.c.creditoDias)}`
-            : "cuota sin facturar",
+          es: esperaLaEntrega(x.c)
+            ? "contra entrega, sin entregar: la caja la cuenta en esta fecha, pero entra cuando se entregue"
+            : x.c.fechaEmisionISO
+              ? `facturada; vence el ${vencimientoDe(x.c.fechaEmisionISO, x.c.creditoDias)}`
+              : "cuota sin facturar",
         })),
         ...(conFecha.length > TOPE_DE_FILAS ? { masCuotas: conFecha.length - TOPE_DE_FILAS } : {}),
         comoSeFecha: "Como en «Dónde está la plata»: cada cuota en el día de su cuota; la que ya pasó y no venció, hoy.",
@@ -1039,7 +1045,7 @@ export const FINANZAS_FLUJO = definirDeFinanzas({
           cuotas: esperando.length,
           total: montosPorMoneda(sumarPorMoneda(esperando)),
           lista: esperando.slice(0, 20).map((r) => ({ cliente: r.clienteNombre, servicio: r.servicioDescripcion ?? r.servicioTipo, cuota: r.periodo, monto: monto(r.monto, r.moneda) })),
-          nota: "Se facturan cuando se entrega: no tienen fecha de cobro hasta que el CSE marque la entrega.",
+          nota: "Se facturan cuando se entrega. Las que caen hasta esa fecha ya están en la lista y en las quincenas, como las cuenta la caja: NO las sumes otra vez. Esta lista es para decir cuáles esperan la entrega.",
         },
         vencidoYaAparte: "Lo vencido no está en esta lista (finanzas_cobros, quien_debe).",
       };
@@ -1047,23 +1053,22 @@ export const FINANZAS_FLUJO = definirDeFinanzas({
 
     // Los contratos de licencias de HubSpot: lo que se le paga y cuándo (sus meses de crédito). Un contrato sin ese costo
     // cargado se dice: sin él, Nexus no sabe cuándo sale la plata.
-    // ⛔ Cliente por cliente (qué contrato y cuánto se le paga a HubSpot por él) es solo de dirección, como en la pantalla
-    // de licencias (`soloLosPagos`): con la Caja, los pagos sin el cliente y cuántos contratos faltan, sin nombrarlos.
+    // ⛔ Como la pantalla de licencias: con la Caja, cada contrato con su cliente, su % de servicio y lo que se le paga a
+    // HubSpot; el monto del contrato, solo dirección.
     const direccion = isCostosRole(ctx.persona.roleEnum);
     const contratosDeHubspot = licencias.filter((l) => esNombreDeHubspot(l.proveedor) || l.costos.some((c) => esNombreDeHubspot(c.proveedor)));
-    // Sin el pago cargado se decide por CUENTA, como la ganancia sobre licencias: una cuenta con el pago en algún contrato lo tiene.
+    // Sin el pago cargado se decide por CUENTA, como la pantalla («el costo va en el otro contrato de la cuenta»), y solo
+    // en los contratos que tienen licencia (uno que es todo servicio no le paga nada a HubSpot).
     const cuentasConPago = new Set(contratosDeHubspot.filter((l) => l.costos.some((c) => esNombreDeHubspot(c.proveedor))).map((l) => l.cuentaId));
-    const contratosSinPago = contratosDeHubspot.filter((l) => !cuentasConPago.has(l.cuentaId));
-    const sinCosto = direccion
-      ? contratosSinPago.map((l) => `${l.cuentaNombre} (contrato de ${monto(l.montoContrato, l.moneda)}, ${monto(l.montoContrato - l.montoServicio, l.moneda)} de licencia)`)
-      : contratosSinPago.length
-        ? [`${contratosSinPago.length} ${contratosSinPago.length === 1 ? "contrato" : "contratos"} (cuáles, lo ve dirección)`]
-        : [];
+    const contratosSinPago = contratosDeHubspot.filter((l) => !cuentasConPago.has(l.cuentaId) && l.montoContrato - l.montoServicio > 0.005);
+    const sinCosto = contratosSinPago.map((l) =>
+      direccion ? `${l.cuentaNombre} (contrato de ${monto(l.montoContrato, l.moneda)}, ${monto(l.montoContrato - l.montoServicio, l.moneda)} de licencia)` : `${l.cuentaNombre} · ${l.moneda} (${pctDeServicio(l)})`,
+    );
     const deHubspot = contratosDeHubspot.flatMap((l) =>
       l.costos
         .filter((c) => esNombreDeHubspot(c.proveedor))
         .map((c) => ({
-          ...(direccion ? { cliente: l.cuentaNombre } : {}),
+          cliente: l.cuentaNombre,
           seLePaga: monto(c.monto, c.moneda),
           cada: c.cadaMeses === 1 ? "mes" : `${c.cadaMeses} meses`,
           mesesDeCredito: c.mesesDeCredito ?? 0,
@@ -1174,6 +1179,8 @@ async function pendientesDeFinanzas(ctx: ContextoDeNexus, hoy: string): Promise<
       paraHoy: tareas.filter((t) => t.cuando === "hoy").map(tarea),
       estaSemana: tareas.filter((t) => t.cuando === "semana").map(tarea),
       ...(datos.devueltos?.length ? { devueltos: datos.devueltos.length } : {}),
+      // El recuadro «Esperan a…» de la página: preguntas de negocio que decide dirección, no la persona.
+      ...(datos.decisiones > 0 ? { esperanADireccion: `${datos.decisiones} ${datos.decisiones === 1 ? "diferencia es una pregunta" : "diferencias son preguntas"} de negocio («¿entró esta plata?») que decide dirección en Finanzas › Conciliación: no le toca a esta persona.` } : {}),
       listas: {
         "Cuenta dos veces": cuantas(dobles?.length ?? null),
         "Ventas sin servicio que las cobre": cuantas(sinServicio?.pendientes.length ?? null),
@@ -1275,7 +1282,7 @@ async function cuentasDeKolbi(): Promise<CuentaDeCobro[]> {
 }
 
 /** finanzas_crecimiento, que: "comprometido": lo de un año que ya está facturado o programado contra el piso, con y sin kölbi. */
-async function comprometidoDelAnio(ctx: ContextoDeNexus, anio: number, hoy: string): Promise<Resultado> {
+async function comprometidoDelAnio(ctx: ContextoDeNexus, anio: number, hoy: string, sinKolbiDesde?: string): Promise<Resultado> {
   const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
   const lv = loQueViene(reporte, hoy);
   if (!lv) return { ok: false, texto: `${anio} ya terminó: lo comprometido es de lo que viene.` };
@@ -1328,8 +1335,16 @@ async function comprometidoDelAnio(ctx: ContextoDeNexus, anio: number, hoy: stri
         ...(lvSin.falta > 0 ? { falta: usd(lvSin.falta) } : { sobra: usd(-lvSin.falta) }),
       },
       sinKolbiPorMes: kolbiPorMes.map((x) => ({ mes: x.mes, sinKolbi: usd(comprometidoSin.get(x.mes) ?? 0) })),
+      // «Sin kölbi desde abril»: con kölbi antes de ese mes, sin kölbi desde él. Lo suma Nexus, con los mismos meses.
+      ...(sinKolbiDesde
+        ? (() => {
+            const total = round2(meses.reduce((n, m) => n + (m.periodo < sinKolbiDesde ? m.facturado + m.pendienteFacturar : (comprometidoSin.get(m.periodo) ?? 0)), 0));
+            const falta = round2(lv.pisoDelPeriodo - total);
+            return { sinKolbiDesde: { desde: sinKolbiDesde, facturadoYProgramado: usd(total), ...(falta > 0 ? { falta: usd(falta) } : { sobra: usd(-falta) }) } };
+          })()
+        : {}),
       porMes: meses.map((m, i) => ({ mes: m.periodo, comprometido: usd(m.facturado + m.pendienteFacturar), piso: usd(piso), ...(kolbiPorMes[i]!.n ? { deEsoKolbi: usd(kolbiPorMes[i]!.n) } : {}) })),
-      nota: "«Comprometido» es la tarjeta «Lo que viene» del punto de equilibrio: lo ya facturado más lo programado sin factura (las cuotas y la recurrencia del contrato que falta cargar), contra el piso de hoy por cada mes. «Sin kölbi» es el mismo reporte sin las cuentas de kölbi (sus cuotas, sus facturas ligadas a la cuenta y su recurrencia), con la regla de la pantalla: solo la parte de servicio y cada monto en el mes en que la pantalla lo pone. Una factura de kölbi en Odoo que no está ligada a su cuenta queda en «sin kölbi». Para «sin kölbi desde abril», usa «sinKolbiPorMes» desde abril y «porMes» antes: no restes montos a mano. No incluye lo que pagan los aliados.",
+      nota: "«Comprometido» es la tarjeta «Lo que viene» del punto de equilibrio: lo ya facturado más lo programado sin factura (las cuotas y la recurrencia del contrato que falta cargar), contra el piso de hoy por cada mes. «Sin kölbi» es el mismo reporte sin las cuentas de kölbi (sus cuotas, sus facturas ligadas a la cuenta y su recurrencia), con la regla de la pantalla: solo la parte de servicio y cada monto en el mes en que la pantalla lo pone. Una factura de kölbi en Odoo que no está ligada a su cuenta queda en «sin kölbi». Para «sin kölbi desde abril», llama con sinKolbiDesde: AAAA-04 (lo suma Nexus): no restes montos a mano. No incluye lo que pagan los aliados.",
       fuente: `Finanzas › Punto de equilibrio de ${anio} («Lo que viene»): ${fuenteDelFacturado(reporte.fuenteDelFacturado.activa)}. Lo de kölbi, el mismo reporte sin sus cuentas. En dólares.`,
     },
   };
@@ -1383,17 +1398,18 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
   titulo: "Crecimiento y punto de equilibrio",
   guarda: "caja",
   descripcion:
-    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes. Con que: concentracion, cuánto se lleva cada cliente de lo facturado del año. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Son los números de Finanzas › Punto de equilibrio.",
+    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente de lo facturado del año. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Son los números de Finanzas › Punto de equilibrio.",
   entrada: z.object({
     que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes"]).optional().describe("resumen (por defecto), comprometido, concentracion o ventas_por_mes."),
     anio: z.number().int().min(2025).max(2030).optional().describe("El año (por defecto: este; para comprometido, el que viene)."),
+    sinKolbiDesde: mesISO.optional().describe("Para comprometido: el mes desde el que se quita kölbi («sin kölbi desde abril» = AAAA-04). Antes de ese mes, con kölbi."),
   }),
   async leer(ctx, e) {
     const hoy = hoyDe(ctx);
     const esteAnio = Number(hoy.slice(0, 4));
     // Los mismos años que la ruta del punto de equilibrio.
     if (e.anio !== undefined && e.anio > esteAnio + 1) return { ok: false, texto: `Nexus tiene el punto de equilibrio de 2025 a ${esteAnio + 1}; ${e.anio} queda afuera.` };
-    if (e.que === "comprometido") return comprometidoDelAnio(ctx, e.anio ?? esteAnio + 1, hoy);
+    if (e.que === "comprometido") return comprometidoDelAnio(ctx, e.anio ?? esteAnio + 1, hoy, e.sinKolbiDesde);
     if (e.que === "concentracion") return concentracionDelAnio(ctx, e.anio ?? esteAnio, hoy);
     if (e.que === "ventas_por_mes") return ventasContraFacturado(ctx, e.anio ?? esteAnio, hoy);
     const anio = esteAnio;
@@ -1884,7 +1900,7 @@ export const FINANZAS_LICENCIAS = definirDeFinanzas({
   titulo: "Las licencias revendidas",
   guarda: "caja",
   descripcion:
-    "Las licencias que Smarteam revende (HubSpot y otras): cada contrato con su cliente, cuánto es licencia y cuánto servicio, lo que se le paga a cada proveedor, y los pagos a HubSpot de este año con el cliente al que corresponde cada uno (quien no es Super Admin ve los pagos sin el cliente, como en la pantalla).",
+    "Las licencias que Smarteam revende (HubSpot y otras): cada contrato con su cliente, qué parte es servicio (el monto del contrato, solo para dirección, como en la pantalla), lo que se le paga a cada proveedor, y los pagos a HubSpot de este año con el cliente al que corresponde cada uno (quien no es Super Admin ve los pagos sin el cliente, como en la pantalla).",
   entrada: z.object({}),
   async leer(ctx) {
     const anio = Number(hoyDe(ctx).slice(0, 4));
@@ -1893,12 +1909,14 @@ export const FINANZAS_LICENCIAS = definirDeFinanzas({
     return {
       ok: true,
       datos: {
+        // Como la pantalla: con la Caja, el % de servicio; el monto del contrato, solo dirección.
         contratos: licencias.map((l) => ({
           cliente: l.cuentaNombre,
           proveedor: l.proveedor,
-          contrato: monto(l.montoContrato, l.moneda),
-          servicioDeSmarteam: monto(l.montoServicio, l.moneda),
-          licencia: monto(l.montoContrato - l.montoServicio, l.moneda),
+          moneda: l.moneda,
+          ...(isCostosRole(ctx.persona.roleEnum)
+            ? { contrato: monto(l.montoContrato, l.moneda), servicioDeSmarteam: monto(l.montoServicio, l.moneda), licencia: monto(l.montoContrato - l.montoServicio, l.moneda) }
+            : { servicio: pctDeServicio(l) }),
           costos: l.costos.map((c) => ({ proveedor: c.proveedor, monto: monto(c.monto, c.moneda), cada: c.cadaMeses === 1 ? "mes" : `${c.cadaMeses} meses` })),
           desde: l.desde,
           hasta: l.hasta,

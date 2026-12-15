@@ -250,15 +250,18 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     expect(texto).toMatch(/conCobranza \? loadColaCobros\(hoy\) : Promise\.resolve\(null\),\n\s*conCobranza \? loadProyeccion\(hoy\) : Promise\.resolve\(null\),/);
   });
 
-  it("flujo: el cliente de cada contrato de HubSpot, solo para dirección", () => {
+  it("el monto de cada contrato de licencias, solo para dirección (como la pantalla): en la cuenta, el flujo y las licencias", () => {
+    // La cuenta y la herramienta de licencias: con la Caja, el % de servicio.
+    expect(texto.match(/\.\.\.\(isCostosRole\(ctx\.persona\.roleEnum\)\n\s*\? \{ contrato: monto\(l\.montoContrato, l\.moneda\)/g)?.length).toBe(2);
+    // El flujo: los contratos sin el pago a HubSpot, con su monto solo para dirección.
     expect(texto).toMatch(/const direccion = isCostosRole\(ctx\.persona\.roleEnum\);/);
-    expect(texto).toMatch(/\.\.\.\(direccion \? \{ cliente: l\.cuentaNombre \} : \{\}\),/);
+    expect(texto).toMatch(/direccion \? `\$\{l\.cuentaNombre\} \(contrato de \$\{monto\(l\.montoContrato/);
   });
 
-  it("cuenta: la rentabilidad (sale de la planilla), solo con el permiso de rentabilidad; lo que se le paga al proveedor, solo dirección", () => {
+  it("cuenta: la rentabilidad (sale de la planilla), solo con el permiso de rentabilidad; las licencias, solo con la Caja", () => {
     expect(texto).toMatch(/const conRentabilidad = veRentabilidad\(ctx\.persona\.roleEnum\);/);
     expect(texto).toMatch(/conRentabilidad \? cargarMargenDeLaCuenta\(/);
-    expect(texto).toMatch(/l\.costos\.length && isCostosRole\(ctx\.persona\.roleEnum\) \? \{ seLePagaAlProveedor:/);
+    expect(texto).toMatch(/conLicencias \? cargarLicencias\(\) : Promise\.resolve\(\[\]\)/);
   });
 
   it("revisión: lo devuelto de todos, solo Super Admin (como la página)", () => {
