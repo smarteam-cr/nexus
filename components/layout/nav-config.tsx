@@ -431,8 +431,15 @@ export const APP_NAV: readonly NavItemConfig[] = [
       // cuentas de Odoo. De quien supervisa y de dirección, como el punto de equilibrio.
       { href: "/finanzas/companies", label: "Sociedades", section: "Reportes", costosOnly: true, vistas: ["SUPERVISA", "DIRECCION"] },
       { href: "/finanzas/caja-neta", label: "Caja neta", section: "Reportes", vistas: ["REGISTRA", "SUPERVISA", "DIRECCION"], permiso: { section: "tesoreria", action: "read" } },
-      // Proyección, reportes de cobranza y el corte quincenal: se mudaron de las pestañas de Cobranza.
-      { href: "/finanzas/reportes", label: "Reportes de cobranza", section: "Reportes", costosOnly: true, vistas: ["SUPERVISA"] },
+      // Proyección, reportes de cobranza y el corte quincenal: se mudaron de las pestañas de Cobranza. Desde el 2026-12-15
+      // los ve quien tiene Cobranza (la página ya lo dejaba entrar): María José, que registra y cobra (Elías).
+      {
+        href: "/finanzas/reportes",
+        label: "Reportes de cobranza",
+        section: "Reportes",
+        vistas: ["REGISTRA", "SUPERVISA"],
+        permiso: { section: "cobranza", action: "read" },
+      },
       // El MODELO de comisiones (2026-10-07): porcentajes, cuándo aplican y sus topes. Solo Super Admin, en sus dos vistas.
       // No es lo que se le paga a cada vendedor (Comisiones de vendedor, con la planilla): esto define las reglas.
       { href: "/finanzas/modelo-de-comisiones", label: "Comisiones", section: "Modelos", costosOnly: true, vistas: ["SUPERVISA", "DIRECCION"] },

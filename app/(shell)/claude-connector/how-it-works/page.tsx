@@ -27,6 +27,7 @@ import {
 } from "@/lib/conector-claude/como-funciona";
 import { LLAMADAS_A_LA_VEZ, POR_DIA, POR_MINUTO } from "@/lib/conector-claude/topes-server";
 import { direccionesDeLaPantalla } from "@/lib/conector-claude/direcciones-server";
+import { veLaPestanaDeFinanzas } from "@/lib/conector-claude/finanzas-pestana-server";
 import {
   EN_UNA_CUENTA_PERSONAL,
   PASOS_DE_CADA_PERSONA,
@@ -65,13 +66,16 @@ const GUARDAN = LO_QUE_PUEDE_HACER.filter((g) => g.guarda);
 export default async function ComoFuncionaPage() {
   const ctx = await requireInternalUser().catch(() => null);
   if (!ctx) redirect("/para-ti");
-  const puedeUsar = await can(ctx.teamMember, "conectorClaude", "usar");
-  const { recurso } = await direccionesDeLaPantalla();
+  const [puedeUsar, conFinanzas, { recurso }] = await Promise.all([
+    can(ctx.teamMember, "conectorClaude", "usar"),
+    veLaPestanaDeFinanzas(ctx.teamMember),
+    direccionesDeLaPantalla(),
+  ]);
 
   return (
     <div className={cn(SHELL_DEFAULT, FONDO_DE_PAGINA)}>
       <div className={PILA_DE_LA_PAGINA}>
-        <CabeceraDelConector conConexiones={puedeUsar} />
+        <CabeceraDelConector conConexiones={puedeUsar} conFinanzas={conFinanzas} />
 
         <Portada
           id="que-es"

@@ -199,4 +199,5 @@ export const SKELETON_COVERAGE: Record<string, Cobertura> = {
   "claude-connector/templates": { modo: "own" },
   "claude-connector/templates/[slug]": { modo: "own" },
   "claude-connector/connections": { modo: "own" },
+  "claude-connector/finance": { modo: "own" },
 };

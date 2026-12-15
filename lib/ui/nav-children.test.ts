@@ -60,11 +60,12 @@ describe("visibleNavChildren — el filtro costosOnly del Sidebar", () => {
     const conGastos = { v: 1 as const, sections: { gastos: { read: true } } };
     const visibles = visibleNavChildren(finanzas, { isCostos: false, permissions: conGastos });
     expect(visibles.every((c) => !c.costosOnly)).toBe(true);
-    // Las de remuneración (comisiones de vendedor, aguinaldo) piden su permiso por persona: con solo gastos no aparecen.
-    const REMUNERACION = ["planilla", "comisionesVendedor", "aguinaldo", "tesoreria"];
+    // Las de remuneración (comisiones de vendedor, aguinaldo) piden su permiso por persona, y los reportes de cobranza,
+    // Cobranza: con solo gastos no aparecen.
+    const PIDEN_OTRO_PERMISO = ["planilla", "comisionesVendedor", "aguinaldo", "tesoreria", "cobranza"];
     expect(visibles.map((c) => c.href)).toEqual(
       (finanzas.children ?? [])
-        .filter((c) => !c.costosOnly && !(c.permiso && REMUNERACION.includes(c.permiso.section)))
+        .filter((c) => !c.costosOnly && !(c.permiso && PIDEN_OTRO_PERMISO.includes(c.permiso.section)))
         .map((c) => c.href),
     );
   });
@@ -94,9 +95,26 @@ describe("visibleNavChildren — el filtro costosOnly del Sidebar", () => {
     for (const h of REPORTES) expect(sinPermiso).not.toContain(h);
     const conCaja = visibleNavChildren(finanzas, { isCostos: false, vista: "REGISTRA", permissions: { v: 1 as const, sections: { tesoreria: { read: true } } } }).map((c) => c.href);
     for (const h of REPORTES) expect(conCaja).toContain(h);
-    // Y la caja no abre la planilla de cada persona ni los reportes de cobranza de dirección.
+    // Y la caja no abre la planilla de cada persona ni los reportes de cobranza (piden Cobranza).
     expect(conCaja).not.toContain("/finanzas/costos/planillas/calendario");
     expect(conCaja).not.toContain("/finanzas/reportes");
+  });
+
+  it("los reportes de cobranza: quien tiene Cobranza los ve en Registra y en Supervisa (2026-12-15, María José)", () => {
+    const conCobranza = { v: 1 as const, sections: { cobranza: { read: true, write: true }, gastos: { read: true } } };
+    for (const vista of ["REGISTRA", "SUPERVISA"] as const) {
+      const hs = visibleNavChildren(finanzas, { isCostos: false, vista, permissions: conCobranza }).map((c) => c.href);
+      expect(hs, vista).toContain("/finanzas/reportes");
+    }
+    // Sin Cobranza, no; y los demás reportes de dirección siguen sin aparecer.
+    const sinCobranza = visibleNavChildren(finanzas, { isCostos: false, vista: "REGISTRA", permissions: { v: 1 as const, sections: { gastos: { read: true } } } }).map((c) => c.href);
+    expect(sinCobranza).not.toContain("/finanzas/reportes");
+    const registra = visibleNavChildren(finanzas, { isCostos: false, vista: "REGISTRA", permissions: conCobranza }).map((c) => c.href);
+    for (const h of ["/finanzas/equilibrio", "/finanzas/companies", "/finanzas/goals", "/finanzas/modelo-de-comisiones"]) expect(registra).not.toContain(h);
+    // Un Super Admin lo sigue viendo en sus dos vistas, sin mirar sus permisos.
+    for (const vista of ["SUPERVISA", "DIRECCION"] as const) {
+      expect(visibleNavChildren(finanzas, { isCostos: true, vista }).map((c) => c.href), vista).toContain("/finanzas/reportes");
+    }
   });
 
   it("sin el permiso de gastos no aparecen Gastos del mes, Recurrentes ni Tarjetas", () => {
@@ -178,6 +196,13 @@ describe("groupNavChildren — los bloques con encabezado del flyout", () => {
   const conGastos = { v: 1 as const, sections: { gastos: { read: true } } };
   const panel = (vista: "REGISTRA" | "SUPERVISA" | "DIRECCION", isCostos: boolean) =>
     groupNavChildren(visibleNavChildren(finanzas, { isCostos, vista, permissions: conGastos }));
+
+  it("quien registra con Cobranza: suma el bloque Reportes, solo con los reportes de cobranza", () => {
+    const conCobranza = { v: 1 as const, sections: { gastos: { read: true }, cobranza: { read: true } } };
+    const bloques = groupNavChildren(visibleNavChildren(finanzas, { isCostos: false, vista: "REGISTRA", permissions: conCobranza }));
+    const reportes = bloques.find((b) => b.section === "Reportes");
+    expect(reportes?.items.map((i) => i.href)).toEqual(["/finanzas/reportes"]);
+  });
 
   it("quien registra: Mi día · Ingresos · Costos y gastos (sin planilla) · Cuadre, sin reportes", () => {
     const bloques = panel("REGISTRA", false);

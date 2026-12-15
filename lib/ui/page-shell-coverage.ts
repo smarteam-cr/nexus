@@ -156,4 +156,5 @@ export const PAGE_SHELL_COVERAGE: Record<string, ShellDecl> = {
   "claude-connector/templates": { shell: "SHELL_DEFAULT" },
   "claude-connector/templates/[slug]": { shell: "SHELL_DEFAULT" },
   "claude-connector/connections": { shell: "SHELL_DEFAULT" },
+  "claude-connector/finance": { shell: "SHELL_DEFAULT" },
 };

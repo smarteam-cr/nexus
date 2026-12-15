@@ -51,6 +51,12 @@ export const COLUMNAS_DE_CIFRAS = ["", "grid-cols-1", "grid-cols-2", "grid-cols-
 export const TARJETA_DE_CAPACIDAD = `${TARJETA} flex flex-col gap-[10px] p-[20px]`;
 export const SUBTITULO_DE_GRUPO = "flex items-center gap-[8px] text-[13px] leading-[19px] font-semibold text-fg-secondary";
 
+/** Los ejemplos de una capacidad (cómo se le pide): una caja sobre el fondo de la página, debajo del texto. */
+export const CAJA_DE_EJEMPLOS = "flex flex-col gap-[6px] rounded-[12px] bg-page px-[12px] py-[10px]";
+/** El rótulo de los ejemplos y la nota de una tarjeta (quién la puede usar, por ejemplo). */
+export const ROTULO_DE_EJEMPLOS = "text-[11.5px] leading-[16px] font-semibold text-fg-muted";
+export const NOTA_DE_TARJETA = "text-[12.5px] leading-[18px] text-fg-muted";
+
 /** La tarjeta de un paso y el círculo con su número. */
 export const TARJETA_DE_PASO = `${TARJETA} flex items-start gap-[14px] p-[20px]`;
 export const CIRCULO_DEL_PASO =

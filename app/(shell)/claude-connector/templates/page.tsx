@@ -17,6 +17,7 @@ import { SQL_DE_LAS_PLANTILLAS, htmlDeLasVigentes, listarPlantillasHtml } from "
 import { fechaCorta } from "@/lib/plantillas/fechas";
 import { htmlParaElMarco } from "@/lib/plantillas/aislado";
 import { tituloDelAtajo } from "@/lib/conector-claude/atajos";
+import { veLaPestanaDeFinanzas } from "@/lib/conector-claude/finanzas-pestana-server";
 import { MiniaturaAislada } from "@/components/plantillas/MarcoAislado";
 import CabeceraDelConector, { PESTANAS_DEL_CONECTOR } from "@/components/conector-claude/CabeceraDelConector";
 
@@ -30,17 +31,18 @@ export default async function PlantillasDelConectorPage() {
   if (!ctx) redirect("/para-ti");
   // El HTML vigente de todas, en una sola lectura, para las previsualizaciones (cada una pesa lo que pesa la plantilla,
   // hasta 2 MB: con muchas plantillas grandes, aquí se mide primero).
-  const [plantillas, htmls, puedeUsar, puedeEditar] = await Promise.all([
+  const [plantillas, htmls, puedeUsar, puedeEditar, conFinanzas] = await Promise.all([
     listarPlantillasHtml(),
     htmlDeLasVigentes(),
     can(ctx.teamMember, "conectorClaude", "usar"),
     can(ctx.teamMember, "plantillas", "edit"),
+    veLaPestanaDeFinanzas(ctx.teamMember),
   ]);
 
   return (
     <div className={SHELL_DEFAULT}>
       <div className="space-y-6">
-        <CabeceraDelConector conConexiones={puedeUsar} />
+        <CabeceraDelConector conConexiones={puedeUsar} conFinanzas={conFinanzas} />
         <p className="max-w-3xl text-sm text-fg-secondary">
           {QUE_SON}
           {puedeEditar ? " Para subir una versión nueva, entra a la plantilla." : ""}
