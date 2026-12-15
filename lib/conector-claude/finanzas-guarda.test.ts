@@ -265,3 +265,10 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     expect(texto).toMatch(/const quien = ctx\.persona\.roleEnum === "SUPER_ADMIN" \? null : ctx\.persona\.email;/);
   });
 });
+
+describe("⛔ toda lectura de Finanzas dice de qué fecha son sus datos (escaneo del texto)", () => {
+  it("definirDeFinanzas suma datosAl a cada lectura que sale bien, y a ninguna escritura", () => {
+    const texto = readFileSync(join(CARPETA, "finanzas-acceso-server.ts"), "utf8").replace(/\r\n/g, "\n");
+    expect(texto).toMatch(/if \(r\.ok && !h\.escribe\) return \{ \.\.\.r, datos: \{ \.\.\.r\.datos, datosAl: await frescuraDeFinanzas\(ctx\.ahora\) \} \};/);
+  });
+});
