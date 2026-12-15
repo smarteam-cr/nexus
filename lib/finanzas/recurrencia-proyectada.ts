@@ -32,6 +32,8 @@ export interface SuscripcionParaProyectar {
   diaCobroAncla: number | null;
   /** El numCuota más alto ya cargado (`ultimaCuotaCargada`). null = ninguna. */
   ultimaCuotaCargada: number | null;
+  /** Desde qué mes genera cuotas la suscripción (`PlanDePago.desdePeriodo`, tanda 3.2). Ausente = desde el inicio. */
+  desdePeriodo?: string | null;
 }
 
 export interface CuotaProyectada {
@@ -59,7 +61,7 @@ export function recurrenciaProyectada(
     const horizonte = Math.max(0, mesesEntre(mesHoy, opciones.hastaPeriodo)) + 1;
     const drafts = materializeCobros(
       { id: "proyeccion", montoTotal: s.montoMensual, moneda: s.moneda, fechaInicioFacturacion: s.fechaInicioFacturacion, duracionMeses: s.duracionMeses, diaCobroAncla: s.diaCobroAncla },
-      { template: "SUSCRIPCION", numCuotas: null, cuotas: [] },
+      { template: "SUSCRIPCION", numCuotas: null, cuotas: [], ...(s.desdePeriodo ? { desdePeriodo: s.desdePeriodo } : {}) },
       { todayISO: opciones.hoyISO, horizonMeses: horizonte, ultimaCuotaCargada: s.ultimaCuotaCargada },
     );
     for (const d of drafts) {

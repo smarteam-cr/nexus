@@ -114,6 +114,9 @@ export async function mandarALaPapelera(servicioId: string, motivo: string, byEm
         contratoRenovacion: s.contratoRenovacion,
         desactivacionConfirmadaPor: s.desactivacionConfirmadaPor,
         desactivacionConfirmadaEn: iso(s.desactivacionConfirmadaEn),
+        tipoFinanzas: s.tipoFinanzas,
+        tipoFinanzasPor: s.tipoFinanzasPor,
+        tipoFinanzasEn: iso(s.tipoFinanzasEn),
         createdAt: s.createdAt.toISOString(),
       },
       planes: s.planes.map((p) => ({
@@ -123,6 +126,7 @@ export async function mandarALaPapelera(servicioId: string, motivo: string, byEm
         numCuotas: p.numCuotas,
         activo: p.activo,
         notas: p.notas,
+        desdePeriodo: p.desdePeriodo,
         createdAt: p.createdAt.toISOString(),
         cuotas: p.cuotas.map((q) => ({
           id: q.id,
@@ -254,6 +258,9 @@ export async function restaurarDeLaPapelera(papeleraId: string, byEmail: string)
         contratoRenovacion: s.contratoRenovacion,
         desactivacionConfirmadaPor: s.desactivacionConfirmadaPor,
         desactivacionConfirmadaEn: fecha(s.desactivacionConfirmadaEn),
+        tipoFinanzas: s.tipoFinanzas ?? null,
+        tipoFinanzasPor: s.tipoFinanzasPor ?? null,
+        tipoFinanzasEn: fecha(s.tipoFinanzasEn ?? null),
         createdAt: new Date(s.createdAt),
       },
     });
@@ -267,6 +274,7 @@ export async function restaurarDeLaPapelera(papeleraId: string, byEmail: string)
           numCuotas: p.numCuotas,
           activo: p.activo,
           notas: p.notas,
+          desdePeriodo: p.desdePeriodo ?? null,
           createdAt: new Date(p.createdAt),
         },
       });

@@ -5,6 +5,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { armarPendientes, type DatosDePendientes } from "./pendientes";
+import { armarListaDeTipos, proponerTipo, tipoPorTexto, type ServicioDeLaListaDeTipos } from "./tipo-de-servicio";
 
 const vacio: DatosDePendientes = {
   porFacturar: { n: 0, montos: [] },
@@ -49,5 +50,39 @@ describe("armarPendientes", () => {
   it("en singular cuando es uno", () => {
     const [t] = armarPendientes({ ...vacio, comisionesVencidas: 1 });
     expect(t!.titulo).toBe("Confirmar 1 comisión de aliado");
+  });
+});
+
+// ── El tipo de cada servicio (tanda 3.1, 2026-12-14) ───────────────────────────────────────────────────────────────────
+
+describe("el tipo de cada servicio para Finanzas", () => {
+  it("lo dice la descripción: licencia antes que todo, después conector, hosting y acompañamiento mensual", () => {
+    expect(tipoPorTexto("Licenciamiento mensual HubSpot")?.tipo).toBe("LICENCIA");
+    expect(tipoPorTexto("conectores-saas: Smartflow Noelito")?.tipo).toBe("SMARTFLOW");
+    expect(tipoPorTexto("(SAAS) SmartConnect DocuSign")?.tipo).toBe("SMARTFLOW");
+    expect(tipoPorTexto("continuidad-web: Hosting APRECAP")?.tipo).toBe("HOSTING");
+    expect(tipoPorTexto("Continuidad CRM | HubSpot")?.tipo).toBe("IMPLEMENTACION_RECURRENTE");
+    expect(tipoPorTexto("Revenue Operations FACO")?.tipo).toBe("IMPLEMENTACION_RECURRENTE");
+    expect(tipoPorTexto("Implementación Sales Hub")).toBeNull();
+  });
+
+  it("sin pista en la descripción, mira las líneas de la venta, después Cobranza; siempre propone algo", () => {
+    const base = { tipoServicio: "OTRO", modalidad: "PROYECTO", descripcion: "Fase 2" };
+    expect(proponerTipo({ ...base, lineas: [{ nombre: "Smarteam SAP ↔ HubSpot Connector", descripcion: null, frecuencia: "monthly" }] })).toMatchObject({ tipo: "SMARTFLOW", seguro: false });
+    expect(proponerTipo({ ...base, lineas: [{ nombre: "Acompañamiento", descripcion: null, frecuencia: "monthly" }] })).toMatchObject({ tipo: "IMPLEMENTACION_RECURRENTE", seguro: false });
+    expect(proponerTipo({ ...base, tipoServicio: "CONECTOR" })).toMatchObject({ tipo: "SMARTFLOW", seguro: true });
+    expect(proponerTipo({ ...base, modalidad: "RECURRENTE" })).toMatchObject({ tipo: "IMPLEMENTACION_RECURRENTE", seguro: false });
+    expect(proponerTipo(base)).toMatchObject({ tipo: "PROYECTO", seguro: false });
+    expect(proponerTipo({ ...base, descripcion: "implementaciones-crm: Onboarding Sales" })).toMatchObject({ tipo: "PROYECTO", seguro: true });
+  });
+
+  it("la lista deja afuera lo confirmado y pone primero lo seguro", () => {
+    const s = (id: string, p: Partial<ServicioDeLaListaDeTipos>): ServicioDeLaListaDeTipos => ({ id, clienteNombre: `Cliente ${id}`, tipoServicio: "OTRO", modalidad: "PROYECTO", descripcion: null, monto: 100, moneda: "USD", tipoFinanzas: null, ...p });
+    const l = armarListaDeTipos([s("a", { modalidad: "RECURRENTE" }), s("b", { descripcion: "continuidad-web: Hosting" }), s("c", { tipoFinanzas: "HOSTING" })], true);
+    expect(l.confirmados).toBe(1);
+    expect(l.pendientes.map((f) => [f.servicioId, f.propuesto.tipo, f.propuesto.seguro])).toEqual([
+      ["b", "HOSTING", true],
+      ["a", "IMPLEMENTACION_RECURRENTE", false],
+    ]);
   });
 });

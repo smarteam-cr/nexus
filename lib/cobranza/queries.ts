@@ -247,6 +247,8 @@ export interface PlanDTO {
   origen: string;
   numCuotas: number | null;
   notas: string | null;
+  /** Solo SUSCRIPCION: desde qué mes genera cuotas (tanda 3.2). null = desde el inicio. */
+  desdePeriodo: string | null;
   cuotas: CuotaPlanDTO[];
 }
 
@@ -664,6 +666,7 @@ export async function getCuentaDetail(cuentaId: string): Promise<CuentaDetailDTO
             origen: s.planes[0].origen,
             numCuotas: s.planes[0].numCuotas,
             notas: s.planes[0].notas,
+            desdePeriodo: s.planes[0].desdePeriodo,
             cuotas: s.planes[0].cuotas.map((q) => ({
               orden: q.orden,
               base: q.base,
@@ -3254,6 +3257,7 @@ async function cargarRecurrenciaProyectada(
       cuentaId: true, montoTotal: true, moneda: true, fechaInicioFacturacion: true, duracionMeses: true, contratoFin: true,
       cuenta: { select: { diaCobroAncla: true } },
       cobros: { where: { numCuota: { not: null } }, select: { numCuota: true }, orderBy: { numCuota: "desc" }, take: 1 },
+      planes: { where: { activo: true, template: "SUSCRIPCION" }, orderBy: { createdAt: "desc" }, take: 1, select: { desdePeriodo: true } },
     },
   });
   const porTasa = new Map(tasas.map((t) => [t.periodo, t]));
@@ -3269,6 +3273,7 @@ async function cargarRecurrenciaProyectada(
         contratoFin: isoDay(s.contratoFin),
         diaCobroAncla: s.cuenta.diaCobroAncla,
         ultimaCuotaCargada: s.cobros[0]?.numCuota ?? null,
+        desdePeriodo: s.planes[0]?.desdePeriodo ?? null,
       }],
       { hoyISO, hastaPeriodo: ultimo },
     );

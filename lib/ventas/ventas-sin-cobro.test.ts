@@ -13,7 +13,7 @@ import {
   type ServicioParaAmarrar,
   type VentaParaAmarrar,
 } from "./amarre-de-ventas";
-import { armarVentasSinServicio } from "./ventas-sin-servicio";
+import { armarVentasSinServicio, contratoTerminadoDe } from "./ventas-sin-servicio";
 
 const PIPE = "default";
 const HOY = "2026-11-13";
@@ -324,5 +324,16 @@ describe("la lista de ventas sin servicio (hoy / con el cambio)", () => {
     const r = armarVentasSinServicio({ lista, amarres, servicios, ventas: [{ id: "b", nombre: "Venta b", clienteNombre: "Cliente b", montoUsd: 5000 }], conSql: true });
     expect(r.pendientes.map((v) => [v.id, v.estado, v.propuesta?.texto, v.opciones.map((o) => o.value)])).toEqual([["a", "DUDOSA", "Onboarding", ["s1"]]]);
     expect(r.amarradasPorNexus).toEqual([expect.objectContaining({ id: "b", servicioId: "s2", servicio: "Soporte" })]);
+  });
+
+  it("la venta de ACCCSA trae «el contrato terminó en junio» para marcarla con un clic (tanda 3.4); las demás no", () => {
+    const acccsa = venta("acccsa", { clienteNombre: "ACCCSA", nombre: "ACCCSA - CONTRATO 2026", monto: 25_200 });
+    const lista = ventasSinCobro({ anio: 2026, hoyISO: "2026-12-14", monedaPresentacion: "USD", tasas: [], ventas: [acccsa, venta("a")], cobros: [], amarres: amarrar({ ventas: [paraAmarrar("acccsa"), paraAmarrar("a")], servicios: [] }) });
+    const r = armarVentasSinServicio({ lista, amarres: amarrar({ ventas: [paraAmarrar("acccsa"), paraAmarrar("a")], servicios: [] }), servicios: new Map(), ventas: [], conSql: true });
+    expect(r.pendientes.find((v) => v.id === "acccsa")?.contratoTerminado).toMatchObject({ mes: "2026-06", boton: "No genera cobro: el contrato terminó en junio" });
+    expect(r.pendientes.find((v) => v.id === "a")?.contratoTerminado).toBeNull();
+    expect(contratoTerminadoDe("ACCCSA Costa Rica")?.motivo).toContain("junio de 2026");
+    expect(contratoTerminadoDe("Grupo ACCC")).toBeNull();
+    expect(contratoTerminadoDe(null)).toBeNull();
   });
 });

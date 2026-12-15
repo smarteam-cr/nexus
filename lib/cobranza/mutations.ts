@@ -20,6 +20,7 @@ import {
   splitCatchUp,
   sumaPlanExpandido,
   ultimaCuotaCargada,
+  ultimaCuotaAntesDe,
   type AlertaDraft,
   type CarteraEngineInput,
   type CobroDraft,
@@ -409,7 +410,12 @@ export async function deleteServicio(servicioId: string, byEmail = "sistema") {
 
 // ── Plan de pago (1 activo por servicio, transaccional) ─────────────────────────
 
-export async function setPlanActivo(servicioId: string, data: z.infer<typeof planPutSchema>) {
+export async function setPlanActivo(
+  servicioId: string,
+  data: z.infer<typeof planPutSchema>,
+  /** Solo SUSCRIPCION: desde qué mes genera cuotas (tanda 3.2). Ausente = el del plan que reemplaza, si también era suscripción. */
+  opciones: { desdePeriodo?: string | null } = {},
+) {
   // PAREJO sin numCuotas exige duracionMeses en el servicio (el Zod no ve el servicio).
   if (data.template === "PAREJO" && !data.numCuotas) {
     const servicio = await prisma.servicioContratado.findUnique({
@@ -430,6 +436,21 @@ export async function setPlanActivo(servicioId: string, data: z.infer<typeof pla
       select: { orden: true, contraEntrega: true },
     });
     const entregaAntes = new Map(antes.map((c) => [c.orden, c.contraEntrega]));
+    /* Una suscripción confirmada desde un mes lo conserva cuando alguien la edita: sin él, el motor rellenaría los meses
+       que se facturaron por fuera de Cobranza (tanda 3.2). */
+    const anterior = await tx.planDePago.findFirst({
+      where: { servicioId, activo: true },
+      orderBy: { createdAt: "desc" },
+      select: { template: true, desdePeriodo: true },
+    });
+    const desdePeriodo =
+      data.template !== "SUSCRIPCION"
+        ? null
+        : opciones.desdePeriodo !== undefined
+          ? opciones.desdePeriodo
+          : anterior?.template === "SUSCRIPCION"
+            ? anterior.desdePeriodo
+            : null;
     await tx.planDePago.updateMany({ where: { servicioId, activo: true }, data: { activo: false } });
     const plan = await tx.planDePago.create({
       data: {
@@ -437,6 +458,7 @@ export async function setPlanActivo(servicioId: string, data: z.infer<typeof pla
         template: data.template,
         numCuotas: data.numCuotas ?? null,
         notas: data.notas ?? null,
+        desdePeriodo,
       },
     });
     if (data.cuotas.length > 0) {
@@ -567,6 +589,8 @@ export async function planificarCobros(servicioId: string, todayISO: string): Pr
   const planInput: PlanEngineInput = {
     template: plan.template as PlanEngineInput["template"],
     numCuotas: plan.numCuotas,
+    // La clave solo aparece cuando se usa: lo de siempre sale idéntico.
+    ...(plan.desdePeriodo ? { desdePeriodo: plan.desdePeriodo } : {}),
     cuotas: plan.cuotas.map((c) => ({
       orden: c.orden,
       base: c.base as "PORCENTAJE" | "MONTO_FIJO",
@@ -609,6 +633,8 @@ export async function planificarCobros(servicioId: string, todayISO: string): Pr
   const drafts = materializeCobros(servicioInput, planInput, {
     todayISO,
     ultimaCuotaCargada: ultimaCuotaCargada(existentes),
+    // Con «desde» (tanda 3.2), las cuotas numeradas de antes siguen; los meses de antes sin cuota no se inventan.
+    ...(plan.desdePeriodo ? { ultimaCuotaAntesDelDesde: ultimaCuotaAntesDe(servicio.cobros, plan.desdePeriodo) } : {}),
   });
   const rec = reconcileCobros(drafts, existentes);
   const { regulares, catchUp } = splitCatchUp(rec.toCreate, todayISO);

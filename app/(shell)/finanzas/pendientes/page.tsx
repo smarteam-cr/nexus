@@ -32,6 +32,13 @@ import CuentaDosVeces from "@/components/finanzas/CuentaDosVeces";
 import { cargarVentasSinServicio } from "@/lib/ventas/ventas-sin-servicio-server";
 import type { ListaDeVentasSinServicio } from "@/lib/ventas/ventas-sin-servicio";
 import VentasSinServicio from "@/components/finanzas/VentasSinServicio";
+import { cargarListaDeTipos, cargarRecurrentesVendidos, cargarSuscripcionesPropuestas } from "@/lib/finanzas/lo-recurrente-server";
+import type { ListaDeTipos } from "@/lib/finanzas/tipo-de-servicio";
+import type { ListaDeSuscripciones } from "@/lib/finanzas/suscripciones-propuestas";
+import type { ListaDeRecurrentesVendidos } from "@/lib/finanzas/recurrente-vendido";
+import TiposDeServicio from "@/components/finanzas/TiposDeServicio";
+import SuscripcionesPropuestas from "@/components/finanzas/SuscripcionesPropuestas";
+import RecurrentesVendidos from "@/components/finanzas/RecurrentesVendidos";
 import { isCostosRole } from "@/lib/auth/cobranza-roles";
 import { SHELL_DEFAULT } from "@/lib/ui/page-shell";
 
@@ -87,8 +94,10 @@ export default async function PendientesPage() {
     return null;
   };
   /* «Cuenta dos veces» (plan «Finanzas para 2027», tanda 1.2, 2026-12-14): para la misma gente, con su aviso si falla.
-     «Ventas sin servicio que las cobre» (tanda 2.2): la misma gente amarra; dirección contesta qué es una venta de licencias. */
-  const [datos, supervisor, caja, porConfirmar, sinFactura, retenidos, dobles, sinServicio] = await Promise.all([
+     «Ventas sin servicio que las cobre» (tanda 2.2): la misma gente amarra; dirección contesta qué es una venta de licencias.
+     «Lo recurrente que sigue solo» (tanda 3): el tipo de cada servicio, las suscripciones propuestas y lo recurrente
+     vendido sin facturar, para la misma gente; dirección contesta lo que espera a Alex. */
+  const [datos, supervisor, caja, porConfirmar, sinFactura, retenidos, dobles, sinServicio, suscripciones, recurrentes, tipos] = await Promise.all([
     medirPendientes(todayISO, quien),
     nombreDeQuienSupervisa(),
     veLaCaja ? cargarCaja(todayISO).then(resumirCaja).catch((): ResumenDeCaja | null => null) : Promise.resolve(null),
@@ -102,6 +111,9 @@ export default async function PendientesPage() {
     confirmaClases ? cargarPagosRetenidos().catch(conError<DatosRetenidos>("Pagos retenidos")) : Promise.resolve(null),
     confirmaClases ? cargarCuentaDosVeces(todayISO).catch(conError<DobleParaRevisar[]>("Cuenta dos veces")) : Promise.resolve(null),
     confirmaClases ? cargarVentasSinServicio(todayISO).catch(conError<ListaDeVentasSinServicio>("Ventas sin servicio")) : Promise.resolve(null),
+    confirmaClases ? cargarSuscripcionesPropuestas(todayISO).catch(conError<ListaDeSuscripciones>("Lo mensual que sigue solo")) : Promise.resolve(null),
+    confirmaClases ? cargarRecurrentesVendidos(todayISO).catch(conError<ListaDeRecurrentesVendidos>("Recurrente vendido sin facturar")) : Promise.resolve(null),
+    confirmaClases ? cargarListaDeTipos().catch(conError<ListaDeTipos>("El tipo de cada servicio")) : Promise.resolve(null),
   ]);
   const tareas = armarPendientes(datos);
   const hoy = tareas.filter((t) => t.cuando === "hoy");
@@ -130,7 +142,10 @@ export default async function PendientesPage() {
           !dobles?.length &&
           !sinServicio?.pendientes.length &&
           !sinServicio?.amarradasPorNexus.length &&
-          !(confirmaClases && (!porConfirmar || !sinFactura || !retenidos || !dobles || !sinServicio)) ? (
+          !suscripciones?.propuestas.length &&
+          !recurrentes?.pendientes.length &&
+          !tipos?.pendientes.length &&
+          !(confirmaClases && (!porConfirmar || !sinFactura || !retenidos || !dobles || !sinServicio || !suscripciones || !recurrentes || !tipos)) ? (
             <EmptyState
               title="No tienes nada pendiente en finanzas"
               description="Todo lo que tocaba facturar, registrar y conciliar está al día."
@@ -154,6 +169,18 @@ export default async function PendientesPage() {
               Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
             </Alert>
           )}
+          {suscripciones && <SuscripcionesPropuestas lista={suscripciones} responde={isCostosRole(ctx.role)} />}
+          {confirmaClases && !suscripciones && (
+            <Alert variant="danger" title="No se pudo cargar lo mensual que sigue solo">
+              Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
+            </Alert>
+          )}
+          {recurrentes && <RecurrentesVendidos lista={recurrentes} />}
+          {confirmaClases && !recurrentes && (
+            <Alert variant="danger" title="No se pudo cargar lo recurrente vendido sin facturar">
+              Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
+            </Alert>
+          )}
           {porConfirmar && <FacturasPorConfirmar pendientes={porConfirmar.pendientes} confirmadas={porConfirmar.confirmadas} />}
           {confirmaClases && !porConfirmar && (
             <Alert variant="danger" title="No se pudieron cargar las facturas por confirmar">
@@ -170,6 +197,13 @@ export default async function PendientesPage() {
           {sinFactura && <CuotasSinFactura lista={sinFactura} />}
           {confirmaClases && !sinFactura && (
             <Alert variant="danger" title="No se pudieron cargar los cobros sin factura">
+              Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
+            </Alert>
+          )}
+          {/* El tipo de cada servicio va al final: es una lista larga que se confirma una vez, no algo de todos los días. */}
+          {tipos && <TiposDeServicio lista={tipos} />}
+          {confirmaClases && !tipos && (
+            <Alert variant="danger" title="No se pudo cargar el tipo de cada servicio">
               Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
             </Alert>
           )}

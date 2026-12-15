@@ -173,6 +173,7 @@ import {
   RIESGO_UMBRAL_DIAS,
   PlanInvalidoError,
   ultimaCuotaCargada,
+  ultimaCuotaAntesDe,
   AVISO_RECURRENCIA_DIAS,
   claveDeRecurrencia,
   esAlertaDeRecurrencia,
@@ -455,6 +456,39 @@ test("C4 — ⛔ SUSCRIPCION: la expansión llega hasta la última cuota ya carg
   expect(ultimaCuotaCargada([{ numCuota: 2 }, { numCuota: null }, { numCuota: 12 }, { numCuota: 7 }])).toBe(12);
   expect(ultimaCuotaCargada([{ numCuota: null }])).toBeNull();
   expect(ultimaCuotaCargada([])).toBeNull();
+});
+
+test("C5 — SUSCRIPCION con «desde» (tanda 3.2): lo cargado no se toca y no se inventan cuotas antes del primer mes", () => {
+  /* AMC, conector de US$250: 12 cuotas cargadas de enero a diciembre de 2026. «Que siga sola desde enero de 2027» deja el
+     plan como suscripción: la cuota 13 cae en enero y sigue sola. Si dirección elige febrero (enero se cobró de otra forma),
+     el hueco de enero no se llena: no hay cuota 13 y la 14 es febrero. */
+  const amc = servicio({ montoTotal: 250, fechaInicioFacturacion: "2026-01-05", duracionMeses: null });
+  const hoy = "2026-12-14";
+  const desdeEnero = expandPlanCuotas(amc, plan({ template: "SUSCRIPCION", desdePeriodo: "2027-01" }), { todayISO: hoy, ultimaCuotaCargada: 12, ultimaCuotaAntesDelDesde: 12 });
+  expect(desdeEnero.map((c) => c.numCuota)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  expect(desdeEnero.every((c) => c.monto === 250)).toBe(true);
+
+  const desdeFebrero = expandPlanCuotas(amc, plan({ template: "SUSCRIPCION", desdePeriodo: "2027-02" }), { todayISO: hoy, ultimaCuotaCargada: 12, ultimaCuotaAntesDelDesde: 12 });
+  expect(desdeFebrero.map((c) => c.numCuota)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15]);
+
+  // Sin cuotas cargadas (un servicio que lo continúa, o cuotas importadas sin número): nada antes del primer mes.
+  const sinCargadas = expandPlanCuotas(amc, plan({ template: "SUSCRIPCION", desdePeriodo: "2026-11" }), { todayISO: hoy, ultimaCuotaCargada: null });
+  expect(sinCargadas.map((c) => c.offsetMeses)).toEqual([10, 11, 12, 13, 14]);
+
+  // Las cuotas numeradas de antes del «desde» siguen en el plan: el motor no las borra.
+  const conCargadas = expandPlanCuotas(amc, plan({ template: "SUSCRIPCION", desdePeriodo: "2027-01" }), { todayISO: hoy, ultimaCuotaCargada: 3, ultimaCuotaAntesDelDesde: 3 });
+  expect(conCargadas.map((c) => c.numCuota)).toEqual([1, 2, 3, 13, 14, 15]);
+
+  /* ⛔ El corte siguiente no rellena: con las cuotas de 2026 importadas sin número, la suscripción ya cargó la 13 (enero).
+     La última cargada es 13, pero antes del «desde» no hay ninguna numerada: enero a diciembre de 2026 no se inventan. */
+  const corte = expandPlanCuotas(amc, plan({ template: "SUSCRIPCION", desdePeriodo: "2027-01" }), { todayISO: hoy, ultimaCuotaCargada: 13, ultimaCuotaAntesDelDesde: null });
+  expect(corte.map((c) => c.numCuota)).toEqual([13, 14, 15]);
+  expect(ultimaCuotaAntesDe([{ numCuota: null, periodo: "2026-12" }, { numCuota: 13, periodo: "2027-01" }], "2027-01")).toBeNull();
+  expect(ultimaCuotaAntesDe([{ numCuota: 12, periodo: "2026-12" }, { numCuota: 13, periodo: "2027-01" }], "2027-01")).toBe(12);
+  expect(ultimaCuotaAntesDe([{ numCuota: 12, periodo: "2026-12" }], null)).toBeNull();
+
+  // Sin «desde», igual que siempre.
+  expect(expandPlanCuotas(amc, plan({ template: "SUSCRIPCION" }), { todayISO: hoy, ultimaCuotaCargada: 12 })).toHaveLength(15);
 });
 
 // ── D) PERSONALIZADO ─────────────────────────────────────────────────────────────

@@ -4833,6 +4833,13 @@ model ServicioContratado {
   /// volver a activarlo las limpia.
   desactivacionConfirmadaPor String?
   desactivacionConfirmadaEn  DateTime?
+  /// El tipo del servicio para Finanzas (plan «Finanzas para 2027», tanda 3.1, 2026-12-14): IMPLEMENTACION_RECURRENTE ·
+  /// HOSTING · SMARTFLOW · PROYECTO · LICENCIA (CHECK). Nexus lo propone (lib/finanzas/tipo-de-servicio.ts) y una persona
+  /// lo confirma en Finanzas › Pendientes; ≠ `tipoServicio`, que es el de cobranza y no cambia. nullable porque nadie lo
+  /// confirmó todavía; los tres van juntos (CHECK).
+  tipoFinanzas               String?
+  tipoFinanzasPor            String?
+  tipoFinanzasEn             DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -4916,6 +4923,10 @@ model PlanDePago {
   numCuotas Int? // nullable porque SUSCRIPCION no tiene N fijo
   activo    Boolean              @default(true)
   notas     String?              @db.Text
+  /// Desde qué mes ('AAAA-MM') genera cuotas una SUSCRIPCION confirmada cuando el servicio ya venía facturándose por fuera
+  /// de Cobranza (tanda 3.2, 2026-12-14): antes de ese mes no crea cuotas nuevas y las que ya estaban se quedan
+  /// (lib/cobranza/engine.ts). nullable porque casi ningún plan lo necesita: sin él, desde el inicio del servicio.
+  desdePeriodo String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -6405,6 +6416,8 @@ model VentaGanada {
   amarres             AmarreDeVenta[]
   /// Lo que contestó dirección sobre ella, si el cliente revende licencias (tanda 2.2).
   respuestas          RespuestaSobreLaVenta[]
+  /// Sus líneas en HubSpot, copiadas por la sincronización (tanda 3.3, 2026-12-14).
+  lineas              LineaDeVenta[]
 
   @@index([fechaCierre])
   @@index([clientId])
@@ -7563,6 +7576,83 @@ model RespuestaSobreLaVenta {
   respondidoEn  DateTime    @default(now())
 
   @@index([ventaId, respondidoEn])
+}
+
+/// Lo que se decide sobre convertir un servicio mensual en suscripción (plan «Finanzas para 2027», tanda 3.2,
+/// 2026-12-14): «que siga sola desde…» (SIGUE_SOLA, con el mes y, si se creó un servicio que lo continúa, su id), «no es
+/// mensual» (NO_ES_MENSUAL), y lo que contesta dirección cuando la propuesta espera a Alex: «sí, sigue» (SIGUE_DESPUES) o
+/// «no sigue» (NO_SIGUE). APPEND-ONLY: vale la más nueva de cada servicio. Lo escribe lib/finanzas/suscripciones-server.ts.
+model DecisionDeSuscripcion {
+  id              String   @id @default(cuid())
+  /// El servicio (ServicioContratado.id). Sin FK a propósito, como `AmarreDeVenta`: un servicio que va a la papelera y
+  /// vuelve conserva su id y su decisión; uno borrado de verdad deja la fila sin efecto.
+  servicioId      String
+  /// SIGUE_SOLA · NO_ES_MENSUAL · SIGUE_DESPUES · NO_SIGUE (CHECK).
+  decision        String
+  /// Con SIGUE_SOLA, el primer mes de la suscripción ('AAAA-MM'). nullable porque las demás no lo llevan (CHECK).
+  desdePeriodo    String?
+  /// El servicio que continúa al original cuando su monto no es el mensual (Fomento: 12 cuotas de 300). Sin FK, por lo
+  /// mismo que `servicioId`. nullable porque casi siempre la suscripción queda en el mismo servicio.
+  nuevoServicioId String?
+  /// Lo que la persona quiso dejar escrito. nullable porque el clic no lo pide.
+  nota            String?  @db.Text
+  /// El correo de quien hizo clic.
+  decididoPor     String
+  decididoEn      DateTime @default(now())
+
+  @@index([servicioId, decididoEn])
+}
+
+/// Una línea de una venta ganada en HubSpot (tanda 3.3, 2026-12-14): el producto, su precio y, si es recurrente, cada
+/// cuánto y por cuántos meses. La copia lib/ventas/sync-ganadas.ts; la usan la lista de lo recurrente vendido sin facturar
+/// y la propuesta del tipo de cada servicio. Espejo de solo lectura: re-sincronizar actualiza, y una línea que ya no está
+/// en el trato se borra.
+model LineaDeVenta {
+  id                String      @id @default(cuid())
+  ventaId           String
+  venta             VentaGanada @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  hubspotLineItemId String      @unique
+  nombre            String
+  /// nullable porque casi ninguna línea trae descripción, SKU, cantidad, precio o moneda: se guarda lo que HubSpot da.
+  descripcion       String?     @db.Text
+  sku               String?
+  cantidad          Decimal?    @db.Decimal(14, 4)
+  precio            Decimal?    @db.Decimal(14, 2)
+  monto             Decimal?    @db.Decimal(14, 2)
+  moneda            String?
+  /// `recurringbillingfrequency` ('monthly', 'annually'…). nullable porque una línea de una sola vez no lo tiene.
+  frecuencia        String?
+  /// Por cuántos meses se vendió (`hs_recurring_billing_period` 'P6M', o `hs_term_in_months`). nullable: sin plazo.
+  plazoMeses        Int?
+  sincronizadoEn    DateTime
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@index([ventaId])
+}
+
+/// Lo que decide una persona sobre una línea recurrente vendida que no se factura (tanda 3.3, 2026-12-14): «Facturar
+/// desde…» (FACTURAR, con el mes y el servicio que creó) o «No se factura» (NO_SE_FACTURA, con la razón). APPEND-ONLY:
+/// vale la más nueva de cada línea. Lo escribe lib/finanzas/recurrente-vendido-server.ts.
+model DecisionDeRecurrenteVendido {
+  id                String   @id @default(cuid())
+  /// La línea, por su id de HubSpot y no por FK: si la sincronización la borra y vuelve, la decisión sigue valiendo.
+  hubspotLineItemId String
+  /// La venta (VentaGanada.id), para leerla sin la línea. Sin FK por lo mismo.
+  ventaId           String
+  /// FACTURAR · NO_SE_FACTURA (CHECK).
+  decision          String
+  /// Con FACTURAR, el primer mes ('AAAA-MM'). nullable porque NO_SE_FACTURA no lo lleva (CHECK).
+  desdePeriodo      String?
+  /// Con FACTURAR, el servicio que se creó (sin FK, como `AmarreDeVenta`). nullable porque NO_SE_FACTURA no crea nada.
+  servicioId        String?
+  /// Con NO_SE_FACTURA, por qué (obligatoria, CHECK). nullable porque FACTURAR no la pide.
+  razon             String?  @db.Text
+  /// El correo de quien hizo clic.
+  decididoPor       String
+  decididoEn        DateTime @default(now())
+
+  @@index([hubspotLineItemId, decididoEn])
 }
 
 /// Un cliente de Mercury (`/ar/customers`) y la cuenta de Nexus a la que corresponde. Es el emparejado: sin él, las

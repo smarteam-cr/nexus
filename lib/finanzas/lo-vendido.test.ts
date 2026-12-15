@@ -14,6 +14,7 @@ import {
   type PropuestaGanada,
 } from "./lo-vendido";
 import { parteDeServicio, type LicenciaDeContrato } from "./licencias";
+import { armarRecurrentesVendidos, lineaRecurrente, plazoEnMeses, type LineaVendida, type VentaConLineas } from "./recurrente-vendido";
 
 const propuesta = (inversion: unknown, p: Partial<PropuestaGanada> = {}): PropuestaGanada => ({
   businessCaseId: "bc1",
@@ -175,5 +176,94 @@ describe("cómo entra al equilibrio", () => {
     expect(r).toMatchObject({ ganadas: 2, conLicencias: 1, entran: 1 });
     expect(r.propuestas[0]).toMatchObject({ businessCaseId: "bc1", servicioEnElContrato: 5000, licenciasEnElContrato: 2400, margenEnElContrato: 600, entra: true });
     expect(r.propuestas[1]).toMatchObject({ entra: false, margenEnElContrato: null });
+  });
+});
+
+// ── Recurrente vendido sin facturar (tanda 3.3, 2026-12-14) ────────────────────────────────────────────────────────────
+
+const linea = (id: string, p: Partial<LineaVendida> = {}): LineaVendida => ({
+  hubspotLineItemId: id,
+  nombre: "Smarteam SAP ↔ HubSpot Connector",
+  descripcion: null,
+  cantidad: 1,
+  precio: 300,
+  monto: 300,
+  moneda: "USD",
+  frecuencia: "monthly",
+  plazoMeses: null,
+  ...p,
+});
+const ventaConLineas = (id: string, lineas: LineaVendida[], p: Partial<VentaConLineas> = {}): VentaConLineas => ({
+  id,
+  nombre: `Venta ${id}`,
+  fechaCierre: "2026-06-03",
+  moneda: "USD",
+  clientId: `c-${id}`,
+  clienteNombre: `Cliente ${id}`,
+  cuentaId: `cu-${id}`,
+  lineas,
+  ...p,
+});
+
+describe("lineaRecurrente", () => {
+  it("una línea mensual vale su monto al mes; una trimestral, el tercio", () => {
+    expect(lineaRecurrente(linea("1"))).toEqual({ tipo: "SMARTFLOW", montoMensual: 300, plazoMeses: null });
+    expect(lineaRecurrente(linea("2", { nombre: "Continuidad CRM | HubSpot", precio: 1200, monto: 1200, plazoMeses: 6 }))).toEqual({ tipo: "IMPLEMENTACION_RECURRENTE", montoMensual: 1200, plazoMeses: 6 });
+    expect(lineaRecurrente(linea("3", { nombre: "Soporte", frecuencia: "quarterly", precio: 900, monto: 900 }))?.montoMensual).toBe(300);
+  });
+
+  it("sin frecuencia, solo un smartflow o un hosting por el nombre, con la cantidad como meses (Spectrum: 6 × US$100)", () => {
+    expect(lineaRecurrente(linea("4", { nombre: "SAAS - Conector sistema posventa de Spectrum", frecuencia: null, cantidad: 6, precio: 100, monto: 600 }))).toEqual({ tipo: "SMARTFLOW", montoMensual: 100, plazoMeses: 6 });
+    // Una capacitación o un set up de una sola vez no es recurrente.
+    expect(lineaRecurrente(linea("5", { nombre: "Capacitación sales", frecuencia: null, cantidad: 4, precio: 80, monto: 320 }))).toBeNull();
+    expect(lineaRecurrente(linea("6", { nombre: "DocuSign Set up", frecuencia: null, precio: 4800, monto: 4800 }))).toBeNull();
+  });
+
+  it("una licencia no entra aunque se facture cada mes", () => {
+    expect(lineaRecurrente(linea("7", { nombre: "Licenciamiento HubSpot Sales Hub", frecuencia: "monthly" }))).toBeNull();
+  });
+
+  it("el plazo sale del período de HubSpot o de los meses del término", () => {
+    expect(plazoEnMeses("P6M")).toBe(6);
+    expect(plazoEnMeses("P1Y")).toBe(12);
+    expect(plazoEnMeses("P1Y6M")).toBe(18);
+    expect(plazoEnMeses(null, "24")).toBe(24);
+    expect(plazoEnMeses("cada tanto")).toBeNull();
+  });
+});
+
+describe("armarRecurrentesVendidos", () => {
+  const hoy = "2026-12-14";
+  it("muestra lo vendido que ningún servicio del cliente factura, con la nota de Alex y el mes que sigue a la venta", () => {
+    const distelsa = ventaConLineas("d", [linea("10")], { clienteNombre: "DISTELSA", fechaCierre: "2026-01-20" });
+    const spectrum = ventaConLineas("s", [linea("11", { nombre: "SAAS - Conector sistema posventa de Spectrum", frecuencia: null, cantidad: 6, precio: 100, monto: 600 })], { clienteNombre: "Spectrum", fechaCierre: "2026-12-03" });
+    const r = armarRecurrentesVendidos({ ventas: [distelsa, spectrum], servicios: [], decisiones: [], hoyISO: hoy, conSql: true });
+    expect(r.pendientes.map((f) => [f.clienteNombre, f.montoMensual, f.plazoMeses, f.desdeSugerido])).toEqual([
+      ["DISTELSA", 300, null, "2026-12"],
+      ["Spectrum", 100, 6, "2027-01"],
+    ]);
+    expect(r.pendientes[0]!.notas[0]).toContain("Alejandro Salas");
+    expect(r.lineasCopiadas).toBe(2);
+  });
+
+  it("no la muestra si un servicio del cliente ya cobra ese monto en esa moneda, ni si ya se decidió", () => {
+    const v = ventaConLineas("a", [linea("20"), linea("21", { nombre: "Hosting web", precio: 65, monto: 65 })]);
+    const r = armarRecurrentesVendidos({
+      ventas: [v],
+      servicios: [{ cuentaId: "cu-a", moneda: "USD", montoMensual: 300, descripcion: "Conector SAP" }],
+      decisiones: [{ hubspotLineItemId: "21", decision: "NO_SE_FACTURA", desdePeriodo: null, razon: "Lo paga el grupo", por: "alex@x", en: "2026-12-14T10:00:00Z" }],
+      hoyISO: hoy,
+      conSql: true,
+    });
+    expect(r.pendientes).toEqual([]);
+    expect(r.yaFacturadas).toBe(1);
+    expect(r.decididos).toEqual([expect.objectContaining({ hubspotLineItemId: "21", texto: "No se factura: Lo paga el grupo" })]);
+  });
+
+  it("una venta de hace más de dos años ya no entra, y sin cuenta de cobro se ve pero no se puede facturar", () => {
+    const vieja = ventaConLineas("v", [linea("30")], { fechaCierre: "2024-10-01" });
+    const sinCuenta = ventaConLineas("p", [linea("31")], { clienteNombre: "Grupo Printer", cuentaId: null, fechaCierre: "2026-11-25" });
+    const r = armarRecurrentesVendidos({ ventas: [vieja, sinCuenta], servicios: [], decisiones: [], hoyISO: hoy, conSql: true });
+    expect(r.pendientes.map((f) => [f.hubspotLineItemId, f.conCuenta])).toEqual([["31", false]]);
   });
 });

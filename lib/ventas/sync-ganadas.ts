@@ -42,6 +42,7 @@ import { getSystemHubspotClient } from "@/lib/hubspot/client";
 import { cargarRepartoDeEmpresas } from "@/lib/sessions/reparto-de-la-empresa-server";
 import { leerDuenos } from "@/lib/hubspot/duenos";
 import { huelaAPrueba } from "./clasificar-huecos";
+import { copiarLineasDeVentas } from "./lineas-de-venta";
 import { estadoAlDejarDeVolver, labelDePipeline, sigueGanado } from "./pipelines";
 import { PROPIEDAD_COMPARTIDA, PROPIEDAD_TIPO_DE_NEGOCIO, compartidaAlFirmar, tipoDeNegocioDe, type CompartidaAlFirmar, type ValorEnLaHistoria } from "./tipo-de-negocio";
 
@@ -80,6 +81,8 @@ export interface SyncVentasResult {
   /** Ventas espejadas SIN monto en HubSpot: existen, pero no se sabe cuánto valen. */
   sinMonto: number;
   reclasificadas: number;
+  /** Las líneas de las ventas copiadas o actualizadas, y las borradas porque ya no están en su trato (tanda 3.3). */
+  lineas?: { copiadas: number; borradas: number };
   errores: string[];
 }
 
@@ -510,6 +513,24 @@ export async function syncVentasGanadas(opciones: {
 
     if (sinCambio.length > 0) {
       await prisma.ventaGanada.updateMany({ where: { id: { in: sinCambio } }, data: { sincronizadoEn: now } });
+    }
+
+    // ── 5b. Las líneas de cada venta (tanda 3.3 del plan «Finanzas para 2027») ──
+    // Las usan «Recurrente vendido sin facturar» y la propuesta del tipo de cada servicio en Finanzas › Pendientes. Un
+    // error al copiarlas no frena la sincronización de las ventas: queda anotado.
+    if (!opciones.dryRun) {
+      const ventasDeLosTratos = new Map<string, string>();
+      for (const d of crudos) {
+        const v = previas.get(d.id);
+        if (v) ventasDeLosTratos.set(d.id, v.id);
+      }
+      try {
+        const l = await copiarLineasDeVentas(hs, ventasDeLosTratos, now);
+        res.lineas = { copiadas: l.copiadas, borradas: l.borradas };
+        res.errores.push(...l.errores);
+      } catch (e) {
+        res.errores.push(`líneas de venta: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
 
     // ── 6. Los que ya no volvieron ────────────────────────────────────────────
