@@ -117,6 +117,15 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   - la lista «Cuenta dos veces»;
   - Fundauna propuesta como licencia;
   - los pagos a HubSpot con su contrato.
+- **Tanda 2 del plan de 2027 (dfb13cf3, 14 dic):**
+  - cada contrato de licencia guarda lo que se le paga al proveedor, desde y hasta qué mes vale, y sus meses de
+    crédito (kölbi con HubSpot: 2);
+  - la «Ganancia sobre licencias» en su propia línea del Punto de equilibrio: dice «no se sabe» hasta que Alex cargue
+    el costo de kölbi;
+  - la rentabilidad de kölbi resta la licencia (baja de 96,9 % a unos 88 %);
+  - la lista de ventas sin plan mira cada venta: pasa de 44 a 66 ventas (US$582.336), y las tres grandes de kölbi
+    dicen «Espera a Alex»;
+  - con la respuesta de Alex, María José crea el plan de kölbi del primer trimestre con un clic.
 - **Los cambios de Marco y Alex del 11 dic:**
   - el gráfico continuo con flechas;
   - el calendario de pagos con fechas, varios por mes o contra entrega;
@@ -141,9 +150,7 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
 
 ## En curso
 
-- **Tanda 2: kölbi y la ganancia sobre licencias.** Trae el costo de cada licencia, la ganancia en su línea y cada venta
-  amarrada a su servicio. La sesión se cortó mientras corría las pruebas y se retomó el 14 dic, con los datos de kölbi
-  de Alex y los dos meses de crédito de HubSpot. Falta terminarla, revisarla, aplicar su SQL y desplegarla.
+- **Tanda 3: lo recurrente que sigue solo.** Es la que sigue en el plan; no empezó.
 - **Lo que conviene construir después** (de la comprobación del 14 dic): copiar de Odoo la factura de origen de cada
   nota; que Nexus proponga amarrar cada cobro sin factura con la factura que ya existe; el estado «Incobrable» (primero
   Kaizen); los plazos reales de cobro y de pago en la caja; separar licencia y servicio de Fundauna; y Finanzas en el
@@ -170,4 +177,8 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   - terminar la conciliación de enero a marzo en Odoo, que tenía cuentas duplicadas;
   - confirmar el amarre del pago de Multiquímica.
 - **Alejandro Salas:** si se venden y cuánto cuestan los smartflows de Distelsa y Grupo Printer.
-- **Construir:** terminar la tanda 2; después las tandas 3, 5 y 4.
+- **Alex, después de la tanda 2:** cargar el costo de HubSpot de kölbi (US$70.524 cada 3 meses, 2 de crédito, desde el
+  mes en que empezó a valer) y confirmar el contrato de Fundauna. **María José:** revisar las ventas dudosas, sin
+  servicio y sin cliente (30 a 45 min). **Alex o Elías:** «Volver a tomar» las fotos de Rentabilidad de septiembre a
+  noviembre.
+- **Construir:** las tandas 3, 5 y 4.
