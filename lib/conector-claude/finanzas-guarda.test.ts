@@ -1,0 +1,127 @@
+/**
+ * lib/conector-claude/finanzas-guarda.test.ts — ⛔ ninguna herramienta de Finanzas del conector se salta la guarda de su
+ * pantalla (2026-12-15).
+ *
+ * Dos pruebas que se rompen por razones distintas:
+ *  - En el TEXTO: toda definición con nombre `finanzas_…` es un `definirDeFinanzas({` con su `guarda`, y nada de
+ *    Finanzas se define con el `definir` de siempre (que no mira permisos).
+ *  - Al CORRER: sin el permiso, cada herramienta de Finanzas registrada responde la negativa y no toca la base; con el
+ *    permiso, sí llega a leer (la guarda no es un «no» para todos).
+ * Lo que ve cada persona en la lista de Claude lo prueba ./ruta.test.ts.
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import type { TeamMember } from "@prisma/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const estado = vi.hoisted(() => ({ permitido: false, tocadas: [] as string[] }));
+
+vi.mock("server-only", () => ({}));
+// Una base que anota qué se tocó y nunca responde: sin el permiso, no se tiene que tocar nada.
+vi.mock("@/lib/db/prisma", () => {
+  const delegado = (modelo: string) =>
+    new Proxy(
+      {},
+      {
+        get: (_t, metodo) =>
+          typeof metodo === "string" && metodo !== "then"
+            ? () => {
+                estado.tocadas.push(`${modelo}.${metodo}`);
+                return Promise.reject(new Error(`la prueba no tiene base: ${modelo}.${metodo}`));
+              }
+            : undefined,
+      },
+    );
+  return { prisma: new Proxy({}, { get: (_t, modelo) => (typeof modelo === "string" && modelo !== "then" ? delegado(modelo) : undefined) }) };
+});
+vi.mock("@/lib/auth/permissions/engine", async (original) => ({
+  ...(await original<typeof import("@/lib/auth/permissions/engine")>()),
+  can: async () => estado.permitido,
+}));
+
+import { HERRAMIENTAS_DEL_CONECTOR } from "./registro-server";
+import { INICIO_DE_LA_NEGATIVA, PREFIJO_DE_FINANZAS, type GuardaDeFinanzas } from "./finanzas-guardas";
+import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
+
+const CARPETA = join(process.cwd(), "lib", "conector-claude");
+const GUARDAS: readonly GuardaDeFinanzas[] = ["cobranza", "cobranzaEditar", "caja", "cajaEditar", "planilla"];
+
+/** Cada definición del texto: con qué se define, su nombre y su guarda. */
+function definicionesEnElTexto(): { archivo: string; con: string; nombre: string; guarda: string | null }[] {
+  const out: { archivo: string; con: string; nombre: string; guarda: string | null }[] = [];
+  for (const f of readdirSync(CARPETA)) {
+    if (!f.endsWith(".ts") || f.endsWith(".test.ts")) continue;
+    const texto = readFileSync(join(CARPETA, f), "utf8").replace(/\r\n/g, "\n");
+    for (const b of texto.split(/(?=\bdefinir(?:DeFinanzas)?\(\{)/)) {
+      const m = /^(definir(?:DeFinanzas)?)\(\{\s*nombre:\s*"([a-z_]+)"/.exec(b);
+      if (!m) continue;
+      // La guarda, entre las propiedades de arriba (antes de la descripción y la entrada).
+      const cabeza = b.split(/\n\s*(?:entrada|descripcion):/)[0];
+      out.push({ archivo: f, con: m[1], nombre: m[2], guarda: /\n\s*guarda:\s*"([a-zA-Z]+)",/.exec(cabeza)?.[1] ?? null });
+    }
+  }
+  return out;
+}
+
+const persona = { id: "tm1", email: "alguien@smarteamcr.com", roleEnum: "CSE", permissionOverrides: null } as unknown as TeamMember;
+const ctx = { persona, ahora: new Date("2026-12-15T15:00:00Z") } as unknown as ContextoDeNexus;
+const deFinanzas = () => HERRAMIENTAS_DEL_CONECTOR.filter((h) => h.nombre.startsWith(PREFIJO_DE_FINANZAS));
+
+beforeEach(() => {
+  estado.permitido = false;
+  estado.tocadas.length = 0;
+});
+
+describe("⛔ las herramientas de Finanzas, en el texto", () => {
+  const defs = definicionesEnElTexto();
+  const finanzas = defs.filter((d) => d.nombre.startsWith(PREFIJO_DE_FINANZAS));
+
+  it("las encuentra (si da cero, cambió la forma de definirlas y esta guarda no ve nada)", () => {
+    expect(finanzas.length).toBeGreaterThanOrEqual(11);
+  });
+
+  it("toda herramienta de Finanzas se define con definirDeFinanzas y una guarda que existe", () => {
+    for (const d of finanzas) {
+      expect(d.con, `${d.archivo} › ${d.nombre}: se define con ${d.con}, que no mira permisos`).toBe("definirDeFinanzas");
+      expect(GUARDAS, `${d.archivo} › ${d.nombre}: sin guarda o con una que no existe`).toContain(d.guarda);
+    }
+  });
+
+  it("definirDeFinanzas solo se usa para herramientas de Finanzas", () => {
+    for (const d of defs.filter((x) => x.con === "definirDeFinanzas")) expect(d.nombre.startsWith(PREFIJO_DE_FINANZAS), d.nombre).toBe(true);
+  });
+});
+
+describe("⛔ las herramientas de Finanzas, al correr", () => {
+  it("todas las registradas llevan su guarda, y son las mismas del texto", () => {
+    const registradas = deFinanzas();
+    for (const h of registradas) expect(GUARDAS, h.nombre).toContain(h.guarda);
+    const delTexto = definicionesEnElTexto().filter((d) => d.nombre.startsWith(PREFIJO_DE_FINANZAS)).map((d) => d.nombre);
+    expect(registradas.map((h) => h.nombre).sort()).toEqual([...delTexto].sort());
+  });
+
+  it("sin el permiso, cada una responde la negativa y no toca la base", async () => {
+    for (const h of deFinanzas()) {
+      estado.tocadas.length = 0;
+      const r = await h.leer(ctx, {} as never);
+      expect(r.ok, h.nombre).toBe(false);
+      expect(!r.ok && r.texto.startsWith(INICIO_DE_LA_NEGATIVA), `${h.nombre}: ${!r.ok ? r.texto : "respondió datos"}`).toBe(true);
+      expect(estado.tocadas, h.nombre).toEqual([]);
+    }
+  });
+
+  it("con el permiso, la guarda deja pasar y la herramienta lee la base", async () => {
+    estado.permitido = true;
+    const h = deFinanzas().find((x) => x.nombre === "finanzas_incobrables")!;
+    await expect(h.leer(ctx, {} as never)).rejects.toThrow(/no tiene base/);
+    expect(estado.tocadas).toContain("cuentaFinanciera.findMany");
+  });
+
+  it("la de la planilla no se abre con el permiso de Cobranza: pide el de la planilla", async () => {
+    estado.permitido = true; // cobranza.read y cobranza.write, sí; la planilla por persona, no (es CSE sin marcas).
+    const h = deFinanzas().find((x) => x.nombre === "finanzas_planilla")!;
+    const r = await h.leer(ctx, {} as never);
+    expect(!r.ok && r.texto.startsWith(INICIO_DE_LA_NEGATIVA)).toBe(true);
+    expect(estado.tocadas).toEqual([]);
+  });
+});

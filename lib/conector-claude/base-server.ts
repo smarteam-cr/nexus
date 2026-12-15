@@ -10,6 +10,7 @@ import "server-only";
 import { z } from "zod";
 import { diaDeCostaRica } from "@/lib/notas/reglas";
 import { ErrorDeOperacion, exigirCliente, type ContextoDeNexus } from "@/lib/operaciones/contexto-server";
+import type { GuardaDeFinanzas } from "./finanzas-guardas";
 
 /** Lo que responde una cuenta que no ve, o una reunión, un proyecto o un documento que no es de esa cuenta. */
 export const NO_EXISTE = "No existe.";
@@ -33,6 +34,12 @@ export interface Herramienta<S extends z.ZodType> {
    */
   escribe?: boolean;
   reescribe?: boolean;
+  /**
+   * Herramienta de FINANZAS (./finanzas-server.ts): el permiso de la pantalla de Nexus que pide
+   * (./finanzas-acceso-server.ts › puedeEnFinanzas). Quien no lo tiene no la ve en la lista y, si la llama, recibe la
+   * negativa. Solo la pone `definirDeFinanzas`; la ruta la vuelve a mirar antes de leer.
+   */
+  guarda?: GuardaDeFinanzas;
   leer(ctx: ContextoDeNexus, e: z.output<S>): Promise<Resultado>;
 }
 

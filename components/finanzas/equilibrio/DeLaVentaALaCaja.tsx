@@ -41,6 +41,8 @@ export default function DeLaVentaALaCaja({
   const sinRespaldo = inconsistencias.find((l) => l.codigo === "VENTAS_SIN_COBRANZA");
   /* Lo programado de este mes en adelante todavía está a tiempo; lo de meses que ya terminaron, no. */
   const programadoPorVenir = meses.filter((m) => m.periodo >= hoyISO.slice(0, 7)).reduce((s, m) => s + m.pendienteFacturar, 0);
+  /* Lo de las cuentas marcadas incobrables (2026-12-15): ya no está ni en lo por cobrar ni en lo por facturar. */
+  const incobrable = meses.reduce((s, m) => s + (m.incobrable ?? 0), 0);
   const mayorServicio = Math.max(1, ...porServicio.map((s) => s.facturado));
   /* Cuánto vendió cada área (2026-11-13). Un reporte viejo, armado antes del desglose, no lo trae. */
   const porArea = (ind.vendidoPorOrigen ?? []).filter((o) => o.monto > 0);
@@ -143,6 +145,19 @@ export default function DeLaVentaALaCaja({
                 accion={
                   <Link href="/cobranza" className="text-[13px] font-semibold text-brand hover:text-brand-light">
                     Ver lo vencido
+                  </Link>
+                }
+              />
+            )}
+            {incobrable > 0 && (
+              <Fuga
+                titulo="Incobrable."
+                detalle="De las cuentas marcadas incobrables en Cobranza: ya no cuenta como por cobrar ni en la caja."
+                explicacion={E.incobrable}
+                monto={usd(incobrable)}
+                accion={
+                  <Link href="/cobranza" className="text-[13px] font-semibold text-brand hover:text-brand-light">
+                    Ir a Cobranza
                   </Link>
                 }
               />

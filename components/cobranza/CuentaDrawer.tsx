@@ -47,6 +47,7 @@ import ServicioForm from "./ServicioForm";
 import CronogramaCobros from "./CronogramaCobros";
 import SociedadesQueFacturan from "./SociedadesQueFacturan";
 import CompartirEstadoDeCuenta from "./CompartirEstadoDeCuenta";
+import CuentaIncobrable from "./CuentaIncobrable";
 import SociedadQueCobra from "@/components/sociedades/SociedadQueCobra";
 
 interface GenerateResult {
@@ -312,6 +313,18 @@ export default function CuentaDrawer({
             {/* ── El enlace del estado de cuenta para el cliente (pedido 17, 2026-11-13). Arriba y en una línea: es lo que
                  se le pide a la cuenta cuando su persona de finanzas pregunta cuánto debe. Solo quien edita Cobranza. ── */}
             {puedeEditar && <CompartirEstadoDeCuenta key={cuenta.id} cuentaId={cuenta.id} tituloCls={SECTION_TITLE_CLS} />}
+
+            {/* ── Incobrable (2026-12-15): marcada, arriba, para que nadie la cobre sin saberlo. Sin marcar, el botón va
+                 al final de los datos de la cuenta (abajo). ── */}
+            {cuenta.incobrable && (
+              <CuentaIncobrable
+                cuentaId={cuenta.id}
+                incobrable={cuenta.incobrable}
+                puedeEditar={puedeEditar}
+                tituloCls={SECTION_TITLE_CLS}
+                onCambio={() => void load(false)}
+              />
+            )}
 
             {/* ── Servicios contratados y sus facturas ──
                  VA PRIMERO desde el 2026-08-04: es lo que se consulta todos los días
@@ -605,6 +618,16 @@ export default function CuentaDrawer({
                 </button>
               </div>
             </section>
+
+            {!cuenta.incobrable && (
+              <CuentaIncobrable
+                cuentaId={cuenta.id}
+                incobrable={null}
+                puedeEditar={puedeEditar}
+                tituloCls={SECTION_TITLE_CLS}
+                onCambio={() => void load(false)}
+              />
+            )}
 
             {esSuperAdmin && (
               <PapeleraDeLaCuenta cuentaId={cuenta.id} version={versionPapelera} onRestaurado={() => load(false)} />

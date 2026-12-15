@@ -1,6 +1,7 @@
 /**
  * La pestaña «Cómo funciona» del conector explica TODAS sus herramientas y ninguna que no exista. Se leen las definiciones
- * del texto (`definir({ nombre: "…" })`), no se importan: los módulos que las definen son de servidor.
+ * del texto (`definir({ nombre: "…" })`, y las de Finanzas, `definirDeFinanzas({ nombre: "…" })`), no se importan: los
+ * módulos que las definen son de servidor.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -16,9 +17,9 @@ function definiciones(): { nombre: string; escribe: boolean }[] {
     if (!f.endsWith(".ts") || f.endsWith(".test.ts")) continue;
     const texto = readFileSync(join(CARPETA, f), "utf8");
     // El bloque de cada definición: desde su `definir({` hasta la próxima (o el final del archivo).
-    const bloques = texto.split(/(?=definir\(\{)/).filter((b) => b.startsWith("definir({"));
+    const bloques = texto.split(/(?=definir(?:DeFinanzas)?\(\{)/).filter((b) => /^definir(?:DeFinanzas)?\(\{/.test(b));
     for (const b of bloques) {
-      const m = /^definir\(\{\s*nombre:\s*"([a-z_]+)"/.exec(b);
+      const m = /^definir(?:DeFinanzas)?\(\{\s*nombre:\s*"([a-z_]+)"/.exec(b);
       if (m) out.push({ nombre: m[1], escribe: /^\s*escribe:\s*true,/m.test(b.split(/\n\s*(?:entrada|descripcion):/)[0]) });
     }
   }

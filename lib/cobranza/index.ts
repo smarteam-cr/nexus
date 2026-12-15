@@ -24,6 +24,7 @@ export {
   loadComisionesPartner,
   loadComisionesVendedor,
   loadReporteAnual,
+  CUENTA_QUE_SE_COBRA,
   type ReporteAnualDTO,
   type ImputacionReporte,
   type ComisionPartnerDTO,

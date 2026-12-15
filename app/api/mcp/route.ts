@@ -20,8 +20,14 @@
  * preparar una reunión, el seguimiento, cómo va, el riesgo, el resumen para la dirección, lo vendido contra lo hecho, qué
  * dijo el cliente), con el mismo completado de la cuenta. Tampoco leen nada: ponen el pedido.
  *
+ * FINANZAS (2026-12-15, lib/conector-claude/finanzas-server.ts): cada herramienta pide el permiso de su pantalla. El
+ * servidor se arma en cada pedido, sabiendo quién llama (`pedidoEnCurso`): a quien no tiene el permiso no se le listan.
+ * Si igual llama a una, se registra habilitada solo para ese `tools/call` y responde la negativa de su guarda (en vez del
+ * «Tool disabled» en inglés del SDK). La guarda se mira dos veces: acá, antes de leer, y dentro de la herramienta.
+ *
  * ⛔ El middleware deja pasar `/api/mcp` sin la cookie de Supabase porque la autenticación es el token, acá.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -40,6 +46,8 @@ import { atajosVigentes, completarCuenta } from "@/lib/conector-claude/atajos-se
 import { mensajeDelAtajo, nombreDelAtajo, tituloDelAtajo, type PlantillaDelAtajo } from "@/lib/conector-claude/atajos";
 import { FLUJOS, mensajeDelFlujo, nombreDelFlujo, tituloDelFlujo } from "@/lib/conector-claude/flujos";
 import { INSTRUCCIONES_DEL_CONECTOR } from "@/lib/conector-claude/instrucciones";
+import { puedeEnFinanzas, veLaHerramienta } from "@/lib/conector-claude/finanzas-acceso-server";
+import { negativaDeFinanzas } from "@/lib/conector-claude/finanzas-guardas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,9 +66,25 @@ function quienLlama(authInfo: AuthInfo | undefined): QuienLlama | null {
   return q?.persona ? q : null;
 }
 
+/** Lo que el servidor de cada pedido sabe al armarse: quién llama y qué método pide. */
+const pedidoEnCurso = new AsyncLocalStorage<{ quien: QuienLlama | null; metodo: string | null }>();
+
+/** El método JSON-RPC del pedido. null si no se puede leer o es un lote (entonces se arma como para listar). */
+async function metodoDelPedido(req: Request): Promise<string | null> {
+  if (req.method !== "POST") return null;
+  try {
+    const cuerpo: unknown = await req.clone().json();
+    if (!cuerpo || typeof cuerpo !== "object" || Array.isArray(cuerpo)) return null;
+    const metodo = (cuerpo as { method?: unknown }).method;
+    return typeof metodo === "string" ? metodo : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Cada herramienta, con su esquema de entrada (zod) y su lectura. El SDK valida la entrada antes de llamar. */
 function registrar(server: McpServer, h: Herramienta<z.ZodObject>) {
-  server.registerTool(
+  return server.registerTool(
     h.nombre,
     {
       title: h.titulo,
@@ -77,6 +101,8 @@ function registrar(server: McpServer, h: Herramienta<z.ZodObject>) {
       // La segunda barrera del alcance (la primera es `requiredScopes`, abajo): ./lib/conector-claude/alcance.ts.
       const falta = faltaElAlcance(h, ctx.http?.authInfo?.scopes ?? []);
       if (falta) return error(falta);
+      // ⛔ Finanzas: el permiso de su pantalla, antes de leer (la herramienta lo vuelve a mirar adentro).
+      if (h.guarda && !(await puedeEnFinanzas(quien.persona.teamMember, h.guarda))) return error(negativaDeFinanzas(h.guarda));
       const t0 = Date.now();
       // Por su id; con el nombre, el id al que se resolvió (`cuentaResuelta`): «Conexiones con Claude» busca la cuenta por id.
       let cuentaPedida = typeof (args as { cuenta?: unknown }).cuenta === "string" ? ((args as { cuenta: string }).cuenta as string) : null;
@@ -170,7 +196,13 @@ function registrarAtajos(server: McpServer, atajos: readonly PlantillaDelAtajo[]
 
 const servidor = createMcpHandler(
   async (server) => {
-    for (const h of HERRAMIENTAS_DEL_CONECTOR) registrar(server, h);
+    const pedido = pedidoEnCurso.getStore();
+    const persona = pedido?.quien?.persona.teamMember ?? null;
+    for (const h of HERRAMIENTAS_DEL_CONECTOR) {
+      const registrada = registrar(server, h);
+      // ⛔ Una de Finanzas sin el permiso de su pantalla no se lista; en un `tools/call` queda, y su guarda dice que no.
+      if (h.guarda && pedido?.metodo !== "tools/call" && !(persona && (await veLaHerramienta(persona, h)))) registrada.disable();
+    }
     registrarAtajos(server, await atajosVigentes());
   },
   {
@@ -198,8 +230,14 @@ async function verificar(req: Request, bearer?: string): Promise<AuthInfo | unde
 }
 
 /** Con la ruta del recurso en la dirección de los metadatos (RFC 9728 §3.1); los dos caminos responden lo mismo. */
+/** El servidor del pedido, sabiendo quién llama y qué pide (`withMcpAuth` deja la autorización en `req.auth`). */
+async function servidorDelPedido(req: Request) {
+  const quien = quienLlama((req as Request & { auth?: AuthInfo }).auth);
+  return pedidoEnCurso.run({ quien, metodo: await metodoDelPedido(req) }, () => servidor(req));
+}
+
 function handler(req: Request) {
-  return withMcpAuth(servidor, verificar, {
+  return withMcpAuth(servidorDelPedido, verificar, {
     required: true,
     /* Los dos alcances (2026-12-04): una conexión de antes, que solo tiene `nexus.leer`, recibe 403 insufficient_scope y
        Claude vuelve a pedir permiso con los dos (step-up). Así una conexión nueva también los pide (va en el desafío). */

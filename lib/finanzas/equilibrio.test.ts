@@ -1352,3 +1352,35 @@ describe("la fuente en FACTURAS: lo facturado y lo cobrado por separado (2026-12
   });
 });
 
+
+// ── INCOBRABLE (2026-12-15) ─────────────────────────────────────────────────────
+
+describe("INCOBRABLE · la cuenta marcada incobrable va en su línea, fuera de lo por cobrar", () => {
+  it("lo facturado sigue en lo facturado (se facturó); no suma a lo por cobrar ni a lo por facturar", () => {
+    const r = calcularEquilibrio(
+      [],
+      [
+        ing("2026-05", "COBRADO", 1000),
+        ing("2026-05", "POR_COBRAR", 400),
+        ing("2026-05", "INCOBRABLE", 2300, { facturada: true }),
+        ing("2026-05", "INCOBRABLE", 700),
+        ing("2026-05", "PROGRAMADO", 200),
+      ],
+      { anio: 2026, hoyISO: "2026-09-13" },
+    );
+    const m = r.meses[4]!;
+    expect(m.incobrable).toBe(3000);
+    expect(m.facturado).toBe(1000 + 400 + 2300);
+    expect(m.porCobrar).toBe(400);
+    expect(m.cobrado).toBe(1000);
+    expect(m.pendienteFacturar).toBe(200);
+  });
+
+  it("con las facturas, lo facturado sale de FACTURADO: la fila incobrable no lo duplica", () => {
+    const r = calcularEquilibrio([], [ing("2026-05", "FACTURADO", 2300), ing("2026-05", "INCOBRABLE", 2300)], { anio: 2026, hoyISO: "2026-09-13" });
+    const m = r.meses[4]!;
+    expect(m.facturado).toBe(2300);
+    expect(m.incobrable).toBe(2300);
+    expect(m.porCobrar).toBe(0);
+  });
+});

@@ -89,11 +89,58 @@ export const LO_QUE_PUEDE_HACER: readonly LoQuePuedeHacer[] = [
     herramientas: ["nota_en_la_cuenta"],
     guarda: true,
   },
+  // Finanzas (2026-12-15, ./finanzas-server.ts): cada una pide el permiso de su pantalla; quien no lo tiene no la ve.
+  {
+    titulo: "Facturación y cobranza (Finanzas)",
+    icono: "lista",
+    texto:
+      "Solo con el permiso de Finanzas. Qué toca facturar esta quincena o mañana, qué facturas están por cobrar, quién nos debe y desde cuándo, lo último facturado a un cliente (con la parte de servicio y la de licencia), lo vendido que no se está facturando y las cuentas incobrables. Son los números de Cobranza y de Pendientes.",
+    herramientas: ["finanzas_cobros", "finanzas_cuenta", "finanzas_vendido_sin_facturar", "finanzas_incobrables"],
+  },
+  {
+    titulo: "Bancos y saldos (Finanzas)",
+    icono: "candado",
+    texto:
+      "Solo con el permiso de «Caja y pagos». El saldo de cada cuenta de Mercury, BAC y BCR, hoy o a una fecha, en colones y en dólares, y los movimientos de un mes, cada uno marcado: pago de un cliente, traslado entre cuentas propias o pago nuestro.",
+    herramientas: ["finanzas_bancos"],
+  },
+  {
+    titulo: "Revisar lo que no cuadra (Finanzas)",
+    icono: "ojo",
+    texto:
+      "Solo con el permiso de editar Cobranza. Cobros sin factura, notas de crédito que no rebajan ninguna factura, lo que parece contado o cobrado dos veces y las facturas pagadas sin el día del pago. Son las listas de Pendientes y Conciliación: ahí se corrige.",
+    herramientas: ["finanzas_revision"],
+  },
+  {
+    titulo: "Crecimiento, planilla y licencias (Finanzas)",
+    icono: "medidor",
+    texto:
+      "Solo con el permiso de «Caja y pagos» (la planilla, con el de la planilla). El ingreso recurrente por tipo, lo vendido en el año y cuánto a clientes que ya lo eran, las comisiones de HubSpot, cómo va el punto de equilibrio este mes, la planilla de Ontop y de Deel, y las licencias revendidas con el cliente de cada pago.",
+    herramientas: ["finanzas_crecimiento", "finanzas_planilla", "finanzas_licencias"],
+  },
+  {
+    titulo: "Marcar una cuenta incobrable (Finanzas)",
+    icono: "escudo",
+    texto:
+      "Solo con el permiso de editar Cobranza. Marca la cuenta con el motivo, firmada a tu nombre: sale de lo por cobrar y de lo comprometido y su monto va aparte. Se deshace igual, o desde la cuenta en Cobranza.",
+    herramientas: ["finanzas_marcar_incobrable"],
+    guarda: true,
+  },
+  {
+    titulo: "Registrar el extracto del BCR (Finanzas)",
+    icono: "libro",
+    texto:
+      "Solo con el permiso de cargar los saldos de «Caja y pagos». Los movimientos de un mes y el saldo final, con los traslados entre cuentas propias marcados. Si el saldo final no cuadra con el inicial más los movimientos, te dice la diferencia y no guarda nada.",
+    herramientas: ["finanzas_registrar_extracto_bcr"],
+    guarda: true,
+  },
 ];
 
 /**
  * Cuántas cuentas toca cada pedido: una. Toda herramienta que recibe una cuenta pide UNA y empieza por `laCuenta`
  * (./base-server.ts); ninguna junta dos cuentas en la misma respuesta. Si eso cambia, cambia esta cifra de la portada.
+ * Las de Finanzas son la excepción a propósito: leen la cartera entera, como la pantalla de Cobranza, y solo las ve
+ * quien tiene su permiso.
  */
 export const CUENTAS_POR_PEDIDO = 1;
 

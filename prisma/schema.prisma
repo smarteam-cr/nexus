@@ -4672,6 +4672,15 @@ model CuentaFinanciera {
   // DECISIONS.md).
   razonSocial              String?
   cedulaJuridica           String?
+  // INCOBRABLE (2026-12-15, Finanzas en el conector): la cuenta ya no se va a cobrar. Sale de lo por cobrar y de lo
+  // comprometido (la cola de Cobranza, la proyección, la caja y el punto de equilibrio) y su monto se ve aparte, en su
+  // línea «Incobrable» del punto de equilibrio. NO cambia `estadoCuenta`: deshacerlo deja la cuenta como estaba. Lo marca
+  // una persona con `cobranza.write` (la cuenta en Cobranza, o el conector con su aprobación); los tres van juntos y
+  // cada cambio queda en la bitácora. Escritor único: lib/cobranza/incobrable-server.ts.
+  // SQL: scripts/sql/2026-12-15-incobrable-y-extracto-del-bcr.sql
+  incobrableEn             DateTime?
+  incobrablePor            String?
+  incobrableMotivo         String?              @db.Text
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -7784,8 +7793,55 @@ model CuentaDeBanco {
   activa           Boolean        @default(true)
   orden            Int            @default(0)
   saldos           SaldoDeCuenta[]
+  extractos        ExtractoDeBanco[]
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
+}
+
+/// El extracto de un mes de una cuenta cuyos movimientos Nexus no copia (el BCR: no es un diario de Odoo), 2026-12-15.
+/// Lo registra una persona (vía Claude, con su aprobación): el saldo inicial, los movimientos y el saldo final, que
+/// tienen que cuadrar. APPEND-ONLY: vale el más nuevo de cada cuenta y mes; registrar el mes otra vez deja el anterior
+/// con `reemplazadoEn`. El saldo final también queda como el saldo de la cuenta del último día del mes
+/// (`SaldoDeCuenta`, el mismo escritor que la pantalla). Escritor: lib/finanzas/caja/extracto-server.ts.
+model ExtractoDeBanco {
+  id             String                 @id @default(cuid())
+  cuentaId       String
+  cuenta         CuentaDeBanco          @relation(fields: [cuentaId], references: [id], onDelete: Cascade)
+  /// YYYY-MM.
+  periodo        String
+  /// En la moneda de la cuenta.
+  saldoInicial   Decimal                @db.Decimal(14, 2)
+  saldoFinal     Decimal                @db.Decimal(14, 2)
+  registradoPor  String
+  /// De dónde vino: «claude» (el conector). Texto con CHECK en el SQL.
+  origen         String
+  /// nullable: el vigente no está reemplazado.
+  reemplazadoEn  DateTime?
+  reemplazadoPor String?
+  createdAt      DateTime               @default(now())
+  movimientos    MovimientoDeExtracto[]
+
+  @@index([cuentaId, periodo])
+}
+
+/// Un movimiento del extracto de un mes (ExtractoDeBanco). `tipo` dice qué es para Finanzas: un TRASLADO entre cuentas
+/// propias no es cobro ni gasto.
+model MovimientoDeExtracto {
+  id          String          @id @default(cuid())
+  extractoId  String
+  extracto    ExtractoDeBanco @relation(fields: [extractoId], references: [id], onDelete: Cascade)
+  fecha       DateTime        @db.Date
+  descripcion String
+  /// nullable: el extracto no siempre trae número de referencia.
+  referencia  String?
+  /// Con signo, en la moneda de la cuenta: positivo entra, negativo sale.
+  monto       Decimal         @db.Decimal(14, 2)
+  /// TRASLADO · COBRO · GASTO · INTERES · OTRO (texto con CHECK en el SQL).
+  tipo        String
+  /// El orden en el extracto.
+  orden       Int
+
+  @@index([extractoId])
 }
 
 /// El saldo de una cuenta un día. Uno por cuenta y día: volver a cargarlo lo corrige.

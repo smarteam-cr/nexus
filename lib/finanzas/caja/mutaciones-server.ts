@@ -7,6 +7,7 @@
  */
 import "server-only";
 import { prisma } from "@/lib/db/prisma";
+import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import type { accionDeCompromisoSchema, compromisoSchema, cuentaCambioSchema, cuentaNuevaSchema, saldoSchema } from "./esquemas";
 
@@ -22,12 +23,16 @@ export class ErrorDeCaja extends Error {
   }
 }
 
-export async function guardarSaldo(input: z.infer<typeof saldoSchema>, quien: string) {
-  const cuenta = await prisma.cuentaDeBanco.findUnique({ where: { id: input.cuentaId }, select: { origen: true } });
+/**
+ * El saldo de una cuenta un día, a mano. `db`: la transacción de quien lo llama (el extracto del mes,
+ * ./extracto-server.ts, guarda su saldo final junto con sus movimientos); sin ella, la conexión de siempre.
+ */
+export async function guardarSaldo(input: z.infer<typeof saldoSchema>, quien: string, db: Prisma.TransactionClient = prisma) {
+  const cuenta = await db.cuentaDeBanco.findUnique({ where: { id: input.cuentaId }, select: { origen: true } });
   if (!cuenta) throw new ErrorDeCaja("Esa cuenta no existe.", 404);
   if (cuenta.origen === "MERCURY") throw new ErrorDeCaja("El saldo de Mercury lo trae su copia diaria: no se carga a mano.", 409);
   const fecha = dia(input.fecha);
-  return prisma.saldoDeCuenta.upsert({
+  return db.saldoDeCuenta.upsert({
     where: { cuentaId_fecha: { cuentaId: input.cuentaId, fecha } },
     create: { cuentaId: input.cuentaId, fecha, monto: input.monto, origen: "MANUAL", registradoPor: quien, nota: input.nota },
     update: { monto: input.monto, registradoPor: quien, nota: input.nota },
