@@ -2834,6 +2834,11 @@ export async function loadReporteAnual(
     partnershipCubreElPiso?: boolean;
     /** Default: la decisión de dirección (`fuente-del-facturado`). Existe para medir con la otra. */
     fuente?: FuenteDelFacturado;
+    /**
+     * El mismo reporte sin estas cuentas de cobro: sin sus cuotas, sus facturas ligadas a la cuenta ni su recurrencia
+     * (2026-12-15, «lo comprometido sin kölbi» del conector de Claude: lo de un cliente con la MISMA regla que la pantalla).
+     */
+    sinLasCuentas?: ReadonlySet<string>;
   },
 ): Promise<ReporteAnualDTO> {
   const periodos = Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, "0")}`);
@@ -2962,6 +2967,7 @@ export async function loadReporteAnual(
   /** Las cuentas incobrables con alguna cuota en el reporte: con las facturas, el saldo de sus documentos tampoco se cobra. */
   const cuentasIncobrables = new Set<string>();
   for (const c of filasCobro) {
+    if (opciones?.sinLasCuentas?.has(c.cuentaId)) continue;
     // Como qué y en qué mes lo decide `tipoIngresoDeCobro`, no el estado: facturado es tener
     // factura. El reloj del dinero es `fechaCobro`; cuando falta, el cobro se imputa por su
     // período —que es lo único que hay— y se CUENTA, para poder rotularlo.
@@ -3058,10 +3064,15 @@ export async function loadReporteAnual(
   const monedaPresentacion = opciones?.monedaPresentacion ?? "USD";
   // Import dinámico a propósito: documentos-server lleva `server-only` (y su cadena también), y este archivo lo cargan las
   // pruebas unitarias y scripts sin el shim. Solo se carga cuando hace falta.
-  const documentos =
+  const documentosCompletos =
     fuente === "FACTURAS" || cierresConFacturas
       ? await (await import("@/lib/finanzas/documentos-server")).cargarDocumentosDelAnio(anio, hoyISO, monedaPresentacion)
       : null;
+  const sinLasCuentas = opciones?.sinLasCuentas;
+  const documentos =
+    documentosCompletos && sinLasCuentas?.size
+      ? { ...documentosCompletos, documentos: documentosCompletos.documentos.filter((d) => !d.cuentaId || !sinLasCuentas.has(d.cuentaId)) }
+      : documentosCompletos;
   /* Con las facturas, lo facturado, lo cobrado y lo por cobrar del año salen de los documentos: de las cuotas quedan lo
      programado (por facturar) y lo por cobrar de años anteriores. Una cuota programada cuyo número de factura ya está en
      Odoo o Mercury sale: su factura ya cuenta (si no, estaría dos veces). Las comisiones y lo que no es venta no cambian. */
@@ -3253,7 +3264,7 @@ export async function loadReporteAnual(
     }),
     huellas: Object.fromEntries(periodos.map((p) => [p, huellas.get(p) ?? { gastos: {}, facturas: {} }])),
     ajustesContables: filasAjustes.map((f) => ({ periodo: f.periodo, nota: f.ajustesContablesNota })),
-    recurrenciaProyectada: await cargarRecurrenciaProyectada(periodos, hoyISO, tasas, reporte.monedaPresentacion, modoLicencias === "SOLO_SERVICIO" ? licencias : null),
+    recurrenciaProyectada: await cargarRecurrenciaProyectada(periodos, hoyISO, tasas, reporte.monedaPresentacion, modoLicencias === "SOLO_SERVICIO" ? licencias : null, opciones?.sinLasCuentas),
     paseASmartAgro: await cargarPaseASmartAgro(periodos, tasas, reporte.monedaPresentacion),
   };
 }
@@ -3300,6 +3311,7 @@ async function cargarRecurrenciaProyectada(
   tasas: readonly TasaDeMes[],
   moneda: MonedaEq,
   licenciasSoloServicio: Parameters<typeof parteDeServicio>[0] | null,
+  sinLasCuentas?: ReadonlySet<string>,
 ): Promise<Record<string, number>> {
   const ultimo = periodos[periodos.length - 1]!;
   if (ultimo < hoyISO.slice(0, 7)) return {};
@@ -3317,6 +3329,7 @@ async function cargarRecurrenciaProyectada(
   const ultimaTasa = [...tasas].sort((a, b) => b.periodo.localeCompare(a.periodo))[0] ?? null;
   const out: Record<string, number> = {};
   for (const s of servicios) {
+    if (sinLasCuentas?.has(s.cuentaId)) continue;
     const cuotas = recurrenciaProyectada(
       [{
         montoMensual: num(s.montoTotal)!,

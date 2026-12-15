@@ -17,7 +17,7 @@ import { NOMBRE_DEL_TIPO, TIPOS_RECURRENTES, type TipoFinanzas } from "@/lib/fin
 import type { TipoDeMovimiento } from "@/lib/finanzas/caja/extracto";
 import { calzaPorPalabras, normalizarNombre } from "./cuenta-por-nombre";
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Un monto con su moneda, como lo escribe Cobranza: «US$1.000», «₡23.126.343». */
 export const monto = (n: number, moneda: string) => fmtMontoLibro(round2(n), moneda);
@@ -300,31 +300,6 @@ export function concentracionPorCliente(docs: readonly DocumentoParaConcentracio
   };
 }
 
-// ── Lo comprometido sin un cliente ───────────────────────────────────────────────
-
-/**
- * Las cuotas de un cliente en un año, en dólares por mes (lo comprometido «sin kölbi»): cada cuota por el mes que cubre,
- * convertida con la tasa de ese mes del reporte. Una cuota en colones sin tasa no se suma: se cuenta.
- */
-export function cuotasEnDolaresPorMes(
-  cuotas: readonly { periodo: string; monto: number; moneda: string }[],
-  tasas: readonly { periodo: string; crcPorUsd: number }[],
-): { porMes: Record<string, number>; total: number; sinTasa: number } {
-  const tasa = new Map(tasas.map((t) => [t.periodo, t.crcPorUsd]));
-  const porMes: Record<string, number> = {};
-  let sinTasa = 0;
-  for (const c of cuotas) {
-    const t = tasa.get(c.periodo);
-    const usd = c.moneda === "USD" ? c.monto : c.moneda === "CRC" && t && t > 0 ? c.monto / t : null;
-    if (usd === null) {
-      sinTasa++;
-      continue;
-    }
-    porMes[c.periodo] = round2((porMes[c.periodo] ?? 0) + usd);
-  }
-  return { porMes, total: round2(Object.values(porMes).reduce((n, x) => n + x, 0)), sinTasa };
-}
-
 // ── Los días que tarda un cliente en pagar ───────────────────────────────────────
 
 const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000);
@@ -350,4 +325,26 @@ export function diasPromedioDePago(
 export function calzaElMonto(pedido: number, ...montos: number[]): boolean {
   const holgura = Math.max(1, Math.abs(pedido) * 0.001);
   return montos.some((m) => Math.abs(Math.abs(m) - Math.abs(pedido)) <= holgura);
+}
+
+/**
+ * Qué hace `finanzas_cargar_saldo` con un saldo pedido (la única herramienta que escribe en la caja; su lógica, sin base,
+ * para poder probarla). Un día que no llegó no se carga; Mercury tampoco (lo trae la copia diaria); con otro saldo ese día,
+ * sin `reemplazar` no se pisa; con el MISMO monto no se escribe (pisaría quién lo cargó y su nota sin cambiar nada).
+ */
+export type QueHacerConElSaldo = "futura" | "de-mercury" | "pide-reemplazar" | "igual" | "guardar";
+
+export function queHacerConElSaldo(p: {
+  hoy: string;
+  fecha: string;
+  esDeMercury: boolean;
+  anterior: number | null;
+  monto: number;
+  reemplazar?: boolean;
+}): QueHacerConElSaldo {
+  if (p.fecha > p.hoy) return "futura";
+  if (p.esDeMercury) return "de-mercury";
+  if (p.anterior === null) return "guardar";
+  if (Math.abs(p.anterior - p.monto) < 0.005) return "igual";
+  return p.reemplazar ? "guardar" : "pide-reemplazar";
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  queHacerConElSaldo,
   calzaElMonto,
   concentracionPorCliente,
   cuentaDeCobroPorNombre,
-  cuotasEnDolaresPorMes,
   diasPromedioDePago,
   diarioDeLaCuenta,
   mensajeDeVariasDeCobro,
@@ -186,22 +186,6 @@ describe("la concentración por cliente (de las facturas del año, en dólares)"
   });
 });
 
-describe("las cuotas de un cliente en dólares por mes (lo comprometido sin kölbi)", () => {
-  it("convierte los colones con la tasa de su mes y cuenta las que no tienen tasa", () => {
-    const r = cuotasEnDolaresPorMes(
-      [
-        { periodo: "2027-01", monto: 500_000, moneda: "CRC" },
-        { periodo: "2027-01", monto: 1000, moneda: "USD" },
-        { periodo: "2027-02", monto: 500_000, moneda: "CRC" },
-      ],
-      [{ periodo: "2027-01", crcPorUsd: 500 }],
-    );
-    expect(r.porMes).toEqual({ "2027-01": 2000 });
-    expect(r.total).toBe(2000);
-    expect(r.sinTasa).toBe(1);
-  });
-});
-
 describe("los días que tarda un cliente en pagar", () => {
   it("de la factura al cobro, en las cobradas desde la fecha; un adelanto cuenta cero", () => {
     const r = diasPromedioDePago(
@@ -232,5 +216,24 @@ describe("buscar una factura por su monto", () => {
     expect(calzaElMonto(45, 45.9)).toBe(true);
     expect(calzaElMonto(45, 47)).toBe(false);
     expect(calzaElMonto(500, -500)).toBe(true); // una nota de crédito, por su monto
+  });
+});
+
+describe("finanzas_cargar_saldo: qué hace con el saldo pedido", () => {
+  const base = { hoy: "2026-12-15", fecha: "2026-12-01", esDeMercury: false, anterior: null, monto: 1000 };
+  it("un día que no llegó no se carga", () => {
+    expect(queHacerConElSaldo({ ...base, fecha: "2026-12-16" })).toBe("futura");
+    expect(queHacerConElSaldo({ ...base, fecha: "2026-12-15" })).toBe("guardar");
+  });
+  it("Mercury no se carga a mano (lo trae la copia diaria)", () => {
+    expect(queHacerConElSaldo({ ...base, esDeMercury: true })).toBe("de-mercury");
+  });
+  it("con otro saldo ese día, no lo pisa sin reemplazar", () => {
+    expect(queHacerConElSaldo({ ...base, anterior: 900 })).toBe("pide-reemplazar");
+    expect(queHacerConElSaldo({ ...base, anterior: 900, reemplazar: true })).toBe("guardar");
+  });
+  it("con el mismo saldo no escribe: no pisa quién lo cargó ni su nota", () => {
+    expect(queHacerConElSaldo({ ...base, anterior: 1000 })).toBe("igual");
+    expect(queHacerConElSaldo({ ...base, anterior: 1000.004, reemplazar: true })).toBe("igual");
   });
 });

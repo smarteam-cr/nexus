@@ -31,7 +31,7 @@ import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import { AGENTE_DEL_CONECTOR } from "./escrituras-server";
 import { definirDeFinanzas } from "./finanzas-acceso-server";
 import { cuentasDeBanco, elBanco, laCuentaDeCobro, nombreDelBanco } from "./finanzas-server";
-import { diarioDeLaCuenta, monto } from "./finanzas-lecturas";
+import { diarioDeLaCuenta, monto, queHacerConElSaldo } from "./finanzas-lecturas";
 
 /** El rastro de cada escritura, como las demás del conector. Nunca lanza: se anota DESPUÉS de guardar. */
 async function anotar(ctx: ContextoDeNexus, q: { herramienta: string; clientId: string | null; detalle: Record<string, unknown> }) {
@@ -165,20 +165,29 @@ export const FINANZAS_CARGAR_SALDO = definirDeFinanzas({
   }),
   async leer(ctx, e) {
     const hoy = crDateParts(ctx.ahora).dateKey;
-    if (e.fecha > hoy) return { ok: false, texto: `El ${e.fecha} todavía no llega: un saldo se carga del día que ya pasó. No se guardó nada.` };
+    if (queHacerConElSaldo({ hoy, fecha: e.fecha, esDeMercury: false, anterior: null, monto: e.monto }) === "futura")
+      return { ok: false, texto: `El ${e.fecha} todavía no llega: un saldo se carga del día que ya pasó. No se guardó nada.` };
     const c = elBanco(e.banco, await cuentasDeBanco());
     if ("ok" in c) return { ...c, texto: `${c.texto} No se guardó nada.` };
-    if (c.origen === "MERCURY") return { ok: false, texto: `«${nombreDelBanco(c)}» es de Mercury: su saldo lo trae la copia diaria y no se carga a mano. No se guardó nada.` };
     const antes = await prisma.saldoDeCuenta.findUnique({
       where: { cuentaId_fecha: { cuentaId: c.id, fecha: new Date(`${e.fecha}T00:00:00Z`) } },
       select: { monto: true, registradoPor: true, nota: true },
     });
     const anterior = antes ? Number(antes.monto.toString()) : null;
-    if (anterior !== null && Math.abs(anterior - e.monto) >= 0.005 && !e.reemplazar) {
-      return {
-        ok: false,
-        texto: `«${nombreDelBanco(c)}» ya tiene un saldo del ${e.fecha}: ${monto(anterior, c.moneda)}${antes?.registradoPor ? `, cargado por ${antes.registradoPor}` : ""}${antes?.nota ? ` («${antes.nota}»)` : ""}. Si la persona quiere cambiarlo por ${monto(e.monto, c.moneda)}, vuelve a llamar con reemplazar: true. No se guardó nada.`,
-      };
+    const cargadoPor = `${antes?.registradoPor ? `, cargado por ${antes.registradoPor}` : ""}${antes?.nota ? ` («${antes.nota}»)` : ""}`;
+    switch (queHacerConElSaldo({ hoy, fecha: e.fecha, esDeMercury: c.origen === "MERCURY", anterior, monto: e.monto, reemplazar: e.reemplazar })) {
+      case "de-mercury":
+        return { ok: false, texto: `«${nombreDelBanco(c)}» es de Mercury: su saldo lo trae la copia diaria y no se carga a mano. No se guardó nada.` };
+      case "pide-reemplazar":
+        return {
+          ok: false,
+          texto: `«${nombreDelBanco(c)}» ya tiene un saldo del ${e.fecha}: ${monto(anterior ?? 0, c.moneda)}${cargadoPor}. Si la persona quiere cambiarlo por ${monto(e.monto, c.moneda)}, vuelve a llamar con reemplazar: true. No se guardó nada.`,
+        };
+      case "igual":
+        // No se escribe: pisaría quién lo cargó y su nota sin cambiar el saldo.
+        return { ok: true, datos: { guardado: `«${nombreDelBanco(c)}» ya tenía ese saldo el ${e.fecha}: ${monto(e.monto, c.moneda)}${cargadoPor}. No se cambió nada.` } };
+      default:
+        break;
     }
     const entrada = saldoSchema.parse({ cuentaId: c.id, fecha: e.fecha, monto: e.monto, nota: e.nota ?? "Cargado desde Claude" });
     try {
@@ -187,14 +196,14 @@ export const FINANZAS_CARGAR_SALDO = definirDeFinanzas({
       if (err instanceof ErrorDeCaja) return { ok: false, texto: `${err.message} No se guardó nada.` };
       throw err;
     }
-    await anotar(ctx, { herramienta: "finanzas_cargar_saldo", clientId: null, detalle: { cuentaId: c.id, fecha: e.fecha, monto: e.monto, moneda: c.moneda, anterior } });
+    await anotar(ctx, { herramienta: "finanzas_cargar_saldo", clientId: null, detalle: { cuentaId: c.id, fecha: e.fecha, monto: e.monto, moneda: c.moneda, anterior, anteriorPor: antes?.registradoPor ?? null, anteriorNota: antes?.nota ?? null } });
     const ultimo = await prisma.saldoDeCuenta.findFirst({ where: { cuentaId: c.id }, orderBy: { fecha: "desc" }, select: { fecha: true } });
     const esElUltimo = ultimo?.fecha.toISOString().slice(0, 10) === e.fecha;
     return {
       ok: true,
       datos: {
         guardado: `Saldo de «${nombreDelBanco(c)}» del ${e.fecha}: ${monto(e.monto, c.moneda)}${entrada.nota ? ` («${entrada.nota}»)` : ""}.`,
-        ...(anterior !== null ? { antes: anterior === e.monto ? "ya tenía ese mismo saldo" : `reemplazó ${monto(anterior, c.moneda)}` } : {}),
+        ...(anterior !== null ? { antes: `reemplazó ${monto(anterior, c.moneda)}${cargadoPor}` } : {}),
         efecto: esElUltimo
           ? "Es el saldo más nuevo de la cuenta: desde ya es el que muestran «Dónde está la plata» y el punto de equilibrio."
           : "Hay un saldo más nuevo de esta cuenta: la caja de hoy no cambia; este sirve para leer el saldo a ese día (finanzas_bancos con al).",

@@ -19566,13 +19566,17 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   crecimiento y las licencias; la planilla por persona para la planilla; Gastos para los gastos. Quien no tiene el
   permiso no ve la herramienta en la lista y, si la llama, recibe «No tienes acceso a esto en Nexus». Lo cliente por
   cliente dentro de una herramienta de la Caja (la concentración, kölbi en lo comprometido, cada cobro esperado) pide
-  además Cobranza. Una prueba fija qué guarda lleva cada herramienta y qué celda pide cada guarda.
+  además Cobranza, y el cliente de cada contrato de licencias (qué se le paga a HubSpot por él) es solo de dirección, como
+  en la pantalla de licencias. Una prueba fija qué guarda lleva cada herramienta y qué celda pide cada guarda.
 - **Ninguna LÍNEA de una persona sin la planilla**: el punto de equilibrio llega con la planilla sumada a quien no la ve,
   y los movimientos de un banco no listan las salidas una por una (van sumadas por tipo). La rentabilidad de la cuenta,
   solo a quien la ve en Nexus.
 - **Los números salen de los cargadores de las pantallas**, sin recalcular. Lo que ninguna pantalla muestra (los días
-  que tarda un cliente en pagar, la concentración por cliente, lo comprometido sin kölbi) lo arma el conector con las
-  cuotas y las facturas de Nexus y la respuesta lo dice. Cada respuesta trae su fuente y la fecha de sus datos (la
+  que tarda un cliente en pagar, la concentración por cliente) lo arma el conector con las cuotas y las facturas de Nexus
+  y la respuesta lo dice. Lo comprometido sin kölbi es el MISMO reporte del punto de equilibrio sin sus cuentas
+  (`loadReporteAnual` › `sinLasCuentas`): restar sus cuotas enteras contaba la parte de licencia y el mes de la cuota,
+  que la pantalla no usa. Los cobros esperados del flujo se fechan con la proyección de la caja, y el resultado de un mes
+  solo se da cuando la pantalla lo da (cerrado o con el gasto completo). Cada respuesta trae su fuente y la fecha de sus datos (la
   última copia buena de Odoo, de Mercury y de HubSpot).
 - **Las cuentas de Finanzas leen la cartera entera**: son la excepción a «una cuenta por pedido». Nada se le publica a
   un cliente.
@@ -19581,6 +19585,10 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   una persona desde Cobranza o desde Claude, nunca Nexus solo.
 - **El extracto del BCR** se registra con el mes ya cerrado y solo si cuadra al centavo; marca cada movimiento (traslado,
   cobro, pago nuestro, intereses u otro) y deja su saldo final como el del último día del mes.
+- **Un saldo cargado desde Claude** no pisa otro sin `reemplazar` y, si es el mismo monto, no escribe (pisaría quién lo
+  cargó y su nota). El rastro guarda el saldo anterior con su autor. Una fecha que no existe se rechaza en toda la caja.
+- **«Por pagar» de una factura** es el saldo de una factura vigente: el residual de Odoo de una nota de crédito sin
+  aplicar, una anulada o una revertida no es deuda del cliente.
 
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
 

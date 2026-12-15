@@ -115,7 +115,7 @@ export const LO_QUE_PUEDE_HACER: readonly LoQuePuedeHacer[] = [
     titulo: "El mes, el crecimiento y los gastos (Finanzas)",
     icono: "medidor",
     texto:
-      "Solo con el permiso de «Caja y pagos» (los gastos, con el de Gastos; la planilla por persona, con el de la planilla). El resumen de un mes: facturado, cobrado, gasto, piso, comisiones de aliados, lo que pasó a Smart Agro, si está cerrado y el tipo de cambio. El ingreso recurrente por tipo, lo vendido contra lo facturado, lo comprometido del año que viene con y sin kölbi, la concentración por cliente, los gastos por categoría y por proveedor contra el mes anterior, la planilla de Ontop y de Deel, y las licencias revendidas con el cliente de cada pago.",
+      "Solo con el permiso de «Caja y pagos» (los gastos, con el de Gastos; la planilla por persona, con el de la planilla). El resumen de un mes: facturado, cobrado, gasto, piso, comisiones de aliados, lo que pasó a Smart Agro, si está cerrado y el tipo de cambio. El ingreso recurrente por tipo, lo vendido contra lo facturado, lo comprometido del año que viene con y sin kölbi, la concentración por cliente, los gastos por categoría y por proveedor contra los meses anteriores, la planilla de Ontop y de Deel, y las licencias revendidas (el cliente de cada pago a HubSpot, solo para dirección).",
     herramientas: ["finanzas_mes", "finanzas_crecimiento", "finanzas_gastos", "finanzas_planilla", "finanzas_licencias"],
   },
   {

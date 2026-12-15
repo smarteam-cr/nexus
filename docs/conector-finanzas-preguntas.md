@@ -130,7 +130,30 @@ Marcas del resultado:
 
 - **Qué cambió después de cerrar un mes**: el cierre guarda solo si cambió algo (sí o no), no qué fue. La respuesta
   manda a Finanzas › Cierre del mes.
-- **Lo comprometido sin kölbi, los días que tarda un cliente en pagar y la concentración por cliente** no salen en
-  ninguna pantalla. El conector los arma con las cuotas y las facturas de Nexus y lo dice en cada respuesta.
+- **Los días que tarda un cliente en pagar y la concentración por cliente** no salen en ninguna pantalla. El conector
+  los arma con las cuotas y las facturas de Nexus y lo dice en cada respuesta. Lo comprometido sin kölbi sí sale de la
+  pantalla: es el mismo reporte del punto de equilibrio sin las cuentas de kölbi.
 - **Los pagos a HubSpot en la proyección de la caja**: la caja todavía no los cuenta. El flujo los muestra aparte, y
   solo cuando el contrato tiene cargado su costo.
+
+## Después de las dos revisiones (15 dic, otra corrida en solo lectura)
+
+Se repitieron contra producción las 12 preguntas que tocan lo que cambió (5, 6, 7, 12, 18, 20, 22, 26, 27, 35, 36 y
+41). Las comparaciones con las pantallas siguen iguales: la caja de hoy (US$92.898,86 y ₡24.938.195,76, sin
+faltante), diciembre (facturado US$30.953,63 contra un piso de US$33.678,75), los gastos de noviembre (planilla
+US$21.806,33 y ₡5.918.000, recurrentes US$4.644,58) y lo comprometido de 2027 (US$64.670,72 contra US$411.932,28).
+
+Lo que cambió en las respuestas:
+
+- **Lo comprometido sin kölbi** ahora es el mismo reporte de la pantalla sin las cuentas de kölbi. En 2027 da lo mismo
+  con y sin kölbi (no tiene cuotas ni facturas ligadas en esos meses), y lo avisa.
+- **Las facturas de RC Inmobiliaria por cobrar** (pregunta 12) ya no traen la FAC/2026/0409: Odoo la revirtió con una
+  nota de crédito, y eso no es deuda. La cuota de noviembre sigue por cobrar en Cobranza, y `finanzas_cuenta` lo avisa.
+- **Diciembre** (pregunta 22) da el estado con las palabras de la pantalla («En curso») y no da un resultado del mes
+  hasta que la pantalla lo da.
+- **Los cobros esperados** (pregunta 20) se fechan como en «Dónde está la plata»: 46 cuotas hasta fin de enero, por
+  US$48.524,34 y ₡4.026.003.
+- **El estado de cuenta** (preguntas 6, 7 y 41) trae las facturas de este año y el anterior. Lo que se le paga a HubSpot
+  por cada contrato y la rentabilidad salen solo para dirección.
+- **Los gastos de un rango** (pregunta 27) se comparan contra la misma cantidad de meses antes (septiembre a noviembre,
+  contra junio a agosto), con los proveedores más grandes de cada moneda.

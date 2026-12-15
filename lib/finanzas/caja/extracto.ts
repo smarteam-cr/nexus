@@ -10,6 +10,7 @@
  * gasto: mover plata del BCR al BAC no es venta ni costo.
  */
 import { z } from "zod";
+import { esUnDiaReal } from "./esquemas";
 
 export const TIPOS_DE_MOVIMIENTO = ["TRASLADO", "COBRO", "GASTO", "INTERES", "OTRO"] as const;
 export type TipoDeMovimiento = (typeof TIPOS_DE_MOVIMIENTO)[number];
@@ -30,12 +31,6 @@ const montoDeBanco = z
   .gt(-1e12)
   .lt(1e12)
   .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Un monto del banco lleva a lo sumo dos decimales.");
-
-/** «2026-11-31» pasa el formato pero no existe (la base lo guardaría como 1 de diciembre). */
-const esUnDiaReal = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
-};
 
 export const movimientoDeExtractoSchema = z.object({
   fecha: z

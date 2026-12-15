@@ -233,3 +233,35 @@ describe("⛔ lo de una persona, dentro de las herramientas que lo leen (escaneo
     expect(texto).toMatch(/conLicencias \? cargarLicencias\(\) : Promise\.resolve\(\[\]\)/);
   });
 });
+
+describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramientas (escaneo del texto)", () => {
+  const texto = readFileSync(join(CARPETA, "finanzas-server.ts"), "utf8").replace(/\r\n/g, "\n");
+  const cuerpo = (desde: string, hasta: string) => texto.slice(texto.indexOf(desde), texto.indexOf(hasta, texto.indexOf(desde)));
+
+  it("crecimiento: kölbi en lo comprometido y la concentración piden Cobranza", () => {
+    expect(cuerpo("async function comprometidoDelAnio(", "async function concentracionDelAnio(")).toMatch(/if \(!\(await puedeEnFinanzas\(ctx\.persona, "cobranza"\)\)\)/);
+    expect(cuerpo("async function concentracionDelAnio(", "async function ventasContraFacturado(")).toMatch(
+      /if \(!\(await puedeEnFinanzas\(ctx\.persona, "cobranza"\)\)\) return \{ ok: false, texto: negativaDeFinanzas\("cobranza"\) \};/,
+    );
+  });
+
+  it("flujo: los cobros uno por uno, solo con Cobranza", () => {
+    expect(texto).toMatch(/const conCobranza = await puedeEnFinanzas\(ctx\.persona, "cobranza"\);/);
+    expect(texto).toMatch(/conCobranza \? loadColaCobros\(hoy\) : Promise\.resolve\(null\),\n\s*conCobranza \? loadProyeccion\(hoy\) : Promise\.resolve\(null\),/);
+  });
+
+  it("flujo: el cliente de cada contrato de HubSpot, solo para dirección", () => {
+    expect(texto).toMatch(/const direccion = isCostosRole\(ctx\.persona\.roleEnum\);/);
+    expect(texto).toMatch(/\.\.\.\(direccion \? \{ cliente: l\.cuentaNombre \} : \{\}\),/);
+  });
+
+  it("cuenta: la rentabilidad (sale de la planilla), solo con el permiso de rentabilidad; lo que se le paga al proveedor, solo dirección", () => {
+    expect(texto).toMatch(/const conRentabilidad = veRentabilidad\(ctx\.persona\.roleEnum\);/);
+    expect(texto).toMatch(/conRentabilidad \? cargarMargenDeLaCuenta\(/);
+    expect(texto).toMatch(/l\.costos\.length && isCostosRole\(ctx\.persona\.roleEnum\) \? \{ seLePagaAlProveedor:/);
+  });
+
+  it("revisión: lo devuelto de todos, solo Super Admin (como la página)", () => {
+    expect(texto).toMatch(/const quien = ctx\.persona\.roleEnum === "SUPER_ADMIN" \? null : ctx\.persona\.email;/);
+  });
+});

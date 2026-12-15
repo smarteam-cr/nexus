@@ -17,9 +17,6 @@
 
 export type GuardaDeFinanzas = "cobranza" | "cobranzaEditar" | "caja" | "cajaEditar" | "planilla" | "gastos";
 
-/** Todas, para la prueba de la guarda. */
-export const GUARDAS_DE_FINANZAS: readonly GuardaDeFinanzas[] = ["cobranza", "cobranzaEditar", "caja", "cajaEditar", "planilla", "gastos"];
-
 /** El prefijo de toda herramienta de Finanzas: la prueba de la guarda lo usa para encontrarlas. */
 export const PREFIJO_DE_FINANZAS = "finanzas_";
 
