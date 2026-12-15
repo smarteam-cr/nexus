@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { problemasDeLicencia, type LicenciaDeContrato } from "./licencias";
 import { costoDeLaPropuesta, datosDelFormulario, FORMULARIO_VACIO, formularioDeContrato } from "./licencias-formulario";
+import { licenciaSinCuentaSchema } from "./licencias-esquema";
 
 /** El contrato de kölbi en dólares, como está en la base el 2026-10-19 (sin costo cargado). */
 const KOLBI: LicenciaDeContrato = {
@@ -83,5 +84,13 @@ describe("el formulario de un contrato con licencias", () => {
     expect(problemasDeLicencia(datosDelFormulario({ ...f0, costos: [fila] }))).toEqual(["Elige cada cuántos meses se le paga a HubSpot."]);
     // En un contrato en colones, el pago en dólares queda en dólares.
     expect(costoDeLaPropuesta({ proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3, porque: "" }, { moneda: "CRC" })).toMatchObject({ moneda: "USD", cadaMeses: "3" });
+  });
+
+  it("un guardado con la forma de antes (sin la lista de costos) se marca: al editar no reemplaza los costos de la tabla", () => {
+    const comun = { moneda: "USD", montoContrato: 161_700, montoServicio: 26_700, proveedor: "HubSpot", desde: null, hasta: null, fuente: "Contrato", notas: null };
+    const vieja = licenciaSinCuentaSchema.parse({ ...comun, costoMonto: 9_000, costoMoneda: "USD", costoCadaMeses: 3 });
+    expect(vieja).toMatchObject({ sinListaDeCostos: true, costos: [{ proveedor: "HubSpot", monto: 9_000, moneda: "USD", cadaMeses: 3 }] });
+    const nueva = licenciaSinCuentaSchema.parse({ ...comun, costos: [{ proveedor: "HubSpot", monto: 70_524, moneda: "USD", cadaMeses: 3, mesesDeCredito: 2 }] });
+    expect(nueva.sinListaDeCostos).toBe(false);
   });
 });

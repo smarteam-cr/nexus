@@ -140,7 +140,7 @@ describe("lo que no cambia el día del deploy", () => {
 
 // ── Plan «Finanzas para 2027», tandas 1.3 y 1.4 (2026-12-14) ─────────────────────────────────────────────────────────
 import { proponerLicencias, type ServicioParaProponer } from "./licencias";
-import { armarPagosAHubspot, clienteQueNombra, esElMismoPago, soloLosPagos, type PagoVisto } from "./pagos-a-hubspot";
+import { armarPagosAHubspot, clienteQueNombra, costosDeHubspot, esElMismoPago, soloLosPagos, type PagoVisto } from "./pagos-a-hubspot";
 
 describe("el contrato de licencias que propone Nexus (Fundauna)", () => {
   const meses = (desde: string, n: number, monto: number) =>
@@ -246,6 +246,15 @@ describe("los pagos a HubSpot con su cliente", () => {
   it("con el costo cargado en el contrato, propone ese cliente (±2 %)", () => {
     const r = armarPagosAHubspot({ mercury: [], odoo: [bac], salidas: [], clientes, contratos: [{ cuentaId: "kolbi", costoMonto: 70000, costoMoneda: "USD" }], asignaciones: new Map() });
     expect(r.pagos[0]!.propuesta?.cuentaId).toBe("kolbi");
+  });
+  it("un costo de otro proveedor que vale lo mismo no propone a nadie para un pago a HubSpot", () => {
+    const contratos = costosDeHubspot([
+      { cuentaId: "otra", costos: [{ proveedor: "WhatsApp", monto: 70000, moneda: "USD" }] },
+      { cuentaId: "kolbi", costos: [{ proveedor: " HubSpot ", monto: 70524, moneda: "USD" }, { proveedor: "WhatsApp", monto: 400_000, moneda: "CRC" }] },
+    ]);
+    expect(contratos).toEqual([{ cuentaId: "kolbi", costoMonto: 70524, costoMoneda: "USD" }]);
+    const soloWhatsApp = costosDeHubspot([{ cuentaId: "otra", costos: [{ proveedor: "WhatsApp", monto: 70000, moneda: "USD" }] }]);
+    expect(armarPagosAHubspot({ mercury: [], odoo: [bac], salidas: [], clientes, contratos: soloWhatsApp, asignaciones: new Map() }).pagos[0]!.propuesta).toBeNull();
   });
   it("lo que elige una persona manda y suma a su cliente; «Sin asignar» no suma a nadie", () => {
     const asignaciones = new Map([

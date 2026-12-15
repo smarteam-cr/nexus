@@ -42,8 +42,9 @@ export interface CostoDeContrato {
   moneda: string;
   cadaMeses: number;
   /**
-   * Los meses que el proveedor da para pagar después de cada factura (14 dic, Alex: HubSpot a kölbi, 2). Para que la caja
-   * proyecte el pago con ese plazo; no cambia la ganancia. Sin el dato (null o ausente), se paga el mes de la factura.
+   * Los meses que el proveedor da para pagar después de cada factura (14 dic, Alex: HubSpot a kölbi, 2). No cambia la
+   * ganancia. Hoy solo se guarda y se muestra: la caja lo usará con `mesDelPago` en su tanda (todavía no lo lee). Sin el
+   * dato (null o ausente), se paga el mes de la factura.
    */
   mesesDeCredito?: number | null;
 }
@@ -108,11 +109,6 @@ export function cuentasSinCosto(licencias: readonly LicenciaDeContrato[]): numbe
   const conLicencia = new Set(licencias.filter((l) => parteDeServicioDe(l) < 1).map((l) => l.cuentaId));
   const conCosto = new Set(licencias.filter((l) => l.costos.length > 0).map((l) => l.cuentaId));
   return [...conLicencia].filter((c) => !conCosto.has(c)).length;
-}
-
-/** Las cuentas que tienen algún contrato con licencias vivo (rija o no hoy): sus ventas piden la palabra de Alex. */
-export function cuentasConLicencias(licencias: ReadonlyArray<Pick<LicenciaDeContrato, "cuentaId">>): Set<string> {
-  return new Set(licencias.map((l) => l.cuentaId));
 }
 
 /** Lo que se le paga a un proveedor en un mes: el costo repartido en los meses que cubre. null = no se puede repartir. */

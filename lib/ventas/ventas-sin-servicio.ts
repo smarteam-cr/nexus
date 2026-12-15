@@ -12,7 +12,14 @@
  */
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import type { VentaSinCobro } from "./ventas-sin-cobro";
-import { TEXTO_DE_LA_RESPUESTA, type AmarreDeUnaVenta, type EstadoDelAmarre, type PlanPropuesto, type PreguntaSobreLaVenta } from "./amarre-de-ventas";
+import {
+  TEXTO_DE_LA_RESPUESTA,
+  type AmarreDeUnaVenta,
+  type EstadoDelAmarre,
+  type PlanPropuesto,
+  type PreguntaSobreLaVenta,
+  type RespuestaALaPregunta,
+} from "./amarre-de-ventas";
 
 export interface ServicioDeLaLista {
   id: string;
@@ -43,8 +50,8 @@ export interface VentaSinServicio {
   /** Los servicios del cliente, para amarrar a otro. */
   opciones: OpcionDeServicio[];
   pregunta: { tipo: PreguntaSobreLaVenta; texto: string } | null;
-  /** Lo que ya contestó dirección, en palabras. */
-  respuesta: { texto: string; por: string } | null;
+  /** Lo que ya contestó dirección, en palabras, y lo que eligió (para volver a abrir la respuesta y corregirla). */
+  respuesta: { texto: string; por: string; respuesta: RespuestaALaPregunta; cuotaMensual: number | null; moneda: string | null; nota: string | null } | null;
   /** La cuota que Nexus estima para la pregunta de un trimestre (dirección la corrige). */
   cuotaSugerida: { monto: number; moneda: string } | null;
   /** El plan del trimestre, listo para crearse. */
@@ -104,7 +111,14 @@ export function armarVentasSinServicio(p: {
       opciones,
       pregunta: a?.pregunta ?? null,
       respuesta: r
-        ? { texto: `${TEXTO_DE_LA_RESPUESTA[r.respuesta]}${r.cuotaMensual && r.moneda ? `: el contrato factura ${fmtMontoLibro(r.cuotaMensual, r.moneda)} al mes` : ""}${r.nota ? ` («${r.nota}»)` : ""}`, por: r.por }
+        ? {
+            texto: `${TEXTO_DE_LA_RESPUESTA[r.respuesta]}${r.cuotaMensual && r.moneda ? `: el contrato factura ${fmtMontoLibro(r.cuotaMensual, r.moneda)} al mes` : ""}${r.nota ? ` («${r.nota}»)` : ""}`,
+            por: r.por,
+            respuesta: r.respuesta,
+            cuotaMensual: r.cuotaMensual,
+            moneda: r.moneda,
+            nota: r.nota,
+          }
         : null,
       cuotaSugerida: a?.estado === "ESPERA_A_ALEX" && a.pregunta?.tipo === "SOLO_EL_SERVICIO" ? (p.cuotaSugeridaDe?.(v.id) ?? null) : null,
       plan: a?.plan ?? null,

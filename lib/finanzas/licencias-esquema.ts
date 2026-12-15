@@ -37,12 +37,15 @@ const base = z.object({
   notas: z.string().trim().max(2000).nullable(),
 });
 
-/** Los costos que se guardan: la lista, o el costo de la forma de antes si no viene lista. */
+/**
+ * Los costos que se guardan: la lista, o el costo de la forma de antes si no viene lista. `sinListaDeCostos` dice que
+ * llegó con la forma de antes (una pestaña abierta desde antes del deploy): al editar, no reemplaza los costos de la tabla.
+ */
 function conCostos<T extends z.infer<typeof base> | Omit<z.infer<typeof base>, "cuentaId">>(d: T) {
   const { costoMonto, costoMoneda, costoCadaMeses, costos, ...resto } = d;
   const lista: CostoDeContrato[] =
     costos ?? (costoMonto != null ? [{ proveedor: resto.proveedor, monto: costoMonto, moneda: costoMoneda ?? resto.moneda, cadaMeses: costoCadaMeses ?? 1 }] : []);
-  return { ...resto, costos: lista };
+  return { ...resto, costos: lista, sinListaDeCostos: costos === undefined };
 }
 
 export const licenciaSchema = base.transform(conCostos);

@@ -114,15 +114,17 @@ export async function cargarAmarres(p: {
   tasas: readonly TasaDeMes[];
   grupos?: ReadonlyMap<string, string>;
 }): Promise<AmarresDelAnio> {
-  const [servicios, sumas, licencias, decisiones] = await Promise.all([
+  const [servicios, sumas, planes, licencias, decisiones] = await Promise.all([
     prisma.servicioContratado.findMany({
       select: { id: true, cuentaId: true, descripcion: true, moneda: true, montoTotal: true, fechaInicioFacturacion: true, createdAt: true, cuenta: { select: { clientId: true } } },
     }),
-    prisma.cobro.groupBy({ by: ["servicioId"], _sum: { monto: true }, _min: { periodo: true } }),
+    prisma.cobro.groupBy({ by: ["servicioId"], _sum: { monto: true }, _min: { periodo: true }, _count: { _all: true } }),
+    prisma.planDePago.findMany({ where: { activo: true }, select: { servicioId: true } }),
     cargarLicenciasDelReporte(),
     leerDecisiones(p.ventas.map((v) => v.id)),
   ]);
-  const sumaDe = new Map(sumas.map((s) => [s.servicioId, { suma: Number(s._sum.monto ?? 0), primerMes: s._min.periodo }]));
+  const sumaDe = new Map(sumas.map((s) => [s.servicioId, { suma: Number(s._sum.monto ?? 0), primerMes: s._min.periodo, cuotas: s._count._all }]));
+  const conPlan = new Set(planes.map((x) => x.servicioId));
   const tasaDe = new Map(p.tasas.map((t) => [t.periodo, t]));
   const ultima = p.tasas[p.tasas.length - 1] ?? null;
   const aPresentacion = (monto: number, moneda: string, periodo: string) =>
@@ -149,6 +151,8 @@ export async function cargarAmarres(p: {
       cuotasPresentacion: aPresentacion(sumaDeCuotas, s.moneda, arranque.slice(0, 7)),
       arranque,
       parteDeServicio: parteDeServicio(licencias, s.cuentaId, s.moneda, arranque.slice(0, 7)),
+      cuotas: c?.cuotas ?? 0,
+      conPlan: conPlan.has(s.id),
     };
   });
   // Una cuenta con contrato aunque no tenga servicios (la cuenta sale de los contratos).

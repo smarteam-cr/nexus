@@ -87,6 +87,9 @@ export interface ServicioParaAmarrar {
   arranque: string;
   /** La parte de servicio de lo que factura (1 sin contrato de licencias). */
   parteDeServicio: number;
+  /** Cuántas cuotas tiene y si tiene un plan activo: el plan que creó Nexus ya está entero y no se vuelve a ofrecer. */
+  cuotas?: number;
+  conPlan?: boolean;
 }
 
 export interface ClicDeAmarre {
@@ -236,6 +239,38 @@ export function planDelTrimestre(
 }
 
 /**
+ * La regla de la espera, una sola para la lista (`amarrarVentas`) y para la escritura (`esperaADireccion`): ¿el cliente
+ * revende licencias? Sí si tiene un contrato (a mano o de una propuesta ganada) o si lo tiene otra ficha de su empresa:
+ * en una empresa con unidades, todas sus ventas esperan a dirección.
+ */
+export function revendeLicencias(clientesConLicencias: ReadonlySet<string>, grupos?: ReadonlyMap<string, string>): (clientId: string) => boolean {
+  const grupoDe = (clientId: string) => grupos?.get(clientId) ?? null;
+  const gruposConLicencias = new Set([...clientesConLicencias].flatMap((c) => (grupoDe(c) ? [grupoDe(c)!] : [])));
+  return (clientId) => clientesConLicencias.has(clientId) || gruposConLicencias.has(grupoDe(clientId) ?? "");
+}
+
+const indiceDelMes = (periodo: string) => Number(periodo.slice(0, 4)) * 12 + Number(periodo.slice(5, 7)) - 1;
+
+/**
+ * ¿Un servicio de la cuenta (en la moneda del plan y no terminado) ya cobra los meses del plan del trimestre? Crear otro
+ * los cobraría dos veces. Sí, si tiene cuotas en esos meses, si arranca en ellos, si es un contrato con plazo que arrancó
+ * antes y todavía los cubre, o si no tiene fecha y vale lo mismo que el plan o que una de sus cuotas (cargado a mano,
+ * esperando la confirmación). Una suscripción abierta que arrancó antes no: es otro contrato (el del año de kölbi).
+ */
+export function cobraLosMeses(
+  s: { /** AAAA-MM, o null sin fecha de inicio. */ inicio: string | null; duracionMeses: number | null; montoTotal: number; cuotasEnLosMeses: number },
+  plan: { meses: readonly string[]; cuotaMensual: number },
+): boolean {
+  const primero = plan.meses[0];
+  const ultimo = plan.meses[plan.meses.length - 1];
+  if (!primero || !ultimo) return false;
+  if (s.cuotasEnLosMeses > 0) return true;
+  if (s.inicio === null) return cerca(s.montoTotal, plan.cuotaMensual * plan.meses.length) || cerca(s.montoTotal, plan.cuotaMensual);
+  if (s.inicio >= primero) return s.inicio <= ultimo;
+  return s.duracionMeses !== null && indiceDelMes(s.inicio) + s.duracionMeses > indiceDelMes(primero);
+}
+
+/**
  * Lo que vale la cuota mensual del contrato según la venta, para proponérsela a dirección: la venta repartida en los
  * meses del trimestre y dividida por la parte de servicio del contrato, en la moneda del contrato. null sin trimestre.
  */
@@ -292,9 +327,12 @@ export function amarrarVentas(p: {
   const serviciosDe = new Map<string, ServicioParaAmarrar[]>();
   for (const s of p.servicios) serviciosDe.set(s.clientId, [...(serviciosDe.get(s.clientId) ?? []), s]);
   const grupoDe = (clientId: string) => p.grupos?.get(clientId) ?? null;
-  // Una empresa con unidades revende licencias si alguna de sus fichas las revende: todas sus ventas esperan a dirección.
-  const gruposConLicencias = new Set([...p.clientesConLicencias].flatMap((c) => (grupoDe(c) ? [grupoDe(c)!] : [])));
-  const conLicencias = (clientId: string) => p.clientesConLicencias.has(clientId) || gruposConLicencias.has(grupoDe(clientId) ?? "");
+  const conLicencias = revendeLicencias(p.clientesConLicencias, p.grupos);
+  const servicioDe = new Map(p.servicios.map((s) => [s.id, s]));
+  const planEntero = (servicioId: string, plan: PlanPropuesto | null) => {
+    const s = servicioDe.get(servicioId);
+    return !!s && !!plan && s.conPlan === true && (s.cuotas ?? 0) >= plan.meses.length;
+  };
   const delGrupo = (clientId: string) => {
     const g = grupoDe(clientId);
     if (!g) return [];
@@ -348,8 +386,9 @@ export function amarrarVentas(p: {
     if (dePersona) {
       out.set(v.id, {
         ...base,
-        // El plan solo se ofrece para terminar el que dejó Nexus a medias; con el servicio que eligió una persona, no.
-        plan: dePersona.every((c) => c.deNexus) ? base.plan : null,
+        // El plan solo se ofrece para terminar el que dejó Nexus a medias; con el servicio que eligió una persona, o con
+        // el plan ya entero (plan activo y todas sus cuotas), no.
+        plan: dePersona.every((c) => c.deNexus) && !dePersona.every((c) => planEntero(c.servicioId, base.plan)) ? base.plan : null,
         estado: "AMARRADA",
         servicioIds: dePersona.map((c) => c.servicioId),
         amarradaPor: [...dePersona].sort((a, b) => b.en.localeCompare(a.en))[0]!.por,

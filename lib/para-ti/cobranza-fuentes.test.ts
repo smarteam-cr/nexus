@@ -54,6 +54,18 @@ describe("negocios ganados sin cobro (punto 11)", () => {
     expect(p.cantidad).toBe(2);
   });
 
+  it("una venta que espera a dirección no se pide cargar todavía (kölbi Q1, tanda 2.2 de Finanzas 2027)", async () => {
+    base.ventas = [
+      v("a", "mzamora@smarteamcr.com"),
+      { ...v("q1", "mzamora@smarteamcr.com"), amarre: { estado: "ESPERA_A_ALEX", propuesta: null, pregunta: "¿Los US$48.000 son solo el servicio?" } },
+    ];
+    const [p] = await COBRANZA_A_TU_CARGO.medir(alcance("mzamora@smarteamcr.com"), ctx);
+    expect(p.titulo).toBe("Carga el cobro de 1 negocio ganado");
+    expect(p.detalle).not.toContain("Venta q1");
+    base.ventas = [{ ...v("q1", "mzamora@smarteamcr.com"), amarre: { estado: "ESPERA_A_ALEX", propuesta: null, pregunta: "¿?" } }];
+    expect(await COBRANZA_A_TU_CARGO.medir(alcance("mzamora@smarteamcr.com"), ctx)).toEqual([]);
+  });
+
   it("a quien no tiene nada asignado no se le carga nada (una consulta barata)", async () => {
     base.ventas = [v("a", "mzamora@smarteamcr.com")];
     expect(await COBRANZA_A_TU_CARGO.medir(alcance("otra@smarteamcr.com"), ctx)).toEqual([]);

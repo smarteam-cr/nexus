@@ -56,6 +56,18 @@ export interface ContratoConCosto {
   costoMoneda: string | null;
 }
 
+/**
+ * Los costos de un contrato que sirven para proponer de quién es un pago a HubSpot: solo los de HubSpot (tanda 2.1). Un
+ * costo de WhatsApp u otro proveedor que vale lo mismo no dice nada de un pago a HubSpot.
+ */
+export function costosDeHubspot(
+  contratos: ReadonlyArray<{ cuentaId: string; costos: ReadonlyArray<{ proveedor: string; monto: number; moneda: string }> }>,
+): ContratoConCosto[] {
+  return contratos.flatMap((k) =>
+    k.costos.filter((c) => c.proveedor.trim().toLowerCase() === "hubspot").map((c) => ({ cuentaId: k.cuentaId, costoMonto: c.monto, costoMoneda: c.moneda })),
+  );
+}
+
 export interface AsignacionDelPago {
   cuentaId: string | null;
   por: string;

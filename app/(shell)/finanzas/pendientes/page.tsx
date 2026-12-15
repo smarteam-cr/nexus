@@ -129,6 +129,7 @@ export default async function PendientesPage() {
           !retenidos?.pagos.length &&
           !dobles?.length &&
           !sinServicio?.pendientes.length &&
+          !sinServicio?.amarradasPorNexus.length &&
           !(confirmaClases && (!porConfirmar || !sinFactura || !retenidos || !dobles || !sinServicio)) ? (
             <EmptyState
               title="No tienes nada pendiente en finanzas"

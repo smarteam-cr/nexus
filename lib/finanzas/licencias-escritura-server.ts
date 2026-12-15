@@ -100,7 +100,11 @@ export async function crearLicencia(d: DatosDeLicencia, actor: string): Promise<
   }
 }
 
-export async function actualizarLicencia(id: string, d: Omit<DatosDeLicencia, "cuentaId">, actor: string): Promise<void> {
+export async function actualizarLicencia(
+  id: string,
+  d: Omit<DatosDeLicencia, "cuentaId"> & { /** Llegó con la forma de antes, sin la lista de costos. */ sinListaDeCostos?: boolean },
+  actor: string,
+): Promise<void> {
   const actual = await prisma.licenciaRevendida.findUnique({ where: { id }, select: { cuentaId: true, archivadaEn: true } });
   if (!actual || actual.archivadaEn) throw new CobranzaError("Ese contrato no existe o ya está archivado.", 404);
   const datos: DatosDeLicencia = { ...d, cuentaId: actual.cuentaId };
@@ -110,6 +114,10 @@ export async function actualizarLicencia(id: string, d: Omit<DatosDeLicencia, "c
       // Solo si sigue vivo: archivado entre la lectura y la escritura, no se edita.
       const r = await tx.licenciaRevendida.updateMany({ where: { id, archivadaEn: null }, data: { ...aFila(datos, conTabla), actualizadoPor: actor } });
       if (r.count === 0) throw new CobranzaError("Ese contrato no existe o ya está archivado.", 404);
+      // Una pestaña de antes del deploy manda un solo costo sin la lista: guardar borraría los demás de la tabla.
+      if (conTabla && d.sinListaDeCostos && (await tx.costoDeLicencia.count({ where: { licenciaId: id } })) > 0) {
+        throw new CobranzaError("Esta pantalla quedó vieja y no ve todos los costos del contrato: recarga la página y vuelve a guardar.", 409);
+      }
       if (conTabla) await guardarCostos(tx, id, datos, actor);
     });
   } catch (e) {

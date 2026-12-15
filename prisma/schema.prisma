@@ -7501,8 +7501,9 @@ model CostoDeLicencia {
   moneda     String
   /// Meses entre pago y pago: 1 = cada mes, 3 = trimestral (CHECK de 1 a 36).
   cadaMeses  Int
-  /// Los meses que el proveedor da para pagar después de cada factura (HubSpot a kölbi: 2), para que la caja proyecte el
-  /// pago con ese plazo (CHECK de 0 a 12). nullable porque no se sabe de todos: sin el dato, se paga el mes de la factura.
+  /// Los meses que el proveedor da para pagar después de cada factura (HubSpot a kölbi: 2; CHECK de 0 a 12). Hoy solo se
+  /// guarda y se muestra; la caja lo usará en su tanda (`mesDelPago`). nullable porque no se sabe de todos: sin el dato,
+  /// se paga el mes de la factura.
   mesesDeCredito Int?
   /// El orden en que se cargó: el primero lleva la clave de egreso de antes (`licencia-<id>`).
   orden      Int               @default(0)

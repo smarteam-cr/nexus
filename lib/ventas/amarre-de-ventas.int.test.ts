@@ -73,6 +73,9 @@ describe("los costos de un contrato de licencias (tanda 2.1)", () => {
       { ...antes!, costos: [{ ...antes!.costos[0]!, mesesDeCredito: 2 }, { proveedor: "WhatsApp", monto: 400_000, moneda: "CRC", cadaMeses: 1 }] },
       ALEX,
     );
+    // Una pestaña de antes del deploy (un solo costo, sin la lista) no borra los demás: pide recargar.
+    const vieja = await rechazo(actualizarLicencia(l.id, { ...antes!, costos: [{ ...antes!.costos[0]! }], sinListaDeCostos: true }, ALEX));
+    expect([vieja.status, vieja.message]).toEqual([409, expect.stringContaining("recarga la página")]);
     const fila = await prisma.licenciaRevendida.findUniqueOrThrow({ where: { id: l.id } });
     expect([fila.costoMonto, fila.costoMoneda, fila.costoCadaMeses]).toEqual([null, null, null]);
     expect(await prisma.costoDeLicencia.count({ where: { licenciaId: l.id } })).toBe(2);
@@ -143,7 +146,8 @@ describe("el amarre de una venta, con filas reales (tanda 2.2)", () => {
       grupos: new Map(),
     });
     expect(leido.amarres.get(q1.id)).toMatchObject({ estado: "AMARRADA", servicioIds: [servicioId], amarradaPor: MJ });
-    expect(leido.amarres.get(q1.id)!.plan).toMatchObject({ meses: ["2027-01", "2027-02", "2027-03"], cuotaMensual: 20_833_333 });
+    // Con el plan entero (plan activo y sus tres cuotas), «Terminar el plan» ya no se ofrece.
+    expect(leido.amarres.get(q1.id)!.plan).toBeNull();
   });
 
   it("dos clics al mismo tiempo crean un solo servicio", async () => {
@@ -152,6 +156,18 @@ describe("el amarre de una venta, con filas reales (tanda 2.2)", () => {
     const q1 = await venta(k.client.id, "EXTENSIÓN DE CONTRATO | KOLBI Q1", 48_000, "2026-12-07");
     await responderSobreLaVenta({ ventaId: q1.id, respuesta: "SOLO_EL_SERVICIO", cuotaMensual: 20_833_333, moneda: "CRC" }, ALEX);
     const r = await Promise.allSettled([crearElPlanDelTrimestre(q1.id, MJ, HOY), crearElPlanDelTrimestre(q1.id, MJ, HOY)]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect(await prisma.servicioContratado.count({ where: { cuentaId: k.cuenta.id } })).toBe(1);
+    expect(await prisma.cobro.count({ where: { cuentaId: k.cuenta.id } })).toBe(3);
+  });
+
+  it("dos ventas de la misma cuenta, al mismo tiempo, no crean dos servicios para los mismos meses", async () => {
+    const k = await cliente("kölbi");
+    await contratoEnColones(k.cuenta.id);
+    const a = await venta(k.client.id, "EXTENSIÓN DE CONTRATO | KOLBI Q1", 48_000, "2026-12-07");
+    const b = await venta(k.client.id, "KOLBI Q1 · anexo", 48_000, "2026-12-08");
+    for (const v of [a, b]) await responderSobreLaVenta({ ventaId: v.id, respuesta: "SOLO_EL_SERVICIO", cuotaMensual: 20_833_333, moneda: "CRC" }, ALEX);
+    const r = await Promise.allSettled([crearElPlanDelTrimestre(a.id, MJ, HOY), crearElPlanDelTrimestre(b.id, MJ, HOY)]);
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(await prisma.servicioContratado.count({ where: { cuentaId: k.cuenta.id } })).toBe(1);
     expect(await prisma.cobro.count({ where: { cuentaId: k.cuenta.id } })).toBe(3);
@@ -179,6 +195,36 @@ describe("el amarre de una venta, con filas reales (tanda 2.2)", () => {
     const sinContrato = await rechazo(crearElPlanDelTrimestre(q1.id, MJ, HOY));
     expect([sinContrato.status, sinContrato.message]).toEqual([409, expect.stringContaining("enero de 2027, febrero de 2027, marzo de 2027")]);
     expect(await prisma.servicioContratado.count({ where: { cuentaId: k.cuenta.id } })).toBe(0);
+  });
+
+  it("un servicio en otra moneda no frena el plan; uno sin fecha que vale lo mismo, sí; y el plan entero no se vuelve a ofrecer", async () => {
+    const k = await cliente("kölbi");
+    await contratoEnColones(k.cuenta.id);
+    const q1 = await venta(k.client.id, "EXTENSIÓN DE CONTRATO | KOLBI Q1", 48_000, "2026-12-07");
+    await responderSobreLaVenta({ ventaId: q1.id, respuesta: "SOLO_EL_SERVICIO", cuotaMensual: 20_833_333, moneda: "CRC" }, ALEX);
+    // La extensión cargada a mano sin fecha, esperando la confirmación: vale lo que el plan.
+    const sinFecha = await prisma.servicioContratado.create({
+      data: { cuentaId: k.cuenta.id, tipoServicio: "OTRO", modalidad: "RECURRENTE", montoTotal: 62_499_999, moneda: "CRC", descripcion: "Extensión sin fecha" },
+    });
+    expect((await rechazo(crearElPlanDelTrimestre(q1.id, MJ, HOY))).message).toContain("«Extensión sin fecha»");
+    await prisma.servicioContratado.delete({ where: { id: sinFecha.id } });
+
+    // El anexo en dólares cobra esos mismos meses, pero es otro contrato: el plan en colones se crea igual.
+    await prisma.servicioContratado.create({
+      data: {
+        cuentaId: k.cuenta.id, tipoServicio: "OTRO", modalidad: "RECURRENTE", montoTotal: 30_000, moneda: "USD", descripcion: "Anexo en dólares",
+        fechaInicioFacturacion: new Date("2027-01-01T00:00:00Z"), duracionMeses: 3,
+      },
+    });
+    const { servicioId, cuotas } = await crearElPlanDelTrimestre(q1.id, MJ, HOY);
+    expect(cuotas).toBe(3);
+    const amarres = await cargarAmarres({
+      ventas: [{ id: q1.id, nombre: q1.nombre, fechaCierre: "2026-12-07", clientId: k.client.id, monto: 48_000, moneda: "USD", montoConvertidoHubspot: 48_000, noGeneraCobro: false }],
+      monedaPresentacion: "USD",
+      tasas: [],
+      grupos: new Map(),
+    });
+    expect(amarres.amarres.get(q1.id)).toMatchObject({ estado: "AMARRADA", servicioIds: [servicioId], plan: null });
   });
 
   it("un plan que quedó a medias (servicio y amarre sin cuotas) se termina con el segundo clic, sin crear otro servicio", async () => {

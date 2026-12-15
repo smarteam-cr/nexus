@@ -45,8 +45,9 @@ CREATE TABLE IF NOT EXISTS "CostoDeLicencia" (
   "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "CostoDeLicencia_pkey" PRIMARY KEY ("id")
 );
--- Los meses de crédito del proveedor (14 dic, Alex: HubSpot da dos meses después de cada factura), para que la caja
--- proyecte el pago con ese plazo. Aparte del CREATE: una base que ya tenía la tabla también la recibe.
+-- Los meses de crédito del proveedor (14 dic, Alex: HubSpot da dos meses después de cada factura). Hoy solo se guardan y
+-- se muestran; la caja los usará para proyectar el pago en su tanda (lib/finanzas/licencias.ts › mesDelPago). Aparte del
+-- CREATE: una base que ya tenía la tabla también la recibe.
 ALTER TABLE "CostoDeLicencia" ADD COLUMN IF NOT EXISTS "mesesDeCredito" INTEGER;
 CREATE INDEX IF NOT EXISTS "CostoDeLicencia_licenciaId_idx" ON "CostoDeLicencia" ("licenciaId");
 DO $$

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { deResponsable, ventasSinCobro, type CobroParaRespaldo, type VentaParaRevisar } from "./ventas-sin-cobro";
 import {
   amarrarVentas,
+  cobraLosMeses,
+  revendeLicencias,
   cuotaMensualEstimada,
   planDelTrimestre,
   preguntaDe,
@@ -252,6 +254,32 @@ describe("kölbi: las ventas de un cliente que revende licencias esperan a Alex"
     expect(aMedias).toMatchObject({ estado: "AMARRADA", servicioIds: ["crc"] });
     expect(aMedias.plan).not.toBeNull();
     expect(amarrar({ ...base, servicios: [crc], clics: [clic(false)] }).get("q1")!.plan).toBeNull();
+    // El plan de Nexus ya entero (plan activo y sus tres cuotas): no se ofrece «Terminar el plan».
+    expect(amarrar({ ...base, servicios: [{ ...crc, conPlan: true, cuotas: 3 }], clics: [clic(true)] }).get("q1")!.plan).toBeNull();
+    expect(amarrar({ ...base, servicios: [{ ...crc, conPlan: true, cuotas: 2 }], clics: [clic(true)] }).get("q1")!.plan).not.toBeNull();
+  });
+
+  it("la regla de la espera es una sola: el cliente con contrato, o cualquier ficha de su empresa", () => {
+    const revende = revendeLicencias(new Set(["kolbi-cr"]), new Map([["kolbi-cr", "ice"], ["kolbi-movil", "ice"], ["otra", "otro-grupo"]]));
+    expect([revende("kolbi-cr"), revende("kolbi-movil"), revende("otra"), revende("suelta")]).toEqual([true, true, false, false]);
+    expect(revendeLicencias(new Set(["a"]))("a")).toBe(true);
+  });
+
+  it("qué servicio de la cuenta ya cobra los meses del plan (crear otro los cobraría dos veces)", () => {
+    const plan = { meses: ["2027-01", "2027-02", "2027-03"], cuotaMensual: 20_833_333 };
+    const s = (x: Partial<Parameters<typeof cobraLosMeses>[0]>) => cobraLosMeses({ inicio: null, duracionMeses: null, montoTotal: 1, cuotasEnLosMeses: 0, ...x }, plan);
+    expect(s({ cuotasEnLosMeses: 1, inicio: "2026-03" })).toBe(true);
+    expect(s({ inicio: "2027-02", duracionMeses: 3 })).toBe(true);
+    expect(s({ inicio: "2027-04", duracionMeses: 3 })).toBe(false);
+    // Un contrato con plazo que arrancó antes y todavía cubre enero; el de 2026 (12 meses) no.
+    expect(s({ inicio: "2026-10", duracionMeses: 6 })).toBe(true);
+    expect(s({ inicio: "2026-01", duracionMeses: 12 })).toBe(false);
+    // La suscripción abierta de kölbi (el contrato del año, desde marzo de 2026) no es la extensión.
+    expect(s({ inicio: "2026-03", duracionMeses: null, montoTotal: 69_247_499.8 })).toBe(false);
+    // Sin fecha: cuenta si vale lo mismo que el plan o que una cuota (cargado a mano, esperando la confirmación).
+    expect(s({ montoTotal: 62_499_999 })).toBe(true);
+    expect(s({ montoTotal: 20_833_333 })).toBe(true);
+    expect(s({ montoTotal: 69_247_499.8 })).toBe(false);
   });
 
   it("la cuota que Nexus estima para proponérsela a Alex: la venta en tres meses, dividida por la parte de servicio", () => {

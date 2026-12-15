@@ -60,7 +60,9 @@ export const COBRANZA_A_TU_CARGO: Fuente = {
       sinEsquemaNada(e, [[], []] as [Awaited<ReturnType<typeof cargarVentasSinCobro>>, Awaited<ReturnType<typeof cargarTablaDeProduccion>>]),
     );
     const out: Pendiente[] = [];
-    const mias = ventas.filter((v) => v.responsable === yo);
+    // Las que esperan a dirección (un cliente que revende licencias) no se cargan todavía: cargarlas antes cobraría la
+    // licencia como servicio. Llegan cuando dirección contesta (Finanzas › Pendientes, tanda 2.2 de Finanzas 2027).
+    const mias = ventas.filter((v) => v.responsable === yo && v.amarre?.estado !== "ESPERA_A_ALEX");
     if (mias.length > 0) {
       const nombres = mias.slice(0, 3).map((v) => (v.clienteNombre ? `${v.clienteNombre} (${v.nombre})` : v.nombre));
       out.push({

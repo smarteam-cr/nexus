@@ -46,6 +46,8 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
   const [enviando, setEnviando] = useState<string | null>(null);
   const [respondiendo, setRespondiendo] = useState<Respondiendo | null>(null);
   const [creando, setCreando] = useState<VentaSinServicio | null>(null);
+  /** La venta cuya respuesta de dirección se está corrigiendo (muestra otra vez las respuestas). */
+  const [cambiando, setCambiando] = useState<string | null>(null);
   const [verAmarradas, setVerAmarradas] = useState(false);
 
   async function enviar<T>(clave: string, url: string, cuerpo: unknown, exito: (r: T) => string): Promise<boolean> {
@@ -74,9 +76,11 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
       <div className="space-y-1 px-4 pb-2.5 pt-3.5">
         <div className="flex flex-wrap items-baseline gap-x-2.5">
           <h2 className="text-[15px] font-semibold text-fg">Ventas sin servicio que las cobre</h2>
-          <span className="text-xs text-fg-muted">
-            {lista.pendientes.length === 1 ? "1 venta" : `${lista.pendientes.length} ventas`} · {fmtMontoLibro(Math.round(total), "USD")} sin cobro
-          </span>
+          {lista.pendientes.length > 0 && (
+            <span className="text-xs text-fg-muted">
+              {lista.pendientes.length === 1 ? "1 venta" : `${lista.pendientes.length} ventas`} · {fmtMontoLibro(Math.round(total), "USD")} sin cobro
+            </span>
+          )}
         </div>
         <p className="text-[13px] leading-[1.45] text-fg-secondary">
           Cada venta ganada del año contra el servicio que la cobra: una venta sin servicio aparece aunque su cliente facture
@@ -117,7 +121,28 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
               {v.respuesta && (
                 <span className="text-xs text-fg-secondary">
                   Dirección dijo: {v.respuesta.texto} <span className="text-fg-muted">({v.respuesta.por.split("@")[0]})</span>
+                  {/* Mientras la venta no tiene servicio, dirección puede corregir lo que dijo (gana la respuesta más nueva). */}
+                  {responde && v.pregunta && v.estado !== "AMARRADA" && cambiando !== v.id && (
+                    <>
+                      {" · "}
+                      <Button size="xs" variant="link" disabled={enviando !== null} onClick={() => setCambiando(v.id)}>
+                        Cambiar la respuesta
+                      </Button>
+                    </>
+                  )}
                 </span>
+              )}
+              {responde && v.pregunta && v.respuesta && cambiando === v.id && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {RESPUESTAS_DE[v.pregunta.tipo].map((r) => (
+                    <Button key={r} size="xs" variant="secondary" disabled={enviando !== null} onClick={() => setRespondiendo({ v, respuesta: r })}>
+                      {TEXTO_DE_LA_RESPUESTA[r]}
+                    </Button>
+                  ))}
+                  <Button size="xs" variant="link" onClick={() => setCambiando(null)}>
+                    Cancelar
+                  </Button>
+                </div>
               )}
               {v.plan && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface-muted px-3 py-2 text-[13px]">
@@ -207,7 +232,10 @@ export default function VentasSinServicio({ lista, responde }: { lista: ListaDeV
           onCancel={() => setRespondiendo(null)}
           onEnviar={async (cuerpo) => {
             const ok = await enviar<{ venta: string }>(`r:${respondiendo.v.id}`, "/api/finanzas/amarre-de-ventas/respuesta", { ventaId: respondiendo.v.id, ...cuerpo }, (x) => `Quedó anotado qué es «${x.venta}».`);
-            if (ok) setRespondiendo(null);
+            if (ok) {
+              setRespondiendo(null);
+              setCambiando(null);
+            }
           }}
         />
       )}
@@ -250,10 +278,13 @@ function Responder({
   onEnviar: (cuerpo: { respuesta: RespuestaALaPregunta; cuotaMensual: number | null; moneda: "USD" | "CRC" | null; nota: string | null }) => Promise<void>;
 }) {
   const conCuota = r.respuesta === "SOLO_EL_SERVICIO";
+  // Al corregir una respuesta, arranca con lo que dirección ya había dicho; si no, con lo que estima Nexus.
+  const antes = r.v.respuesta?.cuotaMensual && r.v.respuesta.moneda ? { monto: r.v.respuesta.cuotaMensual, moneda: r.v.respuesta.moneda } : null;
   const sugerida = r.v.cuotaSugerida;
-  const [cuota, setCuota] = useState(sugerida ? String(sugerida.monto) : "");
-  const [moneda, setMoneda] = useState<"USD" | "CRC">(sugerida?.moneda === "USD" ? "USD" : "CRC");
-  const [nota, setNota] = useState("");
+  const inicial = antes ?? sugerida;
+  const [cuota, setCuota] = useState(inicial ? String(inicial.monto) : "");
+  const [moneda, setMoneda] = useState<"USD" | "CRC">(inicial?.moneda === "USD" ? "USD" : "CRC");
+  const [nota, setNota] = useState(r.v.respuesta?.nota ?? "");
   const leida = cuota.trim() ? numeroDelCampo(cuota) : null;
   const valida = !conCuota || (leida !== null && Number.isFinite(leida) && leida > 0);
   return (
@@ -281,13 +312,13 @@ function Responder({
         {conCuota && (
           <>
             <p className="text-[13px] leading-[1.45] text-fg-secondary">
-              ¿Cuánto factura el contrato cada mes, servicio y licencia juntos? Con eso Nexus arma las tres cuotas y separa la
-              licencia con el contrato de licencias de la cuenta.
+              ¿Cuánto factura el contrato cada mes, servicio y licencia juntos y sin IVA (como todos los cobros de Nexus)? Con eso
+              Nexus arma las tres cuotas y separa la licencia con el contrato de licencias de la cuenta.
               {sugerida ? ` Nexus estima ${fmtMontoLibro(sugerida.monto, sugerida.moneda)} desde la venta y la última tasa: corrígelo con el del contrato.` : ""}
             </p>
             <div className="grid grid-cols-[2fr_1fr] gap-3">
               <label className="flex flex-col gap-1">
-                <span className="text-[13px] font-medium text-fg">Lo que factura al mes</span>
+                <span className="text-[13px] font-medium text-fg">Lo que factura al mes, sin IVA</span>
                 <Input value={cuota} onChange={(e) => setCuota(e.target.value)} />
                 {leida !== null && (
                   <span className={Number.isFinite(leida) ? "text-xs text-fg-secondary" : "text-xs text-danger-ink"}>

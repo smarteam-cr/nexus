@@ -16229,10 +16229,13 @@ Pedido de Elías (puntos 11 a 16 del frente de cobranza). Lo que se decidió y p
   CHECK): la venta sale de la lista de cobros y de la línea de Finanzas (clase `NO_GENERA_COBRO` de `clasificarVentas`,
   que tampoco consume lo facturado del cliente) y SIGUE en todo lo demás. `excluida` queda solo para «no es una venta»,
   y no se decide desde Cobranza.
-- **«Sin cobro» es la misma regla que la línea de Finanzas** (por monto, con `clasificarVentas`; lo cargado sin facturar
-  también respalda). `lib/ventas/ventas-sin-cobro.ts` repite la cuenta de `armarEstadoParaAuditar` con las mismas
-  funciones puras en vez de llamar al reporte anual, porque el reporte carga la planilla y los salarios, y «Para ti» de
-  quien cobra no tiene por qué leerlos. Si una cambia de regla, cambia la otra.
+- **«Sin cobro» es la misma regla que la línea de Finanzas.** Desde el 14 dic (Finanzas 2027, tanda 2.2) las dos miden
+  cada venta contra el servicio que la cobra, con el amarre (`clasificarVentasPorServicio` y `cargarAmarres`,
+  lib/ventas/amarre-de-ventas*.ts), y no por cliente: una venta sin servicio aparece aunque su cliente facture mucho
+  (ver «Finanzas 2027: cada venta con su servicio y la ganancia sobre licencias»). `lib/ventas/ventas-sin-cobro.ts`
+  repite la cuenta de `armarEstadoParaAuditar` con las mismas funciones puras en vez de llamar al reporte anual, porque
+  el reporte carga la planilla y los salarios, y «Para ti» de quien cobra no tiene por qué leerlos. Si una cambia de
+  regla, cambia la otra.
 - **Las promesas de pago no se tocaron (punto 12).** Ya avisaban: `marcaPromesa` da «incumplida» el día siguiente a la
   fecha prometida si no hay pago (la fecha misma todavía es vigente, `promesa.test.ts`); esa mañana Finanzas › Pendientes
   (y «Para ti» de quien lleva «Finanzas: registrar», que por defecto es el rol de María José) dice «Seguir N cobros con la
@@ -19895,3 +19898,31 @@ y 79 facturas de Odoo desde abril, que el reporte no lee). Un mes que pasó sin 
 cobrar ni aliados (`mesSinLibros`) va sin línea, no en cero, y se dice debajo del gráfico. Traer 2025 de Odoo, Mercury
 o el Excel de egresos es otra decisión, no se hizo.
 
+
+## Finanzas 2027: cada venta con su servicio y la ganancia sobre licencias (2026-12-14, tanda 2)
+
+Plan «Finanzas para 2027» (docs/plan-finanzas-2027.md, aprobado por Elías el 14 dic), tanda 2. Dos piezas:
+
+- **Lo que se le paga al proveedor, por contrato** (`CostoDeLicencia`): cada contrato de licencias guarda uno o varios
+  costos (HubSpot, WhatsApp u otro), con monto, moneda, cada cuántos meses y los meses de crédito del proveedor. Lo de
+  las tres columnas de antes (`costoMonto/costoMoneda/costoCadaMeses`) se lee como el primer costo y guardar el contrato
+  lo pasa a la tabla: nada se pierde. La ganancia sobre licencias va en su propia línea del Punto de equilibrio y no
+  cubre el piso; la rentabilidad por cliente le resta la parte de licencia a lo facturado (kölbi deja de verse al 96 %).
+  Las fotos de los meses cerrados no se tocan: la versión 3 de la foto avisa que una anterior incluye la licencia.
+  Los meses de crédito (Alex, 14 dic: HubSpot da dos) hoy solo se guardan: la caja los usará en su tanda.
+- **Cada venta con el servicio que la cobra** (`AmarreDeVenta`, append-only; vale el clic más nuevo de cada par). Nexus
+  amarra solo cuando el cliente (o una ficha de su empresa), el monto (2 % o un dólar) y la fecha coinciden con un único
+  servicio que nadie más reclama; si no, propone y una persona confirma. Un clic a un servicio borrado no cuenta.
+- **Las ventas de un cliente que revende licencias esperan a dirección** (`RespuestaSobreLaVenta`): una venta de kölbi
+  puede ser licencia, servicio o las dos, y solo dirección sabe qué es. Cuenta el contrato cargado a mano, el de una
+  propuesta ganada y el de otra ficha de la misma empresa. Hasta la respuesta, ni se amarra ni se ofrece confirmar; con
+  «es licencia» u «otra cosa», Nexus propone pero no amarra solo.
+- **El plan del trimestre** («Sí, es solo el servicio» y la cuota del contrato, sin IVA como todo cobro de Nexus) lo crea
+  quien edita Cobranza con un clic, una vez: no se crea si un contrato de licencias no rige esos meses en esa moneda, ni
+  si la cuenta ya tiene, en esa moneda, algo que los cobra (`cobraLosMeses`: cuotas ahí, arranque ahí, un contrato con
+  plazo que los cubre, o uno sin fecha que vale lo mismo). Una suscripción abierta que arrancó antes no cuenta: es el
+  contrato del año. Si el plan o las cuotas fallan, se deshace el servicio; si eso también falla, el segundo clic lo
+  termina.
+
+Por qué así: el amarre por cliente escondía una venta sin servicio detrás de lo que su cliente ya facturaba (kölbi Q1,
+US$48.000, no aparecía), y dar por servicio una venta de licencias habría inflado el servicio de 2027.

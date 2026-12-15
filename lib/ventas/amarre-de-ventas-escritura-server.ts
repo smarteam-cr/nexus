@@ -23,7 +23,7 @@ import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { cargarLicenciasDelReporte } from "@/lib/finanzas/lo-vendido-server";
 import { parteDeServicio, rigeEn, type LicenciaDeContrato } from "@/lib/finanzas/licencias";
 import { cargarGruposDeEmpresa } from "./grupo-de-empresa-server";
-import { NOTA_DEL_PLAN, planDelTrimestre, preguntaDe, RESPUESTAS_DE, type PreguntaSobreLaVenta, type RespuestaALaPregunta } from "./amarre-de-ventas";
+import { NOTA_DEL_PLAN, cobraLosMeses, planDelTrimestre, preguntaDe, revendeLicencias, RESPUESTAS_DE, type PreguntaSobreLaVenta, type RespuestaALaPregunta } from "./amarre-de-ventas";
 
 const SQL = "2026-12-14-costos-de-licencia-y-amarre-de-ventas.sql";
 const sinSql = () => new CobranzaError(`Falta correr el SQL de la tanda 2 (${SQL}). Avísale a quien mantiene Nexus.`, 503);
@@ -64,9 +64,8 @@ async function esperaADireccion(clientIds: ReadonlyArray<string | null>, licenci
     prisma.cuentaFinanciera.findMany({ where: { id: { in: cuentasConLicencias } }, select: { clientId: true } }),
     cargarGruposDeEmpresa(),
   ]);
-  const conLicencias = new Set(cuentas.map((c) => c.clientId));
-  const gruposConLicencias = new Set([...conLicencias].flatMap((c) => (grupos.get(c) ? [grupos.get(c)!] : [])));
-  return clientIds.some((c) => !!c && (conLicencias.has(c) || gruposConLicencias.has(grupos.get(c) ?? "")));
+  const revende = revendeLicencias(new Set(cuentas.map((c) => c.clientId)), grupos);
+  return clientIds.some((c) => !!c && revende(c));
 }
 
 /** La respuesta más nueva de dirección sobre la venta. */
@@ -140,12 +139,6 @@ const mesLargo = (periodo: string) => `${MESES_LARGOS[Number(periodo.slice(5, 7)
 const NOMBRE_DE_LA_MONEDA: Record<string, string> = { CRC: "colones", USD: "dólares" };
 const UN_MINUTO = 60_000;
 
-/** El mes siguiente a `AAAA-MM`. */
-function mesSiguiente(periodo: string): string {
-  const [a, m] = periodo.split("-").map(Number) as [number, number];
-  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`;
-}
-
 /**
  * El servicio de los tres meses que nombra la venta, con su plan y sus cuotas, amarrado a la venta. Un candado por venta:
  * dos clics no crean dos servicios. Si la venta ya tiene el servicio que creó este mismo clic antes (el plan quedó a
@@ -191,6 +184,9 @@ export async function crearElPlanDelTrimestre(ventaId: string, actor: string, to
     const parte = parteDeServicio(licencias, cuentaId, monedaDelPlan, primerMes);
     const { servicioId, nuevo } = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`amarre-de-venta:${v.id}`}::text))::text AS ok`;
+      // Y uno por cuenta: dos ventas de la misma cuenta no crean a la vez dos servicios para los mismos meses (cada una
+      // miraría `chocan` antes de que la otra termine). Siempre en este orden, venta y después cuenta.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`plan-del-trimestre:${cuentaId}`}::text))::text AS ok`;
       // Vale el clic más nuevo de cada par, de los servicios que existen: si alguno quedó en «Amarrar», la venta ya tiene servicio.
       const clics = await tx.amarreDeVenta.findMany({ where: { ventaId: v.id }, orderBy: { decididoEn: "asc" }, select: { servicioId: true, decision: true, nota: true, decididoEn: true } });
       const ultimo = new Map(clics.map((c) => [c.servicioId, c]));
@@ -209,17 +205,26 @@ export async function crearElPlanDelTrimestre(ventaId: string, actor: string, to
         if (deNexus) return { servicioId: deNexus.servicioId, nuevo: false };
         throw new CobranzaError("Esta venta ya está amarrada a un servicio.", 409);
       }
-      // Ya hay algo que cobra esos meses en la cuenta: crear otro lo cobraría dos veces.
-      const desde = new Date(`${primerMes}-01T00:00:00.000Z`);
-      const hasta = new Date(`${mesSiguiente(ultimoMes)}-01T00:00:00.000Z`);
-      const choca = await tx.servicioContratado.findFirst({
-        where: { cuentaId, OR: [{ fechaInicioFacturacion: { gte: desde, lt: hasta } }, { cobros: { some: { periodo: { in: borrador.meses } } } }] },
-        select: { descripcion: true },
+      // Ya hay en la cuenta, en esa moneda, algo que cobra esos meses: crear otro los cobraría dos veces.
+      const candidatos = await tx.servicioContratado.findMany({
+        where: { cuentaId, moneda: monedaDelPlan, estado: { not: "FINALIZADO" } },
+        select: {
+          descripcion: true, montoTotal: true, fechaInicioFacturacion: true, duracionMeses: true,
+          cobros: { where: { periodo: { in: borrador.meses } }, select: { id: true }, take: 1 },
+        },
       });
-      if (choca) {
+      const chocan = candidatos.filter((s) =>
+        cobraLosMeses(
+          { inicio: s.fechaInicioFacturacion?.toISOString().slice(0, 7) ?? null, duracionMeses: s.duracionMeses, montoTotal: Number(s.montoTotal), cuotasEnLosMeses: s.cobros.length },
+          { meses: borrador.meses, cuotaMensual: borrador.cuotaMensual },
+        ),
+      );
+      if (chocan.length) {
+        const nombres = chocan.slice(0, 3).map((s) => `«${s.descripcion?.trim() || "un servicio sin descripción"}»`);
         throw new CobranzaError(
-          `La cuenta ya tiene en Cobranza «${choca.descripcion?.trim() || "un servicio sin descripción"}», que cobra entre ${mesLargo(primerMes)} y ${mesLargo(ultimoMes)}: ` +
-            "amarra la venta a ese servicio en vez de crear otro.",
+          `La cuenta ya tiene en Cobranza, en ${NOMBRE_DE_LA_MONEDA[monedaDelPlan] ?? monedaDelPlan}, ${nombres.join(", ")}${chocan.length > 3 ? ` y ${chocan.length - 3} más` : ""}, ` +
+            `que cobraría entre ${mesLargo(primerMes)} y ${mesLargo(ultimoMes)}. Si es el de esta venta, amárrala a ese en vez de crear otro; si no, ` +
+            "revisa sus fechas en Cobranza.",
           409,
         );
       }

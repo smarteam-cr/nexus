@@ -394,9 +394,17 @@ function EditorDeContratos({
 
   const problemas = abierto ? problemasDeLicencia(datosDelFormulario(f)) : [];
   // Lo que propone Nexus para el costo: los pagos a HubSpot que una persona asignó a esta cuenta (tanda 1.4).
-  const propuesto = f.cuentaId
+  const propuestoDeLosPagos = f.cuentaId
     ? costoPropuestoDesdeLosPagos((pagos?.pagos ?? []).filter((p) => p.asignado?.cuentaId === f.cuentaId).map((p) => ({ fechaISO: p.fechaISO, monto: p.monto, moneda: p.moneda })))
     : null;
+  // Si otro contrato de la cuenta (el de la otra moneda) ya tiene el costo de ese proveedor, no se propone: los pagos son
+  // de la cuenta, no del contrato, y cargarlo en los dos lo contaría dos veces en la ganancia sobre licencias.
+  const yaCargadoEn = propuestoDeLosPagos
+    ? (datos?.contratos ?? []).find(
+        (l) => l.cuentaId === f.cuentaId && l.id !== abierto && l.costos.some((c) => c.proveedor.trim().toLowerCase() === propuestoDeLosPagos.proveedor.toLowerCase()),
+      )
+    : undefined;
+  const propuesto = yaCargadoEn ? null : propuestoDeLosPagos;
   const cambiarCosto = (i: number, cambio: Partial<CostoDelFormulario>) =>
     setF((x) => ({ ...x, costos: x.costos.map((c, j) => (j === i ? { ...c, ...cambio } : c)) }));
   const pct = (() => {
@@ -537,6 +545,11 @@ function EditorDeContratos({
                 contrato en dólares y otro en colones, cárgalo en uno solo.
               </span>
             </div>
+            {yaCargadoEn && propuestoDeLosPagos && (
+              <span className="text-xs text-fg-secondary">
+                El costo de {propuestoDeLosPagos.proveedor} ya está cargado en el contrato en {yaCargadoEn.moneda === "CRC" ? "colones" : yaCargadoEn.moneda === "USD" ? "dólares" : yaCargadoEn.moneda} de esta cuenta: no lo cargues también aquí.
+              </span>
+            )}
             {propuesto && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface-muted px-3 py-2 text-[13px]">
                 <span className="min-w-0 flex-[1_1_300px] leading-[1.45] text-fg-secondary">
