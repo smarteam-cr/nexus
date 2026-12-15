@@ -44,6 +44,7 @@ Marcas del resultado:
 | 13 | Alex | ¿Qué vendimos que no estamos facturando? | `finanzas_vendido_sin_facturar` | Ventas ganadas sin servicio que las cobre y lo recurrente vendido sin facturar | ✅ leída: 66 ventas, US$582.335,67 |
 | 39 | Marco | ¿Cuánto nos deben y quiénes son los que más deben? | `finanzas_cobros` (quien_debe) | Lo mismo que la 4 | ✅ leída |
 | 41 | María José | ¿Qué comisiones de aliados tiene kölbi? | `finanzas_cuenta` | Las comisiones de la cuenta | ✅ leída: kölbi no tiene comisiones de aliados |
+| 43 | Alex | ¿Qué le vendimos a kölbi que no se está facturando? | `finanzas_vendido_sin_facturar` (cliente) | Solo las ventas de kölbi sin servicio | ✅ leída: 3 ventas, US$175.500 (una es la extensión de enero a marzo de 2027) |
 
 ## Bancos y flujo
 
@@ -73,6 +74,8 @@ Marcas del resultado:
 | 29 | Marco | ¿Cuánto subió el gasto de diciembre contra noviembre? | `finanzas_gastos` | La variación por bloque, con su % | ✅ leída |
 | 30 | Alex | ¿Cuánto pagamos de planilla por Ontop y por Deel? | `finanzas_planilla` | Mes por mes por plataforma, con los cargos de la plataforma | ✅ leída |
 | 31 | Alex | ¿Qué licencias revendemos y cuánto le pagamos a HubSpot? | `finanzas_licencias` | Los contratos de kölbi y los pagos a HubSpot del año | ✅ leída: pagos de 2026, US$117.679,32 |
+| 44 | Alex | ¿Cuánto llevamos pagado de planilla desde octubre? | `finanzas_planilla` (desde: 2026-10) | Mes por mes desde octubre, por plataforma | ✅ leída: Ontop US$17.183,49 en octubre, US$27.023,70 en noviembre y US$7.062,87 en diciembre; Deel, nada |
+| 45 | Marco | ¿Cuánto le pagamos a HubSpot este año por las licencias que revendemos? | `finanzas_licencias` | Los pagos a HubSpot del año, con su total | ✅ leída: 6 pagos, US$117.679,32 |
 | 35 | Marco | ¿Cuánto es el ingreso recurrente y cuánto nos dejó HubSpot en comisiones? | `finanzas_crecimiento` | Recurrente del mes por tipo, comisiones de HubSpot por mes | ✅ leída: recurrente US$3.114 |
 | 36 | Marco | ¿Cuánto tenemos comprometido para 2027, con y sin kölbi? | `finanzas_crecimiento` (comprometido) | Facturado y programado contra el piso, con y sin kölbi | ⚠ con aviso = pantalla: US$64.670,72 contra un piso de US$411.932,28; kölbi no tiene cuotas en 2027 |
 | 37 | Marco | ¿Qué tan concentrados estamos en pocos clientes? | `finanzas_crecimiento` (concentracion) | La parte de los 1, 3, 5 y 10 primeros, por servicio y con licencias | ✅ leída: kölbi se lleva el 19 % del servicio (46 % con licencias) |
@@ -168,3 +171,21 @@ Lo que cambió en las respuestas:
   Admin) ven las 15. María José ve 8 (Cobranza, la planilla y los gastos; no tiene «Caja y pagos»). Dinia ve 7
   (Cobranza y los gastos). Nadie más ve ninguna. Con Gastos y sin la planilla (Dinia), la respuesta de gastos de
   noviembre no trae ningún nombre del equipo.
+
+## La pestaña «Finanzas» del conector (15 dic)
+
+La pestaña Finanzas de «Conector de Claude» (`/claude-connector/finance`) saca de aquí sus preguntas de ejemplo, y la
+prueba `lib/conector-claude/como-funciona.test.ts` falla si una pregunta de la pestaña no está en este documento. Las
+tres herramientas que tenían una sola pregunta (lo vendido sin facturar, la planilla y las licencias) sumaron una cada
+una, corrida en solo lectura contra producción: la 43, la 44 y la 45, en sus tablas.
+
+Las tres escrituras se le piden así. Estas no se corren contra producción: las prueban las pruebas de integración.
+
+| Herramienta | Cómo se le pide | Qué hace |
+|---|---|---|
+| `finanzas_marcar_incobrable` | Marca como incobrable la cuenta de [cliente]: cerró operaciones y no va a pagar. | La marca con el motivo, firmada a tu nombre, después de pedirte aprobación |
+| `finanzas_marcar_incobrable` | Quítale la marca de incobrable a [cliente]: llegamos a un arreglo de pago. | Deshace la marca, también con aprobación |
+| `finanzas_registrar_extracto_bcr` | Registra el extracto del BCR en colones de noviembre: te pego los movimientos y el saldo final. | Te muestra los totales y, si cuadra, lo guarda con tu aprobación |
+| `finanzas_registrar_extracto_bcr` | Este es el extracto del BCR en dólares de octubre; marca los traslados a Mercury. | Lo mismo, con los traslados entre cuentas propias marcados |
+| `finanzas_cargar_saldo` | Carga el saldo del BAC en dólares al 1 de enero: [monto]. | Te confirma la cuenta, el día y el monto, y lo guarda con tu aprobación |
+| `finanzas_cargar_saldo` | El 1 de enero el BCR en colones tenía [monto]; cárgalo como cifra provisional. | Lo mismo, con la nota «cifra provisional» |

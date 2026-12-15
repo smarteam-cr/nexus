@@ -10,7 +10,8 @@
  * cuenta, que sale solo de las cuentas que ve quien llama (sin las de Smarteam).
  *
  * Finanzas (2026-12-15): una CSE no las ve en la lista y, si llama a una, recibe la negativa en español; un Super Admin
- * las ve todas (las dos que guardan, con aprobación).
+ * las ve todas (las dos que guardan, con aprobación). La pestaña «Finanzas» de la página del conector muestra a cada
+ * persona exactamente las que esta lista le da (lib/conector-claude/finanzas-pestana-server.ts).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUJOS } from "./flujos";
@@ -28,7 +29,10 @@ vi.mock("@/lib/db/prisma", () => ({
           : where.email === "caja@smarteamcr.com"
             ? // Con «Caja y pagos» marcado por persona (la planilla sumada) y nada más de Finanzas.
               { id: "u3", email: "caja@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm3", roleEnum: "CSE", deactivatedAt: null, permissionOverrides: { v: 1, sections: { tesoreria: { read: true } } } } }
-            : { id: "u1", email: "cse@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm1", roleEnum: "CSE", deactivatedAt: null } },
+            : where.email === "registra@smarteamcr.com"
+              ? // Quien registra (ADMIN, como María José): Cobranza y Gastos por su rol, la planilla por persona, sin «Caja y pagos».
+                { id: "u4", email: "registra@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm4", roleEnum: "ADMIN", deactivatedAt: null, permissionOverrides: { v: 1, sections: { planilla: { read: true } } } } }
+              : { id: "u1", email: "cse@smarteamcr.com", kind: "INTERNAL", teamMember: { id: "tm1", roleEnum: "CSE", deactivatedAt: null } },
     },
     // Sin plantillas de rol: cada rol con su permiso de siempre (la CSE, sin Finanzas).
     rolePermission: { aggregate: async () => ({ _max: { updatedAt: null } }), findUnique: async () => null },
@@ -57,7 +61,10 @@ vi.mock("@/lib/tareas/clientes", async (original) => ({
   },
 }));
 
+import type { TeamMember } from "@prisma/client";
 import { GET, POST } from "@/app/api/mcp/route";
+import { prisma } from "@/lib/db/prisma";
+import { herramientasDeFinanzasQueVe, veLaPestanaDeFinanzas } from "@/lib/conector-claude/finanzas-pestana-server";
 import { LLAMADAS_A_LA_VEZ, TURNOS_DEL_CONECTOR } from "@/lib/conector-claude/topes-server";
 
 const TOKEN = "t".repeat(48);
@@ -224,6 +231,36 @@ describe("⛔ Finanzas en el conector: solo quien tiene el permiso de su pantall
     const r = (await pedir("tools/call", { name: "finanzas_planilla", arguments: {} })) as { isError?: boolean; content: { text: string }[] };
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toMatch(/^No tienes acceso a esto en Nexus\..*planilla/i);
+  });
+
+  it("quien registra (Cobranza, Gastos y la planilla, sin «Caja y pagos») ve 8, y solo una guarda", async () => {
+    como("registra@smarteamcr.com");
+    const lista = ((await pedir("tools/list")).tools as { name: string }[]).map((h) => h.name).filter((n) => n.startsWith("finanzas_"));
+    expect(lista.sort()).toEqual([
+      "finanzas_cobros",
+      "finanzas_cuenta",
+      "finanzas_facturas",
+      "finanzas_gastos",
+      "finanzas_marcar_incobrable",
+      "finanzas_planilla",
+      "finanzas_revision",
+      "finanzas_vendido_sin_facturar",
+    ]);
+  });
+
+  it("la pestaña «Finanzas» de la página del conector muestra a cada persona exactamente lo que esta lista le da", async () => {
+    for (const correo of ["sa@smarteamcr.com", "cse@smarteamcr.com", "caja@smarteamcr.com", "registra@smarteamcr.com"]) {
+      como(correo);
+      const herramientas = (await pedir("tools/list")).tools as { name: string; annotations?: { readOnlyHint?: boolean } }[];
+      const deLaRuta = herramientas.filter((h) => h.name.startsWith("finanzas_"));
+      const u = await prisma.appUser.findUnique({ where: { email: correo } });
+      const tm = (u as unknown as { teamMember: TeamMember }).teamMember;
+      const deLaPestana = await herramientasDeFinanzasQueVe(tm);
+      expect(deLaPestana.map((h) => h.nombre).sort(), correo).toEqual(deLaRuta.map((h) => h.name).sort());
+      for (const h of deLaPestana) expect(h.escribe, `${correo} ${h.nombre}`).toBe(deLaRuta.find((x) => x.name === h.nombre)?.annotations?.readOnlyHint === false);
+      // La pestaña se muestra si y solo si ve alguna: la CSE, no.
+      expect(await veLaPestanaDeFinanzas(tm), correo).toBe(deLaRuta.length > 0);
+    }
   });
 });
 

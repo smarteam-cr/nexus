@@ -581,7 +581,8 @@ export const FINANZAS_REPORTES = pantalla({
   invitacion: "los reportes de cobranza",
   ruta: /^\/finanzas\/reportes\/?$/,
   ejemplo: "/finanzas/reportes",
-  roles: DIRECCION,
+  // Desde el 2026-12-15 la ve en el menú quien tiene Cobranza (María José): el recorrido va con ella.
+  roles: REGISTRA,
   pasos: [
     {
       ancla: "fin.reportes.pestanas",

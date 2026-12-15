@@ -10299,7 +10299,9 @@ concilie cada mañana María José. El análisis, la evidencia y lo que quedó h
   y esas páginas vuelven con «← Conciliación».
 - **Reportes son tres** —Punto de equilibrio (con Tipo de cambio adentro), Reportes de cobranza y el modelo de Comisiones—
   más Caja neta, que queda como está hasta que decida Alex. Rentabilidad sale del menú de Finanzas y queda en Éxito del
-  cliente.
+  cliente. Desde el 15 dic (Elías), Reportes de cobranza lo ve en el menú quien tiene Cobranza (`cobranza.read`, como su
+  página), en las vistas Registra y Supervisa: María José lo ve, y su recorrido también. Los demás reportes siguen
+  siendo de dirección.
 - **Las hojas viejas de Costos llevan a su página nueva**: Costos, Fijos y Herramientas a Recurrentes; Tarjetas a Tarjetas.
   Siguen con su gate de costos antes del redirect (P4 de costos-privacy).
 - **Quien concilia cada mañana es María José**, con el rol de Dinia («Asistente administrativo», ADMIN): `cobranza` leer y
@@ -19606,6 +19608,13 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   cargó y su nota). El rastro guarda el saldo anterior con su autor. Una fecha que no existe se rechaza en toda la caja.
 - **«Por pagar» de una factura** es el saldo de una factura vigente: el residual de Odoo de una nota de crédito sin
   aplicar, una anulada o una revertida no es deuda del cliente.
+
+- **La pestaña «Finanzas» de «Conector de Claude»** (`/claude-connector/finance`): la ve quien ve al menos una herramienta
+  de Finanzas en Claude, con la MISMA regla de la lista de la ruta (`herramientasDeFinanzasQueVe`,
+  `finanzas-pestana-server.ts`), y muestra solo esas, con qué responden y preguntas de ejemplo que están en el documento de
+  las preguntas; las que guardan van aparte, con quién las usa. La página se guarda en el servidor (sin ninguna, a «Cómo
+  funciona»). Una CSE sigue viendo sus tres pestañas. Lo que dice de cada una vive en `finanzas-en-la-pagina.ts`, y la
+  prueba de «Cómo funciona» falla si una herramienta de Finanzas falta ahí o si una pregunta no está en el documento.
 
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
 

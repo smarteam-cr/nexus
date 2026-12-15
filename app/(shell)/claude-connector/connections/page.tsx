@@ -14,6 +14,7 @@ import { Alert } from "@/components/ui";
 import { SHELL_DEFAULT } from "@/lib/ui/page-shell";
 import { datosDeLasConexiones, SQL_DEL_CONECTOR } from "@/lib/conector-claude/pantalla-de-conexiones-server";
 import { direccionesDeLaPantalla } from "@/lib/conector-claude/direcciones-server";
+import { veLaPestanaDeFinanzas } from "@/lib/conector-claude/finanzas-pestana-server";
 import ConexionesConClaude from "@/components/conector-claude/ConexionesConClaude";
 import CabeceraDelConector, { PESTANAS_DEL_CONECTOR } from "@/components/conector-claude/CabeceraDelConector";
 
@@ -23,14 +24,14 @@ export default async function MisConexionesPage() {
   const ctx = await requireInternalUser().catch(() => null);
   if (!ctx) redirect("/");
   if (!(await can(ctx.teamMember, "conectorClaude", "usar"))) redirect(PESTANAS_DEL_CONECTOR.comoFunciona.href);
-  const veTodas = await can(ctx.teamMember, "equipo", "manage");
+  const [veTodas, conFinanzas] = await Promise.all([can(ctx.teamMember, "equipo", "manage"), veLaPestanaDeFinanzas(ctx.teamMember)]);
   const d = await datosDeLasConexiones(ctx.user.id, veTodas);
   const { recurso } = await direccionesDeLaPantalla();
 
   return (
     <div className={SHELL_DEFAULT}>
       <div className="space-y-6">
-        <CabeceraDelConector conConexiones />
+        <CabeceraDelConector conConexiones conFinanzas={conFinanzas} />
         <p className="max-w-3xl text-sm text-fg-secondary">
           {veTodas
             ? "Quién conectó su Claude a Nexus y qué hizo. Claude lee solo lo que cada persona ve en Nexus, una cuenta por vez, y guarda solo con su aprobación."

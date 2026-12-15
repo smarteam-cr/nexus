@@ -1,7 +1,7 @@
 /**
  * /finanzas/reportes — Reportes de cobranza (rediseño 2026-10-03, docs/finanzas-rediseno-plan.md): Proyección, Reportes y
- * Corte quincenal, que antes eran pestañas de Cobranza. Mismo gate que eran: `cobranza.read`. En el menú solo lo tiene
- * quien supervisa; el reporte ejecutivo, adentro, sigue siendo de Super Admin.
+ * Corte quincenal, que antes eran pestañas de Cobranza. Mismo gate que eran: `cobranza.read`. En el menú lo tiene quien
+ * tiene Cobranza, en Registra y en Supervisa (2026-12-15); el reporte ejecutivo, adentro, sigue siendo de Super Admin.
  */
 import { redirect } from "next/navigation";
 import { requireInternalUser } from "@/lib/auth/supabase";
