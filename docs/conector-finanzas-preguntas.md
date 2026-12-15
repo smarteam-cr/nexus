@@ -151,9 +151,20 @@ Lo que cambió en las respuestas:
   nota de crédito, y eso no es deuda. La cuota de noviembre sigue por cobrar en Cobranza, y `finanzas_cuenta` lo avisa.
 - **Diciembre** (pregunta 22) da el estado con las palabras de la pantalla («En curso») y no da un resultado del mes
   hasta que la pantalla lo da.
-- **Los cobros esperados** (pregunta 20) se fechan como en «Dónde está la plata»: 46 cuotas hasta fin de enero, por
-  US$48.524,34 y ₡4.026.003.
+- **Los cobros esperados** (pregunta 20) se fechan como en «Dónde está la plata»: 50 cuotas hasta fin de enero, por
+  US$54.524,34 y ₡4.026.003. Cuatro son de Cemaco contra entrega (US$1.500 cada una): la caja las cuenta en su fecha, y
+  la lista las marca «entra cuando se entregue».
 - **El estado de cuenta** (preguntas 6, 7 y 41) trae las facturas de este año y el anterior. Lo que se le paga a HubSpot
   por cada contrato y la rentabilidad salen solo para dirección.
 - **Los gastos de un rango** (pregunta 27) se comparan contra la misma cantidad de meses antes (septiembre a noviembre,
   contra junio a agosto), con los proveedores más grandes de cada moneda.
+- **Sin kölbi desde un mes** («¿cuánto tenemos comprometido para 2027 sin kölbi desde abril?»): `finanzas_crecimiento`
+  con `sinKolbiDesde: "2027-04"` lo suma Nexus. Hoy da lo mismo que con kölbi (US$64.670,72; faltan US$347.261,56).
+- **Los pendientes de hoy** traen el recuadro «Esperan a…» de la página: 26 diferencias son preguntas de negocio que
+  decide dirección en Conciliación.
+- **Las licencias**, como su pantalla: con la Caja, cada contrato con su cliente, su % de servicio y lo que se le paga al
+  proveedor; el monto del contrato y el cliente de cada pago a HubSpot, solo para dirección.
+- **Quién ve qué, con las personas reales** (los permisos de producción, en solo lectura): Alex, Marco y Elías (Super
+  Admin) ven las 15. María José ve 8 (Cobranza, la planilla y los gastos; no tiene «Caja y pagos»). Dinia ve 7
+  (Cobranza y los gastos). Nadie más ve ninguna. Con Gastos y sin la planilla (Dinia), la respuesta de gastos de
+  noviembre no trae ningún nombre del equipo.
