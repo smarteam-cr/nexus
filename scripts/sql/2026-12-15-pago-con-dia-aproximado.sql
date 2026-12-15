@@ -12,9 +12,12 @@
 --
 -- ORDEN: puede ir antes o después del deploy. Sin este SQL, la copia no escribe esos pagos (mira el CHECK en cada
 --   copia) y esas facturas siguen como hoy, en «pagadas sin el día del pago».
--- ⚠ ANTES de que Alex confirme la reexpresión de los meses cerrados (Finanzas, cambio de fuente a facturas): la huella
---   de un mes reexpresado mira las facturas, no los pagos, así que estos pagos, si entran después, cambian lo cobrado de
---   ese mes sin la marca de «cambió» (lo encontró la revisión del 15 dic). Con la fuente en cuotas no cambia ningún número.
+-- ⚠ Este SQL, el deploy del código que escribe estos pagos (lib/cobranza/mercury/pagos.ts) y UNA copia de Mercury ya
+--   corrida después de los dos van ANTES de que Alex confirme la reexpresión de cualquier mes cerrado (Finanzas, cambio de
+--   fuente a facturas). La huella de un mes reexpresado mira las facturas, no los pagos: si estos pagos entran después,
+--   cambian lo cobrado de un mes ya confirmado sin la marca de «cambió» (revisiones del 15 dic). Antes de aplicarlo,
+--   confirmar que no hay meses reexpresados: SELECT count(*) FROM "ReexpresionDelMes" (0 el 15 dic). Con la fuente en
+--   cuotas no cambia ningún número.
 --
 -- Volver atrás: borrar las filas con ese origen y volver al CHECK de antes (la copia lo nota en la hora siguiente, sin
 -- reiniciar):
@@ -26,11 +29,12 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_constraint
-    WHERE conname = 'PagoDeFactura_origen' AND pg_get_constraintdef(oid) NOT LIKE '%VENCIMIENTO%'
+    WHERE conname = 'PagoDeFactura_origen' AND conrelid = '"PagoDeFactura"'::regclass
+      AND pg_get_constraintdef(oid) NOT LIKE '%VENCIMIENTO%'
   ) THEN
     ALTER TABLE "PagoDeFactura" DROP CONSTRAINT "PagoDeFactura_origen";
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'PagoDeFactura_origen') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'PagoDeFactura_origen' AND conrelid = '"PagoDeFactura"'::regclass) THEN
     ALTER TABLE "PagoDeFactura" ADD CONSTRAINT "PagoDeFactura_origen"
       CHECK ("origen" IN ('CONCILIACION', 'DEPOSITO_POR_NOMBRE', 'DEPOSITO_POR_MONTO', 'VISTA_PAGADA', 'VENCIMIENTO'));
   END IF;

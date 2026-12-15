@@ -331,19 +331,19 @@ describe("la copia de los pagos de Mercury", () => {
         sincronizadoEn: AHORA,
       },
     });
-    /* El CHECK como estaba antes de scripts/sql/2026-12-15-pago-con-dia-aproximado.sql; se devuelve al terminar (y el
-       arranque de test:int lo vuelve a poner si algo falla a medio camino). */
-    const conCheck = (valores: string[]) =>
-      prisma.$executeRawUnsafe(
-        `ALTER TABLE "PagoDeFactura" DROP CONSTRAINT IF EXISTS "PagoDeFactura_origen", ADD CONSTRAINT "PagoDeFactura_origen" CHECK ("origen" IN (${valores.map((v) => `'${v}'`).join(", ")}))`,
-      );
-    const ANTES = ["CONCILIACION", "DEPOSITO_POR_NOMBRE", "DEPOSITO_POR_MONTO", "VISTA_PAGADA"];
-    await conCheck(ANTES);
+    /* El CHECK como estaba antes de scripts/sql/2026-12-15-pago-con-dia-aproximado.sql. Al terminar se devuelve el que
+       había, leído de la base (no una lista escrita aquí: otro SQL puede sumarle valores); y el arranque de test:int lo
+       vuelve a poner si algo falla a medio camino. */
+    const [{ def: elDeHoy }] = await prisma.$queryRaw<{ def: string }[]>`
+      SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'PagoDeFactura_origen' AND conrelid = '"PagoDeFactura"'::regclass`;
+    const conCheck = (check: string) =>
+      prisma.$executeRawUnsafe(`ALTER TABLE "PagoDeFactura" DROP CONSTRAINT IF EXISTS "PagoDeFactura_origen", ADD CONSTRAINT "PagoDeFactura_origen" ${check}`);
+    await conCheck(`CHECK ("origen" IN ('CONCILIACION', 'DEPOSITO_POR_NOMBRE', 'DEPOSITO_POR_MONTO', 'VISTA_PAGADA'))`);
     try {
       expect(await copiarPagosDeMercury(AHORA)).toMatchObject({ ok: true, error: null, nuevos: 0 });
       expect(await prisma.pagoDeFactura.count()).toBe(0);
     } finally {
-      await conCheck([...ANTES, "VENCIMIENTO"]);
+      await conCheck(elDeHoy!);
     }
     // Con el SQL, la copia siguiente lo escribe (la respuesta de la base no se guarda de una copia a otra).
     expect(await copiarPagosDeMercury(enHoras(1))).toMatchObject({ ok: true, nuevos: 1 });

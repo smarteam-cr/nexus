@@ -319,7 +319,8 @@ export async function copiarPagosDeOdoo(t: OdooTransport, ahora: Date): Promise<
  */
 async function aceptaElDiaAproximado(): Promise<boolean> {
   const filas = await prisma.$queryRaw<{ def: string }[]>`
-    SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'PagoDeFactura_origen'`.catch((e: unknown) => {
+    SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+    WHERE conname = 'PagoDeFactura_origen' AND conrelid = '"PagoDeFactura"'::regclass`.catch((e: unknown) => {
     console.warn("[mercury/pagos] no se pudo leer si la base acepta el día aproximado; esta copia va sin él:", e instanceof Error ? e.message : e);
     return null;
   });

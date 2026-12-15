@@ -11394,9 +11394,11 @@ Medido ese día en solo lectura, contra la base y contra la API de Mercury:
   que no fue el vencimiento), el depósito, si llega, manda, y el día aproximado no pisa el pago que una factura ya tenía
   con un depósito (cuando otra igual se lo lleva, lo conserva como antes). El libro que cobra las cuotas no cambia: sigue
   sin cobrarlas solo. Con la fuente en cuotas no cambia ningún número. Con la fuente en facturas, lo cobrado de un mes
-  cerrado cambia con estos pagos, y la huella de un mes reexpresado mira las facturas y no los pagos: por eso el SQL va
-  ANTES de que Alex confirme la reexpresión, así los pagos entran en lo que confirma (revisión del 15 dic; que un pago
-  nuevo marque «cambió» queda pendiente, también para los depósitos). SQL: `2026-12-15-pago-con-dia-aproximado.sql` (el
+  cerrado cambia con estos pagos, y la huella de un mes reexpresado mira las facturas y no los pagos: por eso el SQL, el
+  deploy del código que escribe estos pagos y una copia de Mercury ya corrida van ANTES de que Alex confirme la
+  reexpresión de cualquier mes, así los pagos entran en lo que confirma (revisiones del 15 dic; el 15 dic no había meses
+  reexpresados). Es una nota, no un candado: que un pago nuevo marque «cambió» queda pendiente, también para los
+  depósitos. SQL: `2026-12-15-pago-con-dia-aproximado.sql` (el
   CHECK del origen acepta el valor nuevo; sin él, la copia, que lo mira en cada vuelta, no escribe esos pagos y todo
   sigue como antes).
 - **Cobrado no es lo mismo que «en el banco».** El cobro de una cuota es cuando el cliente pagó; lo que llega a la cuenta

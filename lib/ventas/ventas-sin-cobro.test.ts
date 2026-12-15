@@ -395,6 +395,9 @@ describe("la licencia de cada venta (2026-12-14)", () => {
   it("revisión del 15 dic: el nivel en español también es la licencia", () => {
     expect(grupo("Grupo X - Marketing Hub Profesional")).toEqual(["DIRECTA", 1, 0, null]);
     expect(grupo("Grupo X - Service Hub Empresarial")).toEqual(["DIRECTA", 1, 0, null]);
+    // Sin «Hub», el nivel en español es el de un servicio.
+    expect(grupo("Grupo X - Plan de Marketing Profesional")[0]).toBe("SERVICIO");
+    expect(grupo("Grupo X - Data Empresarial")[0]).toBe("SERVICIO");
   });
 
   it("revisión del 15 dic: una venta sin cliente en Nexus queda por decidir (no se sabe si revende) y la decide dirección", () => {

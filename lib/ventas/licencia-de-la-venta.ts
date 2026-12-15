@@ -113,8 +113,13 @@ const normal = (s: string) =>
 /** Palabras que solo se dicen de una licencia. */
 const LICENCIA_FUERTE = /\b(upgrade|licencias?|licenciamiento|seats?|asientos|hubs nuevos|nuevos hubs)\b/;
 const PRODUCTO = String.raw`(sales|service|marketing|content|cms|operations|ops|commerce|data|mkt)`;
-/** Un hub con su nivel: «Sales Hub Pro», «Service Professional», «Marketing Hub Profesional», «Sales Ent», «MHP». Es la licencia. */
-const HUB_CON_NIVEL = new RegExp(String.raw`\b${PRODUCTO}\s*(hub\s*)?(pro|professional|profesional|enterprise|empresarial|ent|starter)\b|\bm[hs]p\b|\bshp\b|\bmhe\b`);
+/**
+ * Un hub con su nivel: «Sales Hub Pro», «Service Professional», «Marketing Hub Profesional», «Sales Ent», «MHP». Es la
+ * licencia. El nivel en español solo con «Hub»: «Plan de Marketing Profesional» es un servicio (revisión del 15 dic).
+ */
+const HUB_CON_NIVEL = new RegExp(
+  String.raw`\b${PRODUCTO}\s*(hub\s*)?(pro|professional|enterprise|ent|starter)\b|\b${PRODUCTO}\s*hub\s*(profesional|empresarial)\b|\bm[hs]p\b|\bshp\b|\bmhe\b`,
+);
 /** Un hub sin nivel: «Service Hub», «Hubs», «MKT+Sales+Service». Puede ser la licencia o el trabajo sobre ese hub. */
 const HUB_SOLO = new RegExp(String.raw`\b${PRODUCTO}\s*hub\b|\bhubs?\b|\b(mkt|sales|service|marketing)\s*\+\s*(sales|service|marketing)\b`);
 /**
