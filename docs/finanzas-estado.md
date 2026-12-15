@@ -79,8 +79,9 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   sigue sin pagar en Odoo y su nota de crédito desapareció de Odoo el 16 oct.
 - **Pagos a HubSpot:** se ve uno de los tres de unos US$70.000 (BAC dólares, 28 oct, US$70.524); los otros dos son
   anteriores a lo que copia Nexus del banco. Los US$16.920 de marzo salieron de la cuenta de Mercury del Ministerio de
-  Economía. Alex no nombró: US$2.982 en enero, US$6.556,50 y US$2.160 el 13 nov, y una entrada de US$52.684,30 desde
-  HubSpot el 12 nov.
+  Economía. Alex no nombró: US$2.982 en enero, y US$6.556,50 y US$2.160 el 13 nov. La entrada de US$52.684,30 de
+  HubSpot del 12 nov (BAC dólares) es la comisión de HubSpot de noviembre (Elías, 15 dic): en Nexus está cobrada por
+  US$53.060,02 el 15 nov, con el número del Excel; el banco dice US$375,72 menos, tres días antes, y US$40 de cargo.
 - **Planilla:** Nexus marca a seis personas con el cargo de Ontop. La séptima, que Alex no nombró, es Alejandra Ortega,
   que Nexus ya marca; María José, que Alex sí nombró, no tiene la marca. Los salarios desde el 15 dic todavía no están
   cargados.
@@ -93,6 +94,14 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   TEC, dos contra la FAC/2026/0200. Dos notas fueron rechazadas por Hacienda (Global Supply y Alta Las Palomas).
 - **Multiquímica:** el depósito del 4 dic (US$3.380, BAC dólares) calza con INV-76 (US$3.400, anulada en Mercury el
   1 dic) menos US$20 de comisión, no con INV-99. INV-99 cobra octubre y noviembre, que ya cobraron INV-56 e INV-74.
+  Tiene dos servicios: implementaciones internacionales (US$3.400 al mes, cobrado de julio a octubre; noviembre era
+  INV-76 y en Nexus no tiene cuota) e implementación multicuentas (US$1.627 al mes). En Mercury, INV-74 e INV-99
+  aparecen pagadas desde el 14 dic sin depósito en Mercury. La propuesta para Alex está en «Pendiente».
+- **Mercury sin día del pago (15 dic):** son 23 facturas pagadas por US$60.375 y en ninguna existe el día en que Nexus
+  la vio pagada: la copia las encontró ya pagadas el 3 y el 16 oct. Con la regla de Alex al pie de la letra, US$59.000
+  de pagos de enero a septiembre caerían en octubre. Todo cuenta como servicio (también INV-10 del Ministerio de
+  Economía, US$23.687): por mes de la factura, enero 25.787, febrero 2.100, marzo y abril 2.813, mayo 4.167, julio
+  10.907, agosto 4.734, septiembre 5.841 y octubre 1.214.
 - **Electrocaribe:** las dos facturas de noviembre dicen «octubre»; el paso a mes vencido fue en septiembre y en
   septiembre no hay factura. Si una de las dos es septiembre, no hay doble cobro.
 - **Flywheel:** US$47.077 y ₡545.000 netos desde el BAC de CR. Enero es un traslado grande (US$39.300); de febrero a
@@ -156,6 +165,11 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
     se borraron las de enero a marzo de 2027.
   - Los traslados «SMARTEAM CONSULT» de Mercury ya no contaban como cobrado: no hubo que cambiar nada.
   - Las copias de cómo estaba todo antes están en `backups/2026-12-11-respaldo-json/`.
+- **Corregido el 15 dic:** al quitarle el cargo de Ontop a Alejandra Ortega desde el 1 dic quedó su historia fuera de
+  orden (su aumento del 15 dic se había cargado con Ontop), y Nexus le ponía US$1.500 en todos los meses desde julio:
+  US$1.700 de más entre julio y noviembre, meses cerrados. Vuelve a US$1.000 en julio, US$1.200 de agosto a noviembre
+  y US$1.500 desde diciembre. Las monedas de los salarios nuevos están bien: Alejandro Salas en colones (₡1.000.000 más
+  13 %), Heiver y Juan Carlos en dólares.
 
 ## En curso
 
@@ -168,14 +182,18 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
 ## Pendiente, y de quién
 
 - **Alex** (las preguntas que dejó la comprobación del 14 dic):
-  - un salario donde su dato y el de Elías no coinciden, y si el salario de María José en Nexus ya incluye el cargo de
-    Ontop;
+  - el salario de Breiner desde el 15 dic: Nexus tiene ₡500.000 más 13 %; con los ₡908.000 de Alex el piso sube unos
+    US$1.035 al mes, con los ₡600.000 que dijo Elías unos US$255; y si el salario de María José ya incluye Ontop;
   - kölbi: si los US$48.000 son el servicio de enero a marzo de 2027; las fechas y las cuotas del anexo 2.0; si la
     FAC/2026/0210 se debe;
-  - HubSpot: si los US$16.920 de marzo son de kölbi o del Ministerio; qué es la entrada de US$52.684,30 del 12 nov; qué
-    es la cuenta del BAC 969462944; la cuenta y la fecha de los otros dos pagos de unos US$70.000;
+  - HubSpot: si los US$16.920 de marzo son de kölbi o del Ministerio; qué es la cuenta del BAC 969462944; la cuenta y la fecha de los otros dos pagos de unos US$70.000;
   - Fundauna: si la configuración se está cobrando en cada factura;
-  - Multiquímica (qué paga el depósito del 4 dic) y Electrocaribe (qué mes cubre la FAC/2026/0394);
+  - Multiquímica, la propuesta (sin aplicar): anular INV-99 en Mercury, porque cobra de nuevo octubre y noviembre de
+    multicuentas (INV-56 e INV-74); y tomar los US$3.380 del 4 dic como el pago de noviembre de implementaciones
+    internacionales: volver a emitir esa factura por US$3.400 en lugar de INV-76, crear su cuota de noviembre en
+    Nexus y cobrarla el 4 dic, con los US$20 como cargo del banco. Alex confirma si INV-76 se anuló por error o si el
+    servicio cambió en noviembre, y con qué depósito se pagó INV-74;
+  - Electrocaribe: qué mes cubre la FAC/2026/0394;
   - las notas de ACCCSA, TEC y Alta Las Palomas;
   - las 8 cuotas de enero a marzo sin factura y las de julio de Real Shipping;
   - Flywheel: los US$28.300 del 5 ene y las cuotas de junio en adelante;
@@ -184,7 +202,7 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   - el saldo del BCR en dólares al 1 de enero, el monto de Tilajari y marcar las cuentas incobrables.
 - **María José:**
   - terminar la conciliación de enero a marzo en Odoo, que tenía cuentas duplicadas;
-  - confirmar el amarre del pago de Multiquímica.
+  - confirmar el amarre del pago de Multiquímica cuando Alex confirme la propuesta.
 - **Alejandro Salas:** si se venden y cuánto cuestan los smartflows de Distelsa y Grupo Printer.
 - **Alex, después de la tanda 2:** cargar el costo de HubSpot de kölbi (US$70.524 cada 3 meses, 2 de crédito, desde el
   mes en que empezó a valer) y confirmar el contrato de Fundauna. **María José:** revisar las ventas dudosas, sin
