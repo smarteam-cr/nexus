@@ -63,10 +63,11 @@ import {
 import { datosDesdeLaFoto, juntarMeses } from "./foto";
 import { leerHorasDeTareas, leerReunionesDelCalendario } from "./fuentes-de-horas-server";
 import { leerFotos } from "./foto-lectura-server";
-import { leerDecisionFuente, leerDecisionLicencias, type FuenteDelFacturado } from "@/lib/finanzas/decisiones-server";
+import { leerDecisionFuente, type FuenteDelFacturado } from "@/lib/finanzas/decisiones-server";
 import { cargarFacturadoPorAnio } from "@/lib/finanzas/documentos-server";
 import { facturadoQueCuenta, PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
-import { MODO_LICENCIAS_POR_DEFECTO } from "@/lib/finanzas/licencias";
+import { cuentasQueRevendenEn, parteDeServicio } from "@/lib/finanzas/licencias";
+import { cargarLicenciasDelReporte } from "@/lib/finanzas/lo-vendido-server";
 import type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeUnMes, HorasPorOrigen, LecturaDeFuentes, OrigenDelMes } from "./tipos";
 export type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeUnMes, HorasPorOrigen, OrigenDelMes } from "./tipos";
 
@@ -94,6 +95,9 @@ interface MesCalculado {
 async function mesesDelRango(rango: RangoDelPeriodo, ahora: Date): Promise<MesCalculado[] | null> {
   const fotos = await leerFotos(rango.meses);
   if (fotos.size === 0) return null;
+  // Una foto de antes de restar la licencia (v2 o anterior) lo avisa solo si tiene una cuenta que revende licencias.
+  const viejas = [...fotos.entries()].filter(([, f]) => f.mes.version < 3).map(([mes]) => mes);
+  const revenden = viejas.length ? await clientesQueRevendenLicencias(viejas) : new Map<string, Set<string>>();
   const out: MesCalculado[] = [];
   for (const mes of rango.meses) {
     const r = rangoDelMes(mes);
@@ -101,7 +105,7 @@ async function mesesDelRango(rango: RangoDelPeriodo, ahora: Date): Promise<MesCa
     if (f) {
       out.push({
         mes,
-        datos: datosDesdeLaFoto(r, f.mes, f.cuentas),
+        datos: datosDesdeLaFoto(r, f.mes, f.cuentas, revenden.get(mes) ?? new Set()),
         origen: { mes, etiqueta: r.etiqueta, origen: "foto", tomadaAt: f.tomadaAt.toISOString(), tomadaPor: f.tomadaPor, motivo: f.motivo },
       });
     } else {
@@ -109,6 +113,23 @@ async function mesesDelRango(rango: RangoDelPeriodo, ahora: Date): Promise<MesCa
     }
   }
   return out;
+}
+
+/**
+ * Los clientes cuyo ingreso de cada mes dado puede traer licencia (`cuentasQueRevendenEn`): los mismos contratos que
+ * restan la licencia del ingreso (`cargarLicenciasDelReporte`: los cargados a mano y los de las propuestas ganadas),
+ * llevados de la cuenta de cobro al cliente. Exportada para su prueba contra la base.
+ */
+export async function clientesQueRevendenLicencias(meses: readonly string[]): Promise<Map<string, Set<string>>> {
+  const licencias = await cargarLicenciasDelReporte();
+  const porMes = new Map(meses.map((m) => [m, cuentasQueRevendenEn(licencias, m)]));
+  const cuentaIds = [...new Set([...porMes.values()].flatMap((s) => [...s]))];
+  const clienteDe = new Map(
+    cuentaIds.length
+      ? (await prisma.cuentaFinanciera.findMany({ where: { id: { in: cuentaIds } }, select: { id: true, clientId: true } })).map((c) => [c.id, c.clientId])
+      : [],
+  );
+  return new Map([...porMes].map(([m, s]) => [m, new Set([...s].flatMap((id) => (clienteDe.has(id) ? [clienteDe.get(id)!] : [])))]));
 }
 
 const enVivo = (meses: string[]): OrigenDelMes[] =>
@@ -141,8 +162,10 @@ interface IngresoDeLasFacturas {
 /**
  * Con la fuente en las facturas (tanda F, 2026-12-13), lo facturado a cada cuenta en los meses del rango desde 2026: los
  * documentos clasificados, en el mes de la factura, con la regla y la tasa del mes del punto de equilibrio (sin entre
- * sociedades, sin lo que no es venta, sin la factura de un aliado y con las licencias solo si cuentan). La suma de las
- * cuentas más `fueraDeLaCartera` es lo facturado del punto de equilibrio en esos meses. Null con las cuotas.
+ * sociedades, sin lo que no es venta y sin la factura de un aliado). Sin la parte de licencia SIEMPRE (tanda 2.1 del plan
+ * «Finanzas para 2027», 2026-12-14): la rentabilidad mide el servicio, y la licencia tiene su propia línea en el punto de
+ * equilibrio. Con «solo el servicio» (la regla que rige), la suma de las cuentas más `fueraDeLaCartera` es lo facturado
+ * del punto de equilibrio en esos meses; con «ingreso y costo», le falta la licencia. Null con las cuotas.
  */
 async function ingresoDeLasFacturas(meses: readonly string[], hoyISO: string, fuenteDada?: FuenteDelFacturado): Promise<IngresoDeLasFacturas | null> {
   const fuente = fuenteDada ?? (await leerDecisionFuente()).fuente;
@@ -150,11 +173,7 @@ async function ingresoDeLasFacturas(meses: readonly string[], hoyISO: string, fu
   const conFacturas = new Set(meses.filter((m) => Number(m.slice(0, 4)) >= PRIMER_ANIO_CON_FACTURAS));
   if (!conFacturas.size) return null;
   const anios = [...conFacturas].map((m) => Number(m.slice(0, 4)));
-  const [porAnio, decisionLicencias] = await Promise.all([
-    cargarFacturadoPorAnio(Math.min(...anios), Math.max(...anios), hoyISO, "USD"),
-    leerDecisionLicencias(),
-  ]);
-  const conLicencias = (decisionLicencias?.modo ?? MODO_LICENCIAS_POR_DEFECTO) === "INGRESO_Y_COSTO";
+  const porAnio = await cargarFacturadoPorAnio(Math.min(...anios), Math.max(...anios), hoyISO, "USD");
   const docs = porAnio.flatMap((a) => a.documentos).filter((d) => conFacturas.has(d.fechaISO.slice(0, 7)));
   const cuentaIds = [...new Set(docs.flatMap((d) => (d.cuentaId ? [d.cuentaId] : [])))];
   const cuentas = cuentaIds.length
@@ -163,7 +182,7 @@ async function ingresoDeLasFacturas(meses: readonly string[], hoyISO: string, fu
   const cuentaDe = new Map(cuentas.map((c) => [c.id, c]));
   const out: IngresoDeLasFacturas = { meses: conFacturas, porCliente: new Map(), fueraDeLaCartera: { cuantas: 0, usd: 0 }, sinTasa: 0 };
   for (const d of docs) {
-    const usd = facturadoQueCuenta(d, conLicencias);
+    const usd = facturadoQueCuenta(d, false);
     if (usd === null) {
       if (d.clase !== "COMISION" && d.clase !== "NO_ES_VENTA") out.sinTasa++;
       continue;
@@ -197,7 +216,7 @@ export async function cargarRentabilidadDelRango(
   const hoyISO = new Date(+ahora - 6 * 3_600_000).toISOString().slice(0, 10);
   const anios = [...new Set(rango.meses.map((m) => Number(m.slice(0, 4))))];
 
-  const [configuracion, miembros, { reuniones }, cronogramasDb, cuentasDb, pagos, salarios, cobros, facturas, tasasPorAnio, declarados, deLasFacturas] = await Promise.all([
+  const [configuracion, miembros, { reuniones }, cronogramasDb, cuentasDb, pagos, salarios, cobros, facturas, tasasPorAnio, declarados, deLasFacturas, licencias] = await Promise.all([
     cargarConfigCarga(),
     leerEquipo(),
     leerReuniones(rango.desde, rango.hasta),
@@ -227,16 +246,20 @@ export async function cargarRentabilidadDelRango(
         fechaCobro: true,
         monto: true,
         moneda: true,
+        cuentaId: true,
         cuenta: { select: { clientId: true, creditoDias: true, client: { select: { name: true, kind: true } } } },
       },
     }),
     prisma.facturaOdoo.findMany({
       where: { moveType: "out_invoice", state: "posted", cuentaId: { not: null }, invoiceDate: { gte: rango.desde, lt: rango.hasta } },
-      select: { invoiceDate: true, montoNeto: true, moneda: true, cuenta: { select: { clientId: true, client: { select: { name: true, kind: true } } } } },
+      select: { invoiceDate: true, montoNeto: true, moneda: true, cuentaId: true, cuenta: { select: { clientId: true, client: { select: { name: true, kind: true } } } } },
     }),
     Promise.all(anios.map((a) => cargarTasasDelAnio(a, hoyISO))),
     leerTiemposDeclarados(),
     ingresoDeLasFacturas(rango.meses, hoyISO, opciones?.fuente),
+    // Los contratos con licencias, los mismos del punto de equilibrio: de cada cuota y de cada factura de Odoo cuenta
+    // solo la parte de servicio (tanda 2.1). kölbi dejaba 96 % de margen porque su licencia contaba como ingreso.
+    cargarLicenciasDelReporte(),
   ]);
   const config = configuracion.config;
   const tasaDe = new Map<string, TasaDeMes>(tasasPorAnio.flatMap((t) => t.tasas).map((t) => [t.periodo, t]));
@@ -399,7 +422,7 @@ export async function cargarRentabilidadDelRango(
     if (imp.tipo === "PROGRAMADO" || !meses.has(imp.periodo)) continue;
     // El día del monto: el del cobro si entró la plata; si no, el de la factura.
     const dia = c.fechaCobro && periodoCr(c.fechaCobro) === imp.periodo ? diaCr(c.fechaCobro) : c.fechaEmision ? diaCr(c.fechaEmision) : null;
-    const usd = aDolares(Number(c.monto), c.moneda, imp.periodo, dia);
+    const usd = aDolares(Number(c.monto) * parteDeServicio(licencias, c.cuentaId, c.moneda, c.periodo), c.moneda, imp.periodo, dia);
     if (usd === null) continue;
     ingresoCobranza.set(c.cuenta.clientId, (ingresoCobranza.get(c.cuenta.clientId) ?? 0) + usd);
     nombreDe.set(c.cuenta.clientId, c.cuenta.client.name);
@@ -410,7 +433,9 @@ export async function cargarRentabilidadDelRango(
     if (!id || f.cuenta?.client.kind !== "CLIENTE" || ingresoCobranza.has(id)) continue;
     // Un mes que sale de las facturas ya trae esta (la fecha de la factura es un día, como en los documentos).
     if (deLasFacturas?.meses.has(f.invoiceDate.toISOString().slice(0, 7))) continue;
-    const usd = aDolares(Number(f.montoNeto), f.moneda, periodoCr(f.invoiceDate), diaCr(f.invoiceDate));
+    const periodoDeLaFactura = periodoCr(f.invoiceDate);
+    const parte = f.cuentaId ? parteDeServicio(licencias, f.cuentaId, f.moneda, periodoDeLaFactura) : 1;
+    const usd = aDolares(Number(f.montoNeto) * parte, f.moneda, periodoDeLaFactura, diaCr(f.invoiceDate));
     if (usd === null) continue;
     ingresoOdoo.set(id, (ingresoOdoo.get(id) ?? 0) + usd);
     nombreDe.set(id, f.cuenta.client.name);
@@ -664,6 +689,8 @@ export interface MesDeLaCuenta {
   fila: FilaDeMargen | null;
   /** Si el mes sale de su foto o en vivo. */
   origen: OrigenDelMes;
+  /** La foto del mes es de antes de restar la licencia y el ingreso de esta cuenta la incluye. */
+  sinRestarLaLicencia: boolean;
 }
 
 export interface MargenDeLaCuenta {
@@ -730,7 +757,13 @@ export async function cargarMargenDeLaCuenta(clienteId: string, ahora = new Date
     etiqueta: total.rango.etiqueta,
     total: fila(total, "persona"),
     totalCargado: fila(total, "cargado"),
-    meses: porMes.map((d, i) => ({ mes: rango.meses[i], etiqueta: d.rango.etiqueta, fila: fila(d, "persona"), origen: origenes[i] })),
+    meses: porMes.map((d, i) => ({
+      mes: rango.meses[i],
+      etiqueta: d.rango.etiqueta,
+      fila: fila(d, "persona"),
+      origen: origenes[i],
+      sinRestarLaLicencia: d.sinRestarLaLicencia?.includes(clienteId) ?? false,
+    })),
     atendidaPor: (cuenta?.porPersona ?? []).map((x) => {
       const p = personaDe.get(x.email);
       const costoHora = p?.costoHora ?? null;

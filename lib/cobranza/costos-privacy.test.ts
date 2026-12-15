@@ -759,6 +759,33 @@ describe("P6 · el cierre, la revisión y las decisiones: guardSupervisionFinanz
   }
 });
 
+// ── P6b · El amarre de ventas (Finanzas 2027, tanda 2.2, 2026-12-14): quién hace cada clic ──
+// Amarrar y crear el plan del trimestre escriben en Cobranza: piden quien la edita. Decir qué es una venta de un cliente
+// que revende licencias es de dirección, como los contratos de licencias: guardCostosAccess (hoy, solo SUPER_ADMIN).
+describe("P6b · el amarre de ventas: el guard de cada ruta, lo primero de cada handler", () => {
+  const raiz = process.cwd();
+  const RUTAS: Array<[string, string]> = [
+    ["app/api/finanzas/amarre-de-ventas/route.ts", "guardCobranzaEditor"],
+    ["app/api/finanzas/amarre-de-ventas/plan/route.ts", "guardCobranzaEditor"],
+    ["app/api/finanzas/amarre-de-ventas/respuesta/route.ts", "guardCostosAccess"],
+  ];
+
+  for (const [rel, guard] of RUTAS) {
+    it(`${rel}: lo primero de cada handler es ${guard}`, () => {
+      const abs = path.join(raiz, rel);
+      expect(fs.existsSync(abs), `${rel} no existe: si se movió, mover también esta lista`).toBe(true);
+      const src = fs.readFileSync(abs, "utf8");
+      const handlers = [...src.matchAll(/export async function (GET|POST|PATCH|PUT|DELETE)\b[\s\S]*?\n}/g)];
+      expect(handlers.length, `${rel} no exporta handlers`).toBeGreaterThan(0);
+      for (const h of handlers) {
+        const cuerpo = h[0];
+        const primerAwait = cuerpo.indexOf("await ");
+        expect(cuerpo.slice(primerAwait).startsWith(`await ${guard}()`), `${rel} ${h[1]}: lo primero no es ${guard}()`).toBe(true);
+      }
+    });
+  }
+});
+
 // ── P7 · Recurrentes y tarjetas sin salarios: «que no sea un salario» ANTES de tocar nada (auditoría 2026-10-05) ──
 // El guard de gastos deja pasar a quien registra; lo que impide que edite, borre o asigne un SALARIO por id es
 // `asegurarCostoSinSalario` / `asegurarCostosSinSalario` (lib/finanzas/gastos-server.ts). Sin esa llamada, conocer el id

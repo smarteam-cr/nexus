@@ -29,6 +29,9 @@ import PagosRetenidos from "@/components/finanzas/PagosRetenidos";
 import { cargarCuentaDosVeces } from "@/lib/finanzas/cuenta-dos-veces-server";
 import type { DobleParaRevisar } from "@/lib/finanzas/cuenta-dos-veces";
 import CuentaDosVeces from "@/components/finanzas/CuentaDosVeces";
+import { cargarVentasSinServicio } from "@/lib/ventas/ventas-sin-servicio-server";
+import type { ListaDeVentasSinServicio } from "@/lib/ventas/ventas-sin-servicio";
+import VentasSinServicio from "@/components/finanzas/VentasSinServicio";
 import { isCostosRole } from "@/lib/auth/cobranza-roles";
 import { SHELL_DEFAULT } from "@/lib/ui/page-shell";
 
@@ -83,8 +86,9 @@ export default async function PendientesPage() {
     console.error(`[finanzas/pendientes] no se pudo cargar «${cual}»:`, e);
     return null;
   };
-  /* «Cuenta dos veces» (plan «Finanzas para 2027», tanda 1.2, 2026-12-14): para la misma gente, con su aviso si falla. */
-  const [datos, supervisor, caja, porConfirmar, sinFactura, retenidos, dobles] = await Promise.all([
+  /* «Cuenta dos veces» (plan «Finanzas para 2027», tanda 1.2, 2026-12-14): para la misma gente, con su aviso si falla.
+     «Ventas sin servicio que las cobre» (tanda 2.2): la misma gente amarra; dirección contesta qué es una venta de licencias. */
+  const [datos, supervisor, caja, porConfirmar, sinFactura, retenidos, dobles, sinServicio] = await Promise.all([
     medirPendientes(todayISO, quien),
     nombreDeQuienSupervisa(),
     veLaCaja ? cargarCaja(todayISO).then(resumirCaja).catch((): ResumenDeCaja | null => null) : Promise.resolve(null),
@@ -97,6 +101,7 @@ export default async function PendientesPage() {
     confirmaClases ? cargarCuotasSinFactura(todayISO).catch(conError<ListaDeCuotasSinFactura>("Cobros sin factura")) : Promise.resolve(null),
     confirmaClases ? cargarPagosRetenidos().catch(conError<DatosRetenidos>("Pagos retenidos")) : Promise.resolve(null),
     confirmaClases ? cargarCuentaDosVeces(todayISO).catch(conError<DobleParaRevisar[]>("Cuenta dos veces")) : Promise.resolve(null),
+    confirmaClases ? cargarVentasSinServicio(todayISO).catch(conError<ListaDeVentasSinServicio>("Ventas sin servicio")) : Promise.resolve(null),
   ]);
   const tareas = armarPendientes(datos);
   const hoy = tareas.filter((t) => t.cuando === "hoy");
@@ -123,7 +128,9 @@ export default async function PendientesPage() {
           !sinFactura?.pendientes.length &&
           !retenidos?.pagos.length &&
           !dobles?.length &&
-          !(confirmaClases && (!porConfirmar || !sinFactura || !retenidos || !dobles)) ? (
+          !sinServicio?.pendientes.length &&
+          !sinServicio?.amarradasPorNexus.length &&
+          !(confirmaClases && (!porConfirmar || !sinFactura || !retenidos || !dobles || !sinServicio)) ? (
             <EmptyState
               title="No tienes nada pendiente en finanzas"
               description="Todo lo que tocaba facturar, registrar y conciliar está al día."
@@ -138,6 +145,12 @@ export default async function PendientesPage() {
           {dobles && <CuentaDosVeces pares={dobles} />}
           {confirmaClases && !dobles && (
             <Alert variant="danger" title="No se pudo revisar qué cuenta dos veces">
+              Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
+            </Alert>
+          )}
+          {sinServicio && <VentasSinServicio lista={sinServicio} responde={isCostosRole(ctx.role)} />}
+          {confirmaClases && !sinServicio && (
+            <Alert variant="danger" title="No se pudieron cargar las ventas sin servicio">
               Vuelve a abrir la página en un rato. Si sigue igual, avísale a quien mantiene Nexus.
             </Alert>
           )}

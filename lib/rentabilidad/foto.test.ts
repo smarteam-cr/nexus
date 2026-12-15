@@ -114,6 +114,33 @@ describe("datosDesdeLaFoto: lo guardado se lee como el cálculo en vivo", () => 
     }
   });
 
+  it("una foto de antes de restar la licencia (v2, tanda 2.1) lo avisa; una nueva no", () => {
+    const f = armarFoto("2026-08", mes("2026-08"));
+    const aviso = /antes de restar la licencia/;
+    expect(datosDesdeLaFoto(rangoDelMes("2026-08"), f.mes, f.cuentas).avisos.some((a) => aviso.test(a))).toBe(false);
+    const vieja = datosDesdeLaFoto(rangoDelMes("2026-08"), { ...f.mes, version: 2 }, f.cuentas);
+    expect(vieja.avisos.filter((a) => aviso.test(a))).toHaveLength(1);
+    expect(vieja.avisos).toContain("Sin tipo de cambio para algo.");
+  });
+
+  it("el aviso de la licencia sale solo con una cuenta que revende licencias, y la nombra (14 dic)", () => {
+    const f = armarFoto("2026-08", mes("2026-08"));
+    const aviso = /antes de restar la licencia/;
+    const vieja = { ...f.mes, version: 2 };
+    // Hoy salía en toda foto vieja. Con el cambio: ninguna cuenta de la foto revende licencias → ningún aviso.
+    const sinNinguna = datosDesdeLaFoto(rangoDelMes("2026-08"), vieja, f.cuentas, new Set(["kolbi"]));
+    expect(sinNinguna.avisos.some((a) => aviso.test(a))).toBe(false);
+    expect(sinNinguna.sinRestarLaLicencia).toBeUndefined();
+    // La cuenta «b» revende licencias: el aviso la nombra y la página de la cuenta lo sabe.
+    const conB = datosDesdeLaFoto(rangoDelMes("2026-08"), vieja, f.cuentas, new Set(["b"]));
+    expect(conB.avisos.filter((a) => aviso.test(a))).toEqual(["Esta foto es de antes de restar la licencia: el ingreso de Cuenta b la incluye. «Volver a tomar» la resta."]);
+    expect(conB.sinRestarLaLicencia).toEqual(["b"]);
+    // Dos cuentas: «Cuenta a y Cuenta b».
+    expect(datosDesdeLaFoto(rangoDelMes("2026-08"), vieja, f.cuentas, new Set(["a", "b"])).avisos.find((a) => aviso.test(a))).toContain("Cuenta a y Cuenta b");
+    // Una foto nueva no lo dice nunca.
+    expect(datosDesdeLaFoto(rangoDelMes("2026-08"), f.mes, f.cuentas, new Set(["b"])).avisos.some((a) => aviso.test(a))).toBe(false);
+  });
+
   it("una cuenta sin plan vuelve sin plan", () => {
     const d = mes("2026-08", { cuentas: [cuenta("a", { plan: null })] });
     const f = armarFoto("2026-08", d);

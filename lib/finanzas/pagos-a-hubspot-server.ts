@@ -15,6 +15,7 @@ import { CobranzaError } from "@/lib/cobranza/mutations";
 import { cargarLicencias } from "./licencias-server";
 import {
   armarPagosAHubspot,
+  costosDeHubspot,
   DIAS_DE_LA_SALIDA,
   type AsignacionDelPago,
   type FuenteDelPago,
@@ -133,7 +134,8 @@ export async function cargarPagosAHubspot(anio: number): Promise<PagosAHubspotDe
     odoo,
     salidas,
     clientes: cuentasFinancieras.map((c) => ({ cuentaId: c.id, nombre: c.client.name })),
-    contratos: contratos.map((k) => ({ cuentaId: k.cuentaId, costoMonto: k.costoMonto, costoMoneda: k.costoMoneda })),
+    // Un renglón por costo de HubSpot del contrato (tanda 2.1): un pago calza con cualquiera de ellos.
+    contratos: costosDeHubspot(contratos),
     asignaciones,
   });
 }

@@ -12,10 +12,12 @@
  *   C. varias ventas del mismo cliente no se cubren con la misma plata
  *   D. bordes: sin cliente, sin convertir, excluidas
  *   E. lo cargado sin facturar respalda la venta (2026-10-18)
+ *   F. cada venta contra los servicios que la cobran (tanda 2.2 de «Finanzas para 2027», 2026-12-14)
  */
 import { describe, expect, it } from "vitest";
 import {
   clasificarVentas,
+  clasificarVentasPorServicio,
   huelaAPrueba,
   type CobranzaDeCliente,
   type VentaParaClasificar,
@@ -314,5 +316,52 @@ describe("huelaAPrueba", () => {
     expect(huelaAPrueba("TEST - integración")).toBe(true);
     expect(huelaAPrueba("AMVAC | CRECIMIENTO WEB")).toBe(false);
     expect(huelaAPrueba("Protesta S.A.")).toBe(false);
+  });
+});
+
+describe("F. cada venta contra los servicios que la cobran", () => {
+  const conServicios = (nombre: string, monto: number, servicioIds: string[]) => ({ ...v(nombre, monto, { clientId: "c1" }), servicioIds });
+
+  it("una venta sin servicio queda entera descubierta aunque su cliente facture mucho", () => {
+    const r = clasificarVentasPorServicio([conServicios("kölbi Q1", 48_000, [])], new Map([["viejo", { facturado: 250_000, programado: 0 }]]), { anio: 2026 });
+    expect(r.ventas[0]).toMatchObject({ clase: "SIN_COBRANZA", descubierto: 48_000 });
+  });
+
+  it("dos ventas amarradas al mismo servicio no se cubren con la misma plata: la grande primero", () => {
+    const r = clasificarVentasPorServicio(
+      [conServicios("chica", 2_000, ["s1"]), conServicios("grande", 8_000, ["s1"])],
+      new Map([["s1", { facturado: 9_000, programado: 0 }]]),
+      { anio: 2026 },
+    );
+    expect(r.ventas.map((x) => [x.nombre, x.clase, x.descubierto])).toEqual([
+      ["grande", "CON_COBRANZA", 0],
+      ["chica", "PARCIAL", 1_000],
+    ]);
+  });
+
+  it("una venta amarrada a dos servicios suma lo de los dos, primero lo facturado y después lo programado", () => {
+    const r = clasificarVentasPorServicio(
+      [conServicios("a", 10_000, ["s1", "s2"])],
+      new Map([["s1", { facturado: 4_000, programado: 0 }], ["s2", { facturado: 1_000, programado: 3_000 }]]),
+      { anio: 2026 },
+    );
+    expect(r.ventas[0]).toMatchObject({ clase: "PARCIAL", descubierto: 2_000, enPlan: 3_000 });
+    expect(r.hueco).toBe(2_000);
+  });
+
+  it("la diferencia que el amarre da por igual (2 % o un dólar) es redondeo, no un hueco", () => {
+    // Cicadex: vendida en 8.200, su servicio cobra 8.199,96. Spectrum: 7.000 contra 6.999 programados.
+    const r = clasificarVentasPorServicio(
+      [{ ...v("Cicadex", 8_200, { clientId: "c1" }), servicioIds: ["s1"] }, { ...v("Spectrum", 7_000, { clientId: "c2" }), servicioIds: ["s2"] }],
+      new Map([["s1", { facturado: 8_199.96, programado: 0 }], ["s2", { facturado: 0, programado: 6_999 }]]),
+      { anio: 2026 },
+    );
+    expect(r.ventas.map((x) => [x.nombre, x.clase, x.descubierto])).toEqual([
+      ["Cicadex", "CON_COBRANZA", 0],
+      ["Spectrum", "EN_PLAN", 0],
+    ]);
+    // Más que eso sí es hueco.
+    const corto = clasificarVentasPorServicio([{ ...v("a", 8_200, { clientId: "c1" }), servicioIds: ["s1"] }], new Map([["s1", { facturado: 7_900, programado: 0 }]]), { anio: 2026 });
+    expect(corto.ventas[0]).toMatchObject({ clase: "PARCIAL", descubierto: 300 });
   });
 });

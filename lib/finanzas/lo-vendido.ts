@@ -291,9 +291,12 @@ function contratoDe(v: Omit<LoVendidoDePropuesta, "contrato" | "porQueNoEntra">)
     montoContrato: enElContrato(sumar(v.servicios, v.licenciasFacturadas)),
     montoServicio: enElContrato(v.servicios),
     proveedor: proveedorDe(facturadas),
-    costoMonto: enElContrato(v.costoLicencias),
-    costoMoneda: v.moneda!,
-    costoCadaMeses: MESES_DEL_CONTRATO,
+    /* Lo que la propuesta dice que cuesta la licencia en los 12 meses, como un costo anual. Sin costo de lista en la
+       propuesta (las viejas) el contrato queda sin costo: no es un costo de cero (tanda 2.1). */
+    costos:
+      enElContrato(v.costoLicencias) > 0
+        ? [{ proveedor: proveedorDe(facturadas), monto: enElContrato(v.costoLicencias), moneda: v.moneda!, cadaMeses: MESES_DEL_CONTRATO }]
+        : [],
     desde: v.fechaCierre,
     hasta: ultimoDiaDe(sumarMeses(periodo, MESES_DEL_CONTRATO - 1)),
     fuente: `Propuesta «${v.nombre}» · ganada el ${v.fechaCierre}`,

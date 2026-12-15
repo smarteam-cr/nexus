@@ -24,11 +24,19 @@ import { RESPONSABLE_DE_COBRO } from "@/lib/cobranza/responsables";
 import { NOMBRE_DE_LA_RENOVACION, cuandoVence } from "@/lib/cobranza/contratos";
 import { fmtFecha, fmtMonto } from "./format";
 
+/* Desde la tanda 2.2 (2026-12-14) cada venta se mide contra los servicios que la cobran, no contra su cliente. */
 const CLASE: Record<VentaSinCobro["clase"], string> = {
-  SIN_COBRANZA: "Sin nada cargado",
-  PARCIAL: "Cargado de menos",
+  SIN_COBRANZA: "Sin servicio que la cobre",
+  PARCIAL: "Su servicio cobra de menos",
   SIN_CLIENTE: "La empresa no está en Nexus",
 };
+
+/** Lo que dice el amarre, si dice algo más que la clase: la pregunta para dirección o lo que propone Nexus. */
+function textoDelAmarre(v: VentaSinCobro): string | null {
+  if (v.amarre?.pregunta) return `Espera a Alex: ${v.amarre.pregunta}`;
+  if (v.amarre?.estado === "DUDOSA" && v.amarre.propuesta) return `Nexus propone «${v.amarre.propuesta}»`;
+  return null;
+}
 
 const dias = (n: number) => (n === 1 ? "1 día" : `${n} días`);
 
@@ -126,8 +134,9 @@ export default function SeguimientoCobranza({ puedeEditar, onOpenCuenta }: { pue
         <div>
           <h2 className="text-sm font-semibold text-fg">Negocios ganados sin cobro</h2>
           <p className="text-xs text-fg-muted">
-            Ventas de este año que todavía no tienen su cobro cargado. Salen solas de la lista cuando se carga su plan de
-            cobro. Si una no genera cobro (continuidad, add-on, renovación), descártala con la razón.
+            Ventas de este año sin un servicio que las cobre. Salen solas de la lista cuando se amarran a su servicio
+            (Finanzas › Pendientes) o se carga su plan de cobro. Si una no genera cobro (continuidad, add-on, renovación),
+            descártala con la razón.
           </p>
         </div>
         <Table<VentaSinCobro>
@@ -144,6 +153,7 @@ export default function SeguimientoCobranza({ puedeEditar, onOpenCuenta }: { pue
                 <div className="min-w-0">
                   <div className="truncate text-sm text-fg">{v.nombre}</div>
                   <div className="truncate text-xs text-fg-muted">{v.clienteNombre ?? "Sin cliente en Nexus"} · {CLASE[v.clase]}</div>
+                  {textoDelAmarre(v) && <div className="truncate text-xs text-fg-secondary">{textoDelAmarre(v)}</div>}
                 </div>
               ),
             },

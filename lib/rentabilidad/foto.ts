@@ -29,8 +29,10 @@ import type { CostoDeUnaPersona, CostoDeUnEquipo, DatosDeRentabilidad, FuenteDeU
 /**
  * v2 (2026-10-18): las reuniones del calendario que no son de Meet y las tareas internas (docs/rentabilidad-conectada-plan.md).
  * Una foto v1 se lee con esas horas en cero: no las tenía.
+ * v3 (2026-12-14, tanda 2.1 del plan «Finanzas para 2027»): el ingreso de una cuenta que revende licencias es solo su
+ * parte de servicio. Una foto anterior la guardó con la licencia adentro: se avisa, no se corrige sola.
  */
-export const VERSION_DE_LA_FOTO = 2;
+export const VERSION_DE_LA_FOTO = 3;
 
 /** El día del mes (hora de Costa Rica) desde el que se toma la foto del mes que cerró, y la hora. */
 export const DIA_DE_LA_FOTO = 3;
@@ -230,8 +232,29 @@ export function armarFoto(mes: string, datos: DatosDeRentabilidad): { mes: FotoD
   };
 }
 
-/** Lo guardado de un mes, de vuelta a la forma que lee la pantalla. */
-export function datosDesdeLaFoto(rango: RangoDelPeriodo, mes: FotoDelMes, cuentas: FotoDeCuenta[]): DatosDeRentabilidad {
+/** «kölbi», «kölbi y Fundauna», «A, B y C». */
+const enLista = (nombres: readonly string[]) => (nombres.length < 2 ? (nombres[0] ?? "") : `${nombres.slice(0, -1).join(", ")} y ${nombres.at(-1)}`);
+
+/**
+ * Lo guardado de un mes, de vuelta a la forma que lee la pantalla.
+ *
+ * `revendenLicencias`: los clientes que revenden licencias ese mes. Con él, el aviso de una foto de antes de restar la
+ * licencia (v2 o anterior) sale solo si alguno está en la foto con ingreso, y los nombra (14 dic, Elías: el aviso salía
+ * en todas las fotos aunque solo kölbi cambia). Sin él (las pruebas viejas), el aviso general de antes.
+ */
+export function datosDesdeLaFoto(
+  rango: RangoDelPeriodo,
+  mes: FotoDelMes,
+  cuentas: FotoDeCuenta[],
+  revendenLicencias?: ReadonlySet<string>,
+): DatosDeRentabilidad {
+  const sinRestar = mes.version >= 3 ? [] : cuentas.filter((c) => c.ingreso !== 0 && (revendenLicencias?.has(c.clientId) ?? true));
+  const avisoDeLicencia =
+    mes.version >= 3 || !sinRestar.length
+      ? []
+      : revendenLicencias
+        ? [`Esta foto es de antes de restar la licencia: el ingreso de ${enLista(sinRestar.map((c) => c.nombre))} la incluye. «Volver a tomar» la resta.`]
+        : ["Esta foto es de antes de restar la licencia: en una cuenta que revende licencias, su ingreso la incluye. «Volver a tomar» la resta."];
   const totales = {
     planilla: mes.planilla,
     horasPagadas: mes.horasPagadas,
@@ -277,10 +300,12 @@ export function datosDesdeLaFoto(rango: RangoDelPeriodo, mes: FotoDelMes, cuenta
       tareasEstimadas: mes.horasTareasEstimadas,
     },
     // Una foto v1 no contaba las reuniones fuera de Meet ni las tareas internas: se dice, no se completa sola.
-    avisos:
-      mes.version < 2
-        ? [...mes.avisos, "Esta foto es de antes de contar las reuniones fuera de Meet y las tareas internas: «Volver a tomar» las suma."]
-        : mes.avisos,
+    avisos: [
+      ...mes.avisos,
+      ...(mes.version < 2 ? ["Esta foto es de antes de contar las reuniones fuera de Meet y las tareas internas: «Volver a tomar» las suma."] : []),
+      ...avisoDeLicencia,
+    ],
+    ...(revendenLicencias && sinRestar.length ? { sinRestarLaLicencia: sinRestar.map((c) => c.clientId) } : {}),
     preparacionMin: mes.preparacionMin,
     fuentes: [{ mes: mes.mes, supuestos: mes.supuestos, tasa: mes.tasa }],
   };

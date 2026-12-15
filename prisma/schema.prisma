@@ -6401,6 +6401,10 @@ model VentaGanada {
   cambios             VentaGanadaCambio[] @relation("CambiosDeVenta")
   /// Las fotos de la escala que se amarraron a esta venta (VersionDeLaEscala, 2026-10-18).
   versionesDeLaEscala VersionDeLaEscala[]
+  /// Qué servicio la cobra, según una persona (tanda 2.2 del plan «Finanzas para 2027», 2026-12-14).
+  amarres             AmarreDeVenta[]
+  /// Lo que contestó dirección sobre ella, si el cliente revende licencias (tanda 2.2).
+  respuestas          RespuestaSobreLaVenta[]
 
   @@index([fechaCierre])
   @@index([clientId])
@@ -7479,6 +7483,86 @@ model PagoAHubspotAsignado {
   asignadoEn   DateTime          @default(now())
 
   @@index([movimientoId, asignadoEn])
+}
+
+// ─── Finanzas para 2027 · tanda 2 (2026-12-14) ───────────────────────────────────
+// SQL: scripts/sql/2026-12-14-costos-de-licencia-y-amarre-de-ventas.sql (ANTES del deploy).
+
+/// Lo que se le paga a un proveedor por las licencias de un contrato (tanda 2.1): HubSpot, Infobip, WhatsApp, cada uno con
+/// su monto, su moneda y cada cuántos meses. Un contrato tiene uno o varios; guardar el contrato reemplaza los suyos. La
+/// lógica: lib/finanzas/licencias.ts.
+model CostoDeLicencia {
+  id         String            @id @default(cuid())
+  licenciaId String
+  licencia   LicenciaRevendida @relation(fields: [licenciaId], references: [id], onDelete: Cascade)
+  proveedor  String
+  monto      Decimal           @db.Decimal(14, 2)
+  /// USD · CRC (CHECK).
+  moneda     String
+  /// Meses entre pago y pago: 1 = cada mes, 3 = trimestral (CHECK de 1 a 36).
+  cadaMeses  Int
+  /// Los meses que el proveedor da para pagar después de cada factura (HubSpot a kölbi: 2; CHECK de 0 a 12). Hoy solo se
+  /// guarda y se muestra; la caja lo usará en su tanda (`mesDelPago`). nullable porque no se sabe de todos: sin el dato,
+  /// se paga el mes de la factura.
+  mesesDeCredito Int?
+  /// Desde y hasta qué mes vale ('AAAA-MM', inclusive; CHECK de formato y de orden). nullable porque un costo sin fecha
+  /// vale en todos los meses del contrato, como antes. La ganancia de un mes usa solo los vigentes (`costoVigenteEn`).
+  desdeMes   String?
+  hastaMes   String?
+  /// El orden en que se cargó: el primero lleva la clave de egreso de antes (`licencia-<id>`).
+  orden      Int               @default(0)
+  /// El correo de quien guardó el contrato.
+  creadoPor  String
+  createdAt  DateTime          @default(now())
+
+  @@index([licenciaId])
+}
+
+/// Qué servicio cobra cada venta ganada, según una persona (tanda 2.2): la amarra a un servicio o dice que no es ése.
+/// APPEND-ONLY: vale la más nueva de cada par venta–servicio. Sin fila manda la propuesta de Nexus
+/// (lib/ventas/amarre-de-ventas.ts), que amarra sola solo cuando el cliente, el monto y la fecha coinciden con un único
+/// servicio. Es la base de la tanda 4 (qué pasa con cada venta sin servicio).
+model AmarreDeVenta {
+  id          String      @id @default(cuid())
+  ventaId     String
+  venta       VentaGanada @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  /// El servicio (ServicioContratado.id). Sin FK a propósito: un servicio que va a la papelera y vuelve conserva su id y
+  /// su amarre; uno borrado de verdad deja la fila sin efecto.
+  servicioId  String
+  /// AMARRA · NO_ES (CHECK).
+  decision    String
+  /// Lo que la persona quiso dejar escrito. nullable porque el clic no lo pide.
+  nota        String?     @db.Text
+  /// El correo de quien hizo clic.
+  decididoPor String
+  decididoEn  DateTime    @default(now())
+
+  @@index([ventaId, decididoEn])
+  @@index([servicioId])
+}
+
+/// Lo que contestó dirección sobre una venta de un cliente que revende licencias (tanda 2.2): «¿los US$48.000 son solo el
+/// servicio de enero a marzo?», «¿servicio o licencia?». Hasta que contesta, Nexus no amarra la venta ni ofrece
+/// confirmar. APPEND-ONLY: vale la más nueva de cada venta.
+model RespuestaSobreLaVenta {
+  id            String      @id @default(cuid())
+  ventaId       String
+  venta         VentaGanada @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  /// SOLO_EL_SERVICIO · SERVICIO_O_LICENCIA (CHECK): la pregunta que se le hizo.
+  pregunta      String
+  /// SOLO_EL_SERVICIO · SERVICIO_Y_LICENCIA · SERVICIO · LICENCIA · OTRA_COSA (CHECK).
+  respuesta     String
+  /// Con SOLO_EL_SERVICIO: lo que factura el contrato al mes (servicio y licencia) y en qué moneda. nullable porque las
+  /// demás respuestas no lo piden; van juntos (CHECK).
+  cuotaMensual  Decimal?    @db.Decimal(14, 2)
+  moneda        String?
+  /// Lo que quiso dejar escrito. nullable porque la respuesta no lo pide.
+  nota          String?     @db.Text
+  /// El correo de quien contestó.
+  respondidoPor String
+  respondidoEn  DateTime    @default(now())
+
+  @@index([ventaId, respondidoEn])
 }
 
 /// Un cliente de Mercury (`/ar/customers`) y la cuenta de Nexus a la que corresponde. Es el emparejado: sin él, las
@@ -9594,9 +9678,14 @@ model LicenciaRevendida {
   montoServicio  Decimal          @db.Decimal(14, 2)
   proveedor      String           @default("HubSpot")
   /// Lo que se le paga al proveedor, cada `costoCadaMeses` meses (3 = trimestral). null = todavía no se sabe.
+  /// DEPRECATED — desde la tanda 2 (2026-12-14) los costos van en `costos` (CostoDeLicencia). Un contrato sin filas de
+  /// costo se lee con estas tres, como su primer costo; guardar el contrato las vacía. Eliminar después del 2027-06-30,
+  /// cuando ningún contrato vivo las tenga llenas.
   costoMonto     Decimal?         @db.Decimal(14, 2)
   costoMoneda    String?
   costoCadaMeses Int?
+  /// Lo que se le paga a cada proveedor (HubSpot, Infobip, WhatsApp). Tanda 2.1 del plan «Finanzas para 2027».
+  costos         CostoDeLicencia[]
   /// Desde y hasta cuándo rige (inclusive). null = sin límite de ese lado.
   desde          DateTime?        @db.Date
   hasta          DateTime?        @db.Date

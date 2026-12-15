@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardCostosAccess } from "@/lib/auth/api-guards";
 import { actualizarLicencia, archivarLicencia } from "@/lib/finanzas/licencias-escritura-server";
-import { licenciaSchema } from "@/lib/finanzas/licencias-esquema";
+import { licenciaSinCuentaSchema } from "@/lib/finanzas/licencias-esquema";
 import { leerCuerpo, responderError } from "@/lib/finanzas/rutas";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const guard = await guardCostosAccess();
   if (guard instanceof NextResponse) return guard;
   const { id } = await params;
-  const data = await leerCuerpo(req, licenciaSchema.omit({ cuentaId: true }));
+  const data = await leerCuerpo(req, licenciaSinCuentaSchema);
   if (data instanceof NextResponse) return data;
   try {
     await actualizarLicencia(id, data, guard.user.email);
