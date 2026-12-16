@@ -20064,6 +20064,10 @@ intenciones tienen diagrama y cuáles no; y que dos personas, cada una con su Cl
   pantalla de Procesos; el documento es el entregable con diagramas. No se esconde ni se reemplaza nada.
 - **`subir_documento` revisa los diagramas** con `avisosDeLosDiagramas` y lo dice en `metodo`; sube igual (un aviso del
   método no rompe una subida).
+- **Leer desde Claude lo que se generó desde Claude** (mismo día): `documento` suma la hoja de ruta, el plan de adopción y
+  el diseño de la integración, los tipos de «+ Nuevo artefacto» que no tienen documento de siempre. Trae todos los del tipo
+  en el proyecto, cada uno con su nombre (la misma lectura que usan los agentes, `loadCanvasContext`), y la lista con cuándo
+  se editó cada uno. Lo publicado no se lee aparte: al cliente le llega el que una persona comparte desde Nexus.
 - **De dónde sale y de cuándo es, también en los procesos** (mismo día, la regla de contexto del conector): leer los
   procesos de una cuenta (`documento`, procesos) dice la fuente, la fecha del último cambio de un mapa (el más nuevo entre
   validado, revisado y generado: lo que cuenta es cuándo alguien lo tocó), qué significa cada estado y las reuniones que leyó

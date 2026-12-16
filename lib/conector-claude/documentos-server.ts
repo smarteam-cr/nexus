@@ -36,6 +36,8 @@ import { ultimaVersionPresentada } from "@/lib/external/diagnostico-view";
 import { DE_LA_PREVENTA } from "@/lib/exploraciones/marco";
 import { proyectoNavegableWhere } from "@/lib/projects/scope";
 import { pieceBySlug } from "@/lib/pieces/registry";
+import { TIPO_DISENO_DE_INTEGRACION, TIPO_HOJA_DE_RUTA, TIPO_PLAN_DE_ADOPCION, tipoDeArtefacto } from "@/lib/artefactos/tipos";
+import { artefactosDelTipo } from "@/lib/artefactos/lectores-server";
 import { can } from "@/lib/auth/permissions/engine";
 import { TAMANO_DE_PARTE, definir, dia, idDeCuenta, idDeProyecto, laCuenta, noExiste, numeroDeParte, partesQueTiene, unaParte, type Cuenta, type Resultado } from "./base-server";
 
@@ -51,10 +53,60 @@ export const DEL_PROYECTO = {
   exploracion: "exploration",
   cronograma: "timeline",
 } as const;
+/**
+ * Los documentos de «+ Nuevo artefacto» que no tienen documento de siempre (solo copias): se leen todos los del tipo en el
+ * proyecto, cada uno con su nombre. Sin esto, lo que generar_documento crea desde Claude no se podía leer desde Claude
+ * (16 dic).
+ */
+export const DE_NUEVO_ARTEFACTO = {
+  hoja_de_ruta: TIPO_HOJA_DE_RUTA,
+  plan_de_adopcion: TIPO_PLAN_DE_ADOPCION,
+  diseno_de_integracion: TIPO_DISENO_DE_INTEGRACION,
+} as const;
 /** Los de la cuenta entera. */
 const DE_LA_CUENTA = ["procesos", "la_escala", "propuesta"] as const;
 
-const TIPOS = [...(Object.keys(DEL_PROYECTO) as (keyof typeof DEL_PROYECTO)[]), ...DE_LA_CUENTA] as const;
+const TIPOS = [
+  ...(Object.keys(DEL_PROYECTO) as (keyof typeof DEL_PROYECTO)[]),
+  ...(Object.keys(DE_NUEVO_ARTEFACTO) as (keyof typeof DE_NUEVO_ARTEFACTO)[]),
+  ...DE_LA_CUENTA,
+] as const;
+
+/** Con qué `tipo` de `documento` se lee un tipo de artefacto (para decírselo a Claude al generarlo). null si no se lee. */
+export function tipoParaLeer(tipoArtefacto: string): string | null {
+  const todos = { ...DEL_PROYECTO, ...DE_NUEVO_ARTEFACTO } as Record<string, string>;
+  return Object.keys(todos).find((k) => todos[k] === tipoArtefacto) ?? null;
+}
+
+/** Los documentos de un tipo de «+ Nuevo artefacto» en el proyecto: el texto de los que tienen algo escrito y cuándo se tocó cada uno. */
+async function documentosNuevosDelProyecto(c: Cuenta, tipo: keyof typeof DE_NUEVO_ARTEFACTO, proyectoPedido: string | undefined) {
+  const p = await elProyecto(c, proyectoPedido);
+  if ("ok" in p) return p;
+  const t = tipoDeArtefacto(DE_NUEVO_ARTEFACTO[tipo]);
+  const docs = await artefactosDelTipo(p.id, DE_NUEVO_ARTEFACTO[tipo]);
+  const tocados = docs.length
+    ? await prisma.projectCanvas.findMany({ where: { id: { in: docs.map((d) => d.id) } }, select: { id: true, contentUpdatedAt: true } })
+    : [];
+  const editado = new Map(tocados.map((x) => [x.id, x.contentUpdatedAt]));
+  const ultimo = tocados.map((x) => x.contentUpdatedAt).filter((x): x is Date => !!x).sort((a, b) => b.getTime() - a.getTime())[0];
+  return {
+    proyecto: p,
+    texto: docs.length ? await loadCanvasContext(p.id, DE_NUEVO_ARTEFACTO[tipo]) : "",
+    estado: {
+      documentos: docs.map((d) => ({
+        documento: d.id,
+        nombre: d.nombre,
+        ...(editado.get(d.id) ? { editado: dia(editado.get(d.id)) } : { vacio: true }),
+        ...(d.terminadoEn ? { terminado: dia(d.terminadoEn) } : {}),
+      })),
+    },
+    fuente: `Nexus › el proyecto › ${t?.nombre ?? tipo} (los documentos de «+ Nuevo artefacto»)`,
+    datosAl: ultimo ? dia(ultimo) : null,
+    siVacio: docs.length
+      ? "Todavía no tiene nada escrito: si se acaba de generar, la IA de Nexus lo está escribiendo (unos minutos)."
+      : `Este proyecto no tiene ${t?.conArticulo ?? "ese documento"}: se crea y se genera con generar_documento.`,
+  };
+}
 type TipoDeDocumento = (typeof TIPOS)[number];
 
 /**
@@ -306,7 +358,7 @@ export const DOCUMENTO = definir({
   nombre: "documento",
   titulo: "Un documento de la cuenta",
   descripcion:
-    "Un documento de la cuenta como texto, por partes de unos 20.000 caracteres. De un proyecto: handoff, kickoff, diagnostico, planificacion, desarrollo, ejecucion, entrega, exploracion, cronograma (si la cuenta tiene varios proyectos, di cuál). De la cuenta: procesos, la_escala (lo publicado y qué respondió el cliente), propuesta (la propuesta comercial publicada). El borrador es lo que hay hoy en Nexus; lo publicado, lo que ve el cliente. Dice también su estado: cuándo se publicó, si se presentó, si el cliente lo aceptó.",
+    "Un documento de la cuenta como texto, por partes de unos 20.000 caracteres. De un proyecto: handoff, kickoff, diagnostico, planificacion, desarrollo, ejecucion, entrega, exploracion, cronograma, y los de «+ Nuevo artefacto» hoja_de_ruta, plan_de_adopcion y diseno_de_integracion (todos los del proyecto, cada uno con su nombre; si la cuenta tiene varios proyectos, di cuál). De la cuenta: procesos, la_escala (lo publicado y qué respondió el cliente), propuesta (la propuesta comercial publicada). El borrador es lo que hay hoy en Nexus; lo publicado, lo que ve el cliente. Dice también su estado: cuándo se publicó, si se presentó, si el cliente lo aceptó.",
   entrada: z.object({
     cuenta: idDeCuenta,
     tipo: z.enum(TIPOS).describe("Qué documento."),
@@ -322,7 +374,20 @@ export const DOCUMENTO = definir({
     let texto = "";
     let estado: Record<string, unknown> = {};
     let extra: Record<string, unknown> = {};
-    if (e.tipo === "procesos") {
+    let siVacio: string | null = null;
+    if (e.tipo in DE_NUEVO_ARTEFACTO) {
+      const r = await documentosNuevosDelProyecto(c, e.tipo as keyof typeof DE_NUEVO_ARTEFACTO, e.proyecto);
+      if ("ok" in r) return r;
+      texto = r.texto;
+      estado = r.estado;
+      siVacio = r.siVacio;
+      extra = {
+        proyecto: r.proyecto,
+        fuente: r.fuente,
+        datosAl: r.datosAl,
+        ...(version === "publicado" ? { nota: "De este documento se lee lo que hay hoy en Nexus: al cliente le llega solo si una persona lo comparte desde Nexus." } : {}),
+      };
+    } else if (e.tipo === "procesos") {
       const [serializado, lista] = await Promise.all([serializeProcesosForPrompt(c.id, { onlyConfirmed: version === "publicado", version: "ambas" }), listarProcesosDelCliente(c.id)]);
       texto = serializado;
       // De dónde sale y de cuándo es (la regla de contexto del conector, 16 dic): el último cambio de un mapa y las reuniones
@@ -352,7 +417,7 @@ export const DOCUMENTO = definir({
       estado = r.estado;
       extra = { ...(r.otras.length ? { otrasPropuestas: r.otras } : {}), ...(version === "borrador" ? { nota: "De la propuesta se lee lo publicado: el borrador se ve en Nexus." } : {}) };
     } else {
-      const r = await documentoDelProyecto(c, e.tipo, e.proyecto, version);
+      const r = await documentoDelProyecto(c, e.tipo as keyof typeof DEL_PROYECTO, e.proyecto, version);
       if ("ok" in r) return r;
       texto = r.texto;
       estado = r.estado;
@@ -360,7 +425,8 @@ export const DOCUMENTO = definir({
     }
     const base = { cuenta: c, documento: e.tipo, version, estado, ...extra };
     if (!texto.trim()) {
-      return { ok: true, datos: { ...base, texto: null, nota: version === "publicado" ? "El cliente no ve este documento hoy: no se publicó o se dejó de compartir." : "Este documento está vacío o todavía no existe." } };
+      const nota = siVacio ?? (version === "publicado" ? "El cliente no ve este documento hoy: no se publicó o se dejó de compartir." : "Este documento está vacío o todavía no existe.");
+      return { ok: true, datos: { ...base, texto: null, nota } };
     }
     const parte = unaParte(texto, e.parte);
     if (!parte) return { ok: false, texto: `Ese documento no tiene esa parte. ${partesQueTiene(Math.max(1, Math.ceil(texto.length / TAMANO_DE_PARTE)))}` };

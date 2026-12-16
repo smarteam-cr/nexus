@@ -43,6 +43,7 @@ import { compartirArtefacto } from "@/lib/artefactos/compartir-server";
 import { artefactoParaElToken } from "@/lib/external/artefacto-view";
 import { documentoDelProyecto, documentoParaVer, marcoParaElCliente, mostrarAlCliente, subirDocumentoHtml } from "@/lib/plantillas/documentos-server";
 import { NO_EXISTE } from "./base-server";
+import { DOCUMENTO as LEER_DOCUMENTO } from "./documentos-server";
 import { LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
 import { conElKit, huellaDelScript } from "@/lib/plantillas/aislado";
 import { KIT_DE_INTERACCIONES } from "@/lib/plantillas/kit";
@@ -190,6 +191,30 @@ describe("generar_documento con una plantilla de «+ Nuevo artefacto» (16 dic)"
     // Otra vez: otro documento, nunca reescribe el que ya está.
     await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, plantilla: "hoja-de-ruta-esencial" });
     expect(await delTipo(propia.proyecto, "roadmap")).toHaveLength(2);
+  });
+
+  it("lo generado se lee desde Claude con documento: los del tipo, cada uno con su nombre, de dónde sale y de cuándo es", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    const r = await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, plantilla: "Hoja de ruta esencial", nombre: "Hoja de ruta 2027" });
+    expect(r.ok && String(r.datos.paraLeerlo)).toContain("hoja_de_ruta");
+    // Recién creada (la IA todavía escribe): lo dice, con el documento en la lista.
+    const antes = await LEER_DOCUMENTO.leer(ctx, { cuenta: propia.id, tipo: "hoja_de_ruta" });
+    expect(antes).toMatchObject({ ok: true, datos: { texto: null, nota: expect.stringContaining("lo está escribiendo") } });
+    expect(antes.ok && antes.datos.estado).toEqual({ documentos: [expect.objectContaining({ nombre: "Hoja de ruta 2027", vacio: true })] });
+    // Ya escrita: su texto, la fuente y la fecha.
+    const [copia] = await delTipo(propia.proyecto, "roadmap");
+    const seccion = await prisma.canvasSection.findFirstOrThrow({ where: { canvasId: copia.id, key: "hoja_de_ruta" } });
+    await prisma.canvasBlock.create({ data: { sectionId: seccion.id, blockType: "TEXT", content: "Primero ventas, después servicio.", order: 0 } });
+    await prisma.projectCanvas.update({ where: { id: copia.id }, data: { contentUpdatedAt: new Date("2026-12-15T16:00:00.000Z") } });
+    const despues = await LEER_DOCUMENTO.leer(ctx, { cuenta: propia.id, tipo: "hoja_de_ruta" });
+    expect(despues.ok).toBe(true);
+    if (!despues.ok) return;
+    expect(String(despues.datos.texto)).toContain("Primero ventas, después servicio.");
+    expect(despues.datos.datosAl).toBe("2026-12-15");
+    expect(String(despues.datos.fuente)).toContain("Hoja de ruta");
+    // Un tipo sin documentos lo dice; la cuenta ajena no existe.
+    expect(await LEER_DOCUMENTO.leer(ctx, { cuenta: propia.id, tipo: "plan_de_adopcion" })).toMatchObject({ ok: true, datos: { texto: null, nota: expect.stringContaining("generar_documento") } });
+    expect(await LEER_DOCUMENTO.leer(ctx, { cuenta: ajena.id, tipo: "hoja_de_ruta" })).toEqual(noExiste);
   });
 
   it("⛔ sin la celda de generar de su sección, no crea nada", async () => {

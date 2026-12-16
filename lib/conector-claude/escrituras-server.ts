@@ -36,7 +36,7 @@ import { permisoParaGenerar } from "@/lib/entregables/lanzar-server";
 import { ENTREGABLES, TOPE_INSTRUCCIONES_DEL_PEDIDO } from "@/lib/entregables/registro";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import { definir, idDeCuenta, idDeProyecto, laCuenta, noExiste, type Cuenta } from "./base-server";
-import { DEL_PROYECTO, SIN_PROYECTOS, elProyecto } from "./documentos-server";
+import { DEL_PROYECTO, SIN_PROYECTOS, elProyecto, tipoParaLeer } from "./documentos-server";
 import { deLaCuenta } from "./herramientas-server";
 import { plantillaNuevaParaGenerar, plantillaParaGenerar } from "./plantillas";
 import { crearCopia, ErrorDelArtefacto } from "@/lib/artefactos/copias-server";
@@ -195,6 +195,8 @@ async function crearYGenerar(
   });
   await anotarEscritura(ctx, { herramienta: "generar_documento", cuenta: c, projectId: p.id, detalle: { plantilla: o.plantillaId, documento: creado.canvasId, runId: lanzado?.runId ?? null, nuevo: true } });
   const { emisor } = await direccionesDeLaPantalla();
+  // Cómo leerlo desde aquí cuando la IA termine (sin esto, lo generado desde Claude no se podía leer desde Claude, 16 dic).
+  const leerCon = tipoParaLeer(o.tipo);
   return {
     ok: true as const,
     datos: {
@@ -205,6 +207,7 @@ async function crearYGenerar(
       corrida: lanzado?.runId ?? null,
       enNexus: `${emisor}/clients/${c.id}?tab=${p.id}&canvas=${creado.canvasId}`,
       guardado: `Creé «${creado.nombre}» en «${p.nombre}» con la plantilla «${o.plantilla}», y la IA de Nexus lo está escribiendo (unos minutos). Queda como borrador en Nexus; no se publica al cliente.`,
+      ...(leerCon ? { paraLeerlo: `Cuando termine, con documento (tipo «${leerCon}», proyecto ${p.id}): trae todos los de ese tipo en el proyecto, cada uno con su nombre.` } : {}),
     },
   };
 }
