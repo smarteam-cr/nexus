@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db/prisma";
 import { canvasOfNested } from "@/lib/pieces/canvas-query";
 import { SENTINEL_SERVICE_TYPE as SENTINEL } from "@/lib/projects/kind";
 import { mapaALegado } from "@/lib/procesos/legado";
-import { esMapaDeCarriles } from "@/lib/procesos/mapa";
+import { esIndiceDeProcesos, esMapaAnterior, esMapaDeCarriles } from "@/lib/procesos/mapa";
 import { serializarMapa } from "@/lib/procesos/serializar";
 
 export interface ProcesoFlowchart {
@@ -85,6 +85,38 @@ export async function readClientProcesos(
     const d = b.data as { nodes?: unknown[] } | null;
     return Array.isArray(d?.nodes) && d.nodes.length > 0 ? [{ id: b.id, title: b.content, data: b.data, status: b.status }] : [];
   });
+}
+
+/**
+ * Los procesos de la cuenta como LISTA (16 dic, `procesos_e_intenciones` del conector): cada mapa del formato nuevo con su
+ * id estable, su nombre, su estado y cuántos pasos tiene hoy y después; los del formato anterior con su título; y los
+ * «por levantar» del índice. No trae el mapa: para eso está `serializeProcesosForPrompt`.
+ */
+export async function listarProcesosDelCliente(clientId: string): Promise<{
+  mapas: { id: string; nombre: string; estado: string; pasosHoy: number; pasosDespues: number; formato: "carriles" | "anterior" }[];
+  porLevantar: { nombre: string; falta: string }[];
+}> {
+  const strategy = await prisma.project.findFirst({ where: { clientId, serviceType: SENTINEL }, select: { id: true } });
+  if (!strategy) return { mapas: [], porLevantar: [] };
+  const blocks = await prisma.canvasBlock.findMany({
+    where: { section: { key: "procesos", canvas: canvasOfNested("client-info", { projectId: strategy.id }) } },
+    orderBy: [{ order: "asc" }, { id: "asc" }],
+    select: { id: true, content: true, data: true, status: true },
+  });
+  const mapas: Awaited<ReturnType<typeof listarProcesosDelCliente>>["mapas"] = [];
+  const porLevantar: { nombre: string; falta: string }[] = [];
+  for (const b of blocks) {
+    const data: unknown = b.data;
+    if (esMapaDeCarriles(data)) {
+      mapas.push({ id: data.id, nombre: data.nombre, estado: data.estado, pasosHoy: data.hoy?.pasos?.length ?? 0, pasosDespues: data.despues?.pasos?.length ?? 0, formato: "carriles" });
+    } else if (esIndiceDeProcesos(data)) {
+      porLevantar.push(...(data.porLevantar ?? []));
+    } else if (esMapaAnterior(data)) {
+      const nombre = (b.content ?? "").trim() || "Proceso sin nombre";
+      mapas.push({ id: b.id, nombre, estado: b.status === "CONFIRMED" ? "validado" : "borrador", pasosHoy: ((data as { nodes: unknown[] }).nodes ?? []).length, pasosDespues: 0, formato: "anterior" });
+    }
+  }
+  return { mapas, porLevantar };
 }
 
 // ── Serialización para agentes ──────────────────────────────────────────────────

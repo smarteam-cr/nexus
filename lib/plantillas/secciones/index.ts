@@ -13,3 +13,4 @@ export { nivelEnLaEscala, objetivos, proximosPasos, COLOR_DE_NIVEL } from "./med
 export { FECHA, conObligatorio, despuesDe, fechaDespuesDe, mono, nota, rayas, subRotulo, tabla, tarjetas, type Obligatorio } from "./html";
 export { propia, type Cabeza, type Portada, type Seccion } from "./seccion";
 export { ESTILOS } from "./estilos";
+export { ficha, type FilaDeFicha } from "./ficha";

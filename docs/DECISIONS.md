@@ -20025,3 +20025,45 @@ Plan «Finanzas para 2027» (docs/plan-finanzas-2027.md, aprobado por Elías el 
 
 Por qué así: el amarre por cliente escondía una venta sin servicio detrás de lo que su cliente ya facturaba (kölbi Q1,
 US$48.000, no aparecía), y dar por servicio una venta de licencias habría inflado el servicio de 2027.
+
+## Nexus tiene el método, Claude dibuja: procesos, intenciones y sus diagramas (2026-12-16)
+
+Pedido de Elías (16 dic): que mapear un proceso y hacer un diagrama, con el conector, salga siempre igual y bien hecho;
+que la plantilla de proceso sirva para los procesos de los clientes y para los de Smarteam; que Nexus sepa qué procesos e
+intenciones tienen diagrama y cuáles no; y que dos personas, cada una con su Claude, saquen el mismo diagrama.
+
+- **El método vive en código, versionado** (`lib/diagramas/metodo.ts`, `VERSION_DEL_METODO`): qué diagrama va en cada
+  caso (proceso de hoy, proceso futuro, los dos lado a lado, intención), las medidas exactas del SVG, las formas, los
+  colores, las trabas en rojo y los cambios en azul con sus topes, la leyenda con sus palabras, el HTML que Nexus lee y la
+  lista de revisión. Claude lo pide con `metodo_de_diagramas` y lo sigue. Nexus NO dibuja los diagramas de las cuentas:
+  si los dibujara, el Claude de cada persona no podría ajustarlos al caso, y el pedido fue que Claude dibuje.
+- **La prueba de «dos personas»** (16 dic): un Claude con solo el método y los datos de Nexus de CEMACO sacó los mismos
+  carriles, las mismas columnas y el mismo junte de pasos que el prototipo; difirió en qué traba dejar fuera. Las 12
+  dudas que anotó quedaron escritas en el método (qué sistema lleva carril, el orden para juntar o partir, la prioridad de
+  las trabas, dónde va cada rótulo). Una regla nueva del método se prueba igual: otro Claude, solo con el texto.
+- **El lápiz de los ejemplos** (`lib/diagramas/dibujo.ts`) dibuja SOLO los diagramas de ejemplo de las plantillas, con el
+  método al pie de la letra, y se niega a dibujar lo que el método no permite (`problemasDelProceso`): lo que Claude copia
+  de la plantilla es lo que el método dice. Si una medida cambia, cambia en el método, en el lápiz y en la versión.
+- **Dos plantillas nuevas** (`semillas/proceso.ts` e `intencion-de-negocio.ts`, el mismo colegio inventado): Proceso tiene
+  la ficha (dueño, objetivo, empieza, termina, quiénes, sistemas y cómo se mide), hoy (mapa, dónde se traba, pasos con lo
+  que pasa al siguiente, decisiones), cómo va a funcionar (mapa, qué cambia, pasos, decisiones, lo que se va) y lado a
+  lado. Intención tiene la ficha, el mapa de tres columnas, qué ve cada equipo, cómo se mide, cómo se une, quién manda,
+  los procesos detrás y lo que falta decidir. Su tipo es «Documento armado en Claude»: subirlas pide la misma celda que
+  los demás documentos de Claude (`desarrollo.generate`), que por defecto tienen los mismos roles que `procesos.generate`.
+  «La ficha» va en las dos con su clave y su columna propias: un bloque común nuevo entra primero al catálogo de Claude
+  Design, y eso lo decide Elías.
+- **Cómo se liga un diagrama** a su proceso o intención: `data-proceso` lleva el id del proceso (el del mapa de Procesos
+  de Nexus, o su nombre en minúsculas, sin tildes y con guiones) y `data-intencion` el id del resultado del proyecto (R1,
+  R2…). Sin tabla nueva ni SQL: la cobertura se lee de la última versión de cada documento armado en Claude de la cuenta
+  (`lib/diagramas/revisar.ts › coberturaDelDocumento`). Las copias de «Lado a lado» (`data-copia`) no cuentan aparte.
+- **`procesos_e_intenciones`** junta los procesos del mapa de Procesos (validados o no, y los «por levantar»), los que
+  solo están en un documento (un proceso interno, uno mapeado primero en Claude) y las intenciones (los resultados de cada
+  proyecto), y dice de cada uno qué diagrama falta y en qué documento y versión está el que hay, para actualizarlo con una
+  versión nueva y no rehacerlo. Responde con su fuente, la fecha de los datos y la definición de «tiene diagrama».
+- **El mapa de Procesos de Nexus y el documento de Claude conviven**: el mapa sigue siendo lo que usan los agentes y la
+  pantalla de Procesos; el documento es el entregable con diagramas. No se esconde ni se reemplaza nada.
+- **`subir_documento` revisa los diagramas** con `avisosDeLosDiagramas` y lo dice en `metodo`; sube igual (un aviso del
+  método no rompe una subida).
+- **Lo que queda abierto**: los procesos internos de Smarteam necesitan que la cuenta interna sea visible en el conector,
+  y hoy no lo es para nadie (`cuentasQueVe` saca las de tipo INTERNO). Cambiar eso es decidir qué ve cada persona: va a
+  Elías.
