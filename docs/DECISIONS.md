@@ -19639,6 +19639,14 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   Transportes Juanva salía con tres facturas sin cuota en la cuenta y una en Conciliación. Con las cuotas en cero, el aviso
   «No cuadra» separa lo que explican las facturas sin cuota de las facturas con su cuota que Nexus da por cobrada.
 
+- **La meta en el conector es la de la pantalla, con dos avisos** (16 dic, ciclos 12 y 13; `finanzas_crecimiento`, `que:
+  meta`): la misma carga que Finanzas › Punto de equilibrio › Meta del año (`cargarMetaYPorFacturar`), con la Caja. Como la
+  copia de facturas de los años antes de 2026 está incompleta, la compara contra el cierre del año en curso (facturado más
+  lo programado) y dice que la pantalla compara contra 2025. Pone la medida de la barra (con licencias, mientras «Usar las
+  facturas» esté apagado) al lado del ingreso de Smarteam: con qué medida se cuenta la meta es una decisión de dirección
+  todavía abierta (2 veces con la barra, 3 con el ingreso). Avisa qué cuentas entran al promedio de la recurrencia sin
+  cuota recurrente de hoy en adelante (kölbi, al medirlo); sus nombres, solo con Cobranza.
+
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
 
 ## Las plantillas del conector se arman con secciones comunes (2026-12-11)
