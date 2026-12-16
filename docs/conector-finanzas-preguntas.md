@@ -205,3 +205,11 @@ permisos reales, en solo lectura contra producción.
 | 48 | Marco | ¿Cuánto fue el ingreso de Smarteam este año? | `finanzas_crecimiento` | El total, el servicio, las comisiones y lo que no entra | ✅ leída: US$777.651,18 = US$567.633,31 de servicio + US$210.017,87 de comisiones (US$188.168,35 de HubSpot); las licencias, US$320.459,47, no entran |
 | 49 | Alex | ¿Cuánto fue el ingreso de Smarteam de noviembre? | `finanzas_mes` | El del mes y en qué se diferencia de «ingresos del mes» | ✅ leída: US$102.224,29 = US$47.687,67 de servicio + US$54.536,62 de comisiones. El Punto de equilibrio dice US$32.023,61 (las cuotas, sin las comisiones) |
 | 50 | María José | ¿Cuánto pesa kölbi en nuestros ingresos? | `finanzas_cuenta` | Su ingreso; la parte del total no, porque pide la Caja | ✅ leída: US$185.308,96, y «su parte del total pide el permiso de la Caja» |
+
+## Las ventas sin tipo y la meta de los casos de uso (16 dic)
+
+| # | Quién | Pregunta | Herramienta | Qué tiene que traer | Resultado |
+|---|---|---|---|---|---|
+| 51 | Elías | ¿Qué ventas no dicen si el cliente era nuevo? | `finanzas_crecimiento` (ventas_sin_tipo) | Cuántas, cuáles (de la más grande a la más chica), qué cuenta Nexus mientras tanto y por qué, el dueño, el enlace al trato y cómo se corrige | ⚠ con aviso: 117 de 117 ventas ganadas de 2026 (94 con monto). La primera, «KOLBI ICE \| SALES HUB», US$108.000: Nexus la cuenta como cliente nuevo porque es la primera venta de kölbi. Por dueño: Andrés Pinzón 54 y Brandon Centeno 6, que ya no están en el equipo; Marco Salas 49, y cinco más. De a 40, con «saltar» para las siguientes |
+| 52 | Elías | ¿Cuánto vendimos a clientes nuevos este año? | `finanzas_crecimiento` | Lo vendido (no lo facturado), partido, con cuántas no dicen el tipo | ✅ leída: dice que es lo VENDIDO por la fecha de cierre y que 94 de 94 ventas con monto no tienen el tipo (antes decía 90 de 94: contaba aparte las 4 sin empresa) |
+| 53 | Elías | ¿Cuántos casos de uso activos facturamos y a qué precio promedio? | `finanzas_crecimiento` | Que no se mide, por qué, lo más cercano y qué hace falta para medirlo | ✅ leída: no se mide (ninguna cuota dice de qué caso de uso es y Nexus tiene 0 casos de uso cargados). Lo más cercano: 7 cuentas recurrentes, US$3.114 en cuotas de diciembre, US$444,86 en promedio por cuenta. Medirlo pide una decisión de dirección |

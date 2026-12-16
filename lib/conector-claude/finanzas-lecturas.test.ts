@@ -14,6 +14,7 @@ import {
   tipoDeLineaDeOdoo,
   tipoDeMovimientoDeMercury,
   vendidoPorCliente,
+  ventasSinTipo,
   type CuentaDeCobro,
 } from "./finanzas-lecturas";
 
@@ -74,6 +75,28 @@ describe("lo vendido: a clientes nuevos o a los que ya lo eran (la regla de las 
     expect(r.sinEmpresa).toEqual({ CRC: 70 });
     expect(r.ventas).toEqual({ nuevo: 2, yaCliente: 2, sinEmpresa: 1 });
     expect(r.deducidas).toBe(2);
+    // Sin tipo: las dos deducidas y la sin empresa, que tampoco lo tiene (decía «2 de 5»).
+    expect(r.sinTipo).toBe(3);
+  });
+
+  it("las ventas sin tipo: cuáles son, qué cuenta Nexus mientras tanto y por qué, de la más grande a la más chica", () => {
+    const venta = (trato: string, clientId: string | null, fecha: string, monto: number, tipoDeNegocio: string | null, sinMonto = false) => ({
+      trato, clientId, fecha, monto, moneda: "USD", tipoDeNegocio, sinMonto, cliente: clientId, vendedor: "Marco Salas", enHubspot: null,
+    });
+    const r = ventasSinTipo(
+      [
+        venta("Renovación", "a", "2026-02-01", 1000, null),
+        venta("Primera", "b", "2026-05-10", 5000, null),
+        venta("Marcada", "b", "2026-08-01", 9000, "NUEVO"),
+        venta("Sin monto", "a", "2026-09-01", 0, null, true),
+        venta("Huérfana", null, "2026-09-02", 70, null),
+      ],
+      primera,
+    );
+    expect(r.map((v) => v.trato)).toEqual(["Primera", "Renovación", "Huérfana", "Sin monto"]);
+    expect(r[0]).toMatchObject({ nexusCuenta: "cliente nuevo", porque: "Es la primera venta ganada de la empresa." });
+    expect(r[1]).toMatchObject({ nexusCuenta: "ya era cliente", porque: "La primera venta ganada de la empresa fue el 2025-03-01." });
+    expect(r[2].nexusCuenta).toBe("no se puede deducir");
   });
 });
 

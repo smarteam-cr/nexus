@@ -41,6 +41,7 @@ import { leerExtracto } from "@/lib/finanzas/caja/extracto-server";
 import { NOMBRE_DEL_TIPO as NOMBRE_DEL_MOVIMIENTO, TIPOS_DE_MOVIMIENTO, type TipoDeMovimiento } from "@/lib/finanzas/caja/extracto";
 import { cargarDocumentosDelAnio } from "@/lib/finanzas/documentos-server";
 import { cargarIngresoDelAnio } from "@/lib/finanzas/ingreso-de-smarteam-server";
+import { hubspotDealUrl } from "@/lib/hubspot/urls";
 import { METODO_DEL_REPARTO_DE_HUBSPOT, QUE_MIDE_EL_INGRESO, ingresoDelCliente } from "@/lib/finanzas/ingreso-de-smarteam";
 import { partesDeLaFactura } from "@/lib/finanzas/antes-y-despues";
 import { medirPendientes } from "@/lib/finanzas/pendientes-server";
@@ -86,6 +87,7 @@ import {
   tipoDeLineaDeOdoo,
   tipoDeMovimientoDeMercury,
   vendidoPorCliente,
+  ventasSinTipo,
   type CuentaDeCobro,
 } from "./finanzas-lecturas";
 
@@ -1457,14 +1459,84 @@ async function ventasContraFacturado(ctx: ContextoDeNexus, anio: number, hoy: st
   };
 }
 
+const TOPE_DE_VENTAS_SIN_TIPO = 40;
+
+/** finanzas_crecimiento, que: "ventas_sin_tipo": las ventas del año que no dicen si el cliente era nuevo, para corregirlas. */
+async function ventasSinTipoDelAnio(ctx: ContextoDeNexus, anio: number, saltar: number): Promise<Resultado> {
+  // Venta por venta, con su cliente, es de Cobranza (como la concentración).
+  if (!(await puedeEnFinanzas(ctx.persona, "cobranza"))) return { ok: false, texto: negativaDeFinanzas("cobranza") };
+  const [ventas, portal] = await Promise.all([
+    prisma.ventaGanada.findMany({
+      where: { ...VENTA_QUE_CUENTA, fechaCierre: { gte: new Date(`${anio}-01-01T00:00:00Z`), lt: new Date(`${anio + 1}-01-01T00:00:00Z`) } },
+      select: {
+        hubspotDealId: true, nombre: true, clientId: true, fechaCierre: true, monto: true, moneda: true, montoConvertidoHubspot: true, tipoDeNegocio: true,
+        client: { select: { name: true } }, vendedor: { select: { name: true, deactivatedAt: true } },
+      },
+    }),
+    prisma.hubspotAccount.findFirst({ where: { isSystem: true }, select: { hubspotPortalId: true } }),
+  ]);
+  const clientes = [...new Set(ventas.map((v) => v.clientId).filter((c): c is string => !!c))];
+  const primeras = clientes.length
+    ? await prisma.ventaGanada.groupBy({ by: ["clientId"], where: { clientId: { in: clientes }, ...VENTA_QUE_CUENTA }, _min: { fechaCierre: true } })
+    : [];
+  const sin = ventasSinTipo(
+    ventas.map((v) => {
+      const conMonto = v.montoConvertidoHubspot !== null || v.monto !== null;
+      return {
+        trato: v.nombre,
+        clientId: v.clientId,
+        cliente: v.client?.name ?? null,
+        vendedor: v.vendedor ? `${v.vendedor.name}${v.vendedor.deactivatedAt ? " (ya no está en el equipo)" : ""}` : null,
+        fecha: dia(v.fechaCierre)!,
+        monto: v.montoConvertidoHubspot !== null ? num(v.montoConvertidoHubspot) : v.monto !== null ? num(v.monto) : 0,
+        moneda: v.montoConvertidoHubspot !== null ? "USD" : v.moneda,
+        sinMonto: !conMonto,
+        tipoDeNegocio: v.tipoDeNegocio,
+        enHubspot: hubspotDealUrl(portal?.hubspotPortalId, v.hubspotDealId),
+      };
+    }),
+    new Map(primeras.flatMap((p) => (p.clientId && p._min.fechaCierre ? [[p.clientId, dia(p._min.fechaCierre)!] as const] : []))),
+  );
+  const porVendedor = [...sin.reduce((m, v) => m.set(v.vendedor ?? "sin dueño en Nexus", [...(m.get(v.vendedor ?? "sin dueño en Nexus") ?? []), v]), new Map<string, typeof sin>())]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([vendedor, vs]) => ({ vendedor, ventas: vs.length, monto: montosPorMoneda(sumarPorMoneda(vs.filter((v) => !v.sinMonto))) }));
+  const pagina = sin.slice(saltar, saltar + TOPE_DE_VENTAS_SIN_TIPO);
+  return {
+    ok: true,
+    datos: {
+      anio,
+      cuantas: `${sin.length} de ${ventas.length} ventas ganadas de ${anio} no dicen en HubSpot si el cliente era nuevo (${sin.filter((v) => !v.sinMonto).length} de ellas tienen monto).`,
+      mientrasTanto:
+        "Nexus cuenta la primera venta ganada de cada empresa como cliente nuevo y las demás como de un cliente que ya lo era (la regla del modelo de comisiones). Con eso se arma lo vendido a clientes nuevos y la comisión: una mal deducida cambia los dos.",
+      comoSeCorrige:
+        "En HubSpot, en el trato, la propiedad «Motion comercial»: Nuevo negocio (o Recuperación), Expansión o Renovación. La marca el dueño del trato (si ya no está en el equipo, quien tomó sus cuentas); Nexus la lee en la siguiente copia de las ventas ganadas (una vez al día) y desde ahí manda lo que dice HubSpot. Se mide con esta misma pregunta: el número de «cuantas» tiene que bajar.",
+      quienLasTiene: porVendedor,
+      ventas: pagina.map((v) => ({
+        trato: v.trato,
+        fecha: v.fecha,
+        monto: v.sinMonto ? "sin monto en HubSpot" : monto(v.monto, v.moneda),
+        cliente: v.cliente ?? "sin empresa en Nexus",
+        dueno: v.vendedor ?? "sin dueño en Nexus",
+        nexusCuenta: v.nexusCuenta,
+        porque: v.porque,
+        ...(v.enHubspot ? { enHubspot: v.enHubspot } : {}),
+      })),
+      ...(sin.length > saltar + TOPE_DE_VENTAS_SIN_TIPO ? { siguen: `Faltan ${sin.length - saltar - TOPE_DE_VENTAS_SIN_TIPO}: pide las siguientes con saltar: ${saltar + TOPE_DE_VENTAS_SIN_TIPO}.` } : {}),
+      orden: "De la venta más grande a la más chica: las primeras son las que más mueven lo vendido a clientes nuevos. Las sin monto, al final.",
+      fuente: "Las ventas ganadas de la copia de HubSpot (las que cuentan como venta: ganadas y no excluidas), con su dueño, su empresa en Nexus y el tipo que dice HubSpot hoy.",
+    },
+  };
+}
+
 export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
   nombre: "finanzas_crecimiento",
   titulo: "Crecimiento y punto de equilibrio",
   guarda: "caja",
   descripcion:
-    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente del ingreso de Smarteam del año (servicio facturado + comisiones, con la de HubSpot repartida por cliente), con su parte en solo servicio y con licencias al lado. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Son los números de Finanzas › Punto de equilibrio.",
+    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente del ingreso de Smarteam del año (servicio facturado + comisiones, con la de HubSpot repartida por cliente), con su parte en solo servicio y con licencias al lado. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Con que: ventas_sin_tipo, las ventas ganadas que no dicen en HubSpot si el cliente era nuevo, con lo que Nexus cuenta mientras tanto, quién es el dueño del trato y cómo se corrige. Son los números de Finanzas › Punto de equilibrio.",
   entrada: z.object({
-    que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes"]).optional().describe("resumen (por defecto), comprometido, concentracion o ventas_por_mes."),
+    que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes", "ventas_sin_tipo"]).optional().describe("resumen (por defecto), comprometido, concentracion, ventas_por_mes o ventas_sin_tipo."),
+    saltar: z.number().int().min(0).max(1000).optional().describe("Para ventas_sin_tipo: cuántas saltar, para ver las siguientes (0, 40, 80…)."),
     anio: z.number().int().min(2025).max(2030).optional().describe("El año (por defecto: este; para comprometido, el que viene)."),
     sinKolbiDesde: mesISO.optional().describe("Para comprometido: el mes desde el que se quita kölbi («sin kölbi desde abril» = AAAA-04). Antes de ese mes, con kölbi."),
   }),
@@ -1476,15 +1548,16 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
     if (e.que === "comprometido") return comprometidoDelAnio(ctx, e.anio ?? esteAnio + 1, hoy, e.sinKolbiDesde);
     if (e.que === "concentracion") return concentracionDelAnio(ctx, e.anio ?? esteAnio, hoy);
     if (e.que === "ventas_por_mes") return ventasContraFacturado(ctx, e.anio ?? esteAnio, hoy);
+    if (e.que === "ventas_sin_tipo") return ventasSinTipoDelAnio(ctx, e.anio ?? esteAnio, e.saltar ?? 0);
     const anio = esteAnio;
     const mes = hoy.slice(0, 7);
     // La regla de los salarios vive en `reporteComoLaPantalla`: una sola.
-    const [{ reporte }, servicios, lineas, ventas, comisiones] = await Promise.all([
+    const [{ reporte }, servicios, lineas, ventas, comisiones, casos] = await Promise.all([
       reporteComoLaPantalla(ctx, anio, hoy),
       prisma.servicioContratado.findMany({
         where: { modalidad: "RECURRENTE", estado: "ACTIVO" },
         select: {
-          id: true, tipoServicio: true, modalidad: true, descripcion: true, tipoFinanzas: true,
+          id: true, tipoServicio: true, modalidad: true, descripcion: true, tipoFinanzas: true, cuentaId: true,
           cobros: { where: { periodo: mes }, select: { monto: true, moneda: true } },
         },
       }),
@@ -1494,6 +1567,7 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
         select: { clientId: true, fechaCierre: true, monto: true, moneda: true, montoConvertidoHubspot: true, tipoDeNegocio: true },
       }),
       loadComisionesPartner(),
+      prisma.casoDeUso.groupBy({ by: ["estado"], _count: { _all: true } }),
     ]);
     const m = reporte.meses.find((x) => x.periodo === mes)!;
     const { piso, meta } = pisoDe(reporte);
@@ -1574,9 +1648,9 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
           aClientesQueYaLoEran: { monto: montosPorMoneda(vendido.yaCliente), ventas: vendido.ventas.yaCliente },
           ...(vendido.ventas.sinEmpresa ? { sinEmpresaEnNexus: { monto: montosPorMoneda(vendido.sinEmpresa), ventas: vendido.ventas.sinEmpresa } } : {}),
           ...(reporte.indicadores.ventasSinMonto ? { ventasSinMonto: reporte.indicadores.ventasSinMonto } : {}),
-          nota: `Nuevo o ya cliente: si HubSpot dice el tipo, manda; si no, la primera venta de la empresa es cliente nuevo (la regla del modelo de comisiones). ${vendido.deducidas} de ${vendido.ventas.nuevo + vendido.ventas.yaCliente + vendido.ventas.sinEmpresa} ventas no tienen el tipo marcado en HubSpot.`,
+          nota: `Lo VENDIDO: lo ganado en HubSpot por la fecha de cierre del trato (no es lo facturado). Nuevo o ya cliente: si HubSpot dice el tipo, manda; si no, la primera venta de la empresa es cliente nuevo (la regla del modelo de comisiones). ${vendido.sinTipo} de ${vendido.ventas.nuevo + vendido.ventas.yaCliente + vendido.ventas.sinEmpresa} ventas con monto no tienen el tipo marcado en HubSpot: cuáles son y cómo se corrigen, con que: ventas_sin_tipo.`,
         },
-        casosDeUso: "Nexus todavía no sabe cuántos casos de uso activos se facturan cada mes ni su precio promedio: las cuotas no dicen de qué caso de uso son.",
+        casosDeUsoFacturados: casosDeUsoFacturados(casos, servicios, mes),
         comisionesDeHubspot: {
           anio,
           porMes: Object.entries(
@@ -1636,6 +1710,44 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
     };
   },
 });
+
+/**
+ * Lo que Nexus puede decir hoy de la meta de 2027 (los casos de uso activos que se facturan y su precio promedio): que no
+ * se mide todavía y por qué, cuántos casos de uso hay en Nexus, y lo más cercano que sí existe (lo recurrente del mes y lo
+ * que factura en promedio cada cliente recurrente, por moneda).
+ */
+function casosDeUsoFacturados(
+  casos: ReadonlyArray<{ estado: string; _count: { _all: number } }>,
+  servicios: ReadonlyArray<{ cuentaId: string; cobros: ReadonlyArray<{ monto: unknown; moneda: string }> }>,
+  mes: string,
+) {
+  const total = casos.reduce((n, c) => n + c._count._all, 0);
+  const enCiclo = casos.find((c) => c.estado === "en_ciclo")?._count._all ?? 0;
+  const porMoneda = new Map<string, { monto: number; cuentas: Set<string> }>();
+  for (const s of servicios) {
+    for (const c of s.cobros) {
+      const g = porMoneda.get(c.moneda) ?? { monto: 0, cuentas: new Set<string>() };
+      g.monto += num(c.monto as { toString(): string });
+      g.cuentas.add(s.cuentaId);
+      porMoneda.set(c.moneda, g);
+    }
+  }
+  return {
+    seMideHoy: false,
+    porQue: `Ninguna cuota dice de qué caso de uso es, y Nexus tiene ${total} casos de uso cargados (${enCiclo} en un ciclo). Sin esa liga no se puede contar cuántos se facturan ni su precio promedio: no lo estimes.`,
+    loMasCercano: {
+      mes,
+      queEs: "Las mismas cuotas de recurrenteDelMes (facturadas o por facturar, de los servicios recurrentes activos de Cobranza), por cuenta: cuántas cuentas y lo que suman en promedio cada una. Es por cuenta, no por caso de uso.",
+      porMoneda: [...porMoneda].map(([moneda, g]) => ({
+        moneda,
+        cuentas: g.cuentas.size,
+        cuotasEsteMes: monto(g.monto, moneda),
+        promedioPorCuenta: monto(g.monto / g.cuentas.size, moneda),
+      })),
+    },
+    paraMedirlo: "Cada servicio recurrente tiene que decir qué casos de uso cubre (o cada caso de uso, con qué servicio se cobra). Hoy no lo dice: es una decisión de dirección.",
+  };
+}
 
 // ── El resumen de un mes ────────────────────────────────────────────────────────
 

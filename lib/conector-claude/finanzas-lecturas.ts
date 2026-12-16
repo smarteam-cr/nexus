@@ -108,6 +108,45 @@ export interface VendidoPorCliente {
   ventas: { nuevo: number; yaCliente: number; sinEmpresa: number };
   /** Cuántas no tienen el tipo marcado en HubSpot y se dedujeron por la primera venta. */
   deducidas: number;
+  /** Cuántas no tienen el tipo marcado en HubSpot: las deducidas y las sin empresa que tampoco lo tienen. */
+  sinTipo: number;
+}
+
+const TIPOS_MARCADOS = new Set(["NUEVO", "EXPANSION", "RENOVACION"]);
+
+/** Una venta ganada del año, con lo que hace falta para corregirle el tipo en HubSpot. */
+export interface VentaParaRevisarElTipo extends VentaDelAnio {
+  trato: string;
+  /** El trato no tiene monto en HubSpot (`monto` va en cero). */
+  sinMonto: boolean;
+  cliente: string | null;
+  vendedor: string | null;
+  /** La ficha del trato en HubSpot. */
+  enHubspot: string | null;
+}
+
+export interface VentaSinTipo extends VentaParaRevisarElTipo {
+  /** Lo que Nexus cuenta mientras nadie la marca: cliente nuevo, ya cliente o, sin empresa en Nexus, nada. */
+  nexusCuenta: "cliente nuevo" | "ya era cliente" | "no se puede deducir";
+  porque: string;
+}
+
+/**
+ * Las ventas que no dicen en HubSpot si el cliente era nuevo (finanzas_crecimiento, que: "ventas_sin_tipo"), con lo que
+ * Nexus cuenta mientras tanto y por qué (la misma regla que `vendidoPorCliente`). De la más grande a la más chica: las
+ * primeras son las que más mueven lo vendido a clientes nuevos. Las sin monto, al final.
+ */
+export function ventasSinTipo(ventas: readonly VentaParaRevisarElTipo[], primeraVentaDe: ReadonlyMap<string, string>): VentaSinTipo[] {
+  return ventas
+    .filter((v) => !TIPOS_MARCADOS.has((v.tipoDeNegocio ?? "").toUpperCase()))
+    .map((v): VentaSinTipo => {
+      if (!v.clientId) return { ...v, nexusCuenta: "no se puede deducir", porque: "El trato no está ligado a ninguna empresa de Nexus: va aparte, como «sin empresa»." };
+      const primera = primeraVentaDe.get(v.clientId);
+      return !primera || primera >= v.fecha
+        ? { ...v, nexusCuenta: "cliente nuevo", porque: "Es la primera venta ganada de la empresa." }
+        : { ...v, nexusCuenta: "ya era cliente", porque: `La primera venta ganada de la empresa fue el ${primera}.` };
+    })
+    .sort((a, b) => b.monto - a.monto || b.fecha.localeCompare(a.fecha));
 }
 
 /**
@@ -116,13 +155,14 @@ export interface VendidoPorCliente {
  * ya lo era. Sin empresa en Nexus, aparte.
  */
 export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaDe: ReadonlyMap<string, string>): VendidoPorCliente {
-  const out: VendidoPorCliente = { nuevo: {}, yaCliente: {}, sinEmpresa: {}, ventas: { nuevo: 0, yaCliente: 0, sinEmpresa: 0 }, deducidas: 0 };
+  const out: VendidoPorCliente = { nuevo: {}, yaCliente: {}, sinEmpresa: {}, ventas: { nuevo: 0, yaCliente: 0, sinEmpresa: 0 }, deducidas: 0, sinTipo: 0 };
   const sumar = (k: "nuevo" | "yaCliente" | "sinEmpresa", v: VentaDelAnio) => {
     out[k][v.moneda] = round2((out[k][v.moneda] ?? 0) + v.monto);
     out.ventas[k]++;
   };
   for (const v of ventas) {
     const tipo = (v.tipoDeNegocio ?? "").toUpperCase();
+    if (!TIPOS_MARCADOS.has(tipo)) out.sinTipo++;
     if (tipo === "NUEVO") sumar("nuevo", v);
     else if (tipo === "EXPANSION" || tipo === "RENOVACION") sumar("yaCliente", v);
     else if (!v.clientId) sumar("sinEmpresa", v);
