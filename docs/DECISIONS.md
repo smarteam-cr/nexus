@@ -19649,8 +19649,13 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   copia de facturas de los años antes de 2026 está incompleta, la compara contra el cierre del año en curso (facturado más
   lo programado) y dice que la pantalla compara contra 2025. Pone la medida de la barra (con licencias, mientras «Usar las
   facturas» esté apagado) al lado del ingreso de Smarteam: con qué medida se cuenta la meta es una decisión de dirección
-  todavía abierta (2 veces con la barra, 3 con el ingreso). Avisa qué cuentas entran al promedio de la recurrencia sin
-  cuota recurrente de hoy en adelante (kölbi, al medirlo); sus nombres, solo con Cobranza.
+  todavía abierta (2 veces con la barra, 3 con el ingreso). Desde el 1 de enero, con la meta del año en curso, no da
+  «veces» contra unos días de facturas: dice cuánto lleva de la meta con cada medida (`comparacionesDeLaMeta`). Avisa qué
+  cuentas aportan al promedio de la recurrencia sin cuota recurrente de hoy en adelante (kölbi, al medirlo), con lo que el
+  promedio contó de cada una: `cargarMetaYPorFacturar` devuelve sus meses y el aporte de cada cuenta (sin licencia, en
+  dólares de su mes), así que el conector no repite la regla del promedio ni suma cuotas enteras. Sus nombres, solo con
+  Cobranza. Con «Usar las facturas» y las licencias fuera, no atribuye a las licencias la diferencia con el ingreso
+  (`barraConLicencias`).
 
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
 

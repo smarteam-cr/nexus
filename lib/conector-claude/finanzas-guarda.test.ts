@@ -275,6 +275,8 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     expect(texto).toMatch(/noSeSumanDosVeces: yaCargadasEnPalabras\(ingreso, conCobranza\)/);
     // La meta (con la Caja): las cuentas que dejaron de tener recurrencia, por nombre, solo con Cobranza.
     expect(cuerpo("async function metaDelAnio(", "async function rentabilidadDeLasCuentas(")).toMatch(/\.\.\.\(conCobranza\n\s*\? \{ cuentas: seCorto\.slice/);
+    // Los nombres de esas cuentas ni se leen sin Cobranza.
+    expect(cuerpo("async function metaDelAnio(", "async function rentabilidadDeLasCuentas(")).toMatch(/seCorto\.length && conCobranza\n\s*\? \(await prisma\.cuentaFinanciera\.findMany/);
     // La rentabilidad de las cuentas: además de la Caja de la herramienta, la regla de su pantalla (solo dirección), primero.
     expect(cuerpo("async function rentabilidadDeLasCuentas(", "async function ventasSinTipoDelAnio(")).toMatch(/^[^]*?\{\n\s*if \(!veRentabilidad\(ctx\.persona\.roleEnum\)\) \{\n\s*return \{ ok: false/);
     expect(cuerpo("function yaCargadasEnPalabras(", "async function concentracionDelAnio(")).toMatch(/\.\.\.\(clientePorCliente\n\s*\? \{\n\s*facturas: i\.yaCargadas\.facturas/);

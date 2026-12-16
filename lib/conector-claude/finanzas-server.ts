@@ -88,7 +88,7 @@ import {
   LINEAS_SIN_CUOTA,
   loPendientePorDocumento,
   type LoPendienteEnConciliacion,
-  mesesDelPromedio,
+  comparacionesDeLaMeta,
   recurrenciaQueSeCorto,
   diasPromedioDePago,
   diarioDeLaCuenta,
@@ -1782,32 +1782,44 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
   const anio = Number(hoy.slice(0, 4));
   const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
   const mesDeHoy = hoy.slice(0, 7);
-  const promedio = mesesDelPromedio(mesDeHoy);
-  const [m, ingreso, conCobranza, cuotasRecurrentes] = await Promise.all([
+  const [m, ingreso, conCobranza] = await Promise.all([
     cargarMetaYPorFacturar(hoy, reporte),
     cargarIngresoDelAnio(anio, hoy, reporte),
     puedeEnFinanzas(ctx.persona, "cobranza"),
-    // Las cuotas recurrentes que mira el promedio de la meta (sin las cuentas incobrables, como meta-server.ts), y las de hoy en adelante.
-    prisma.cobro.findMany({
-      where: { periodo: { gte: promedio[0] }, servicio: { modalidad: "RECURRENTE" }, cuenta: { incobrableEn: null } },
-      select: { periodo: true, monto: true, moneda: true, cuentaId: true, cuenta: { select: { client: { select: { name: true } } } } },
-    }),
   ]);
-  const seCorto = recurrenciaQueSeCorto(
-    cuotasRecurrentes.map((c) => ({ cuentaId: c.cuentaId, cuenta: c.cuenta.client?.name ?? c.cuentaId, periodo: c.periodo, monto: num(c.monto), moneda: c.moneda })),
-    promedio,
-    mesDeHoy,
+  // Los meses que promedia la recurrencia y lo que aportó cada cuenta salen de la misma carga que la pantalla: si el
+  // promedio cambia allá, el aviso cambia solo.
+  const promedio = m.recurrencia?.meses ?? [];
+  const aportan = (m.recurrencia?.porCuenta ?? []).filter((c) => c.usd > 0).map((c) => c.cuentaId);
+  const siguen = aportan.length
+    ? new Set(
+        (
+          await prisma.cobro.findMany({
+            where: { cuentaId: { in: aportan }, periodo: { gte: mesDeHoy }, servicio: { modalidad: "RECURRENTE" } },
+            select: { cuentaId: true },
+            distinct: ["cuentaId"],
+          })
+        ).map((c) => c.cuentaId),
+      )
+    : new Set<string>();
+  const seCorto = recurrenciaQueSeCorto(m.recurrencia?.porCuenta ?? [], promedio.length, siguen);
+  const nombres = new Map(
+    seCorto.length && conCobranza
+      ? (await prisma.cuentaFinanciera.findMany({ where: { id: { in: seCorto.map((x) => x.cuentaId) } }, select: { id: true, client: { select: { name: true } } } })).map(
+          (c) => [c.id, c.client?.name ?? c.id] as const,
+        )
+      : [],
   );
   const usd = (n: number) => monto(n, "USD");
   const lectura = m.meta;
   const esteAnio = m.anios.find((a) => a.anio === anio) ?? null;
   const fuentes = (a: (typeof m.anios)[number]) => ({ odoo: usd(a.usdPorFuente.odoo), mercury: usd(a.usdPorFuente.mercury), comisionesDeAliados: usd(a.usdPorFuente.aliados) });
   const diferencia = esteAnio ? Math.round((esteAnio.usd - ingreso.ingreso) * 100) / 100 : 0;
-  const veces = (x: number) => x.toLocaleString("es-CR", { maximumFractionDigits: 1 });
   const mesesConFacturas = (n: number) => {
     const a = m.anios.find((x) => x.anio === n);
     return a ? `facturas en ${a.meses} de 12 meses` : "sin facturas";
   };
+  const cortadoAlMes = Math.round(seCorto.reduce((n, x) => n + x.alMes, 0) * 100) / 100;
   return {
     ok: true,
     datos: {
@@ -1821,33 +1833,23 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
             el: diaEnCostaRica(lectura.meta.definidaAt),
             ...(lectura.meta.nota ? { nota: lectura.meta.nota } : {}),
             porMes: `Para llegar hay que facturar ${usd(lectura.porMes)} cada mes de ${lectura.meta.anio}.`,
-            ...(lectura.enCurso
-              ? (() => {
-                  const cierre = lectura.enCurso.facturado + lectura.enCurso.porFacturar;
-                  return {
-                    esteAnio: `${lectura.enCurso.anio}: lleva ${usd(lectura.enCurso.facturado)} y tiene ${usd(lectura.enCurso.porFacturar)} programados por facturar.`,
-                    ...(cierre > 0 && lectura.enCurso.anio < lectura.meta.anio
-                      ? {
-                          contraEsteAnio: `La meta es ${Math.round((lectura.meta.montoUsd / cierre - 1) * 100)} % más que los ${usd(cierre)} con que cerraría ${lectura.enCurso.anio} si se factura lo programado (${veces(lectura.meta.montoUsd / cierre)} veces), con esta misma medida.`,
-                        }
-                      : {}),
-                  };
-                })()
-              : {}),
-            ...(lectura.base && lectura.crecimiento !== null
-              ? lectura.base.anio < PRIMER_ANIO_CON_FACTURAS
-                ? {
-                    contraElUltimoAnio: `La pantalla compara contra ${lectura.base.anio} («${Math.round(lectura.crecimiento * 100)} % más que los ${usd(lectura.base.usd)}»), pero la copia de facturas de ${lectura.base.anio} está incompleta (${mesesConFacturas(lectura.base.anio)}): no sirve de base. Usa contraEsteAnio y dilo.`,
-                  }
-                : { contraElUltimoAnio: `${Math.round(lectura.crecimiento * 100)} % más que los ${usd(lectura.base.usd)} de ${lectura.base.anio} (el último año completo, con esta misma medida).` }
-              : {}),
+            ...comparacionesDeLaMeta({
+              meta: { anio: lectura.meta.anio, montoUsd: lectura.meta.montoUsd },
+              enCurso: lectura.enCurso,
+              base: lectura.base,
+              crecimiento: lectura.crecimiento,
+              primerAnio: PRIMER_ANIO_CON_FACTURAS,
+              mesesDeLaBase: lectura.base ? mesesConFacturas(lectura.base.anio) : "",
+              lleva: { barra: esteAnio?.usd ?? 0, ingreso: esteAnio ? ingreso.ingreso : null },
+              usd,
+            }),
           }
         : "Todavía no hay una meta definida. La define dirección en Finanzas › Punto de equilibrio › Meta del año.",
       ...(m.camino
         ? {
             queFaltaParaLaMeta: {
               anio: m.camino.anio,
-              conLaRecurrenciaDeHoy: `${usd(m.camino.recurrenciaAnual)} (${usd(m.camino.recurrenciaMensual)} al mes, el promedio de las cuotas recurrentes de ${promedio[0]} a ${promedio.at(-1)}, sin la parte de licencias)`,
+              conLaRecurrenciaDeHoy: `${usd(m.camino.recurrenciaAnual)} (${usd(m.camino.recurrenciaMensual)} al mes, el promedio de las cuotas recurrentes${promedio.length ? ` de ${promedio[0]} a ${promedio.at(-1)}` : ""}, sin la parte de licencias)`,
               expansionesEnElPipeline: usd(m.camino.expansiones),
               negociosNuevosEnElPipeline: usd(m.camino.nuevos),
               falta: usd(m.camino.falta),
@@ -1859,10 +1861,11 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
               ...(seCorto.length
                 ? {
                     ojoConLaRecurrencia: {
-                      aviso: `⚠ La recurrencia de hoy promedia ${promedio[0]} a ${promedio.at(-1)}, y ${seCorto.length === 1 ? "una cuenta que entra al promedio ya no tiene" : `${seCorto.length} cuentas que entran al promedio ya no tienen`} ninguna cuota recurrente de ${mesDeHoy} en adelante: o se fueron, o se les factura sin cuota. Si se fueron, la recurrencia de hoy es menor y lo que falta para la meta, mayor. Díselo a la persona.`,
+                      aviso: `⚠ La recurrencia de hoy promedia ${promedio[0]} a ${promedio.at(-1)}, y ${seCorto.length === 1 ? "una cuenta que aporta" : `${seCorto.length} cuentas que aportan`} ${usd(cortadoAlMes)} al mes de ese promedio ${seCorto.length === 1 ? "ya no tiene" : "ya no tienen"} ninguna cuota recurrente de ${mesDeHoy} en adelante: o se fueron, o se les factura sin cuota. Si se fueron, la recurrencia de hoy sería ${usd(Math.max(0, m.camino.recurrenciaMensual - cortadoAlMes))} al mes y a la meta le faltarían unos ${usd(Math.min(m.camino.recurrenciaAnual, cortadoAlMes * 12))} más. Díselo a la persona.`,
                       ...(conCobranza
-                        ? { cuentas: seCorto.slice(0, 10).map((x) => `${x.cuenta}: ${montosPorMoneda(x.porMoneda)} en ${x.meses.join(", ")}`) }
+                        ? { cuentas: seCorto.slice(0, 10).map((x) => `${nombres.get(x.cuentaId) ?? x.cuentaId}: ${usd(x.alMes)} al mes del promedio`) }
                         : { cuentas: "Cuáles son, cuenta por cuenta, pide el permiso de Cobranza: esta persona no lo tiene." }),
+                      comoSeCuenta: "Lo que cada cuenta aporta es lo que el promedio contó de ella: la parte de servicio de sus cuotas recurrentes (sin la licencia), en dólares al tipo de cambio de su mes, dividida entre los meses del promedio.",
                       queRevisar: "Si la cuenta sigue, falta cargar sus cuotas recurrentes en Cobranza (con el número de factura, si ya se facturó). Si se fue, no hay nada que corregir: la meta lo va a ver cuando el promedio deje esos meses.",
                       quien: `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura.`,
                     },
@@ -1889,13 +1892,11 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
               barraDeLaMeta: usd(esteAnio.usd),
               ingresoDeSmarteam: usd(ingreso.ingreso),
               diferencia: usd(diferencia),
-              deEsaLasLicencias: usd(ingreso.licencias),
+              // Con «Usar las facturas» y las licencias fuera, la barra ya no las trae: la diferencia no son las licencias.
+              ...(m.barraConLicencias === false
+                ? { licencias: "La barra no lleva las licencias (se cuentan como no ingreso): la diferencia no son las licencias, y si es grande se revisa en Finanzas › Punto de equilibrio." }
+                : { deEsaLasLicencias: usd(ingreso.licencias) }),
               nota: `En ${anio} la barra de la meta lleva ${usd(esteAnio.usd)} y el ingreso de Smarteam (servicio sin licencias más comisiones) ${usd(ingreso.ingreso)}. Si preguntan por el ingreso, es el segundo; si preguntan por la meta, el primero, porque la meta se mide así. Di los dos y cuál es cuál.`,
-              ...(lectura && esteAnio.usd > 0 && ingreso.ingreso > 0
-                ? {
-                    siLaMetaSeMidieraConElIngreso: `Con la medida de la barra, ${usd(lectura.meta.montoUsd)} son ${veces(lectura.meta.montoUsd / esteAnio.usd)} veces lo que lleva ${anio}; con el ingreso de Smarteam serían ${veces(lectura.meta.montoUsd / ingreso.ingreso)} veces. Con qué medida se cuenta la meta lo decide dirección: todavía no está decidido.`,
-                  }
-                : {}),
             },
           }
         : {}),
@@ -1917,7 +1918,8 @@ async function rentabilidadDeLasCuentas(ctx: ContextoDeNexus): Promise<Resultado
   const datos = await cargarRentabilidadConFotos("trimestre", ctx.ahora);
   const tarifa = datos.costoDeLaHora.cargado ?? 0;
   const porPersona = tablaDeMargen(datos.cuentas, tarifa, datos.totales.horasPorSesion, "persona");
-  const cargado = new Map(tablaDeMargen(datos.cuentas, tarifa, datos.totales.horasPorSesion, "cargado").conIngreso.map((f) => [f.clienteId, f] as const));
+  const tablaCargada = tablaDeMargen(datos.cuentas, tarifa, datos.totales.horasPorSesion, "cargado");
+  const cargado = new Map([...tablaCargada.conIngreso, ...tablaCargada.sinIngreso].map((f) => [f.clienteId, f] as const));
   const rotulo = rotuloDelIngreso(fuentesDelPeriodo(datos));
   // Un mes que sale de una foto de antes de restar la licencia trae la licencia en el ingreso de la cuenta (kölbi, al
   // medirlo): su margen sale inflado. La pantalla lo dice abajo, en los avisos; acá va en la fila misma.
@@ -1942,6 +1944,11 @@ async function rentabilidadDeLasCuentas(ctx: ContextoDeNexus): Promise<Resultado
     };
   };
   const conIngreso = [...porPersona.conIngreso].sort((a, b) => b.margen - a.margen);
+  const lasQueMas = conIngreso.slice(0, 10);
+  // Las que menos dejan: todas las filas de la pantalla (también las que tienen horas y no ingreso, o un ingreso negativo
+  // por una nota de crédito, que suelen ser las que más pierden), de peor a mejor margen, sin repetir las de arriba.
+  const yaArriba = new Set(lasQueMas.map((f) => f.clienteId));
+  const lasQueMenos = [...porPersona.conIngreso, ...porPersona.sinIngreso].filter((f) => !yaArriba.has(f.clienteId)).sort((a, b) => a.margen - b.margen).slice(0, 10);
   return {
     ok: true,
     datos: {
@@ -1953,8 +1960,9 @@ async function rentabilidadDeLasCuentas(ctx: ContextoDeNexus): Promise<Resultado
       ...(conLicencia.size
         ? { ojoConLaLicencia: `⚠ ${conLicencia.size === 1 ? "Una cuenta trae" : `${conLicencia.size} cuentas traen`} la licencia de HubSpot en su ingreso (fotos de antes de restarla; lo marca conLaLicenciaAdentro): no la pongas arriba de la lista sin decirlo.` }
         : {}),
-      lasQueMasDejan: conIngreso.slice(0, 10).map(fila),
-      lasQueMenosDejan: conIngreso.length > 10 ? conIngreso.slice(-10).reverse().map(fila) : [],
+      lasQueMasDejan: lasQueMas.map(fila),
+      lasQueMenosDejan: lasQueMenos.map(fila),
+      comoSeArmanLasListas: "lasQueMasDejan: las 10 de más margen entre las que tienen ingreso. lasQueMenosDejan: las 10 de menos margen del resto, también las que tienen horas y no ingreso (su margen es lo que costaron sus horas, en negativo); ninguna cuenta sale en las dos.",
       cuentasConIngreso: conIngreso.length,
       ...(porPersona.sinIngreso.length
         ? { conHorasYSinIngreso: { cuentas: porPersona.sinIngreso.length, horas: Math.round(porPersona.sinIngreso.reduce((a, f) => a + f.horas, 0) * 10) / 10, primeras: porPersona.sinIngreso.slice(0, 8).map((f) => `${f.nombre}: ${Math.round(f.horas * 10) / 10} h`) } }
@@ -2160,7 +2168,7 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
           porArea: reporte.indicadores.vendidoPorOrigen.map((o) => ({ area: o.origen, monto: usd(o.monto), ventas: o.ventas })),
           aClientesNuevos: { monto: montosPorMoneda(vendido.nuevo), ventas: vendido.ventas.nuevo, empresas: vendido.empresas.nuevas },
           aClientesQueYaLoEran: { monto: montosPorMoneda(vendido.yaCliente), ventas: vendido.ventas.yaCliente, empresas: vendido.empresas.yaClientes },
-          cuantosClientesNuevos: `${vendido.empresas.nuevas} empresas compraron por primera vez (en ${vendido.ventas.nuevo} ventas). Si preguntan «cuántos clientes nuevos», son empresas, no ventas. Las ventas sin empresa en Nexus no cuentan.`,
+          cuantosClientesNuevos: `${vendido.empresas.nuevas} empresas compraron por primera vez (en ${vendido.ventas.nuevo - vendido.empresas.ventasNuevasSinEmpresa} ventas suyas)${vendido.empresas.ventasNuevasSinEmpresa ? `; además, ${vendido.empresas.ventasNuevasSinEmpresa} ventas marcadas «nuevo» en HubSpot no están ligadas a una empresa de Nexus y no se cuentan como empresas` : ""}. Otras ${vendido.empresas.yaClientes} empresas que ya eran clientes volvieron a comprar (ninguna empresa sale en los dos números: se pueden sumar). Si preguntan «cuántos clientes nuevos», son empresas, no ventas.`,
           ...(vendido.ventas.sinEmpresa ? { sinEmpresaEnNexus: { monto: montosPorMoneda(vendido.sinEmpresa), ventas: vendido.ventas.sinEmpresa } } : {}),
           ...(reporte.indicadores.ventasSinMonto ? { ventasSinMonto: reporte.indicadores.ventasSinMonto } : {}),
           nota: `Lo VENDIDO: lo ganado en HubSpot por la fecha de cierre del trato (no es lo facturado). Nuevo o ya cliente: si HubSpot dice el tipo, manda; si no, la primera venta de la empresa es cliente nuevo (la regla del modelo de comisiones). ${vendido.sinTipo} de ${vendido.ventas.nuevo + vendido.ventas.yaCliente + vendido.ventas.sinEmpresa} ventas con monto no tienen el tipo marcado en HubSpot: cuáles son y cómo se corrigen, con que: ventas_sin_tipo.`,

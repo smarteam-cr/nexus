@@ -109,10 +109,12 @@ export interface VendidoPorCliente {
   sinEmpresa: Record<string, number>;
   ventas: { nuevo: number; yaCliente: number; sinEmpresa: number };
   /**
-   * Cuántas EMPRESAS distintas (no ventas): las que compraron como cliente nuevo y las que ya lo eran. Una empresa con su
-   * primera venta y una expansión el mismo año cuenta en las dos.
+   * Cuántas EMPRESAS distintas (no ventas). `nuevas`: las que compraron como cliente nuevo; `yaClientes`: las que solo
+   * compraron como cliente que ya lo era (una empresa con su primera venta y una expansión el mismo año va solo en
+   * `nuevas`: las dos se suman sin contar a nadie dos veces). `ventasNuevasSinEmpresa`: las ventas que HubSpot marca
+   * «nuevo» y no están ligadas a una empresa de Nexus: suman a las ventas nuevas, no a las empresas.
    */
-  empresas: { nuevas: number; yaClientes: number };
+  empresas: { nuevas: number; yaClientes: number; ventasNuevasSinEmpresa: number };
   /** Cuántas no tienen el tipo marcado en HubSpot y se dedujeron por la primera venta. */
   deducidas: number;
   /** Cuántas no tienen el tipo marcado en HubSpot: las deducidas y las sin empresa que tampoco lo tienen. */
@@ -184,7 +186,16 @@ export function ventasSinTipo(ventas: readonly VentaParaRevisarElTipo[], primera
  * ya lo era. Sin empresa en Nexus, aparte.
  */
 export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaDe: ReadonlyMap<string, string>): VendidoPorCliente {
-  const out: VendidoPorCliente = { nuevo: {}, yaCliente: {}, sinEmpresa: {}, ventas: { nuevo: 0, yaCliente: 0, sinEmpresa: 0 }, empresas: { nuevas: 0, yaClientes: 0 }, deducidas: 0, sinTipo: 0 };
+  const out: VendidoPorCliente = {
+    nuevo: {},
+    yaCliente: {},
+    sinEmpresa: {},
+    ventas: { nuevo: 0, yaCliente: 0, sinEmpresa: 0 },
+    empresas: { nuevas: 0, yaClientes: 0, ventasNuevasSinEmpresa: 0 },
+    deducidas: 0,
+    sinTipo: 0,
+  };
+  let ventasNuevasSinEmpresa = 0;
   const nuevas = new Set<string>();
   const yaClientes = new Set<string>();
   const sumar = (k: "nuevo" | "yaCliente" | "sinEmpresa", v: VentaDelAnio) => {
@@ -196,55 +207,85 @@ export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaD
     const { cuenta, deducida } = aQuienCuentaLaVenta(v, primeraVentaDe);
     if (deducida) out.deducidas++;
     sumar(cuenta, v);
-    if (v.clientId && cuenta === "nuevo") nuevas.add(v.clientId);
+    if (cuenta === "nuevo") {
+      if (v.clientId) nuevas.add(v.clientId);
+      else ventasNuevasSinEmpresa++;
+    }
     if (v.clientId && cuenta === "yaCliente") yaClientes.add(v.clientId);
   }
-  out.empresas = { nuevas: nuevas.size, yaClientes: yaClientes.size };
+  out.empresas = { nuevas: nuevas.size, yaClientes: [...yaClientes].filter((c) => !nuevas.has(c)).length, ventasNuevasSinEmpresa };
   return out;
 }
 
-// ── La recurrencia del camino a la meta (16 dic, ciclo 13) ──────────────────────────────────────
-
-/** Los meses que promedia la recurrencia de la meta: los `n` anteriores al mes de hoy (la regla de meta-server.ts). */
-export function mesesDelPromedio(mesDeHoy: string, n = 3): string[] {
-  const [a, m] = mesDeHoy.split("-").map(Number);
-  const out: string[] = [];
-  for (let i = n; i >= 1; i--) {
-    const t = a * 12 + (m - 1) - i;
-    out.push(`${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`);
-  }
-  return out;
-}
+// ── La meta: la recurrencia del camino y contra qué se compara (16 dic, ciclos 12 y 13) ─────────
 
 export interface CuentaQueDejoDeTenerRecurrencia {
-  cuenta: string;
-  /** Los meses del promedio en que tuvo cuota recurrente. */
-  meses: string[];
-  porMoneda: Record<string, number>;
+  cuentaId: string;
+  /** Lo que aporta al promedio de la recurrencia, al mes: en dólares de su mes y sin licencias, como el promedio. */
+  alMes: number;
 }
 
 /**
- * Las cuentas que entran al promedio de la recurrencia (cuotas recurrentes en los meses del promedio) y ya no tienen
- * ninguna cuota recurrente del mes de hoy en adelante: o se fueron, o se factura sin cuota. De la que más pesaba en
- * dólares a la que menos (las de otra moneda, después).
+ * Las cuentas que aportan al promedio de la recurrencia de la meta y ya no tienen ninguna cuota recurrente del mes de hoy
+ * en adelante (`siguen` son las que sí): o se fueron, o se les factura sin cuota. `porCuenta` es lo que la meta contó de
+ * cada una en los `meses` del promedio (`MetaYPorFacturar.recurrencia`): el aporte sale de la misma cuenta que el
+ * promedio, nunca de las cuotas enteras (que llevan la licencia y pueden estar en colones). De la que más pesa a la que menos.
  */
 export function recurrenciaQueSeCorto(
-  cobros: ReadonlyArray<{ cuentaId: string; cuenta: string; periodo: string; monto: number; moneda: string }>,
-  meses: readonly string[],
-  mesDeHoy: string,
+  porCuenta: ReadonlyArray<{ cuentaId: string; usd: number }>,
+  meses: number,
+  siguen: ReadonlySet<string>,
 ): CuentaQueDejoDeTenerRecurrencia[] {
-  const siguen = new Set(cobros.filter((c) => c.periodo >= mesDeHoy && c.monto > 0).map((c) => c.cuentaId));
-  const por = new Map<string, CuentaQueDejoDeTenerRecurrencia>();
-  for (const c of cobros) {
-    if (!meses.includes(c.periodo) || siguen.has(c.cuentaId) || !(c.monto > 0)) continue;
-    const x = por.get(c.cuentaId) ?? { cuenta: c.cuenta, meses: [], porMoneda: {} };
-    if (!x.meses.includes(c.periodo)) x.meses.push(c.periodo);
-    x.porMoneda[c.moneda] = round2((x.porMoneda[c.moneda] ?? 0) + c.monto);
-    por.set(c.cuentaId, x);
+  if (meses <= 0) return [];
+  return porCuenta
+    .filter((c) => !siguen.has(c.cuentaId) && c.usd / meses >= 0.5)
+    .map((c) => ({ cuentaId: c.cuentaId, alMes: round2(c.usd / meses) }))
+    .sort((a, b) => b.alMes - a.alMes || a.cuentaId.localeCompare(b.cuentaId));
+}
+
+const veces = (x: number) => x.toLocaleString("es-CR", { maximumFractionDigits: 1 });
+const porciento = (x: number) => `${Math.round(x * 100)} %`;
+
+/**
+ * Contra qué se compara la meta. La pantalla compara contra el último año completo, y la copia de facturas de antes de
+ * `primerAnio` está incompleta: esa base no sirve. Con la meta de un año que viene, se compara contra el cierre del año en
+ * curso (lo facturado más lo programado). Con la meta del año en curso (desde el 1 de enero), lo que dice algo es cuánto
+ * lleva de ella: «la meta son 115 veces lo que lleva enero» no sirve para nada. `lleva` es lo que lleva el año en curso
+ * con la medida de la barra y con el ingreso de Smarteam (null si no se mide).
+ */
+export function comparacionesDeLaMeta(o: {
+  meta: { anio: number; montoUsd: number };
+  enCurso: { anio: number; facturado: number; porFacturar: number } | null;
+  base: { anio: number; usd: number } | null;
+  crecimiento: number | null;
+  primerAnio: number;
+  /** Cuántos meses de facturas tiene la copia del año base, en palabras («facturas en 9 de 12 meses»). */
+  mesesDeLaBase: string;
+  lleva: { barra: number; ingreso: number | null };
+  usd: (n: number) => string;
+}): Record<string, string> {
+  const { meta, enCurso, base, usd } = o;
+  const out: Record<string, string> = {};
+  const cierre = enCurso ? enCurso.facturado + enCurso.porFacturar : 0;
+  if (enCurso) out.esteAnio = `${enCurso.anio}: lleva ${usd(enCurso.facturado)} y tiene ${usd(enCurso.porFacturar)} programados por facturar.`;
+  const delAnioEnCurso = !!enCurso && enCurso.anio >= meta.anio;
+  if (enCurso && !delAnioEnCurso && cierre > 0) {
+    out.contraEsteAnio = `La meta es ${porciento(meta.montoUsd / cierre - 1)} más que los ${usd(cierre)} con que cerraría ${enCurso.anio} si se factura lo programado (${veces(meta.montoUsd / cierre)} veces), con esta misma medida.`;
   }
-  return [...por.values()]
-    .map((x) => ({ ...x, meses: [...x.meses].sort() }))
-    .sort((a, b) => (b.porMoneda.USD ?? 0) - (a.porMoneda.USD ?? 0) || a.cuenta.localeCompare(b.cuenta));
+  if (enCurso && delAnioEnCurso && meta.montoUsd > 0) {
+    out.avance = `Lleva ${usd(o.lleva.barra)} de los ${usd(meta.montoUsd)} (${porciento(o.lleva.barra / meta.montoUsd)}) con la medida de la barra${o.lleva.ingreso !== null ? `; con el ingreso de Smarteam, ${usd(o.lleva.ingreso)} (${porciento(o.lleva.ingreso / meta.montoUsd)})` : ""}. Con lo programado por facturar llegaría a ${usd(cierre)} (${porciento(cierre / meta.montoUsd)}), con la medida de la barra.`;
+  }
+  if (base && o.crecimiento !== null) {
+    out.contraElUltimoAnio =
+      base.anio < o.primerAnio
+        ? `La pantalla compara contra ${base.anio} («${porciento(o.crecimiento)} más que los ${usd(base.usd)}»), pero la copia de facturas de ${base.anio} está incompleta (${o.mesesDeLaBase}): no sirve de base. ${out.contraEsteAnio ? "Usa contraEsteAnio y dilo." : "No hay otro año completo para comparar: dilo."}`
+        : `${porciento(o.crecimiento)} más que los ${usd(base.usd)} de ${base.anio} (el último año completo, con esta misma medida).`;
+  }
+  // Las veces con una y otra medida, solo con la meta de un año que viene: con la del año en curso, lo dice el avance.
+  if (enCurso && !delAnioEnCurso && o.lleva.barra > 0 && o.lleva.ingreso !== null && o.lleva.ingreso > 0) {
+    out.siLaMetaSeMidieraConElIngreso = `Con la medida de la barra, ${usd(meta.montoUsd)} son ${veces(meta.montoUsd / o.lleva.barra)} veces lo que lleva ${enCurso.anio} hasta hoy; con el ingreso de Smarteam serían ${veces(meta.montoUsd / o.lleva.ingreso)} veces. Con qué medida se cuenta la meta lo decide dirección: todavía no está decidido.`;
+  }
+  return out;
 }
 
 // ── Los movimientos de un banco ─────────────────────────────────────────────────

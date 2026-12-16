@@ -22,7 +22,7 @@ import {
   vendidoPorCliente,
   ventasSinTipo,
   aQuienCuentaLaVenta,
-  mesesDelPromedio,
+  comparacionesDeLaMeta,
   recurrenciaQueSeCorto,
   vendidoDeLaCuenta,
   type CuentaDeCobro,
@@ -85,7 +85,19 @@ describe("lo vendido: a clientes nuevos o a los que ya lo eran (la regla de las 
     expect(r.sinEmpresa).toEqual({ CRC: 70 });
     expect(r.ventas).toEqual({ nuevo: 2, yaCliente: 2, sinEmpresa: 1 });
     // Empresas, no ventas: «b» compró dos veces como nueva y cuenta una.
-    expect(r.empresas).toEqual({ nuevas: 1, yaClientes: 2 });
+    expect(r.empresas).toEqual({ nuevas: 1, yaClientes: 2, ventasNuevasSinEmpresa: 0 });
+    // Una empresa con su primera venta y una expansión el mismo año va solo en las nuevas; una venta «nuevo» sin empresa
+    // suma a las ventas nuevas, no a las empresas.
+    const dos = vendidoPorCliente(
+      [
+        { clientId: "b", fecha: "2026-05-10", monto: 500, moneda: "USD", tipoDeNegocio: null },
+        { clientId: "b", fecha: "2026-09-10", monto: 100, moneda: "USD", tipoDeNegocio: "EXPANSION" },
+        { clientId: null, fecha: "2026-09-12", monto: 80, moneda: "USD", tipoDeNegocio: "NUEVO" },
+      ],
+      primera,
+    );
+    expect(dos.ventas).toEqual({ nuevo: 2, yaCliente: 1, sinEmpresa: 0 });
+    expect(dos.empresas).toEqual({ nuevas: 1, yaClientes: 0, ventasNuevasSinEmpresa: 1 });
     expect(r.deducidas).toBe(2);
     // Sin tipo: las dos deducidas y la sin empresa, que tampoco lo tiene (decía «2 de 5»).
     expect(r.sinTipo).toBe(3);
@@ -136,22 +148,79 @@ describe("lo vendido: a clientes nuevos o a los que ya lo eran (la regla de las 
 });
 
 describe("la recurrencia del camino a la meta: las cuentas que dejaron de tener cuota recurrente", () => {
-  it("los tres meses antes del de hoy, también al cambiar de año", () => {
-    expect(mesesDelPromedio("2026-12")).toEqual(["2026-09", "2026-10", "2026-11"]);
-    expect(mesesDelPromedio("2027-02")).toEqual(["2026-11", "2026-12", "2027-01"]);
-  });
-
-  it("nombra la que tuvo cuota en el promedio y ninguna de hoy en adelante; no la que sigue", () => {
-    const c = (cuentaId: string, periodo: string, monto: number, moneda = "USD") => ({ cuentaId, cuenta: cuentaId, periodo, monto, moneda });
+  it("dice lo que cada una aporta al promedio (lo que la meta contó: sin licencia y en dólares), al mes; no la que sigue", () => {
+    // kölbi: cuotas de US$13.475 y ₡34,6 millones, con la licencia adentro; la meta contó de ellas solo el servicio, en
+    // dólares de su mes (US$9.000 en tres meses). El aviso nunca usa las cuotas enteras.
     const r = recurrenciaQueSeCorto(
-      [c("kölbi", "2026-09", 13475), c("kölbi", "2026-09", 34623750, "CRC"), c("kölbi", "2026-10", 13475), c("Honda", "2026-09", 4000), c("Honda", "2027-01", 4000), c("Vino", "2026-10", 940), c("Vieja", "2026-06", 500)],
-      mesesDelPromedio("2026-12"),
-      "2026-12",
+      [
+        { cuentaId: "kölbi", usd: 9000 },
+        { cuentaId: "Honda", usd: 12000 },
+        { cuentaId: "Vino", usd: 1880 },
+        { cuentaId: "Centavos", usd: 1 },
+      ],
+      3,
+      new Set(["Honda"]),
     );
     expect(r).toEqual([
-      { cuenta: "kölbi", meses: ["2026-09", "2026-10"], porMoneda: { USD: 26950, CRC: 34623750 } },
-      { cuenta: "Vino", meses: ["2026-10"], porMoneda: { USD: 940 } },
+      { cuentaId: "kölbi", alMes: 3000 },
+      { cuentaId: "Vino", alMes: 626.67 },
     ]);
+    // Lo que se corta nunca pasa del promedio: es parte de él.
+    const promedio = (9000 + 12000 + 1880 + 1) / 3;
+    expect(r.reduce((n, x) => n + x.alMes, 0)).toBeLessThan(promedio);
+    expect(recurrenciaQueSeCorto([{ cuentaId: "x", usd: 10 }], 0, new Set())).toEqual([]);
+  });
+});
+
+describe("contra qué se compara la meta", () => {
+  const usd = (n: number) => `US$${Math.round(n)}`;
+  const base = { primerAnio: 2026, usd };
+
+  it("en diciembre, con la meta del año que viene: contra el cierre del año en curso, y la base incompleta no sirve", () => {
+    const c = comparacionesDeLaMeta({
+      ...base,
+      meta: { anio: 2027, montoUsd: 2300000 },
+      enCurso: { anio: 2026, facturado: 1000000, porFacturar: 150000 },
+      base: { anio: 2025, usd: 400000 },
+      crecimiento: 4.75,
+      mesesDeLaBase: "facturas en 9 de 12 meses",
+      lleva: { barra: 1000000, ingreso: 700000 },
+    });
+    expect(c.contraEsteAnio).toMatch(/^La meta es 100 % más que los US\$1150000 con que cerraría 2026/);
+    expect(c.contraElUltimoAnio).toMatch(/no sirve de base\. Usa contraEsteAnio y dilo\.$/);
+    expect(c.siLaMetaSeMidieraConElIngreso).toMatch(/2,3 veces lo que lleva 2026 hasta hoy; con el ingreso de Smarteam serían 3,3 veces/);
+    expect(c.avance).toBeUndefined();
+  });
+
+  it("desde el 1 de enero, con la meta del año en curso: cuánto lleva de ella, sin «veces» contra unos días de facturas", () => {
+    const c = comparacionesDeLaMeta({
+      ...base,
+      meta: { anio: 2027, montoUsd: 2300000 },
+      enCurso: { anio: 2027, facturado: 20000, porFacturar: 230000 },
+      base: { anio: 2026, usd: 1150000 },
+      crecimiento: 1,
+      mesesDeLaBase: "facturas en 12 de 12 meses",
+      lleva: { barra: 20000, ingreso: 15000 },
+    });
+    expect(c.contraEsteAnio).toBeUndefined();
+    expect(c.siLaMetaSeMidieraConElIngreso).toBeUndefined();
+    expect(c.avance).toBe("Lleva US$20000 de los US$2300000 (1 %) con la medida de la barra; con el ingreso de Smarteam, US$15000 (1 %). Con lo programado por facturar llegaría a US$250000 (11 %), con la medida de la barra.");
+    expect(c.contraElUltimoAnio).toBe("100 % más que los US$1150000 de 2026 (el último año completo, con esta misma medida).");
+  });
+
+  it("con la meta del año en curso y la base incompleta, no manda a leer una comparación que no viene", () => {
+    const c = comparacionesDeLaMeta({
+      ...base,
+      meta: { anio: 2026, montoUsd: 1200000 },
+      enCurso: { anio: 2026, facturado: 1000000, porFacturar: 150000 },
+      base: { anio: 2025, usd: 400000 },
+      crecimiento: 2,
+      mesesDeLaBase: "facturas en 9 de 12 meses",
+      lleva: { barra: 1000000, ingreso: null },
+    });
+    expect(c.contraEsteAnio).toBeUndefined();
+    expect(c.contraElUltimoAnio).toMatch(/No hay otro año completo para comparar: dilo\.$/);
+    expect(c.avance).toMatch(/^Lleva US\$1000000 de los US\$1200000 \(83 %\) con la medida de la barra\. Con lo programado/);
   });
 });
 

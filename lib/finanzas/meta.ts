@@ -175,4 +175,11 @@ export interface MetaYPorFacturar {
   camino: CaminoALaMeta | null;
   /** Lo que no se pudo convertir (sin tasa), por año y moneda: existe, pero no está en las barras. */
   sinConvertir: Array<{ anio: number; moneda: string; monto: number }>;
+  /**
+   * Los meses que promedia la recurrencia del camino y lo que aportó cada cuenta en esos meses (en dólares de su mes, sin
+   * licencias): lo que el promedio cuenta de cada una. Opcional: una meta armada antes no lo trae.
+   */
+  recurrencia?: { meses: string[]; porCuenta: Array<{ cuentaId: string; usd: number }> };
+  /** ¿La barra lleva las licencias? Con CUOTAS, siempre (las facturas enteras); con FACTURAS, si la decisión las cuenta. */
+  barraConLicencias?: boolean;
 }
