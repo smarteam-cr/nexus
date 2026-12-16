@@ -75,6 +75,13 @@ export const LO_QUE_PUEDE_HACER: readonly LoQuePuedeHacer[] = [
     guarda: true,
   },
   {
+    titulo: "Mapear procesos y dibujar sus diagramas",
+    icono: "capas",
+    texto:
+      "Te dice qué procesos e intenciones de una cuenta tienen diagrama (el de hoy, el de cómo va a funcionar o los dos) y cuáles no. Para dibujar, pide el método de Nexus y lo sigue al pie de la letra: dos personas sacan el mismo diagrama, con el mismo estilo. Sirve igual para un cliente que para un proceso interno de Smarteam.",
+    herramientas: ["procesos_e_intenciones", "metodo_de_diagramas"],
+  },
+  {
     titulo: "Generar con la IA de Nexus",
     icono: "varita",
     texto:

@@ -123,6 +123,8 @@ const OCULTO: Record<string, string[]> = {
     "Quién preparó y quién validó por dentro",
   ],
   "diagnostico-de-rendimiento": ["El aviso de que es un ejemplo"],
+  proceso: ["El aviso de que es un ejemplo", "De dónde sale cada traba y cada cambio"],
+  "intencion-de-negocio": ["El aviso de que es un ejemplo", "De dónde sale cada dato de la intención"],
 };
 
 describe.each(plantillasArmadas().map((p) => [p.slug, p] as const))("lo que el cliente ve de «%s»", (slug, p) => {

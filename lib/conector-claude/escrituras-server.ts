@@ -47,6 +47,7 @@ import { TOPE_DEL_HTML } from "@/lib/plantillas/revisar-html";
 import { TIPO_DOCUMENTO_DE_CLAUDE, tipoDeArtefacto } from "@/lib/artefactos/tipos";
 import { direccionesDeLaPantalla } from "./direcciones-server";
 import { TOPE_DE_REUNIONES_USADAS, armadoCon } from "./armado-con";
+import { avisosDeLosDiagramas } from "@/lib/diagramas/revisar";
 
 export const AGENTE_DEL_CONECTOR = "conector-claude";
 
@@ -283,6 +284,8 @@ export const SUBIR_DOCUMENTO = definir({
     const fuera = pedidas.filter((id) => !guardadas.has(id));
     const { emisor } = await direccionesDeLaPantalla();
     const diferencias = subido.comparacion.diferencias.map(diferenciaEnPalabras);
+    // Los diagramas que no siguen el método (16 dic, lib/diagramas): se sube igual, y Claude sabe qué corregir.
+    const metodo = avisosDeLosDiagramas(e.html);
     return {
       ok: true,
       datos: {
@@ -295,6 +298,7 @@ export const SUBIR_DOCUMENTO = definir({
         plantilla: { plantilla: plantilla.plantilla.slug, version: plantilla.version.numero },
         diferencias: diferencias.length ? diferencias : ["Tiene las mismas secciones que la plantilla."],
         faltan: subido.comparacion.faltan.map((f) => f.nombre),
+        ...(metodo.length ? { metodo, comoArreglarElDiagrama: "Pide metodo_de_diagramas, corrige lo que dice «metodo» y vuélvelo a subir con este «documento»: queda como una versión nueva." } : {}),
         ...(pedidas.length ? { armadoCon: armadoCon(subido.reuniones.length, fuera) } : {}),
         ...(subido.scriptsQueNoCorren
           ? {

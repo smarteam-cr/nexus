@@ -74,6 +74,7 @@ const ENTRADAS: Record<string, (cuenta: string) => Record<string, unknown>> = {
   leer_reunion: (cuenta) => ({ cuenta, reunion: "x" }),
   verificar_cita: (cuenta) => ({ cuenta, reunion: "x", cita: "el presupuesto es de cien mil" }),
   documento: (cuenta) => ({ cuenta, tipo: "kickoff" }),
+  procesos_e_intenciones: (cuenta) => ({ cuenta }),
   tareas: (cuenta) => ({ cuenta }),
   preventa: (cuenta) => ({ cuenta }),
   negocios_y_personas: (cuenta) => ({ cuenta }),
@@ -85,12 +86,13 @@ const ENTRADAS: Record<string, (cuenta: string) => Record<string, unknown>> = {
 };
 
 describe("⛔ una CSE sin acceso a una cuenta recibe «No existe.» en cada herramienta", () => {
-  it("las dieciocho: todas menos buscar_cuenta, plantillas y leer_plantilla piden una cuenta, y la ajena no existe en ninguna", async () => {
+  it("las veinte: todas menos buscar_cuenta, plantillas, leer_plantilla y metodo_de_diagramas piden una cuenta, y la ajena no existe en ninguna", async () => {
     const { ctx, ajena } = await mundo();
-    // buscar_cuenta da solo nombres, y plantillas y leer_plantilla no leen ninguna cuenta: las demás piden una. Las de
+    // buscar_cuenta da solo nombres, y plantillas, leer_plantilla y metodo_de_diagramas no leen ninguna cuenta: las demás piden una. Las de
     // Finanzas tampoco: leen la cartera de cobro con el permiso de su pantalla (./finanzas-guarda.test.ts).
     const conCuenta = HERRAMIENTAS_DEL_CONECTOR.filter(
-      (h) => h.nombre !== "buscar_cuenta" && h.nombre !== "plantillas" && h.nombre !== "leer_plantilla" && !h.nombre.startsWith("finanzas_"),
+      (h) =>
+        h.nombre !== "buscar_cuenta" && h.nombre !== "plantillas" && h.nombre !== "leer_plantilla" && h.nombre !== "metodo_de_diagramas" && !h.nombre.startsWith("finanzas_"),
     );
     expect(conCuenta.map((h) => h.nombre).sort()).toEqual(Object.keys(ENTRADAS).sort());
     for (const h of conCuenta) {

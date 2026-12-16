@@ -16,6 +16,7 @@ import type { z } from "zod";
 import { BUSCAR_CUENTA, BUSCAR_EN_REUNIONES, LEER_REUNION, MEMORIA_DE_LA_CUENTA, NOTAS_DE_REUNIONES, REUNIONES, VERIFICAR_CITA, cuentasQueVe } from "./herramientas-server";
 import { DOCUMENTO } from "./documentos-server";
 import { LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
+import { METODO_DE_DIAGRAMAS, PROCESOS_E_INTENCIONES } from "./diagramas-server";
 import { NEGOCIOS_Y_PERSONAS, PREVENTA, TAREAS } from "./cuenta-server";
 import { ESCRITURAS_DEL_CONECTOR } from "./escrituras-server";
 import { ESTADO_DEL_PROYECTO } from "./proyecto-server";
@@ -58,6 +59,9 @@ export const HERRAMIENTAS_DEL_CONECTOR: readonly Herramienta<z.ZodObject>[] = ([
   DOCUMENTO,
   PLANTILLAS,
   LEER_PLANTILLA,
+  // Procesos, intenciones y el método de sus diagramas (16 dic, ./diagramas-server.ts).
+  METODO_DE_DIAGRAMAS,
+  PROCESOS_E_INTENCIONES,
   TAREAS,
   PREVENTA,
   NEGOCIOS_Y_PERSONAS,

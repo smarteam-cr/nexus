@@ -1,0 +1,10 @@
+# Registro · plantillas, procesos y diagramas (desde el 16 dic)
+
+Una línea por ciclo: qué fallaba, qué cambié, cómo funciona ahora y si ya está en producción. Rama `claude/procesos-y-diagramas`.
+El porqué de cada decisión está en DECISIONS › «Nexus tiene el método, Claude dibuja».
+
+| # | Qué fallaba | Qué cambié | Cómo funciona ahora | ¿En producción? |
+|---|---|---|---|---|
+| 1 | No había un método: cada Claude dibujaba a su manera (otro estilo, otras formas, otros colores) y nadie podía revisar un diagrama contra una regla. | El método en `lib/diagramas/metodo.ts` (versión 1: casos, medidas, formas, colores, trabas, cambios, leyenda, HTML y lista de revisión) y la herramienta `metodo_de_diagramas`. Probado con un segundo Claude que solo tenía el método: sacó los mismos carriles, columnas y juntes; sus 12 dudas quedaron escritas en el método. | Claude pide el método antes de dibujar y lo sigue; al subir, Nexus dice qué no lo sigue (`subir_documento › metodo`). | No: commit pendiente de juntar |
+| 2 | Para «¿qué procesos de CEMACO no tienen diagrama?» no había respuesta: el mapa de Procesos no sabe de diagramas, y los documentos de Claude no se ligan a nada. | `data-proceso` y `data-intencion` en cada diagrama, la lectura de cobertura (`lib/diagramas/revisar.ts`) y la herramienta `procesos_e_intenciones`, con fuente, fecha y definición. Sin SQL. | Por cuenta: cada proceso (del mapa, por levantar o solo en un documento) con qué diagrama le falta y dónde está el que hay; cada intención (resultado del proyecto) con su diagrama o sin él. | No: commit pendiente de juntar |
+| 3 | No había plantilla de proceso ni de intención: mapear un proceso daba una estructura distinta cada vez. | Las plantillas «Proceso» e «Intención de negocio» (`lib/plantillas/semillas/`), con un colegio inventado y diagramas dibujados con el método por un lápiz que se niega a romperlo. | `plantillas` las lista; `leer_plantilla` da el HTML y cómo se llena (primero el método y la cobertura). Siembra después del deploy. | No: commit pendiente de juntar y sembrar |

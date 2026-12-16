@@ -75,7 +75,7 @@ const TODAS = ARMADAS.flatMap((p) => secciones(p.slug, p.html));
 const CLAVES_DE_BLOQUE = new Set<string>(Object.values(BLOQUES).map((b) => b.clave));
 
 describe("las plantillas del conector, armadas con secciones comunes", () => {
-  it("hay seis, con slug único y un tipo de artefacto que existe", () => {
+  it("hay ocho, con slug único y un tipo de artefacto que existe", () => {
     expect(ARMADAS.map((p) => p.slug)).toEqual([
       "diseno-de-integracion",
       "diagnostico",
@@ -83,6 +83,8 @@ describe("las plantillas del conector, armadas con secciones comunes", () => {
       "kickoff",
       "planificacion",
       "diagnostico-de-rendimiento",
+      "proceso",
+      "intencion-de-negocio",
     ]);
     for (const p of ARMADAS) expect(tipoDeArtefacto(p.tipoArtefacto), p.slug).not.toBeNull();
   });
