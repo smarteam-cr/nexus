@@ -270,9 +270,12 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
 });
 
 describe("⛔ toda lectura de Finanzas dice de qué fecha son sus datos (escaneo del texto)", () => {
-  it("definirDeFinanzas suma datosAl a cada lectura que sale bien, y a ninguna escritura", () => {
+  it("definirDeFinanzas suma datosAl (y qué significa cada palabra de plata) a cada lectura que sale bien, y a ninguna escritura", () => {
     const texto = readFileSync(join(CARPETA, "finanzas-acceso-server.ts"), "utf8").replace(/\r\n/g, "\n");
-    expect(texto).toMatch(/if \(r\.ok && !h\.escribe\) return \{ \.\.\.r, datos: \{ \.\.\.r\.datos, datosAl: await frescuraDeFinanzas\(ctx\.ahora\) \} \};/);
+    // Una sola rama que agrega, la de las lecturas que salieron bien; después, lo demás sale como vino.
+    expect(texto).toMatch(
+      /if \(r\.ok && !h\.escribe\) \{\n\s+const palabras = palabrasQueUsa\(r\.datos\);\n\s+return \{\n\s+\.\.\.r,\n\s+datos: \{ \.\.\.r\.datos, datosAl: await frescuraDeFinanzas\(ctx\.ahora\), \.\.\.\(Object\.keys\(palabras\)\.length \? \{ queSignificaCadaPalabra: palabras \} : \{\}\) \},\n\s+\};\n\s+\}\n\s+return r;/,
+    );
   });
 });
 

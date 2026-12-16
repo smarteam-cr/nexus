@@ -14,6 +14,7 @@ import { puedePorPersona } from "@/lib/auth/salarios-por-persona";
 import { definir, type Herramienta } from "./base-server";
 import { frescuraDeFinanzas } from "./finanzas-frescura-server";
 import { PREFIJO_DE_FINANZAS, negativaDeFinanzas, type GuardaDeFinanzas } from "./finanzas-guardas";
+import { palabrasQueUsa } from "./finanzas-palabras";
 
 /**
  * ¿Puede esta persona usar una herramienta con esta guarda? La MISMA regla que la pantalla de donde salen sus números:
@@ -54,8 +55,15 @@ export function definirDeFinanzas<S extends z.ZodType>(h: Herramienta<S> & { gua
     async leer(ctx, e) {
       if (!(await puedeEnFinanzas(ctx.persona, h.guarda))) return { ok: false, texto: negativaDeFinanzas(h.guarda) };
       const r = await leer(ctx, e);
-      // Toda lectura dice de qué fecha son sus datos (las escrituras responden lo que guardaron).
-      if (r.ok && !h.escribe) return { ...r, datos: { ...r.datos, datosAl: await frescuraDeFinanzas(ctx.ahora) } };
+      // Toda lectura dice de qué fecha son sus datos y qué significa cada palabra de plata que usa (vendido no es facturado):
+      // las escrituras responden lo que guardaron.
+      if (r.ok && !h.escribe) {
+        const palabras = palabrasQueUsa(r.datos);
+        return {
+          ...r,
+          datos: { ...r.datos, datosAl: await frescuraDeFinanzas(ctx.ahora), ...(Object.keys(palabras).length ? { queSignificaCadaPalabra: palabras } : {}) },
+        };
+      }
       return r;
     },
   });
