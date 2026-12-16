@@ -114,6 +114,24 @@ export interface VendidoPorCliente {
 
 const TIPOS_MARCADOS = new Set(["NUEVO", "EXPANSION", "RENOVACION"]);
 
+/**
+ * A quién le cuenta una venta: LA regla del modelo de comisiones (lib/finanzas/modelo-comisiones/reglas.ts ›
+ * aQuienLeCuenta), una sola vez para la lista de ventas sin tipo y para lo vendido. Si HubSpot dice el tipo, manda; si no,
+ * la primera venta ganada de la empresa (de cualquier año) es cliente nuevo y las demás, de un cliente que ya lo era. Sin
+ * empresa en Nexus, aparte. `deducida` = HubSpot no dijo el tipo y lo puso Nexus.
+ */
+export function aQuienCuentaLaVenta(
+  v: Pick<VentaDelAnio, "clientId" | "fecha" | "tipoDeNegocio">,
+  primeraVentaDe: ReadonlyMap<string, string>,
+): { cuenta: "nuevo" | "yaCliente" | "sinEmpresa"; deducida: boolean; primera: string | null } {
+  const tipo = (v.tipoDeNegocio ?? "").toUpperCase();
+  if (tipo === "NUEVO") return { cuenta: "nuevo", deducida: false, primera: null };
+  if (tipo === "EXPANSION" || tipo === "RENOVACION") return { cuenta: "yaCliente", deducida: false, primera: null };
+  if (!v.clientId) return { cuenta: "sinEmpresa", deducida: false, primera: null };
+  const primera = primeraVentaDe.get(v.clientId) ?? null;
+  return { cuenta: !primera || primera >= v.fecha ? "nuevo" : "yaCliente", deducida: true, primera };
+}
+
 /** Una venta ganada del año, con lo que hace falta para corregirle el tipo en HubSpot. */
 export interface VentaParaRevisarElTipo extends VentaDelAnio {
   trato: string;
@@ -131,6 +149,8 @@ export interface VentaSinTipo extends VentaParaRevisarElTipo {
   porque: string;
 }
 
+const grupoDelOrden = (v: Pick<VentaParaRevisarElTipo, "sinMonto" | "moneda">) => (v.sinMonto ? 2 : v.moneda !== "USD" ? 1 : 0);
+
 /**
  * Las ventas que no dicen en HubSpot si el cliente era nuevo (finanzas_crecimiento, que: "ventas_sin_tipo"), con lo que
  * Nexus cuenta mientras tanto y por qué (la misma regla que `vendidoPorCliente`). De la más grande a la más chica: las
@@ -140,13 +160,15 @@ export function ventasSinTipo(ventas: readonly VentaParaRevisarElTipo[], primera
   return ventas
     .filter((v) => !TIPOS_MARCADOS.has((v.tipoDeNegocio ?? "").toUpperCase()))
     .map((v): VentaSinTipo => {
-      if (!v.clientId) return { ...v, nexusCuenta: "no se puede deducir", porque: "El trato no está ligado a ninguna empresa de Nexus: va aparte, como «sin empresa»." };
-      const primera = primeraVentaDe.get(v.clientId);
-      return !primera || primera >= v.fecha
+      const { cuenta, primera } = aQuienCuentaLaVenta(v, primeraVentaDe);
+      if (cuenta === "sinEmpresa") return { ...v, nexusCuenta: "no se puede deducir", porque: "El trato no está ligado a ninguna empresa de Nexus: va aparte, como «sin empresa»." };
+      return cuenta === "nuevo"
         ? { ...v, nexusCuenta: "cliente nuevo", porque: "Es la primera venta ganada de la empresa." }
         : { ...v, nexusCuenta: "ya era cliente", porque: `La primera venta ganada de la empresa fue el ${primera}.` };
     })
-    .sort((a, b) => b.monto - a.monto || b.fecha.localeCompare(a.fecha));
+    // Las en dólares primero (de la más grande a la más chica), después las de otra moneda (un monto en colones no se
+    // compara con uno en dólares) y al final las sin monto.
+    .sort((a, b) => grupoDelOrden(a) - grupoDelOrden(b) || b.monto - a.monto || b.fecha.localeCompare(a.fecha));
 }
 
 /**
@@ -161,16 +183,10 @@ export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaD
     out.ventas[k]++;
   };
   for (const v of ventas) {
-    const tipo = (v.tipoDeNegocio ?? "").toUpperCase();
-    if (!TIPOS_MARCADOS.has(tipo)) out.sinTipo++;
-    if (tipo === "NUEVO") sumar("nuevo", v);
-    else if (tipo === "EXPANSION" || tipo === "RENOVACION") sumar("yaCliente", v);
-    else if (!v.clientId) sumar("sinEmpresa", v);
-    else {
-      out.deducidas++;
-      const primera = primeraVentaDe.get(v.clientId);
-      sumar(!primera || primera >= v.fecha ? "nuevo" : "yaCliente", v);
-    }
+    if (!TIPOS_MARCADOS.has((v.tipoDeNegocio ?? "").toUpperCase())) out.sinTipo++;
+    const { cuenta, deducida } = aQuienCuentaLaVenta(v, primeraVentaDe);
+    if (deducida) out.deducidas++;
+    sumar(cuenta, v);
   }
   return out;
 }
@@ -334,11 +350,13 @@ export function queHacerConElSaldo(p: {
   return p.reemplazar ? "guardar" : "pide-reemplazar";
 }
 
-// ── Las facturas que ninguna cuota nombra (16 dic, ciclo 6) ────────────────────────────────────────────────────────────
+// ── Las facturas que ninguna cuota explica (16 dic, ciclo 6) ────────────────────────────────────────────────────────────
 
-/** Una factura de Odoo o Mercury, con lo justo para ver si alguna cuota de Cobranza la nombra. */
+/** Una factura de Odoo o Mercury, con lo justo para ver si alguna cuota de Cobranza la explica. */
 export interface FacturaParaLasCuotas {
   fuente: string;
+  /** El id de la factura en la copia (FacturaOdoo o FacturaMercury). */
+  id: string;
   numero: string;
   esNota: boolean;
   /** En dólares, al tipo de cambio de su mes. */
@@ -349,12 +367,24 @@ export interface FacturaParaLasCuotas {
   fechaISO: string;
 }
 
+/** La clave con que Finanzas › Conciliación nombra la fila de una factura: `f:<id>` (Odoo) o `fm:<id>` (Mercury). */
+export function claveDeConciliacion(x: Pick<FacturaParaLasCuotas, "fuente" | "id">): string {
+  return `${x.fuente === "MERCURY" ? "fm" : "f"}:${x.id}`;
+}
+
 /**
- * Las facturas que ninguna cuota de Cobranza nombra por su número, sin las notas de crédito ni las anuladas en Odoo
- * (revertidas o canceladas: no son plata de nadie). Con «Usar las facturas» apagado, Cobranza no las cuenta.
+ * Las facturas que ninguna cuota de Cobranza explica, con LA regla de Finanzas › Conciliación: las filas pendientes de
+ * «Facturas de Odoo sin un cobro que las explique» y «… de Mercury que ningún cobro de Nexus tiene» (`enConciliacion`, sus
+ * claves). Esa regla empareja por número y por monto (también sumando cuotas), deja fuera la historia, lo liberado y lo que
+ * alguien desestimó. La de un cliente sin cuenta en Nexus no tiene cuota por definición: entra siempre (Conciliación la
+ * lista aparte, en «sin cuenta», agrupada por cliente). Sin las notas de crédito ni las anuladas en Odoo (revertidas o
+ * canceladas: no son plata de nadie). Hasta el 16 dic el conector miraba solo el número: una cuota cobrada sin número
+ * dejaba su factura «sin cuota» en la cuenta y no en Conciliación (Transportes Juanva, TEC · AE).
  */
-export function facturasSinCuota<T extends FacturaParaLasCuotas>(docs: readonly T[], numerosEnCuotas: ReadonlySet<string>, anuladasEnOdoo: ReadonlySet<string>): T[] {
-  return docs.filter((x) => !x.esNota && !numerosEnCuotas.has(x.numero.trim()) && !(x.fuente === "ODOO" && anuladasEnOdoo.has(x.numero.trim())));
+export function facturasSinCuota<T extends FacturaParaLasCuotas>(docs: readonly T[], enConciliacion: ReadonlySet<string>, anuladasEnOdoo: ReadonlySet<string>): T[] {
+  return docs.filter(
+    (x) => !x.esNota && (x.cuentaId === null || enConciliacion.has(claveDeConciliacion(x))) && !(x.fuente === "ODOO" && anuladasEnOdoo.has(x.numero.trim())),
+  );
 }
 
 export interface DeudaSinCuotaDeUnCliente {
@@ -391,7 +421,7 @@ export function deudaSinCuotaPorCliente(
   };
 }
 
-/** Qué revisar de una factura que ninguna cuota nombra: lo dicen la cuenta y el total de lo que nos deben. */
+/** Qué revisar de una factura que ninguna cuota explica: lo dicen la cuenta y el total de lo que nos deben. */
 export const QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA = [
   "Si es de un servicio vigente: falta cargar ese servicio o su plan de pago en Cobranza, o anotarle el número de la factura a la cuota que le toca.",
   "Si la factura es de otro cliente: se arregla en Finanzas › Conciliación › Emparejar.",

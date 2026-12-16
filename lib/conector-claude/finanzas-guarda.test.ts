@@ -271,6 +271,9 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     // La cuenta (la herramienta pide Cobranza): la parte del total y las comisiones del año, solo con la Caja.
     expect(texto).toMatch(/conLicencias \? reporteComoLaPantalla\(ctx, anio, hoy\)\.then\(\(r\): MesesConComisiones => r\.reporte\) : Promise\.resolve\(null\),/);
     expect(texto).toMatch(/\.\.\.\(conLicencias && suIngreso\n\s*\? \{\n\s*parte: `\$\{suIngreso\.parte\} % del ingreso de Smarteam/);
+    // Las facturas que no se suman dos veces: con su cliente, solo con Cobranza (el resumen lo pregunta con la Caja).
+    expect(texto).toMatch(/noSeSumanDosVeces: yaCargadasEnPalabras\(ingreso, conCobranza\)/);
+    expect(cuerpo("function yaCargadasEnPalabras(", "async function concentracionDelAnio(")).toMatch(/\.\.\.\(clientePorCliente\n\s*\? \{\n\s*facturas: i\.yaCargadas\.facturas/);
   });
 
   it("lo vendido trato por trato, con su monto, solo con el permiso de ver Ventas (como el monto de un negocio)", () => {
@@ -279,7 +282,9 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     expect(texto).toMatch(/conVentas\n\s*\? prisma\.ventaGanada\.findMany\(/);
     expect(texto).toMatch(/\.\.\.\(!conVentas\n\s*\? \{ vendidoEnHubspot: "Lo vendido en HubSpot trato por trato/);
     // Las ventas sin tipo: Cobranza y Ventas, las dos.
-    expect(cuerpo("async function ventasSinTipoDelAnio(", "const sin = ventasSinTipo(")).toMatch(
+    const sinTipo = cuerpo("async function ventasSinTipoDelAnio(", "const sin = ventasSinTipo(");
+    expect(sinTipo).toMatch(/if \(!\(await puedeEnFinanzas\(ctx\.persona, "cobranza"\)\)\) return \{ ok: false, texto: negativaDeFinanzas\("cobranza"\) \};/);
+    expect(sinTipo).toMatch(
       /if \(!\(await veLosMontosDeLasVentas\(ctx\.persona\)\)\) return \{ ok: false, texto: NEGATIVA_DE_LAS_VENTAS \};/,
     );
     const acceso = readFileSync(join(CARPETA, "finanzas-acceso-server.ts"), "utf8");

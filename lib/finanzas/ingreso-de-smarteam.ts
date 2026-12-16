@@ -33,12 +33,14 @@ import {
   type DetalleDePartner,
   type PagoDeHubspot,
 } from "@/lib/cobranza/comision-hubspot";
+import { facturasQueCuentanDosVeces, normalizarNumero, type ClaseDeFactura } from "./clase-de-factura";
+import { juntarYaCargados, type NumerosYaCargados } from "./numeros-ya-cargados";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const pct = (n: number, de: number) => (de > 0 ? Math.round((n / de) * 1000) / 10 : 0);
 
 export const DEFINICION_DEL_INGRESO =
-  "Ingreso de Smarteam = lo facturado como servicio (facturas de Odoo y Mercury; las notas de crédito restan; sin las licencias que se le pagan a HubSpot) + las comisiones de aliados con monto confirmado (Finanzas › Comisiones de aliados, por la fecha de la comisión; las estimadas van aparte). En dólares, al tipo de cambio de cada mes.";
+  "Ingreso de Smarteam = lo facturado como servicio (facturas de Odoo y Mercury; las notas de crédito restan; sin las licencias que se le pagan a HubSpot) + las comisiones de aliados con monto confirmado (Finanzas › Comisiones de aliados, por la fecha de la comisión; las estimadas van aparte). Sin los ingresos variables (el fondo de mercadeo de un aliado): suman a la caja y no a los ingresos, como en el Punto de equilibrio. En dólares, al tipo de cambio de cada mes.";
 
 /** Las otras medidas que circulan, y en qué se diferencian del ingreso de Smarteam: para cuando alguien pide otra. */
 export const OTRAS_MEDIDAS: ReadonlyArray<{ medida: string; enQueSeDiferencia: string }> = [
@@ -236,6 +238,28 @@ const normalizar = (s: string) =>
  * cada cliente por igual, y `comisionesSinCliente` queda en cero. Una factura cuya plata ya está en una comisión o en un
  * ingreso variable (`yaCargadaEn`) no suma al servicio: va a `yaCargadas`.
  */
+/**
+ * Las facturas del año cuya plata ya está en una comisión de aliado o en un ingreso variable: id → dónde está. Es la regla
+ * de INV67 contando también las por confirmar (casi todas lo están): con las comisiones del Punto de equilibrio sumadas,
+ * contarían dos veces. Sin las anuladas en Odoo (`anuladas`, sus números): una factura revertida y su nota de crédito se
+ * cancelan solas, y sacar solo la factura dejaría la nota restando.
+ */
+export function facturasYaCargadasEnElIngreso(
+  docs: ReadonlyArray<{ id: string; fuente: string; numero: string; clase: ClaseDeFactura }>,
+  numeros: Pick<NumerosYaCargados, "deComisiones" | "deIngresosVariables">,
+  anuladas: ReadonlySet<string>,
+): Map<string, string> {
+  const anuladasLimpias = new Set([...anuladas].map(normalizarNumero));
+  const vivas = docs.filter((d) => !(d.fuente === "ODOO" && anuladasLimpias.has(normalizarNumero(d.numero))));
+  return new Map(
+    facturasQueCuentanDosVeces(
+      vivas.map((d) => ({ id: d.id, numero: d.numero, clasificacion: { clase: d.clase } })),
+      juntarYaCargados(numeros),
+      { contarLasPorConfirmar: true },
+    ).map((d) => [d.id, d.tambienEn] as const),
+  );
+}
+
 export function armarIngresoDelAnio(input: {
   documentos: readonly DocumentoParaElIngreso[];
   /**

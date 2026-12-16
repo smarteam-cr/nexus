@@ -45,7 +45,7 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "lista",
     area: "cobranza",
     responde:
-      "Lo que toca facturar esta quincena o hasta un día, las facturas por cobrar con lo vencido, quién nos debe y desde cuándo, y las cuentas marcadas incobrables. Son los números de Cobranza; si hay facturas que ninguna cuota nombra y siguen sin pagar, te lo avisa aparte, cliente por cliente.",
+      "Lo que toca facturar esta quincena o hasta un día, las facturas por cobrar con lo vencido, quién nos debe y desde cuándo, y las cuentas marcadas incobrables. Son los números de Cobranza; si hay facturas que ninguna cuota explica y siguen sin pagar, te lo avisa aparte, cliente por cliente.",
     preguntas: ["¿Qué tengo que facturar esta quincena?", "¿Cuánto hay por cobrar y cuánto está vencido?", "¿Quién nos debe y desde cuándo?"],
   },
   {
@@ -161,7 +161,7 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "ojo",
     area: "revision",
     responde:
-      "Lo que te toca hoy y esta semana y cuántos hay en cada lista de Pendientes; las facturas que ninguna cuota nombra, los cobros sin factura, las notas de crédito sueltas, lo contado dos veces y las facturas pagadas sin el día del pago, cada cosa con qué hacer y quién la resuelve. Se corrige en Pendientes y en Conciliación.",
+      "Lo que te toca hoy y esta semana y cuántos hay en cada lista de Pendientes; las facturas que ninguna cuota explica, los cobros sin factura, las notas de crédito sueltas, lo contado dos veces y las facturas pagadas sin el día del pago, cada cosa con qué hacer y quién la resuelve. Se corrige en Pendientes y en Conciliación.",
     preguntas: ["¿Qué me toca hoy en Finanzas?", "¿Qué no cuadra en Finanzas?", "¿Qué facturas no tienen cuota y qué hago con ellas?"],
   },
   {

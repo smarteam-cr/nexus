@@ -12,9 +12,8 @@ import { cargarDocumentosDelAnio } from "./documentos-server";
 import type { DocumentosDelAnio } from "./documentos";
 import { comisionesDeHubspot, cuentasDePartner } from "@/lib/cobranza/comision-hubspot-server";
 import { CLAVE_ALIADO_HUBSPOT, MONEDA_HUBSPOT, type DetalleDePartner } from "@/lib/cobranza/comision-hubspot";
-import { armarIngresoDelAnio, repartirComisionesDeHubspot, type IngresoDelAnio } from "./ingreso-de-smarteam";
+import { armarIngresoDelAnio, facturasYaCargadasEnElIngreso, repartirComisionesDeHubspot, type IngresoDelAnio } from "./ingreso-de-smarteam";
 import { esComisionEstimada } from "./equilibrio";
-import { facturasQueCuentanDosVeces } from "./clase-de-factura";
 import { numerosYaCargados } from "./numeros-ya-cargados";
 
 /** Lo que hace falta del punto de equilibrio: las comisiones de cada mes, en dólares. */
@@ -37,6 +36,20 @@ export interface IngresoDelAnioCargado extends IngresoDelAnio {
 }
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * De estos números de Odoo, los anulados (revertidos con su nota de crédito, o cancelados): no son plata de nadie. Busca el
+ * número tal cual y sin espacios (la copia de Odoo puede guardarlo con espacios al final).
+ */
+export async function anuladasEnOdoo(numeros: readonly string[]): Promise<Set<string>> {
+  const tal = [...new Set(numeros.filter((n) => n.trim()))];
+  if (!tal.length) return new Set();
+  const filas = await prisma.facturaOdoo.findMany({
+    where: { estadoEspejo: "VIGENTE", numero: { in: [...new Set([...tal, ...tal.map((n) => n.trim())])] }, OR: [{ paymentState: "reversed" }, { state: "cancel" }] },
+    select: { numero: true },
+  });
+  return new Set(filas.map((f) => f.numero.trim()));
+}
 
 /**
  * El ingreso de Smarteam de `anio`. `reporte` es el del punto de equilibrio de ese año (sus comisiones), o null si quien
@@ -73,13 +86,11 @@ export async function cargarIngresoDelAnio(
   const delAnio = (reporte?.meses ?? []).filter((m) => m.periodo.startsWith(`${anio}-`));
   // La regla de INV67: una factura que cuenta como venta (confirmada o por confirmar) y que una comisión de aliado o un
   // ingreso variable ya nombra es la misma plata. Con las comisiones del punto de equilibrio sumadas, contaría dos veces.
-  const yaCargadas = new Map(yaCargados.deComisiones);
-  for (const [n, donde] of yaCargados.deIngresosVariables) yaCargadas.set(n, yaCargadas.has(n) ? `${donde} y en ${yaCargadas.get(n)}` : donde);
-  const dobles = new Map(
-    facturasQueCuentanDosVeces(docs.documentos.map((d) => ({ id: d.id, numero: d.numero, clasificacion: { clase: d.clase } })), yaCargadas, { contarLasPorConfirmar: true }).map(
-      (d) => [d.id, d.tambienEn] as const,
-    ),
-  );
+  // Sin las anuladas en Odoo: su nota de crédito ya la cancela.
+  const candidatas = facturasYaCargadasEnElIngreso(docs.documentos, yaCargados, new Set());
+  const numeroDe = new Map(docs.documentos.map((d) => [d.id, d.numero] as const));
+  const anuladas = await anuladasEnOdoo([...candidatas.keys()].map((id) => numeroDe.get(id) ?? ""));
+  const dobles = anuladas.size ? facturasYaCargadasEnElIngreso(docs.documentos, yaCargados, anuladas) : candidatas;
   const ingreso = armarIngresoDelAnio({
     documentos: docs.documentos.map((d) => {
       const c = d.cuentaId ? cuenta.get(d.cuentaId) : undefined;

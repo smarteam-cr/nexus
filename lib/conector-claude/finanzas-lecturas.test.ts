@@ -17,6 +17,7 @@ import {
   tipoDeMovimientoDeMercury,
   vendidoPorCliente,
   ventasSinTipo,
+  aQuienCuentaLaVenta,
   vendidoDeLaCuenta,
   type CuentaDeCobro,
 } from "./finanzas-lecturas";
@@ -100,6 +101,29 @@ describe("lo vendido: a clientes nuevos o a los que ya lo eran (la regla de las 
     expect(r[0]).toMatchObject({ nexusCuenta: "cliente nuevo", porque: "Es la primera venta ganada de la empresa." });
     expect(r[1]).toMatchObject({ nexusCuenta: "ya era cliente", porque: "La primera venta ganada de la empresa fue el 2025-03-01." });
     expect(r[2].nexusCuenta).toBe("no se puede deducir");
+  });
+
+  it("una venta en colones va después de las en dólares, aunque su número sea más grande; las sin monto, al final", () => {
+    const venta = (trato: string, monto: number, moneda: string, sinMonto = false) => ({
+      trato, clientId: "b", fecha: "2026-05-10", monto, moneda, tipoDeNegocio: null, sinMonto, cliente: "b", vendedor: null, enHubspot: null,
+    });
+    const r = ventasSinTipo([venta("Colones", 2_500_000, "CRC"), venta("Sin monto", 0, "USD", true), venta("Chica", 800, "USD"), venta("Grande", 9000, "USD")], primera);
+    expect(r.map((v) => v.trato)).toEqual(["Grande", "Chica", "Colones", "Sin monto"]);
+  });
+
+  it("la lista de ventas sin tipo y lo vendido cuentan cada venta con la misma regla", () => {
+    const ventas = [
+      { clientId: "a", fecha: "2026-02-01", monto: 1000, moneda: "USD", tipoDeNegocio: null },
+      { clientId: "b", fecha: "2026-05-10", monto: 5000, moneda: "USD", tipoDeNegocio: null },
+      { clientId: "c", fecha: "2026-06-10", monto: 300, moneda: "USD", tipoDeNegocio: null },
+    ];
+    const lista = ventasSinTipo(ventas.map((v) => ({ ...v, trato: v.clientId, sinMonto: false, cliente: v.clientId, vendedor: null, enHubspot: null })), primera);
+    const vendido = vendidoPorCliente(ventas, primera);
+    const nuevas = lista.filter((v) => v.nexusCuenta === "cliente nuevo").reduce((n, v) => n + v.monto, 0);
+    const yaClientes = lista.filter((v) => v.nexusCuenta === "ya era cliente").reduce((n, v) => n + v.monto, 0);
+    expect(vendido.nuevo.USD ?? 0).toBe(nuevas);
+    expect(vendido.yaCliente.USD ?? 0).toBe(yaClientes);
+    expect(aQuienCuentaLaVenta({ clientId: "a", fecha: "2026-02-01", tipoDeNegocio: "nuevo" }, primera)).toEqual({ cuenta: "nuevo", deducida: false, primera: null });
   });
 });
 
@@ -237,6 +261,7 @@ describe("finanzas_cargar_saldo: qué hace con el saldo pedido", () => {
 describe("las facturas que ninguna cuota nombra y lo que se debe por ellas", () => {
   const f = (numero: string, porCobrar: number, extra: Partial<{ fuente: string; esNota: boolean; cuentaId: string | null; cliente: string; fechaISO: string }> = {}) => ({
     fuente: "ODOO",
+    id: `id-${numero.trim()}`,
     numero,
     esNota: false,
     porCobrar,
@@ -254,10 +279,22 @@ describe("las facturas que ninguna cuota nombra y lo que se debe por ellas", () 
     f("INV-90", 1200, { fuente: "MERCURY", cuentaId: null, cliente: "Navis One Lab LLC", fechaISO: "2026-09-15" }),
     f("FAC/2026/0300", 0), // sin cuota pero pagada
   ];
-  const sinCuota = facturasSinCuota(docs, new Set(["FAC/2026/0400"]), new Set(["FAC/2026/0232"]));
+  // Lo que Conciliación lista como sin un cobro que la explique (sus claves): la 0400 no, porque una cuota la explica.
+  const enConciliacion = new Set(["f:id-FAC/2026/0415", "f:id-FAC/2026/0398", "f:id-FAC/2026/0232", "f:id-NC/2026/0010", "fm:id-INV-90", "f:id-FAC/2026/0300"]);
+  const sinCuota = facturasSinCuota(docs, enConciliacion, new Set(["FAC/2026/0232"]));
 
-  it("sin las que una cuota nombra, las notas de crédito ni las anuladas en Odoo", () => {
+  it("solo las que Conciliación lista como sin cobro que las explique, sin las notas de crédito ni las anuladas en Odoo", () => {
     expect(sinCuota.map((x) => x.numero.trim())).toEqual(["FAC/2026/0415", "FAC/2026/0398", "INV-90", "FAC/2026/0300"]);
+  });
+
+  it("una que Conciliación no lista (la emparejó por monto o alguien la desestimó) no está sin cuota, aunque ninguna cuota tenga su número", () => {
+    expect(facturasSinCuota(docs, new Set(["fm:id-INV-90"]), new Set()).map((x) => x.numero)).toEqual(["INV-90"]);
+    // La clave de Mercury no se confunde con la de Odoo del mismo id.
+    const deMercury = [f("INV-91", 50, { fuente: "MERCURY" })];
+    expect(facturasSinCuota(deMercury, new Set(["f:id-INV-91"]), new Set())).toEqual([]);
+    expect(facturasSinCuota(deMercury, new Set(["fm:id-INV-91"]), new Set()).map((x) => x.numero)).toEqual(["INV-91"]);
+    // La de un cliente sin cuenta en Nexus no tiene cuota: entra siempre.
+    expect(facturasSinCuota([f("FAC/2026/0500", 900, { cuentaId: null, cliente: "Insider" })], new Set(), new Set()).map((x) => x.numero)).toEqual(["FAC/2026/0500"]);
   });
 
   it("lo que se debe va por cliente, solo con las sin pagar, de la que más debe a la que menos; sin cuenta, por la razón social", () => {

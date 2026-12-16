@@ -19628,7 +19628,16 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   **Una factura cuya plata ya está en una comisión o en un ingreso variable no suma al servicio** (la regla de INV67,
   `facturasQueCuentanDosVeces`, también para las por confirmar): se muestra aparte. Medido el 16 dic: 15 facturas,
   US$21.255 (fondos de mercadeo de HubSpot e Insider, comisiones de aliados facturadas por Odoo o Mercury). Si lo de HubSpot
-  pasa del total de comisiones, se recorta también en cada cliente, en la misma proporción.
+  pasa del total de comisiones, se recorta también en cada cliente, en la misma proporción. La regla vive una vez
+  (`facturasYaCargadasEnElIngreso` y `juntarYaCargados`, que usa también INV67) y no saca una factura anulada en Odoo: su
+  nota de crédito ya la cancela. Los ingresos variables no entran al ingreso: suman a la caja, como en el Punto de equilibrio.
+
+- **«Factura sin cuota» es la de Conciliación** (16 dic, revisión del ciclo 11): la cuenta de un cliente, el total de lo que
+  nos deben y la revisión leen las filas pendientes de «facturas de Odoo sin un cobro que las explique» y «de Mercury que
+  ningún cobro tiene» (`facturasSinCuotaEnConciliacion`), que emparejan también por monto y respetan lo desestimado, la
+  historia y lo liberado. La de un cliente sin cuenta en Nexus entra siempre. Antes el conector miraba solo el número y
+  Transportes Juanva salía con tres facturas sin cuota en la cuenta y una en Conciliación. Con las cuotas en cero, el aviso
+  «No cuadra» separa lo que explican las facturas sin cuota de las facturas con su cuota que Nexus da por cobrada.
 
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
 

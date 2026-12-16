@@ -4,6 +4,7 @@ import {
   DEFINICION_DEL_INGRESO,
   OTRAS_MEDIDAS,
   armarIngresoDelAnio,
+  facturasYaCargadasEnElIngreso,
   ingresoDelCliente,
   pagoMasCercano,
   repartirComisionesDeHubspot,
@@ -173,5 +174,34 @@ describe("El ingreso del año, por cliente", () => {
     expect(r.servicioPorMes).toEqual({ "2026-11": 400 });
     expect(r.yaCargadas).toEqual({ total: 1000, facturas: [{ numero: "FAC/2026/0300", cliente: "Atom Chat", monto: 1000, en: "la comisión de Atom Chat de nov 2026" }] });
     expect(r.clientes.map((c) => c.cliente)).toEqual(["Multiquimica"]);
+  });
+});
+
+describe("las facturas que el ingreso no suma porque ya están en otro lado (la regla de INV67)", () => {
+  const doc = (id: string, numero: string, clase: "SERVICIO" | "POR_CONFIRMAR" | "NO_ES_VENTA" | "COMISION", fuente = "ODOO") => ({ id, fuente, numero, clase });
+  const numeros = {
+    deComisiones: new Map([["FAC/2026/0300", "la comisión de Atom Chat de noviembre de 2026"], ["FAC/2026/0410", "la comisión de Cooby de octubre de 2026"]]),
+    deIngresosVariables: new Map([["FAC/2026/0370", "el ingreso variable «MDF de HubSpot» de agosto de 2026"], ["FAC/2026/0300", "el ingreso variable «MDF de Atom» de noviembre de 2026"]]),
+  };
+  const docs = [
+    doc("1", "FAC/2026/0300", "POR_CONFIRMAR"),
+    doc("2", "FAC/2026/0370 ", "SERVICIO"),
+    doc("3", "FAC/2026/0410", "SERVICIO"),
+    doc("4", "FAC/2026/0500", "SERVICIO"),
+    doc("5", "FAC/2026/0371", "NO_ES_VENTA"),
+  ];
+
+  it("cuenta las por confirmar y las de un ingreso variable, con dónde está cada una", () => {
+    const r = facturasYaCargadasEnElIngreso(docs, numeros, new Set());
+    expect([...r.keys()]).toEqual(["1", "2", "3"]);
+    expect(r.get("1")).toBe("el ingreso variable «MDF de Atom» de noviembre de 2026 y en la comisión de Atom Chat de noviembre de 2026");
+    expect(r.get("2")).toBe("el ingreso variable «MDF de HubSpot» de agosto de 2026");
+  });
+
+  it("no saca una anulada en Odoo: su nota de crédito ya la cancela", () => {
+    const r = facturasYaCargadasEnElIngreso(docs, numeros, new Set(["FAC/2026/0410 "]));
+    expect([...r.keys()]).toEqual(["1", "2"]);
+    // Una de Mercury con el mismo número no es la anulada de Odoo.
+    expect([...facturasYaCargadasEnElIngreso([doc("9", "FAC/2026/0410", "SERVICIO", "MERCURY")], numeros, new Set(["FAC/2026/0410"])).keys()]).toEqual(["9"]);
   });
 });
