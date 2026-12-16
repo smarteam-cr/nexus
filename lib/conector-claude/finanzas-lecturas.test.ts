@@ -18,6 +18,8 @@ import {
   vendidoPorCliente,
   ventasSinTipo,
   aQuienCuentaLaVenta,
+  mesesDelPromedio,
+  recurrenciaQueSeCorto,
   vendidoDeLaCuenta,
   type CuentaDeCobro,
 } from "./finanzas-lecturas";
@@ -124,6 +126,26 @@ describe("lo vendido: a clientes nuevos o a los que ya lo eran (la regla de las 
     expect(vendido.nuevo.USD ?? 0).toBe(nuevas);
     expect(vendido.yaCliente.USD ?? 0).toBe(yaClientes);
     expect(aQuienCuentaLaVenta({ clientId: "a", fecha: "2026-02-01", tipoDeNegocio: "nuevo" }, primera)).toEqual({ cuenta: "nuevo", deducida: false, primera: null });
+  });
+});
+
+describe("la recurrencia del camino a la meta: las cuentas que dejaron de tener cuota recurrente", () => {
+  it("los tres meses antes del de hoy, también al cambiar de año", () => {
+    expect(mesesDelPromedio("2026-12")).toEqual(["2026-09", "2026-10", "2026-11"]);
+    expect(mesesDelPromedio("2027-02")).toEqual(["2026-11", "2026-12", "2027-01"]);
+  });
+
+  it("nombra la que tuvo cuota en el promedio y ninguna de hoy en adelante; no la que sigue", () => {
+    const c = (cuentaId: string, periodo: string, monto: number, moneda = "USD") => ({ cuentaId, cuenta: cuentaId, periodo, monto, moneda });
+    const r = recurrenciaQueSeCorto(
+      [c("kölbi", "2026-09", 13475), c("kölbi", "2026-09", 34623750, "CRC"), c("kölbi", "2026-10", 13475), c("Honda", "2026-09", 4000), c("Honda", "2027-01", 4000), c("Vino", "2026-10", 940), c("Vieja", "2026-06", 500)],
+      mesesDelPromedio("2026-12"),
+      "2026-12",
+    );
+    expect(r).toEqual([
+      { cuenta: "kölbi", meses: ["2026-09", "2026-10"], porMoneda: { USD: 26950, CRC: 34623750 } },
+      { cuenta: "Vino", meses: ["2026-10"], porMoneda: { USD: 940 } },
+    ]);
   });
 });
 

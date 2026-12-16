@@ -273,6 +273,8 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     expect(texto).toMatch(/\.\.\.\(conLicencias && suIngreso\n\s*\? \{\n\s*parte: `\$\{suIngreso\.parte\} % del ingreso de Smarteam/);
     // Las facturas que no se suman dos veces: con su cliente, solo con Cobranza (el resumen lo pregunta con la Caja).
     expect(texto).toMatch(/noSeSumanDosVeces: yaCargadasEnPalabras\(ingreso, conCobranza\)/);
+    // La meta (con la Caja): las cuentas que dejaron de tener recurrencia, por nombre, solo con Cobranza.
+    expect(cuerpo("async function metaDelAnio(", "async function ventasSinTipoDelAnio(")).toMatch(/\.\.\.\(conCobranza\n\s*\? \{ cuentas: seCorto\.slice/);
     expect(cuerpo("function yaCargadasEnPalabras(", "async function concentracionDelAnio(")).toMatch(/\.\.\.\(clientePorCliente\n\s*\? \{\n\s*facturas: i\.yaCargadas\.facturas/);
   });
 

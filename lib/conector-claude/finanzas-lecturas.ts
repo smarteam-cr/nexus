@@ -191,6 +191,50 @@ export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaD
   return out;
 }
 
+// ── La recurrencia del camino a la meta (16 dic, ciclo 13) ──────────────────────────────────────
+
+/** Los meses que promedia la recurrencia de la meta: los `n` anteriores al mes de hoy (la regla de meta-server.ts). */
+export function mesesDelPromedio(mesDeHoy: string, n = 3): string[] {
+  const [a, m] = mesDeHoy.split("-").map(Number);
+  const out: string[] = [];
+  for (let i = n; i >= 1; i--) {
+    const t = a * 12 + (m - 1) - i;
+    out.push(`${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`);
+  }
+  return out;
+}
+
+export interface CuentaQueDejoDeTenerRecurrencia {
+  cuenta: string;
+  /** Los meses del promedio en que tuvo cuota recurrente. */
+  meses: string[];
+  porMoneda: Record<string, number>;
+}
+
+/**
+ * Las cuentas que entran al promedio de la recurrencia (cuotas recurrentes en los meses del promedio) y ya no tienen
+ * ninguna cuota recurrente del mes de hoy en adelante: o se fueron, o se factura sin cuota. De la que más pesaba en
+ * dólares a la que menos (las de otra moneda, después).
+ */
+export function recurrenciaQueSeCorto(
+  cobros: ReadonlyArray<{ cuentaId: string; cuenta: string; periodo: string; monto: number; moneda: string }>,
+  meses: readonly string[],
+  mesDeHoy: string,
+): CuentaQueDejoDeTenerRecurrencia[] {
+  const siguen = new Set(cobros.filter((c) => c.periodo >= mesDeHoy && c.monto > 0).map((c) => c.cuentaId));
+  const por = new Map<string, CuentaQueDejoDeTenerRecurrencia>();
+  for (const c of cobros) {
+    if (!meses.includes(c.periodo) || siguen.has(c.cuentaId) || !(c.monto > 0)) continue;
+    const x = por.get(c.cuentaId) ?? { cuenta: c.cuenta, meses: [], porMoneda: {} };
+    if (!x.meses.includes(c.periodo)) x.meses.push(c.periodo);
+    x.porMoneda[c.moneda] = round2((x.porMoneda[c.moneda] ?? 0) + c.monto);
+    por.set(c.cuentaId, x);
+  }
+  return [...por.values()]
+    .map((x) => ({ ...x, meses: [...x.meses].sort() }))
+    .sort((a, b) => (b.porMoneda.USD ?? 0) - (a.porMoneda.USD ?? 0) || a.cuenta.localeCompare(b.cuenta));
+}
+
 // ── Los movimientos de un banco ─────────────────────────────────────────────────
 
 /** ¿El texto nombra a una empresa de la casa? (Smarteam y las sociedades propias.) */

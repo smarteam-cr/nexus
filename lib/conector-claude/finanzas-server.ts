@@ -79,6 +79,8 @@ import {
   calzaElMonto,
   cuentaDeCobroPorNombre,
   deudaSinCuotaPorCliente,
+  mesesDelPromedio,
+  recurrenciaQueSeCorto,
   diasPromedioDePago,
   diarioDeLaCuenta,
   facturasSinCuota,
@@ -1717,7 +1719,23 @@ function queSumaLaBarraDeLaMeta(fuente: string | undefined): string {
 async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado> {
   const anio = Number(hoy.slice(0, 4));
   const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
-  const [m, ingreso] = await Promise.all([cargarMetaYPorFacturar(hoy, reporte), cargarIngresoDelAnio(anio, hoy, reporte)]);
+  const mesDeHoy = hoy.slice(0, 7);
+  const promedio = mesesDelPromedio(mesDeHoy);
+  const [m, ingreso, conCobranza, cuotasRecurrentes] = await Promise.all([
+    cargarMetaYPorFacturar(hoy, reporte),
+    cargarIngresoDelAnio(anio, hoy, reporte),
+    puedeEnFinanzas(ctx.persona, "cobranza"),
+    // Las cuotas recurrentes que mira el promedio de la meta (sin las cuentas incobrables, como meta-server.ts), y las de hoy en adelante.
+    prisma.cobro.findMany({
+      where: { periodo: { gte: promedio[0] }, servicio: { modalidad: "RECURRENTE" }, cuenta: { incobrableEn: null } },
+      select: { periodo: true, monto: true, moneda: true, cuentaId: true, cuenta: { select: { client: { select: { name: true } } } } },
+    }),
+  ]);
+  const seCorto = recurrenciaQueSeCorto(
+    cuotasRecurrentes.map((c) => ({ cuentaId: c.cuentaId, cuenta: c.cuenta.client?.name ?? c.cuentaId, periodo: c.periodo, monto: num(c.monto), moneda: c.moneda })),
+    promedio,
+    mesDeHoy,
+  );
   const usd = (n: number) => monto(n, "USD");
   const lectura = m.meta;
   const esteAnio = m.anios.find((a) => a.anio === anio) ?? null;
@@ -1767,7 +1785,7 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
         ? {
             queFaltaParaLaMeta: {
               anio: m.camino.anio,
-              conLaRecurrenciaDeHoy: `${usd(m.camino.recurrenciaAnual)} (${usd(m.camino.recurrenciaMensual)} al mes, el promedio de los últimos meses)`,
+              conLaRecurrenciaDeHoy: `${usd(m.camino.recurrenciaAnual)} (${usd(m.camino.recurrenciaMensual)} al mes, el promedio de las cuotas recurrentes de ${promedio[0]} a ${promedio.at(-1)}, sin la parte de licencias)`,
               expansionesEnElPipeline: usd(m.camino.expansiones),
               negociosNuevosEnElPipeline: usd(m.camino.nuevos),
               falta: usd(m.camino.falta),
@@ -1776,6 +1794,18 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
                   ? `Faltan ${usd(m.camino.falta)}: unos ${usd(m.camino.recurrenciaNuevaPorMes)} al mes de recurrencia nueva desde enero de ${m.camino.anio}.`
                   : "El pipeline ponderado alcanza para la meta.",
               nota: "Es una cuenta, no una predicción: no supone que la recurrencia crezca ni que se pierda. El pipeline va ponderado por la probabilidad de cada etapa.",
+              ...(seCorto.length
+                ? {
+                    ojoConLaRecurrencia: {
+                      aviso: `⚠ La recurrencia de hoy promedia ${promedio[0]} a ${promedio.at(-1)}, y ${seCorto.length === 1 ? "una cuenta que entra al promedio ya no tiene" : `${seCorto.length} cuentas que entran al promedio ya no tienen`} ninguna cuota recurrente de ${mesDeHoy} en adelante: o se fueron, o se les factura sin cuota. Si se fueron, la recurrencia de hoy es menor y lo que falta para la meta, mayor. Díselo a la persona.`,
+                      ...(conCobranza
+                        ? { cuentas: seCorto.slice(0, 10).map((x) => `${x.cuenta}: ${montosPorMoneda(x.porMoneda)} en ${x.meses.join(", ")}`) }
+                        : { cuentas: "Cuáles son, cuenta por cuenta, pide el permiso de Cobranza: esta persona no lo tiene." }),
+                      queRevisar: "Si la cuenta sigue, falta cargar sus cuotas recurrentes en Cobranza (con el número de factura, si ya se facturó). Si se fue, no hay nada que corregir: la meta lo va a ver cuando el promedio deje esos meses.",
+                      quien: `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura.`,
+                    },
+                  }
+                : {}),
             },
           }
         : {}),
