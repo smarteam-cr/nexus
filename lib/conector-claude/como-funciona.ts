@@ -85,7 +85,7 @@ export const LO_QUE_PUEDE_HACER: readonly LoQuePuedeHacer[] = [
     titulo: "Generar con la IA de Nexus",
     icono: "varita",
     texto:
-      "Lo mismo que el botón «Generar»: kickoff, diagnóstico, planificación, requerimiento técnico o entrega, con las reuniones elegidas y lo que Nexus sabe. Tarda unos minutos y queda como borrador para revisar en Nexus. Si el documento ya existe, te pregunta antes de reescribirlo.",
+      "Lo mismo que el botón «Generar»: kickoff, diagnóstico, planificación, requerimiento técnico o entrega, con las reuniones elegidas y lo que Nexus sabe. Y con cualquier otra plantilla de «+ Nuevo artefacto» (plan de adopción, hoja de ruta, diseño de la integración, informe de avance…), crea el documento nuevo en el proyecto y lo genera. Tarda unos minutos y queda como borrador para revisar en Nexus. Si el documento ya existe, te pregunta antes de reescribirlo.",
     herramientas: ["generar_documento"],
     guarda: true,
   },

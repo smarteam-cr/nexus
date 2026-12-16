@@ -13,7 +13,7 @@
  * es de otro tipo (lo de «integración» es del Diseño de la integración y del Requerimiento técnico, aunque se diga
  * «diagnóstico de…») va en `TEMAS`.
  */
-import { CLASES_AL_CREAR, plantillasDelTipo, tiposCreablesPorClase, type TipoDeArtefacto } from "@/lib/artefactos/tipos";
+import { CLASES_AL_CREAR, admiteCopias, plantillasDelTipo, tipoDeArtefacto, tiposCreablesPorClase, type TipoDeArtefacto } from "@/lib/artefactos/tipos";
 import { defsDelTipo, seccionesDeUnaCopia, templateDelTipo } from "@/lib/artefactos/catalogo";
 import { entregableDe } from "@/lib/entregables/registro";
 import { templateDeLaPlantilla } from "@/lib/entregables/plantillas";
@@ -55,8 +55,27 @@ export interface SeccionDeLaPlantilla {
   loQuePide: string | null;
 }
 
-/** ¿`generar_documento` genera esa plantilla? La del documento de siempre de un entregable (lib/entregables/registro.ts). */
-export const seGeneraDesdeClaude = (tipo: string, plantillaId: string) => !!entregableDe(tipo)?.plantillas.some((p) => p.id === plantillaId);
+/** ¿Es la plantilla del documento de siempre de un entregable (lib/entregables/registro.ts)? Esas las genera el botón «Generar». */
+const delDocumentoDeSiempre = (tipo: string, plantillaId: string) => !!entregableDe(tipo)?.plantillas.some((p) => p.id === plantillaId);
+
+/**
+ * ¿`generar_documento` CREA un documento nuevo con esa plantilla y lo genera? (16 dic: «todo artefacto sale de una plantilla y
+ * Claude puede usarlas todas»). Es lo mismo que «+ Nuevo artefacto» y su botón «Generar» (una copia del tipo,
+ * lib/artefactos/copias-server.ts y lib/artefactos/lanzar-copia-server.ts): las plantillas de un tipo que admite copias del
+ * motor y que no son la del documento de siempre (esas van por su botón). Quedan fuera la exploración y los cuestionarios
+ * (no son documentos del motor: tienen su herramienta) y un tipo con documento de siempre y sin entregable (la Ejecución: su
+ * primera plantilla toma ese documento, que se genera con su runner).
+ */
+export function seCreaNuevaDesdeClaude(tipo: string, plantillaId: string): boolean {
+  const t = tipoDeArtefacto(tipo);
+  if (!t || !admiteCopias(tipo) || t.sinDuplicar || t.soloDesdeClaude) return false;
+  if (!plantillasDelTipo(tipo).some((p) => p.id === plantillaId)) return false;
+  if (entregableDe(tipo)) return !delDocumentoDeSiempre(tipo, plantillaId);
+  return !t.pieza;
+}
+
+/** ¿`generar_documento` genera esa plantilla? La del documento de siempre, o una nueva (`seCreaNuevaDesdeClaude`). */
+export const seGeneraDesdeClaude = (tipo: string, plantillaId: string) => delDocumentoDeSiempre(tipo, plantillaId) || seCreaNuevaDesdeClaude(tipo, plantillaId);
 
 /**
  * Las plantillas de un tipo: las de «+ Nuevo artefacto», y después las del documento de siempre que esa lista no trae (la
@@ -196,13 +215,23 @@ export function plantillaDelMotor(pedida: string): { tipo: TipoResumido; plantil
  * del documento de siempre, y en «+ Nuevo artefacto» si esa pantalla la ofrece (la «Entrega» no está ahí).
  */
 export function dondeSeCrea(tipo: string, plantillaId: string | null): string {
-  const generar = plantillaId ? seGeneraDesdeClaude(tipo, plantillaId) : !!entregableDe(tipo)?.plantillas.length;
+  const nueva = plantillaId ? seCreaNuevaDesdeClaude(tipo, plantillaId) : !entregableDe(tipo) && plantillasDelTipo(tipo).some((p) => seCreaNuevaDesdeClaude(tipo, p.id));
+  const generar = nueva || (plantillaId ? seGeneraDesdeClaude(tipo, plantillaId) : !!entregableDe(tipo)?.plantillas.length);
   const enLaPantalla = plantillaId ? plantillasDelTipo(tipo).some((p) => p.id === plantillaId) : true;
   const formas = [
-    ...(generar ? ["se genera desde Claude con generar_documento"] : []),
+    ...(nueva ? ["se crea y se genera desde Claude con generar_documento (un documento nuevo del proyecto)"] : generar ? ["se genera desde Claude con generar_documento"] : []),
     ...(enLaPantalla || !generar ? ["se crea en Nexus, en el proyecto › «+ Nuevo artefacto»"] : []),
   ];
   return formas.join(", o ");
+}
+
+/**
+ * Una plantilla con la que `generar_documento` crea un documento nuevo (`seCreaNuevaDesdeClaude`), por su id o su nombre como
+ * los da `plantillas`. null si no es ninguna de esas (puede ser la de un documento de siempre: esa va por `plantillaParaGenerar`).
+ */
+export function plantillaNuevaParaGenerar(pedida: string): { tipo: TipoResumido; plantilla: PlantillaResumida } | null {
+  const m = plantillaDelMotor(pedida);
+  return m?.plantilla && seCreaNuevaDesdeClaude(m.tipo.tipo, m.plantilla.id) ? { tipo: m.tipo, plantilla: m.plantilla } : null;
 }
 
 /**

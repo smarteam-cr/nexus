@@ -26,6 +26,11 @@ vi.mock("@/lib/entregables/lanzar-server", () => ({
     return { ok: true, gate: { section: "kickoff", action: generar.regenera ? "regenerate" : "generate" } };
   },
 }));
+// Generar una copia nueva (16 dic) corre la IA aparte: se simula el lanzador (la toma y la corrida, lanzar-copia-server).
+const lanzarCopia = vi.hoisted(() =>
+  vi.fn<(o: { canvasId: string; tipo: string; origen: string; instrucciones?: string | null }) => Promise<{ runId: string }>>(async () => ({ runId: "corrida-copia" })),
+);
+vi.mock("@/lib/artefactos/lanzar-copia-server", () => ({ lanzarGeneracionDeCopia: lanzarCopia }));
 // La dirección de Nexus sale de los encabezados del pedido: en la prueba, una fija.
 vi.mock("./direcciones-server", () => ({ direccionesDeLaPantalla: async () => ({ emisor: "http://nexus.test", recurso: "http://nexus.test/api/mcp" }) }));
 
@@ -164,6 +169,57 @@ describe("generar_documento", () => {
     generar.regenera = false;
     expect(await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, documento: "kickoff" })).toMatchObject({ ok: true });
     expect(generar.aplicar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("generar_documento con una plantilla de «+ Nuevo artefacto» (16 dic)", () => {
+  const delTipo = (projectId: string, tipo: string) =>
+    prisma.projectCanvas.findMany({ where: { projectId, tipoArtefacto: tipo }, select: { id: true, titulo: true, slug: true, sections: true } });
+
+  it("crea el documento nuevo en el proyecto, con su plantilla, y lo genera aparte", async () => {
+    const { ctx, cse, propia } = await mundo();
+    lanzarCopia.mockClear();
+    const r = await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, plantilla: "Hoja de ruta esencial", nombre: "Hoja de ruta 2027", instrucciones: "Primero ventas." });
+    expect(r).toMatchObject({ ok: true, datos: { corrida: "corrida-copia", nombre: "Hoja de ruta 2027", guardado: expect.stringContaining("no se publica al cliente") } });
+    const creados = await delTipo(propia.proyecto, "roadmap");
+    expect(creados).toHaveLength(1);
+    expect(creados[0]).toMatchObject({ titulo: "Hoja de ruta 2027", slug: null });
+    expect(JSON.stringify(creados[0].sections)).toContain("hoja-de-ruta-esencial");
+    expect(lanzarCopia).toHaveBeenCalledWith(expect.objectContaining({ canvasId: creados[0].id, tipo: "roadmap", origen: "conector-claude", instrucciones: "Primero ventas." }));
+    expect(await corridas(propia.id)).toEqual([{ sectionLabel: "generar_documento", triggeredByEmail: cse.email, projectId: propia.proyecto }]);
+    // Otra vez: otro documento, nunca reescribe el que ya está.
+    await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, plantilla: "hoja-de-ruta-esencial" });
+    expect(await delTipo(propia.proyecto, "roadmap")).toHaveLength(2);
+  });
+
+  it("⛔ sin la celda de generar de su sección, no crea nada", async () => {
+    const { cse, propia } = await mundo();
+    const sinPermiso = await prisma.teamMember.update({ where: { id: cse.id }, data: { permissionOverrides: { v: 1, sections: { planificacion: { generate: false } } } } });
+    lanzarCopia.mockClear();
+    const r = await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(contextoDeOperacion(sinPermiso), { cuenta: propia.id, plantilla: "Hoja de ruta esencial" });
+    expect(r).toMatchObject({ ok: false, texto: expect.stringContaining("No tienes permiso") });
+    expect(await delTipo(propia.proyecto, "roadmap")).toHaveLength(0);
+    expect(lanzarCopia).not.toHaveBeenCalled();
+  });
+
+  it("⛔ en la cuenta ajena no existe; con el documento de otro tipo lo dice; la de siempre sigue por su botón", async () => {
+    const { ctx, propia, ajena } = await mundo();
+    lanzarCopia.mockClear();
+    expect(await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: ajena.id, plantilla: "Hoja de ruta esencial" })).toEqual(noExiste);
+    expect(await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, proyecto: ajena.proyecto, plantilla: "Hoja de ruta esencial" })).toEqual(noExiste);
+    expect(await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, documento: "kickoff", plantilla: "Hoja de ruta esencial" })).toMatchObject({
+      ok: false,
+      texto: expect.stringContaining("no de kickoff"),
+    });
+    expect(await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id })).toMatchObject({ ok: false, texto: expect.stringContaining("Di qué documento") });
+    expect(await prisma.projectCanvas.count({ where: { tipoArtefacto: "roadmap" } })).toBe(0);
+    expect(lanzarCopia).not.toHaveBeenCalled();
+    // La plantilla del kickoff de siempre no crea otro: va por el botón de siempre.
+    generar.aplicar.mockClear();
+    generar.regenera = false;
+    expect(await GENERAR_DOCUMENTO_DESDE_CLAUDE.leer(ctx, { cuenta: propia.id, documento: "kickoff", plantilla: "Kickoff" })).toMatchObject({ ok: true });
+    expect(generar.aplicar).toHaveBeenCalledTimes(1);
+    expect(lanzarCopia).not.toHaveBeenCalled();
   });
 });
 
