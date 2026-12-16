@@ -80,6 +80,8 @@ describe("lo vendido: a clientes nuevos o a los que ya lo eran (la regla de las 
     expect(r.yaCliente).toEqual({ USD: 1300 });
     expect(r.sinEmpresa).toEqual({ CRC: 70 });
     expect(r.ventas).toEqual({ nuevo: 2, yaCliente: 2, sinEmpresa: 1 });
+    // Empresas, no ventas: «b» compró dos veces como nueva y cuenta una.
+    expect(r.empresas).toEqual({ nuevas: 1, yaClientes: 2 });
     expect(r.deducidas).toBe(2);
     // Sin tipo: las dos deducidas y la sin empresa, que tampoco lo tiene (decía «2 de 5»).
     expect(r.sinTipo).toBe(3);

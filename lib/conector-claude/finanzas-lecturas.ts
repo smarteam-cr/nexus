@@ -106,6 +106,11 @@ export interface VendidoPorCliente {
   yaCliente: Record<string, number>;
   sinEmpresa: Record<string, number>;
   ventas: { nuevo: number; yaCliente: number; sinEmpresa: number };
+  /**
+   * Cuántas EMPRESAS distintas (no ventas): las que compraron como cliente nuevo y las que ya lo eran. Una empresa con su
+   * primera venta y una expansión el mismo año cuenta en las dos.
+   */
+  empresas: { nuevas: number; yaClientes: number };
   /** Cuántas no tienen el tipo marcado en HubSpot y se dedujeron por la primera venta. */
   deducidas: number;
   /** Cuántas no tienen el tipo marcado en HubSpot: las deducidas y las sin empresa que tampoco lo tienen. */
@@ -177,7 +182,9 @@ export function ventasSinTipo(ventas: readonly VentaParaRevisarElTipo[], primera
  * ya lo era. Sin empresa en Nexus, aparte.
  */
 export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaDe: ReadonlyMap<string, string>): VendidoPorCliente {
-  const out: VendidoPorCliente = { nuevo: {}, yaCliente: {}, sinEmpresa: {}, ventas: { nuevo: 0, yaCliente: 0, sinEmpresa: 0 }, deducidas: 0, sinTipo: 0 };
+  const out: VendidoPorCliente = { nuevo: {}, yaCliente: {}, sinEmpresa: {}, ventas: { nuevo: 0, yaCliente: 0, sinEmpresa: 0 }, empresas: { nuevas: 0, yaClientes: 0 }, deducidas: 0, sinTipo: 0 };
+  const nuevas = new Set<string>();
+  const yaClientes = new Set<string>();
   const sumar = (k: "nuevo" | "yaCliente" | "sinEmpresa", v: VentaDelAnio) => {
     out[k][v.moneda] = round2((out[k][v.moneda] ?? 0) + v.monto);
     out.ventas[k]++;
@@ -187,7 +194,10 @@ export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaD
     const { cuenta, deducida } = aQuienCuentaLaVenta(v, primeraVentaDe);
     if (deducida) out.deducidas++;
     sumar(cuenta, v);
+    if (v.clientId && cuenta === "nuevo") nuevas.add(v.clientId);
+    if (v.clientId && cuenta === "yaCliente") yaClientes.add(v.clientId);
   }
+  out.empresas = { nuevas: nuevas.size, yaClientes: yaClientes.size };
   return out;
 }
 
