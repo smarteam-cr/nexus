@@ -17,6 +17,7 @@ import {
   tipoDeMovimientoDeMercury,
   vendidoPorCliente,
   ventasSinTipo,
+  vendidoDeLaCuenta,
   type CuentaDeCobro,
 } from "./finanzas-lecturas";
 
@@ -267,5 +268,27 @@ describe("las facturas que ninguna cuota nombra y lo que se debe por ellas", () 
       { cliente: "kölbi", cuentaId: "c-kolbi", facturas: 2, porCobrar: 101000, desde: "2026-11-02" },
       { cliente: "Navis One Lab LLC", cuentaId: null, facturas: 1, porCobrar: 1200, desde: "2026-09-15" },
     ]);
+  });
+});
+
+describe("lo vendido a una cuenta: lo firmado en HubSpot, por año de cierre", () => {
+  const v = vendidoDeLaCuenta(
+    [
+      { trato: "KOLBI ICE | SALES HUB", fecha: "2026-03-10", monto: 108000, moneda: "USD", tipoDeNegocio: null },
+      { trato: "kölbi · horas", fecha: "2026-09-01", monto: 5000, moneda: "USD", tipoDeNegocio: "EXPANSION" },
+      { trato: "kölbi · sin monto", fecha: "2026-10-01", monto: null, moneda: "USD", tipoDeNegocio: "RENOVACION" },
+      { trato: "kölbi 2025", fecha: "2025-06-01", monto: 1000000, moneda: "CRC", tipoDeNegocio: "NUEVO" },
+    ],
+    2026,
+  );
+
+  it("suma por año y por moneda, sin mezclar monedas, y cuenta las sin monto aparte", () => {
+    expect(v.esteAnio).toEqual({ anio: 2026, ventas: 3, monto: "US$113.000", sinMontoEnHubspot: 1 });
+    expect(v.elAnterior).toEqual({ anio: 2025, ventas: 1, monto: "₡1.000.000" });
+  });
+
+  it("las últimas, de la más nueva a la más vieja, con el tipo que dice HubSpot", () => {
+    expect(v.ultimas[0]).toBe("2026-10-01 · kölbi · sin monto · sin monto en HubSpot · renovación");
+    expect(v.ultimas[2]).toBe("2026-03-10 · KOLBI ICE | SALES HUB · US$108.000 · sin tipo en HubSpot");
   });
 });

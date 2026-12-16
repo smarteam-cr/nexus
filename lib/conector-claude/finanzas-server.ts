@@ -91,6 +91,7 @@ import {
   sumarPorMoneda,
   tipoDeLineaDeOdoo,
   tipoDeMovimientoDeMercury,
+  vendidoDeLaCuenta,
   vendidoPorCliente,
   ventasSinTipo,
   type CuentaDeCobro,
@@ -315,7 +316,7 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
   titulo: "El estado de cuenta de un cliente",
   guarda: "cobranza",
   descripcion:
-    "Para TODO lo de un cliente: «¿cómo está RC Inmobiliaria?», «¿cuándo fue lo último que le facturamos a kölbi?», «¿cuánto nos debe y desde cuándo?», «¿cuánto tarda en pagar?», «¿cuánto pesa kölbi en nuestros ingresos?», «¿cuánto nos deja kölbi en comisiones de HubSpot?». Da su ingreso de Smarteam del año (servicio facturado más su comisión de HubSpot estimada; con la Caja, su parte del total) y su estado de cuenta: los servicios con su tipo y su plan de cuotas, lo facturado, pagado, por pagar y vencido por moneda, el último mes facturado y la última cuota programada (con su nota), las facturas de este año y el anterior de Odoo o Mercury con su estado, sus pagos y la parte de servicio y de licencia (las de kölbi juntan las dos), las facturas que ninguna cuota nombra (con el aviso si las cuotas y las facturas no cuadran), los días promedio de pago, las licencias que se le revenden, las comisiones de aliados de la cuenta, si está marcada incobrable y, para Super Admin, su rentabilidad. Son los números del cronograma de la cuenta en Cobranza.",
+    "Para TODO lo de un cliente: «¿cómo está RC Inmobiliaria?», «¿cuándo fue lo último que le facturamos a kölbi?», «¿cuánto nos debe y desde cuándo?», «¿cuánto tarda en pagar?», «¿cuánto pesa kölbi en nuestros ingresos?», «¿cuánto nos deja kölbi en comisiones de HubSpot?», «¿cuánto le vendimos este año?». Da su ingreso de Smarteam del año (servicio facturado más su comisión de HubSpot estimada; con la Caja, su parte del total) y su estado de cuenta: los servicios con su tipo y su plan de cuotas, lo facturado, pagado, por pagar y vencido por moneda, el último mes facturado y la última cuota programada (con su nota), las facturas de este año y el anterior de Odoo o Mercury con su estado, sus pagos y la parte de servicio y de licencia (las de kölbi juntan las dos), las facturas que ninguna cuota nombra (con el aviso si las cuotas y las facturas no cuadran), los días promedio de pago, las licencias que se le revenden, las comisiones de aliados de la cuenta, lo vendido en HubSpot este año y el anterior (aparte de lo facturado), si está marcada incobrable y, para Super Admin, su rentabilidad. Son los números del cronograma de la cuenta en Cobranza.",
   entrada: z.object({ cliente: clienteDeCobro }),
   async leer(ctx, e) {
     const c = await laCuentaDeCobro(e.cliente);
@@ -328,7 +329,7 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     const conLicencias = await puedeEnFinanzas(ctx.persona, "caja");
     // Este año y el anterior: en enero, una factura de diciembre sin pagar no puede desaparecer.
     // El reporte del punto de equilibrio (sus comisiones, para la parte del total) se pide a la vez que lo demás: solo con la Caja.
-    const [d, documentosDelAnterior, documentos, licencias, comisiones, serviciosConTipo, lineas, margen, comisionesDelAnio] = await Promise.all([
+    const [d, documentosDelAnterior, documentos, licencias, comisiones, serviciosConTipo, lineas, margen, comisionesDelAnio, ventasDeLaCuenta] = await Promise.all([
       getCuentaDetail(c.id),
       cargarDocumentosDelAnio(anio - 1, hoy, "USD"),
       cargarDocumentosDelAnio(anio, hoy, "USD"),
@@ -339,6 +340,11 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
       // Si falla, se dice: no es lo mismo que «no tiene rentabilidad».
       conRentabilidad ? cargarMargenDeLaCuenta(c.clientId, ctx.ahora).catch(() => "fallo" as const) : Promise.resolve(null),
       conLicencias ? reporteComoLaPantalla(ctx, anio, hoy).then((r): MesesConComisiones => r.reporte) : Promise.resolve(null),
+      // Lo vendido (HubSpot): quien tiene Cobranza ya lo ve en Finanzas › Pendientes (las ventas sin servicio).
+      prisma.ventaGanada.findMany({
+        where: { ...VENTA_QUE_CUENTA, clientId: c.clientId, fechaCierre: { gte: new Date(`${anio - 1}-01-01T00:00:00Z`), lt: new Date(`${anio + 1}-01-01T00:00:00Z`) } },
+        select: { nombre: true, fechaCierre: true, monto: true, moneda: true, montoConvertidoHubspot: true, tipoDeNegocio: true },
+      }),
     ]);
     if (!d) return { ok: false, texto: mensajeDeNingunaDeCobro(e.cliente) };
     const tipoDe = new Map(
@@ -548,6 +554,24 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
                 ...(ingreso.copiaDePartner ? { copiaDePartnerDel: ingreso.copiaDePartner } : {}),
                 comoSeReparte: repartoDeHubspotEnPalabras(ingreso),
                 nota: `Al mes hoy: lo que HubSpot Partner proyecta de esta cuenta en la copia ${ingreso.copiaDePartner ? `del ${ingreso.copiaDePartner}` : "de Partner (no hay ninguna)"} (el 20 % de lo que paga de licencias al mes). ${LA_COMISION_DE_HUBSPOT_ES_INTERNA}`,
+              },
+            }
+          : {}),
+        ...(ventasDeLaCuenta.length
+          ? {
+              vendidoEnHubspot: {
+                ...vendidoDeLaCuenta(
+                  ventasDeLaCuenta.map((v) => ({
+                    trato: v.nombre,
+                    fecha: dia(v.fechaCierre)!,
+                    monto: v.montoConvertidoHubspot !== null ? num(v.montoConvertidoHubspot) : v.monto !== null ? num(v.monto) : null,
+                    moneda: v.montoConvertidoHubspot !== null ? "USD" : v.moneda,
+                    tipoDeNegocio: v.tipoDeNegocio,
+                  })),
+                  anio,
+                ),
+                nota: "Lo VENDIDO: lo ganado en HubSpot por la fecha de cierre del trato (lo firmado). NO es lo facturado (arriba, en las facturas y las cuotas): un trato se factura en los meses que siguen. No se suman ni se restan. Di siempre cuál de los dos estás dando.",
+                fuente: "Las ventas ganadas de la copia de HubSpot (las que cuentan como venta: ganadas y no excluidas) a nombre de esta empresa en Nexus.",
               },
             }
           : {}),

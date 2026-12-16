@@ -397,3 +397,41 @@ export const QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA = [
   "Si la factura es de otro cliente: se arregla en Finanzas › Conciliación › Emparejar.",
   "Si es algo que Nexus no planifica: se desestima la fila en Finanzas › Conciliación (Facturas de Odoo sin un cobro que las explique) con el motivo.",
 ] as const;
+
+// ── Lo vendido a una cuenta (16 dic, ciclo 8) ──────────────────────────────────────────────────────────────────────────
+
+/** Una venta ganada de la cuenta, con lo justo. `monto` en `moneda` (dólares si HubSpot lo convirtió). */
+export interface VentaDeLaCuenta {
+  trato: string;
+  fecha: string;
+  monto: number | null;
+  moneda: string;
+  tipoDeNegocio: string | null;
+}
+
+const NOMBRE_DEL_TIPO_DE_NEGOCIO: Record<string, string> = { NUEVO: "cliente nuevo", EXPANSION: "expansión", RENOVACION: "renovación" };
+
+/**
+ * Lo vendido a una cuenta en HubSpot, por año de cierre: este y el anterior, con las últimas ventas. Es lo FIRMADO, no lo
+ * facturado: se muestra al lado de las facturas, nunca sumado ni restado.
+ */
+export function vendidoDeLaCuenta(ventas: readonly VentaDeLaCuenta[], anio: number) {
+  const delAnio = (a: number) => {
+    const vs = ventas.filter((v) => v.fecha.startsWith(`${a}-`));
+    const conMonto = vs.filter((v) => v.monto !== null);
+    return {
+      anio: a,
+      ventas: vs.length,
+      monto: montosPorMoneda(sumarPorMoneda(conMonto.map((v) => ({ monto: v.monto!, moneda: v.moneda })))),
+      ...(vs.length > conMonto.length ? { sinMontoEnHubspot: vs.length - conMonto.length } : {}),
+    };
+  };
+  return {
+    esteAnio: delAnio(anio),
+    elAnterior: delAnio(anio - 1),
+    ultimas: [...ventas]
+      .sort((a, b) => b.fecha.localeCompare(a.fecha))
+      .slice(0, 8)
+      .map((v) => `${v.fecha} · ${v.trato} · ${v.monto === null ? "sin monto en HubSpot" : monto(v.monto, v.moneda)} · ${v.tipoDeNegocio ? NOMBRE_DEL_TIPO_DE_NEGOCIO[v.tipoDeNegocio] ?? v.tipoDeNegocio : "sin tipo en HubSpot"}`),
+  };
+}
