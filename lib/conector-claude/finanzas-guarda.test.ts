@@ -273,6 +273,19 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     expect(texto).toMatch(/\.\.\.\(conLicencias && suIngreso\n\s*\? \{\n\s*parte: `\$\{suIngreso\.parte\} % del ingreso de Smarteam/);
   });
 
+  it("lo vendido trato por trato, con su monto, solo con el permiso de ver Ventas (como el monto de un negocio)", () => {
+    // La cuenta: las ventas ni se leen sin el permiso.
+    expect(texto).toMatch(/const conVentas = await veLosMontosDeLasVentas\(ctx\.persona\);/);
+    expect(texto).toMatch(/conVentas\n\s*\? prisma\.ventaGanada\.findMany\(/);
+    expect(texto).toMatch(/\.\.\.\(!conVentas\n\s*\? \{ vendidoEnHubspot: "Lo vendido en HubSpot trato por trato/);
+    // Las ventas sin tipo: Cobranza y Ventas, las dos.
+    expect(cuerpo("async function ventasSinTipoDelAnio(", "const sin = ventasSinTipo(")).toMatch(
+      /if \(!\(await veLosMontosDeLasVentas\(ctx\.persona\)\)\) return \{ ok: false, texto: NEGATIVA_DE_LAS_VENTAS \};/,
+    );
+    const acceso = readFileSync(join(CARPETA, "finanzas-acceso-server.ts"), "utf8");
+    expect(acceso).toMatch(/export async function veLosMontosDeLasVentas\(tm: TeamMember\): Promise<boolean> \{\s*return can\(tm, "ventas", "read"\);/);
+  });
+
   it("revisión: lo devuelto de todos, solo Super Admin (como la página)", () => {
     expect(texto).toMatch(/const quien = ctx\.persona\.roleEnum === "SUPER_ADMIN" \? null : ctx\.persona\.email;/);
   });

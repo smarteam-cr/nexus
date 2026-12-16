@@ -72,7 +72,7 @@ import type { Inconsistencia } from "@/lib/finanzas/inconsistencias";
 import { RESPONSABLE_DE_COBRO } from "@/lib/cobranza/responsables";
 import type { Resultado } from "./base-server";
 import { calzaParaBuscar, normalizarNombre } from "./cuenta-por-nombre";
-import { definirDeFinanzas, puedeEnFinanzas } from "./finanzas-acceso-server";
+import { definirDeFinanzas, NEGATIVA_DE_LAS_VENTAS, puedeEnFinanzas, veLosMontosDeLasVentas } from "./finanzas-acceso-server";
 import { negativaDeFinanzas } from "./finanzas-guardas";
 import {
   calzaElMonto,
@@ -327,6 +327,8 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     // ⛔ Los contratos de licencias (montos y lo que se le paga a HubSpot) se ven en Punto de equilibrio, que pide la
     // Caja: con Cobranza sola no llegan (la API de licencias es solo de dirección).
     const conLicencias = await puedeEnFinanzas(ctx.persona, "caja");
+    // ⛔ Lo vendido trato por trato, con su monto: con el permiso de ver Ventas (el del monto de un negocio en Nexus).
+    const conVentas = await veLosMontosDeLasVentas(ctx.persona);
     // Este año y el anterior: en enero, una factura de diciembre sin pagar no puede desaparecer.
     // El reporte del punto de equilibrio (sus comisiones, para la parte del total) se pide a la vez que lo demás: solo con la Caja.
     const [d, documentosDelAnterior, documentos, licencias, comisiones, serviciosConTipo, lineas, margen, comisionesDelAnio, ventasDeLaCuenta] = await Promise.all([
@@ -340,11 +342,12 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
       // Si falla, se dice: no es lo mismo que «no tiene rentabilidad».
       conRentabilidad ? cargarMargenDeLaCuenta(c.clientId, ctx.ahora).catch(() => "fallo" as const) : Promise.resolve(null),
       conLicencias ? reporteComoLaPantalla(ctx, anio, hoy).then((r): MesesConComisiones => r.reporte) : Promise.resolve(null),
-      // Lo vendido (HubSpot): quien tiene Cobranza ya lo ve en Finanzas › Pendientes (las ventas sin servicio).
-      prisma.ventaGanada.findMany({
-        where: { ...VENTA_QUE_CUENTA, clientId: c.clientId, fechaCierre: { gte: new Date(`${anio - 1}-01-01T00:00:00Z`), lt: new Date(`${anio + 1}-01-01T00:00:00Z`) } },
-        select: { nombre: true, fechaCierre: true, monto: true, moneda: true, montoConvertidoHubspot: true, tipoDeNegocio: true },
-      }),
+      conVentas
+        ? prisma.ventaGanada.findMany({
+            where: { ...VENTA_QUE_CUENTA, clientId: c.clientId, fechaCierre: { gte: new Date(`${anio - 1}-01-01T00:00:00Z`), lt: new Date(`${anio + 1}-01-01T00:00:00Z`) } },
+            select: { nombre: true, fechaCierre: true, monto: true, moneda: true, montoConvertidoHubspot: true, tipoDeNegocio: true },
+          })
+        : Promise.resolve([]),
     ]);
     if (!d) return { ok: false, texto: mensajeDeNingunaDeCobro(e.cliente) };
     const tipoDe = new Map(
@@ -557,7 +560,9 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
               },
             }
           : {}),
-        ...(ventasDeLaCuenta.length
+        ...(!conVentas
+          ? { vendidoEnHubspot: "Lo vendido en HubSpot trato por trato, con su monto, lo ve quien tiene el permiso de ver Ventas: esta persona no lo tiene." }
+          : ventasDeLaCuenta.length
           ? {
               vendidoEnHubspot: {
                 ...vendidoDeLaCuenta(
@@ -1660,8 +1665,9 @@ const TOPE_DE_VENTAS_SIN_TIPO = 40;
 
 /** finanzas_crecimiento, que: "ventas_sin_tipo": las ventas del año que no dicen si el cliente era nuevo, para corregirlas. */
 async function ventasSinTipoDelAnio(ctx: ContextoDeNexus, anio: number, saltar: number): Promise<Resultado> {
-  // Venta por venta, con su cliente, es de Cobranza (como la concentración).
+  // Venta por venta, con su cliente, es de Cobranza (como la concentración), y con su monto, de Ventas (como un negocio).
   if (!(await puedeEnFinanzas(ctx.persona, "cobranza"))) return { ok: false, texto: negativaDeFinanzas("cobranza") };
+  if (!(await veLosMontosDeLasVentas(ctx.persona))) return { ok: false, texto: NEGATIVA_DE_LAS_VENTAS };
   const [ventas, portal] = await Promise.all([
     prisma.ventaGanada.findMany({
       where: { ...VENTA_QUE_CUENTA, fechaCierre: { gte: new Date(`${anio}-01-01T00:00:00Z`), lt: new Date(`${anio + 1}-01-01T00:00:00Z`) } },

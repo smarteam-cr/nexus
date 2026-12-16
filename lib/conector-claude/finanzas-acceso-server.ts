@@ -21,6 +21,19 @@ import { palabrasQueUsa } from "./finanzas-palabras";
  * Cobranza pide su celda; el punto de equilibrio, la caja y la planilla, la de su permiso por persona (que Super Admin
  * siempre tiene), sin pasar por la de Cobranza, igual que sus páginas.
  */
+/**
+ * ¿Ve el monto de cada venta (trato) de HubSpot? El mismo permiso que pide el monto de un negocio en Nexus (ver Ventas:
+ * `negocios_y_personas`, el módulo de Ventas). Cobranza o la Caja solas no alcanzan: el Punto de equilibrio da lo vendido
+ * en total y por área, no trato por trato.
+ */
+export async function veLosMontosDeLasVentas(tm: TeamMember): Promise<boolean> {
+  return can(tm, "ventas", "read");
+}
+
+/** Lo que dice el conector a quien no ve el monto de cada venta. */
+export const NEGATIVA_DE_LAS_VENTAS =
+  "No tienes acceso a esto en Nexus. Venta por venta, con su monto, pide el permiso de ver Ventas: el mismo que pide el monto de un negocio en Nexus. Si lo necesitas, pídeselo a un Super Admin en Equipo.";
+
 export async function puedeEnFinanzas(tm: TeamMember, g: GuardaDeFinanzas): Promise<boolean> {
   switch (g) {
     case "cobranza":
