@@ -170,6 +170,14 @@ presupuesto de 2027. **El principio:** Nexus propone y una persona confirma con 
   con las suyas y preguntas de ejemplo. «Reportes de cobranza» aparece en el menú de quien tiene Cobranza. Dinia Marín
   quedó desactivada en Nexus el 15 dic (ya no trabaja en Smarteam); su salario sigue en la planilla hasta saber su
   último día.
+- **Finanzas en el conector, una sola medida (ea153719, 16 dic):** cada número de dinero dice qué mide. El «ingreso de
+  Smarteam» es el servicio facturado más las comisiones de aliados confirmadas, sin las licencias que se le pagan a
+  HubSpot: 2026 da US$756.396 y kölbi pesa 24,5 % (23,6 % solo servicio, 51,8 % con licencias, que se dicen al lado).
+  Lo vendido y lo facturado salen siempre por separado. «¿Cuánto nos debe X?» suma a lo de Cobranza las facturas que
+  ninguna cuota nombra (kölbi: US$137.453,41 en 3; en total, 34 por US$201.514). También: las ventas sin tipo con su
+  dueño, los clientes nuevos contados por empresa, la meta del año con sus avisos y el margen por cliente, que solo ve
+  dirección (con la misma regla que Rentabilidad). Nadie ganó acceso nuevo: las 33 preguntas se repitieron con las
+  personas reales. Sin cambios en datos ni en pantallas.
 - **Mercury sin día del pago (2ee870e6, 15 dic, decisión de Elías):** las 23 facturas pagadas sin día (US$60.375,26)
   cuentan como cobradas en su vencimiento, marcado «día aproximado». Entran con la próxima copia horaria de Mercury.
   Con el interruptor apagado, ningún número cambia en pantalla.
