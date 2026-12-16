@@ -264,6 +264,15 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     expect(texto).toMatch(/conLicencias \? cargarLicencias\(\) : Promise\.resolve\(\[\]\)/);
   });
 
+  it("el ingreso de Smarteam: cliente por cliente pide Cobranza; la parte de un cliente en el total, la Caja", () => {
+    // El resumen del crecimiento (la herramienta pide la Caja): las cuentas que más dejan de HubSpot, solo con Cobranza.
+    expect(texto).toMatch(/const \[ingreso, conCobranza\] = await Promise\.all\(\[cargarIngresoDelAnio\(anio, hoy, reporte\), puedeEnFinanzas\(ctx\.persona, "cobranza"\)\]\);/);
+    expect(texto).toMatch(/\.\.\.\(conCobranza\n\s*\? \{\n\s*lasCuentasQueMasDejan: ingreso\.clientes/);
+    // La cuenta (la herramienta pide Cobranza): la parte del total y las comisiones del año, solo con la Caja.
+    expect(texto).toMatch(/conLicencias \? reporteComoLaPantalla\(ctx, anio, hoy\)\.then\(\(r\): MesesConComisiones => r\.reporte\) : Promise\.resolve\(null\),/);
+    expect(texto).toMatch(/\.\.\.\(conLicencias && suIngreso\n\s*\? \{\n\s*parte: `\$\{suIngreso\.parte\} % del ingreso de Smarteam/);
+  });
+
   it("revisión: lo devuelto de todos, solo Super Admin (como la página)", () => {
     expect(texto).toMatch(/const quien = ctx\.persona\.roleEnum === "SUPER_ADMIN" \? null : ctx\.persona\.email;/);
   });

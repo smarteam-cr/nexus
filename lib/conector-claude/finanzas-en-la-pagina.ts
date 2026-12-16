@@ -54,7 +54,7 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "libro",
     area: "cobranza",
     responde:
-      "Sus servicios y cuotas, las facturas con sus pagos, lo vencido, cuánto tarda en pagar, sus licencias, cuánto pesa en el ingreso de Smarteam y cuánto deja en comisiones de HubSpot. Si las cuotas y las facturas no coinciden, te lo avisa.",
+      "Sus servicios y cuotas, las facturas con sus pagos, lo vencido, cuánto tarda en pagar, sus licencias, su ingreso de Smarteam (y, con el permiso de la Caja, cuánto pesa en el total) y cuánto deja en comisiones de HubSpot. Si las cuotas y las facturas no coinciden, te lo avisa y te dice qué revisar.",
     preguntas: [
       "¿Cuándo fue lo último que le facturamos a kölbi y cuánto nos debe?",
       "¿Cuánto tarda en pagar Electrocaribe y qué le falta facturar?",

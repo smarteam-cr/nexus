@@ -75,6 +75,18 @@ describe("El reparto de la comisión de HubSpot por cuenta", () => {
     expect(r.porCuenta.get("guardada")!.monto).toBe(500);
   });
 
+  it("una cuenta guardada sin cliente que hoy sí lo tiene va con su cliente, no partida en otra fila", () => {
+    const detalle: DetalleDePartner = {
+      calculadoEn: "2026-11-14T12:00:00Z",
+      trimestre: "jul–sep 2026",
+      meses: ["2026-07", "2026-08", "2026-09"],
+      mensual: 100,
+      cuentas: [{ id: "a", nombre: "Plastimex SA", clientId: null, meses: 3, mensual: 100, aporte: 300 }],
+    };
+    const r = repartirComisionesDeHubspot([{ fecha: "2026-11-15", monto: 500, detalle }], [cuenta("a", "plastimex", 10)]);
+    expect([...r.porCuenta.keys()]).toEqual(["plastimex"]);
+  });
+
   it("una cuenta de Partner sin cliente en Nexus va por su nombre; sin cuentas con comisión, el pago queda sin repartir", () => {
     const r = repartirComisionesDeHubspot([{ fecha: "2026-11-15", monto: 100, detalle: null }], [cuenta("a", null, 50)]);
     expect(r.porCuenta.get("partner:a")!.monto).toBe(100);
@@ -125,9 +137,41 @@ describe("El ingreso del año, por cliente", () => {
     expect(ingreso.primeros["3"]).toBe(95.2); // 1000 / 1050: falta lo de otros aliados
   });
 
-  it("lo de HubSpot nunca pasa del total de comisiones", () => {
-    const raro = armarIngresoDelAnio({ documentos: [], comisiones: 100, comisionesEstimadas: 0, hubspot, nombres: new Map() });
+  it("lo de HubSpot nunca pasa del total de comisiones, ni en el total ni en cada cliente: las partes no pasan del 100 %", () => {
+    const dos = repartirComisionesDeHubspot([{ fecha: "2026-11-15", monto: 400, detalle: null }], [cuenta("a", "kolbi", 3), cuenta("b", "biz", 1)]);
+    const raro = armarIngresoDelAnio({ documentos: [], comisiones: 100, comisionesEstimadas: 0, hubspot: dos, nombres: new Map() });
     expect(raro.comisionesDeHubspot).toBe(100);
     expect(raro.comisionesSinCliente).toBe(0);
+    expect(raro.clientes.map((c) => [c.clientId, c.comisionDeHubspot, c.parte])).toEqual([
+      ["kolbi", 75, 75],
+      ["biz", 25, 25],
+    ]);
+    expect(raro.clientes.reduce((n, c) => n + c.parte, 0)).toBeLessThanOrEqual(100);
+  });
+
+  it("sin las comisiones del año (quien no tiene la Caja), lo de HubSpot de cada cliente no se recorta", () => {
+    const sinCaja = armarIngresoDelAnio({ documentos: [], comisiones: null, comisionesEstimadas: 0, hubspot, nombres: new Map() });
+    expect(ingresoDelCliente(sinCaja, "kolbi")!.comisionDeHubspot).toBe(200);
+  });
+
+  it("una factura cuya plata ya está en una comisión o un ingreso variable no suma al servicio: va aparte (la regla de INV67)", () => {
+    const r = armarIngresoDelAnio({
+      documentos: [
+        { clientId: "atom", cliente: "Atom Chat", numero: "FAC/2026/0300", facturado: { servicio: 1000, licencias: 0 }, yaCargadaEn: "la comisión de Atom Chat de nov 2026" },
+        { clientId: "multi", cliente: "Multiquimica", numero: "FAC/2026/0301", periodo: "2026-11", facturado: { servicio: 500, licencias: 0 }, yaCargadaEn: null },
+        { clientId: "multi", cliente: "Multiquimica", numero: "NC/2026/0002", periodo: "2026-11", facturado: { servicio: -100, licencias: 0 } },
+      ],
+      comisiones: 1000,
+      comisionesEstimadas: 0,
+      hubspot: repartirComisionesDeHubspot([], []),
+      nombres: new Map(),
+    });
+    // Sin la regla daba 2.400: los 1.000 de la comisión, dos veces.
+    expect(r.ingreso).toBe(1400);
+    expect(r.servicio).toBe(400);
+    // El mes, con la misma regla: sin la factura de la comisión y con la nota de crédito restando.
+    expect(r.servicioPorMes).toEqual({ "2026-11": 400 });
+    expect(r.yaCargadas).toEqual({ total: 1000, facturas: [{ numero: "FAC/2026/0300", cliente: "Atom Chat", monto: 1000, en: "la comisión de Atom Chat de nov 2026" }] });
+    expect(r.clientes.map((c) => c.cliente)).toEqual(["Multiquimica"]);
   });
 });

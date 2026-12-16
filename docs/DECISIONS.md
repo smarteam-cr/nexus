@@ -19625,6 +19625,10 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   trimestre en un solo monto, y cada pago se reparte con la comisión que Partner proyecta por cuenta (la guardada con el
   pago o la de la copia de hoy, por los meses en que la venta ya existía). Las de los demás aliados no son de un cliente:
   cuentan en el total, en su fila. La parte de una cuenta en el total pide la Caja, porque el total es del Punto de equilibrio.
+  **Una factura cuya plata ya está en una comisión o en un ingreso variable no suma al servicio** (la regla de INV67,
+  `facturasQueCuentanDosVeces`, también para las por confirmar): se muestra aparte. Medido el 16 dic: 15 facturas,
+  US$21.255 (fondos de mercadeo de HubSpot e Insider, comisiones de aliados facturadas por Odoo o Mercury). Si lo de HubSpot
+  pasa del total de comisiones, se recorta también en cada cliente, en la misma proporción.
 
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
 

@@ -116,7 +116,9 @@ export function pagoMasCercano(fechaISO: string): PagoDeHubspot | null {
 /** Los pesos de un pago: lo guardado con él o, si no, el estimado de su trimestre con la copia de hoy. */
 function pesosDelPago(p: PagoConfirmadoDeHubspot, cuentas: readonly CuentaConComision[]): Array<{ clientId: string | null; nombre: string; peso: number }> {
   const guardados = (p.detalle?.cuentas ?? []).filter((c) => c.aporte > 0);
-  if (guardados.length) return guardados.map((c) => ({ clientId: c.clientId, nombre: c.nombre, peso: c.aporte }));
+  // Una cuenta que ese día no tenía cliente de Nexus y hoy sí: va con su cliente, no partida en otra fila.
+  const clienteDeHoy = new Map(cuentas.flatMap((c) => (c.clientId ? [[c.id, c.clientId] as const] : [])));
+  if (guardados.length) return guardados.map((c) => ({ clientId: c.clientId ?? clienteDeHoy.get(c.id) ?? null, nombre: c.nombre, peso: c.aporte }));
   const pago = pagoMasCercano(p.fecha);
   const estimado = pago
     ? estimarComisionDeHubspot(cuentas, pago).cuentas.map((c) => ({ clientId: c.clientId, nombre: c.nombre, peso: c.aporte }))
@@ -159,6 +161,24 @@ export interface DocumentoParaElIngreso {
   cliente: string;
   /** null: es de otro año (está por sus pagos) o su mes no tiene tasa. */
   facturado: { servicio: number; licencias: number } | null;
+  numero?: string;
+  /** El mes de la factura (AAAA-MM), para el servicio de cada mes. */
+  periodo?: string;
+  /**
+   * La comisión de aliado o el ingreso variable que ya nombra esta factura por su número, si la factura además cuenta
+   * como venta (servicio o licencia, confirmada o por confirmar). Es la misma plata: ya está en las comisiones (o no es
+   * venta), así que no se suma al servicio. La regla de INV67 (`facturasQueCuentanDosVeces`).
+   */
+  yaCargadaEn?: string | null;
+}
+
+/** Una factura que no se sumó al servicio porque su plata ya está en una comisión o en un ingreso variable. */
+export interface FacturaYaCargada {
+  numero: string;
+  cliente: string;
+  /** Servicio y licencias de la factura, en dólares. */
+  monto: number;
+  en: string;
 }
 
 export interface IngresoDeUnCliente {
@@ -191,6 +211,10 @@ export interface IngresoDelAnio {
   ingreso: number;
   /** Las comisiones estimadas del año: no entran al ingreso. */
   comisionesEstimadas: number;
+  /** Facturas que no se suman al servicio: su plata ya está en una comisión de aliado o en un ingreso variable. */
+  yaCargadas: { total: number; facturas: FacturaYaCargada[] };
+  /** El servicio facturado de cada mes (AAAA-MM), con la misma regla que el del año. */
+  servicioPorMes: Record<string, number>;
   /** De mayor a menor ingreso. */
   clientes: IngresoDeUnCliente[];
   /** Cuánto se llevan los 1, 3, 5 y 10 primeros, en % del ingreso. */
@@ -208,12 +232,17 @@ const normalizar = (s: string) =>
 /**
  * El ingreso de Smarteam del año, en total y por cliente. `comisiones` y `comisionesEstimadas` son los totales del año del
  * punto de equilibrio (en dólares); `hubspot`, el reparto de los pagos confirmados de HubSpot del año. Lo de HubSpot
- * nunca puede pasar del total de comisiones: si pasa (un pago en otra moneda, una fila mal), se recorta y se avisa
- * con `comisionesSinCliente` en cero.
+ * nunca puede pasar del total de comisiones: si pasa (un pago en otra moneda, una fila mal), se recorta en el total y en
+ * cada cliente por igual, y `comisionesSinCliente` queda en cero. Una factura cuya plata ya está en una comisión o en un
+ * ingreso variable (`yaCargadaEn`) no suma al servicio: va a `yaCargadas`.
  */
 export function armarIngresoDelAnio(input: {
   documentos: readonly DocumentoParaElIngreso[];
-  comisiones: number;
+  /**
+   * null: no se cargaron (quien pregunta no tiene la Caja y la respuesta no da el total). Entonces lo de HubSpot de cada
+   * cliente no se recorta: no hay contra qué.
+   */
+  comisiones: number | null;
   comisionesEstimadas: number;
   hubspot: RepartoDeHubspot;
   /** El nombre de cada cliente de Nexus, para las cuentas de Partner que no facturaron este año. */
@@ -225,19 +254,29 @@ export function armarIngresoDelAnio(input: {
     por.set(clave, g);
     return g;
   };
+  const yaCargadas: FacturaYaCargada[] = [];
+  const servicioPorMes: Record<string, number> = {};
   for (const d of input.documentos) {
     if (!d.facturado) continue;
+    if (d.yaCargadaEn) {
+      yaCargadas.push({ numero: d.numero ?? "", cliente: d.cliente, monto: round2(d.facturado.servicio + d.facturado.licencias), en: d.yaCargadaEn });
+      continue;
+    }
+    if (d.periodo) servicioPorMes[d.periodo] = round2((servicioPorMes[d.periodo] ?? 0) + d.facturado.servicio);
     const g = d.clientId ? fila(d.clientId, d.clientId, d.cliente) : fila(`nombre:${normalizar(d.cliente)}`, null, d.cliente);
     g.servicio += d.facturado.servicio;
     g.licencias += d.facturado.licencias;
   }
+  const comisiones = round2(input.comisiones ?? input.hubspot.total);
+  // Si lo de HubSpot pasa del total de comisiones, cada cliente se recorta en la misma proporción que el total: si no, las
+  // partes podrían sumar más del 100 %.
+  const recorte = input.comisiones !== null && input.hubspot.total > comisiones && input.hubspot.total > 0 ? Math.max(0, comisiones) / input.hubspot.total : 1;
   for (const [clave, h] of input.hubspot.porCuenta) {
     const nombre = (h.clientId && input.nombres.get(h.clientId)) || h.nombre;
-    fila(clave, h.clientId, nombre).comisionDeHubspot += h.monto;
+    fila(clave, h.clientId, nombre).comisionDeHubspot += h.monto * recorte;
   }
   const servicio = round2([...por.values()].reduce((n, g) => n + g.servicio, 0));
   const licencias = round2([...por.values()].reduce((n, g) => n + g.licencias, 0));
-  const comisiones = round2(input.comisiones);
   const comisionesDeHubspot = round2(Math.min(input.hubspot.total, comisiones));
   const ingreso = round2(servicio + comisiones);
   const clientes = [...por.values()]
@@ -264,6 +303,8 @@ export function armarIngresoDelAnio(input: {
     comisionesSinCliente: round2(Math.max(0, comisiones - comisionesDeHubspot)),
     ingreso,
     comisionesEstimadas: round2(input.comisionesEstimadas),
+    yaCargadas: { total: round2(yaCargadas.reduce((n, f) => n + f.monto, 0)), facturas: yaCargadas.sort((a, b) => b.monto - a.monto) },
+    servicioPorMes,
     clientes,
     primeros: { "1": parteDe(1), "3": parteDe(3), "5": parteDe(5), "10": parteDe(10) },
   };
