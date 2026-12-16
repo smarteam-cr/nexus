@@ -41,6 +41,7 @@ import { leerExtracto } from "@/lib/finanzas/caja/extracto-server";
 import { NOMBRE_DEL_TIPO as NOMBRE_DEL_MOVIMIENTO, TIPOS_DE_MOVIMIENTO, type TipoDeMovimiento } from "@/lib/finanzas/caja/extracto";
 import { cargarDocumentosDelAnio } from "@/lib/finanzas/documentos-server";
 import { cargarIngresoDelAnio, type IngresoDelAnioCargado, type MesesConComisiones } from "@/lib/finanzas/ingreso-de-smarteam-server";
+import { PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
 import { hubspotDealUrl } from "@/lib/hubspot/urls";
 import { METODO_DEL_REPARTO_DE_HUBSPOT, QUE_MIDE_EL_INGRESO, ingresoDelCliente } from "@/lib/finanzas/ingreso-de-smarteam";
 import { partesDeLaFactura } from "@/lib/finanzas/antes-y-despues";
@@ -1514,6 +1515,21 @@ async function comprometidoDelAnio(ctx: ContextoDeNexus, anio: number, hoy: stri
 }
 
 /** finanzas_crecimiento, que: "concentracion": cuánto del ingreso de Smarteam del año se lleva cada cliente. */
+/**
+ * El ingreso de Smarteam sale de las facturas de Odoo y Mercury, y Nexus las tiene completas desde
+ * PRIMER_ANIO_CON_FACTURAS: la copia de un año anterior está incompleta (medido el 16 dic: de 2025, ninguna de enero a marzo
+ * y unas 80 en todo el año). Con ella saldría un número más bajo que el real, sin aviso: se dice que no se mide.
+ */
+function ingresoQueNoSeMideEn(anio: number) {
+  return {
+    anio,
+    seMide: false,
+    porQue: `El ingreso de Smarteam sale de las facturas de Odoo y Mercury, y Nexus las tiene completas desde ${PRIMER_ANIO_CON_FACTURAS}: la copia de ${anio} está incompleta y daría un número más bajo que el real.`,
+    loMasCercano: `Lo facturado del Punto de equilibrio de ${anio}, que sale de las cuotas de Cobranza (con las licencias y sin las comisiones): finanzas_mes de cada mes. Dile a la persona que es otra medida y en qué se diferencia (queMide.otrasMedidas).`,
+    queMide: QUE_MIDE_EL_INGRESO,
+  };
+}
+
 /** La comisión de HubSpot por cliente es interna: lo dice cada respuesta que la da (concentración, resumen y cuenta). */
 const LA_COMISION_DE_HUBSPOT_ES_INTERNA =
   "La comisión de HubSpot de cada cliente es dato interno (lo que HubSpot le paga a Smarteam por esa cuenta): nunca va en un documento ni en un mensaje para el cliente.";
@@ -1559,6 +1575,7 @@ function yaCargadasEnPalabras(i: IngresoDelAnioCargado) {
 async function concentracionDelAnio(ctx: ContextoDeNexus, anio: number, hoy: string): Promise<Resultado> {
   // Cliente por cliente es de Cobranza (la caja y el punto de equilibrio no los muestran uno por uno).
   if (!(await puedeEnFinanzas(ctx.persona, "cobranza"))) return { ok: false, texto: negativaDeFinanzas("cobranza") };
+  if (anio < PRIMER_ANIO_CON_FACTURAS) return { ok: true, datos: { ingresoDeSmarteam: ingresoQueNoSeMideEn(anio) } };
   // El ingreso de Smarteam (servicio + comisiones): las comisiones del año son las del punto de equilibrio.
   const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
   const i = await cargarIngresoDelAnio(anio, hoy, reporte);
@@ -1955,8 +1972,7 @@ export const FINANZAS_MES = definirDeFinanzas({
     const usd = (n: number) => monto(n, reporte.monedaPresentacion);
     // El ingreso de Smarteam del mes: el servicio de las facturas del mes + las comisiones confirmadas del mes, con la
     // misma regla que el del año (sin las facturas cuya plata ya está en una comisión o en un ingreso variable).
-    const ingresoDelAnio = await cargarIngresoDelAnio(anio, hoy, reporte, documentos);
-    const servicioDelMes = ingresoDelAnio.servicioPorMes[mes] ?? 0;
+    const servicioDelMes = anio < PRIMER_ANIO_CON_FACTURAS ? 0 : ((await cargarIngresoDelAnio(anio, hoy, reporte, documentos)).servicioPorMes[mes] ?? 0);
     const { piso, meta } = pisoDe(reporte);
     const cierre = reporte.cierres.find((x) => x.periodo === mes) ?? null;
     const gasto = gastoDelMes(m, { hoyISO: hoy, piso: reporte.pisoVigente, cierre });
@@ -1991,7 +2007,7 @@ export const FINANZAS_MES = definirDeFinanzas({
           ingresosDelMes: usd(m.ingresosTotales),
           nota: `Estos son los números del Punto de equilibrio: ${fuenteDelFacturado(reporte.fuenteDelFacturado.activa)}. ${notaDeLosIngresos(m)} Lo que no es venta (un fondo de marketing) y lo incobrable van aparte.`,
         },
-        ingresoDeSmarteam: {
+        ingresoDeSmarteam: anio < PRIMER_ANIO_CON_FACTURAS ? ingresoQueNoSeMideEn(anio) : {
           delMes: usd(servicioDelMes + m.partnership),
           servicioFacturado: usd(servicioDelMes),
           comisionesDeAliados: usd(m.partnership),
