@@ -115,7 +115,7 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "capas",
     area: "mes",
     responde:
-      "El ingreso de Smarteam del año (servicio facturado más comisiones, sin licencias), el ingreso recurrente por tipo, lo vendido contra lo facturado, los clientes nuevos (y qué ventas no dicen si lo eran, para corregirlas en HubSpot), lo comprometido del año que viene con y sin kölbi, y cuánto del ingreso se lleva cada cliente.",
+      "El ingreso de Smarteam del año (servicio facturado más comisiones, sin licencias), el ingreso recurrente por tipo, lo vendido contra lo facturado, los clientes nuevos (y qué ventas no dicen si lo eran, para corregirlas en HubSpot), lo comprometido del año que viene con y sin kölbi, cuánto del ingreso se lleva cada cliente y cómo vamos con la meta del año (y en qué se diferencia del ingreso).",
     preguntas: [
       "¿Cuánto tenemos comprometido para 2027, con y sin kölbi?",
       "¿Qué tan concentrados estamos en pocos clientes?",

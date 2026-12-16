@@ -44,6 +44,7 @@ import { anuladasEnOdoo, cargarIngresoDelAnio, type IngresoDelAnioCargado, type 
 import { PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
 import { hubspotDealUrl } from "@/lib/hubspot/urls";
 import { METODO_DEL_REPARTO_DE_HUBSPOT, QUE_MIDE_EL_INGRESO, ingresoDelCliente } from "@/lib/finanzas/ingreso-de-smarteam";
+import { cargarMetaYPorFacturar } from "@/lib/finanzas/meta-server";
 import { partesDeLaFactura } from "@/lib/finanzas/antes-y-despues";
 import { medirPendientes } from "@/lib/finanzas/pendientes-server";
 import { armarPendientes } from "@/lib/finanzas/pendientes";
@@ -1701,6 +1702,117 @@ async function ventasContraFacturado(ctx: ContextoDeNexus, anio: number, hoy: st
 const TOPE_DE_VENTAS_SIN_TIPO = 40;
 
 /** finanzas_crecimiento, que: "ventas_sin_tipo": las ventas del año que no dicen si el cliente era nuevo, para corregirlas. */
+/** Qué suma la barra de la meta, según la fuente de lo facturado (la misma regla que `cargarMetaYPorFacturar`). */
+function queSumaLaBarraDeLaMeta(fuente: string | undefined): string {
+  return fuente === "FACTURAS"
+    ? "Lo facturado del Punto de equilibrio («Usar las facturas» prendido: las facturas de Odoo y Mercury clasificadas, sin entre sociedades, sin lo que no es venta y con las licencias solo si cuentan) más las comisiones de aliados confirmadas, en dólares al tipo de cambio de su mes."
+    : "Las facturas enteras de Odoo y Mercury, menos las notas de crédito («Usar las facturas» apagado): también las licencias que se le pagan a HubSpot, los fondos de mercadeo y lo que no es venta. Más las comisiones de aliados confirmadas, en dólares al tipo de cambio de su mes. Una factura que ya está en una comisión puede contar dos veces.";
+}
+
+/**
+ * La meta del año (que: "meta"): la barra de Finanzas › Punto de equilibrio › Meta del año, con lo que se pide para la
+ * pantalla (la Caja). La misma carga que la página (`cargarMetaYPorFacturar` con el reporte de la pantalla), y al lado el
+ * ingreso de Smarteam, porque la barra no es esa medida.
+ */
+async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado> {
+  const anio = Number(hoy.slice(0, 4));
+  const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
+  const [m, ingreso] = await Promise.all([cargarMetaYPorFacturar(hoy, reporte), cargarIngresoDelAnio(anio, hoy, reporte)]);
+  const usd = (n: number) => monto(n, "USD");
+  const lectura = m.meta;
+  const esteAnio = m.anios.find((a) => a.anio === anio) ?? null;
+  const fuentes = (a: (typeof m.anios)[number]) => ({ odoo: usd(a.usdPorFuente.odoo), mercury: usd(a.usdPorFuente.mercury), comisionesDeAliados: usd(a.usdPorFuente.aliados) });
+  const diferencia = esteAnio ? Math.round((esteAnio.usd - ingreso.ingreso) * 100) / 100 : 0;
+  const veces = (x: number) => x.toLocaleString("es-CR", { maximumFractionDigits: 1 });
+  const mesesConFacturas = (n: number) => {
+    const a = m.anios.find((x) => x.anio === n);
+    return a ? `facturas en ${a.meses} de 12 meses` : "sin facturas";
+  };
+  return {
+    ok: true,
+    datos: {
+      hoy,
+      queMide: queSumaLaBarraDeLaMeta(m.fuenteDelFacturado),
+      meta: lectura
+        ? {
+            monto: usd(lectura.meta.montoUsd),
+            anio: lectura.meta.anio,
+            laDefinio: lectura.meta.definidaPor,
+            el: diaEnCostaRica(lectura.meta.definidaAt),
+            ...(lectura.meta.nota ? { nota: lectura.meta.nota } : {}),
+            porMes: `Para llegar hay que facturar ${usd(lectura.porMes)} cada mes de ${lectura.meta.anio}.`,
+            ...(lectura.enCurso
+              ? (() => {
+                  const cierre = lectura.enCurso.facturado + lectura.enCurso.porFacturar;
+                  return {
+                    esteAnio: `${lectura.enCurso.anio}: lleva ${usd(lectura.enCurso.facturado)} y tiene ${usd(lectura.enCurso.porFacturar)} programados por facturar.`,
+                    ...(cierre > 0 && lectura.enCurso.anio < lectura.meta.anio
+                      ? {
+                          contraEsteAnio: `La meta es ${Math.round((lectura.meta.montoUsd / cierre - 1) * 100)} % más que los ${usd(cierre)} con que cerraría ${lectura.enCurso.anio} si se factura lo programado (${veces(lectura.meta.montoUsd / cierre)} veces), con esta misma medida.`,
+                        }
+                      : {}),
+                  };
+                })()
+              : {}),
+            ...(lectura.base && lectura.crecimiento !== null
+              ? lectura.base.anio < PRIMER_ANIO_CON_FACTURAS
+                ? {
+                    contraElUltimoAnio: `La pantalla compara contra ${lectura.base.anio} («${Math.round(lectura.crecimiento * 100)} % más que los ${usd(lectura.base.usd)}»), pero la copia de facturas de ${lectura.base.anio} está incompleta (${mesesConFacturas(lectura.base.anio)}): no sirve de base. Usa contraEsteAnio y dilo.`,
+                  }
+                : { contraElUltimoAnio: `${Math.round(lectura.crecimiento * 100)} % más que los ${usd(lectura.base.usd)} de ${lectura.base.anio} (el último año completo, con esta misma medida).` }
+              : {}),
+          }
+        : "Todavía no hay una meta definida. La define dirección en Finanzas › Punto de equilibrio › Meta del año.",
+      ...(m.camino
+        ? {
+            queFaltaParaLaMeta: {
+              anio: m.camino.anio,
+              conLaRecurrenciaDeHoy: `${usd(m.camino.recurrenciaAnual)} (${usd(m.camino.recurrenciaMensual)} al mes, el promedio de los últimos meses)`,
+              expansionesEnElPipeline: usd(m.camino.expansiones),
+              negociosNuevosEnElPipeline: usd(m.camino.nuevos),
+              falta: usd(m.camino.falta),
+              enPalabras:
+                m.camino.falta > 0
+                  ? `Faltan ${usd(m.camino.falta)}: unos ${usd(m.camino.recurrenciaNuevaPorMes)} al mes de recurrencia nueva desde enero de ${m.camino.anio}.`
+                  : "El pipeline ponderado alcanza para la meta.",
+              nota: "Es una cuenta, no una predicción: no supone que la recurrencia crezca ni que se pierda. El pipeline va ponderado por la probabilidad de cada etapa.",
+            },
+          }
+        : {}),
+      anios: m.anios.map((a) => ({
+        anio: a.anio,
+        facturado: usd(a.usd),
+        ...fuentes(a),
+        ...(a.enCurso ? { enCurso: true } : {}),
+        ...(a.documentos === 0
+          ? { nota: "No hay facturas de ese año en la base." }
+          : a.anio < PRIMER_ANIO_CON_FACTURAS
+            ? { nota: `La copia de facturas de ese año está incompleta (facturas en ${a.meses} de 12 meses): no sirve para comparar.` }
+            : {}),
+      })),
+      ...(m.sinConvertir.length ? { sinConvertir: m.sinConvertir.map((s) => `${s.anio}: ${montosPorMoneda({ [s.moneda]: s.monto })} sin tipo de cambio de su mes (no está en la barra)`) } : {}),
+      ...(esteAnio
+        ? {
+            noEsElIngresoDeSmarteam: {
+              barraDeLaMeta: usd(esteAnio.usd),
+              ingresoDeSmarteam: usd(ingreso.ingreso),
+              diferencia: usd(diferencia),
+              deEsaLasLicencias: usd(ingreso.licencias),
+              nota: `En ${anio} la barra de la meta lleva ${usd(esteAnio.usd)} y el ingreso de Smarteam (servicio sin licencias más comisiones) ${usd(ingreso.ingreso)}. Si preguntan por el ingreso, es el segundo; si preguntan por la meta, el primero, porque la meta se mide así. Di los dos y cuál es cuál.`,
+              ...(lectura && esteAnio.usd > 0 && ingreso.ingreso > 0
+                ? {
+                    siLaMetaSeMidieraConElIngreso: `Con la medida de la barra, ${usd(lectura.meta.montoUsd)} son ${veces(lectura.meta.montoUsd / esteAnio.usd)} veces lo que lleva ${anio}; con el ingreso de Smarteam serían ${veces(lectura.meta.montoUsd / ingreso.ingreso)} veces. Con qué medida se cuenta la meta lo decide dirección: todavía no está decidido.`,
+                  }
+                : {}),
+            },
+          }
+        : {}),
+      historial: m.historial.map((h) => `${h.anio}: ${usd(h.montoUsd)}, la definió ${h.definidaPor} el ${diaEnCostaRica(h.definidaAt)}`),
+      fuente: "Finanzas › Punto de equilibrio › Meta del año (la misma carga que la pantalla): las facturas de las copias de Odoo y Mercury, las comisiones confirmadas de Finanzas › Comisiones de aliados, la recurrencia de Cobranza y el pipeline de HubSpot ponderado.",
+    },
+  };
+}
+
 async function ventasSinTipoDelAnio(ctx: ContextoDeNexus, anio: number, saltar: number): Promise<Resultado> {
   // Venta por venta, con su cliente, es de Cobranza (como la concentración), y con su monto, de Ventas (como un negocio).
   if (!(await puedeEnFinanzas(ctx.persona, "cobranza"))) return { ok: false, texto: negativaDeFinanzas("cobranza") };
@@ -1773,9 +1885,9 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
   titulo: "Crecimiento y punto de equilibrio",
   guarda: "caja",
   descripcion:
-    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente del ingreso de Smarteam del año (servicio facturado + comisiones, con la de HubSpot repartida por cliente), con su parte en solo servicio y con licencias al lado. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Con que: ventas_sin_tipo, las ventas ganadas que no dicen en HubSpot si el cliente era nuevo, con lo que Nexus cuenta mientras tanto, quién es el dueño del trato y cómo se corrige. Son los números de Finanzas › Punto de equilibrio.",
+    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente del ingreso de Smarteam del año (servicio facturado + comisiones, con la de HubSpot repartida por cliente), con su parte en solo servicio y con licencias al lado. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Con que: ventas_sin_tipo, las ventas ganadas que no dicen en HubSpot si el cliente era nuevo, con lo que Nexus cuenta mientras tanto, quién es el dueño del trato y cómo se corrige. Con que: meta, para «¿cómo vamos con la meta?»: la meta del año más cercano que tiene una (la define dirección), lo facturado cada año con la medida de la meta, cuánto hay que crecer, cuánto por mes y qué falta con la recurrencia de hoy y el pipeline, y en qué se diferencia del ingreso de Smarteam. Son los números de Finanzas › Punto de equilibrio.",
   entrada: z.object({
-    que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes", "ventas_sin_tipo"]).optional().describe("resumen (por defecto), comprometido, concentracion, ventas_por_mes o ventas_sin_tipo."),
+    que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes", "ventas_sin_tipo", "meta"]).optional().describe("resumen (por defecto), comprometido, concentracion, ventas_por_mes, ventas_sin_tipo o meta."),
     saltar: z.number().int().min(0).max(1000).optional().describe("Para ventas_sin_tipo: cuántas saltar, para ver las siguientes (0, 40, 80…)."),
     anio: z.number().int().min(2025).max(2030).optional().describe("El año (por defecto: este; para comprometido, el que viene)."),
     sinKolbiDesde: mesISO.optional().describe("Para comprometido: el mes desde el que se quita kölbi («sin kölbi desde abril» = AAAA-04). Antes de ese mes, con kölbi."),
@@ -1789,6 +1901,7 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
     if (e.que === "concentracion") return concentracionDelAnio(ctx, e.anio ?? esteAnio, hoy);
     if (e.que === "ventas_por_mes") return ventasContraFacturado(ctx, e.anio ?? esteAnio, hoy);
     if (e.que === "ventas_sin_tipo") return ventasSinTipoDelAnio(ctx, e.anio ?? esteAnio, e.saltar ?? 0);
+    if (e.que === "meta") return metaDelAnio(ctx, hoy);
     const anio = esteAnio;
     const mes = hoy.slice(0, 7);
     // La regla de los salarios vive en `reporteComoLaPantalla`: una sola.
