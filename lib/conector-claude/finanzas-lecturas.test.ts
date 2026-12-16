@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { detectarDiferenciasMercury, type EstadoMercury, type FacturaMercuryParaCruzar } from "@/lib/cobranza/mercury/diferencias";
 import {
   queHacerConElSaldo,
   calzaElMonto,
   cuentaDeCobroPorNombre,
+  aniosDeLaDeuda,
   deudaSinCuotaPorCliente,
+  dondeEstaEnConciliacion,
+  loPendientePorDocumento,
   diasPromedioDePago,
   diarioDeLaCuenta,
   facturasSinCuota,
@@ -303,22 +307,84 @@ describe("las facturas que ninguna cuota nombra y lo que se debe por ellas", () 
     f("INV-90", 1200, { fuente: "MERCURY", cuentaId: null, cliente: "Navis One Lab LLC", fechaISO: "2026-09-15" }),
     f("FAC/2026/0300", 0), // sin cuota pero pagada
   ];
-  // Lo que Conciliación lista como sin un cobro que la explique (sus claves): la 0400 no, porque una cuota la explica.
-  const enConciliacion = new Set(["f:id-FAC/2026/0415", "f:id-FAC/2026/0398", "f:id-FAC/2026/0232", "f:id-NC/2026/0010", "fm:id-INV-90", "f:id-FAC/2026/0300"]);
-  const sinCuota = facturasSinCuota(docs, enConciliacion, new Set(["FAC/2026/0232"]));
+  // Lo que Conciliación tiene pendiente (sus claves y sus líneas): la 0400 no, porque una cuota la explica; la 0232 tampoco,
+  // porque Odoo la anuló y Conciliación solo lista lo vivo.
+  const SIN_COBRO = ["ODOO-FACTURA-SIN-COBRO"];
+  const pendiente = new Map<string, string[]>([
+    ["f:id-FAC/2026/0415", SIN_COBRO],
+    ["f:id-FAC/2026/0398", SIN_COBRO],
+    ["f:id-NC/2026/0010", SIN_COBRO],
+    ["fm:id-INV-90", ["MERCURY-SIN-CUENTA"]],
+    ["f:id-FAC/2026/0300", SIN_COBRO],
+    ["f:id-FAC/2026/0400", ["ODOO-COBRADO-SIN-PAGO"]],
+  ]);
+  const sinCuota = facturasSinCuota(docs, pendiente);
 
-  it("solo las que Conciliación lista como sin cobro que las explique, sin las notas de crédito ni las anuladas en Odoo", () => {
+  it("solo las que Conciliación tiene pendientes sin cobro o sin cuenta, sin las notas de crédito", () => {
     expect(sinCuota.map((x) => x.numero.trim())).toEqual(["FAC/2026/0415", "FAC/2026/0398", "INV-90", "FAC/2026/0300"]);
   });
 
-  it("una que Conciliación no lista (la emparejó por monto o alguien la desestimó) no está sin cuota, aunque ninguna cuota tenga su número", () => {
-    expect(facturasSinCuota(docs, new Set(["fm:id-INV-90"]), new Set()).map((x) => x.numero)).toEqual(["INV-90"]);
+  it("una que Conciliación no lista (la emparejó, la desestimaron o es de un cliente ignorado) no está sin cuota, tampoco si no tiene cuenta", () => {
+    // La de un cliente sin cuenta que Conciliación no lista (desestimada, o «No es cliente nuestro») ya no entra sola.
+    expect(facturasSinCuota([f("FAC/2026/0500", 900, { cuentaId: null, cliente: "Insider" })], new Map())).toEqual([]);
     // La clave de Mercury no se confunde con la de Odoo del mismo id.
     const deMercury = [f("INV-91", 50, { fuente: "MERCURY" })];
-    expect(facturasSinCuota(deMercury, new Set(["f:id-INV-91"]), new Set())).toEqual([]);
-    expect(facturasSinCuota(deMercury, new Set(["fm:id-INV-91"]), new Set()).map((x) => x.numero)).toEqual(["INV-91"]);
-    // La de un cliente sin cuenta en Nexus no tiene cuota: entra siempre.
-    expect(facturasSinCuota([f("FAC/2026/0500", 900, { cuentaId: null, cliente: "Insider" })], new Set(), new Set()).map((x) => x.numero)).toEqual(["FAC/2026/0500"]);
+    expect(facturasSinCuota(deMercury, new Map([["f:id-INV-91", SIN_COBRO]]))).toEqual([]);
+    expect(facturasSinCuota(deMercury, new Map([["fm:id-INV-91", ["MERCURY-FACTURA-SIN-COBRO"]]])).map((x) => x.numero)).toEqual(["INV-91"]);
+    // En otra línea (cobrada en Nexus, sin pagar en Odoo) tiene su cuota: no está sin cuota, y se dice en qué línea está.
+    expect(facturasSinCuota([f("FAC/2026/0400", 500)], pendiente)).toEqual([]);
+    expect(dondeEstaEnConciliacion(pendiente.get("f:id-FAC/2026/0400"))).not.toMatch(/^Conciliación no la marca/);
+    expect(dondeEstaEnConciliacion(undefined)).toMatch(/^Conciliación no tiene nada pendiente de ella: alguna cuota la explica/);
+  });
+
+  it("con las filas que arma Conciliación de verdad (el detector de Mercury): sin cobro y sin cuenta entran; la nombrada, la ignorada y la desestimada no", () => {
+    const fm = (id: string, numero: string, cliente: string): FacturaMercuryParaCruzar => ({
+      id,
+      numero,
+      invoiceDate: "2026-11-02",
+      dueDate: null,
+      monto: 1000,
+      moneda: "USD",
+      estado: "Unpaid",
+      mercuryCustomerId: cliente,
+      clienteNombre: cliente,
+      actualizadaEn: "2026-11-02",
+    });
+    const estado = (marcas: EstadoMercury["marcas"] = []): EstadoMercury => ({
+      facturas: [fm("m1", "INV-201", "cli-a"), fm("m2", "INV-202", "cli-a"), fm("m3", "INV-203", "cli-b"), fm("m4", "INV-204", "cli-c"), fm("m5", "INV-205", "cli-a")],
+      clientes: [
+        { mercuryCustomerId: "cli-a", nombre: "Visual Branding", cuentaId: "cta-a", ignorado: false },
+        { mercuryCustomerId: "cli-b", nombre: "Sin cuenta", cuentaId: null, ignorado: false },
+        { mercuryCustomerId: "cli-c", nombre: "No es cliente", cuentaId: null, ignorado: true },
+      ],
+      cuentas: [{ id: "cta-a", nombre: "Visual Branding", via: "MERCURY" }],
+      // La INV-202 la nombra una cuota.
+      cobros: [{ id: "c1", cuentaId: "cta-a", periodo: "2026-11", fechaProgramada: "2026-11-01", fechaEmision: "2026-11-02", monto: 1000, moneda: "USD", estado: "POR_COBRAR", numeroFactura: "INV-202" }],
+      entradas: [],
+      marcas,
+      copiaAl: "2026-12-15",
+    });
+    const doc = (id: string, numero: string, cuentaId: string | null) => ({ ...f(numero, 1000, { fuente: "MERCURY", cuentaId, cliente: "x" }), id });
+    const docsM = [doc("m1", "INV-201", "cta-a"), doc("m2", "INV-202", "cta-a"), doc("m3", "INV-203", null), doc("m4", "INV-204", null), doc("m5", "INV-205", "cta-a")];
+    const primera = detectarDiferenciasMercury(estado());
+    expect(facturasSinCuota(docsM, loPendientePorDocumento(primera)).map((x) => x.numero)).toEqual(["INV-201", "INV-203", "INV-205"]);
+    // Alguien desestima la fila de la INV-205 en Conciliación: sale de la lista.
+    const linea = primera.find((l) => l.codigo === "MERCURY-FACTURA-SIN-COBRO")!;
+    const i = linea.items.findIndex((x) => x.fila.documentos.some((d) => d.clave === "fm:m5"));
+    const marcas = linea.items[i]!.fila.documentos.map((d, k) => ({ id: `m${k}`, linea: linea.codigo, fila: linea.items[i]!.fila.clave, documento: d.clave, huella: d.huella, motivo: "No es venta", marcadaPor: "x", marcadaEn: "2026-12-15T00:00:00.000Z" }));
+    expect(facturasSinCuota(docsM, loPendientePorDocumento(detectarDiferenciasMercury(estado(marcas)))).map((x) => x.numero)).toEqual(["INV-201", "INV-203"]);
+  });
+
+  it("los años de lo que nos deben: desde 2025 y al menos el anterior, para que el 1 de enero no desaparezca nada", () => {
+    expect(aniosDeLaDeuda(2026, 2025)).toEqual([2025, 2026]);
+    expect(aniosDeLaDeuda(2027, 2025)).toEqual([2025, 2026, 2027]);
+  });
+
+  it("las que ya están en la comisión de un aliado o en un ingreso variable van aparte: no les falta una cuota", () => {
+    const d = deudaSinCuotaPorCliente(sinCuota, new Map([["c-kolbi", "kölbi"]]), new Map([["INV-90", "el ingreso variable «MDF Navis» de octubre de 2026"]]));
+    expect(d.facturas).toBe(2);
+    expect(d.total).toBe(101000);
+    expect(d.enOtroLado).toEqual([{ numero: "INV-90", cliente: "Navis One Lab LLC", porCobrar: 1200, en: "el ingreso variable «MDF Navis» de octubre de 2026" }]);
   });
 
   it("lo que se debe va por cliente, solo con las sin pagar, de la que más debe a la que menos; sin cuenta, por la razón social", () => {
@@ -329,6 +395,7 @@ describe("las facturas que ninguna cuota nombra y lo que se debe por ellas", () 
       { cliente: "kölbi", cuentaId: "c-kolbi", facturas: 2, porCobrar: 101000, desde: "2026-11-02" },
       { cliente: "Navis One Lab LLC", cuentaId: null, facturas: 1, porCobrar: 1200, desde: "2026-09-15" },
     ]);
+    expect(d.enOtroLado).toEqual([]);
   });
 });
 

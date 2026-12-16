@@ -15,6 +15,8 @@
 import { fmtMontoLibro } from "@/lib/cobranza/montos";
 import { NOMBRE_DEL_TIPO, TIPOS_RECURRENTES, type TipoFinanzas } from "@/lib/finanzas/tipo-de-servicio";
 import type { TipoDeMovimiento } from "@/lib/finanzas/caja/extracto";
+import { normalizarNumero } from "@/lib/finanzas/clase-de-factura";
+import { DE_LA_LINEA } from "@/lib/finanzas/conciliacion-por-documento";
 import { calzaPorPalabras, normalizarNombre } from "./cuenta-por-nombre";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -427,18 +429,71 @@ export function claveDeConciliacion(x: Pick<FacturaParaLasCuotas, "fuente" | "id
 }
 
 /**
- * Las facturas que ninguna cuota de Cobranza explica, con LA regla de Finanzas › Conciliación: las filas pendientes de
- * «Facturas de Odoo sin un cobro que las explique» y «… de Mercury que ningún cobro de Nexus tiene» (`enConciliacion`, sus
- * claves). Esa regla empareja por número y por monto (también sumando cuotas), deja fuera la historia, lo liberado y lo que
- * alguien desestimó. La de un cliente sin cuenta en Nexus no tiene cuota por definición: entra siempre (Conciliación la
- * lista aparte, en «sin cuenta», agrupada por cliente). Sin las notas de crédito ni las anuladas en Odoo (revertidas o
- * canceladas: no son plata de nadie). Hasta el 16 dic el conector miraba solo el número: una cuota cobrada sin número
- * dejaba su factura «sin cuota» en la cuenta y no en Conciliación (Transportes Juanva, TEC · AE).
+ * Las líneas de Finanzas › Conciliación que dicen que ninguna cuota explica una factura: sin un cobro que la explique, o
+ * de un cliente que no está en ninguna cuenta de Nexus (Odoo y Mercury).
  */
-export function facturasSinCuota<T extends FacturaParaLasCuotas>(docs: readonly T[], enConciliacion: ReadonlySet<string>, anuladasEnOdoo: ReadonlySet<string>): T[] {
-  return docs.filter(
-    (x) => !x.esNota && (x.cuentaId === null || enConciliacion.has(claveDeConciliacion(x))) && !(x.fuente === "ODOO" && anuladasEnOdoo.has(x.numero.trim())),
-  );
+export const LINEAS_SIN_CUOTA: ReadonlySet<string> = new Set(["ODOO-FACTURA-SIN-COBRO", "MERCURY-FACTURA-SIN-COBRO", "ODOO-SIN-CUENTA", "MERCURY-SIN-CUENTA"]);
+
+/** Lo que Conciliación tiene pendiente de cada documento: su clave (`f:`, `fm:`, `c:`…) → los códigos de sus líneas. */
+export type LoPendienteEnConciliacion = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * Las líneas de Finanzas › Conciliación (Odoo y Mercury, como las arman sus detectores), por documento: la clave de cada
+ * fila pendiente y la de cada documento que nombra (una fila de «sin cuenta» de Mercury es un cliente con todas sus
+ * facturas). Lo desestimado ya no está: la línea lo saca de sus filas.
+ */
+export function loPendientePorDocumento(
+  lineas: ReadonlyArray<{ codigo: string; items: ReadonlyArray<{ fila?: { clave: string; documentos: ReadonlyArray<{ clave: string }> } }> }>,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const l of lineas) {
+    for (const i of l.items) {
+      if (!i.fila) continue;
+      for (const k of new Set([i.fila.clave, ...i.fila.documentos.map((d) => d.clave)])) {
+        const cs = out.get(k) ?? [];
+        if (!cs.includes(l.codigo)) cs.push(l.codigo);
+        out.set(k, cs);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Las facturas que ninguna cuota de Cobranza explica, con LA regla de Finanzas › Conciliación: las que tiene pendientes en
+ * «Facturas de Odoo sin un cobro que las explique», «… de Mercury que ningún cobro de Nexus tiene» y las dos de «sin
+ * cuenta en Nexus». Esa regla empareja por número y por monto (también sumando cuotas), deja fuera la historia, lo liberado,
+ * lo anulado, lo que alguien desestimó y los clientes de Mercury marcados «No es cliente nuestro». Sin las notas de
+ * crédito. Hasta el 16 dic el conector miraba solo el número (Transportes Juanva, TEC · AE) y sumaba siempre las de un
+ * cliente sin cuenta, aunque Conciliación no las listara.
+ */
+export function facturasSinCuota<T extends FacturaParaLasCuotas>(docs: readonly T[], pendiente: LoPendienteEnConciliacion): T[] {
+  return docs.filter((x) => !x.esNota && (pendiente.get(claveDeConciliacion(x)) ?? []).some((c) => LINEAS_SIN_CUOTA.has(c)));
+}
+
+/** En qué línea de Conciliación está un documento y qué se hace ahí, en palabras («No hay una cuota … → Cargar la cuota …»). */
+export function dondeEstaEnConciliacion(codigos: readonly string[] | undefined): string {
+  if (!codigos?.length) return "Conciliación no tiene nada pendiente de ella: alguna cuota la explica (puede estar cobrada en Nexus y sin pagar en Odoo o Mercury, o alguien la marcó «está bien así»). Se mira en la cuota con ese número, en el cronograma de la cuenta.";
+  return codigos.map((c) => (DE_LA_LINEA[c] ? `${DE_LA_LINEA[c].razon} → ${DE_LA_LINEA[c].queHacer}` : `En la línea ${c} de Conciliación`)).join(". ");
+}
+
+/**
+ * Los años de facturas que mira lo que nos deben: desde `desde` (el primero con la copia de Odoo que se usa) hasta este, y
+ * al menos el anterior. El 1 de enero una factura sin pagar del año anterior al anterior no puede desaparecer.
+ */
+export function aniosDeLaDeuda(anio: number, desde: number): number[] {
+  const out: number[] = [];
+  for (let a = Math.min(desde, anio - 1); a <= anio; a++) out.push(a);
+  return out;
+}
+
+/** Una factura sin cuota que ya está cargada como comisión de un aliado o ingreso variable: no le falta una cuota. */
+export interface FacturaYaCargadaEnOtroLado {
+  numero: string;
+  cliente: string;
+  porCobrar: number;
+  /** Dónde está: «la comisión de … de octubre de 2026», «el ingreso variable …». */
+  en: string;
 }
 
 export interface DeudaSinCuotaDeUnCliente {
@@ -451,12 +506,23 @@ export interface DeudaSinCuotaDeUnCliente {
   desde: string;
 }
 
-/** Lo que se debe según las facturas sin cuota y sin pagar, por cliente (de la que más debe a la que menos). */
+/**
+ * Lo que se debe según las facturas sin cuota y sin pagar, por cliente (de la que más debe a la que menos). Las que ya están
+ * cargadas como comisión de un aliado o ingreso variable (`yaCargadas`, por número: el fondo de mercadeo de Insider) van
+ * aparte: Conciliación las lista, pero no les falta una cuota y no se cobran desde Cobranza.
+ */
 export function deudaSinCuotaPorCliente(
   sinCuota: readonly FacturaParaLasCuotas[],
   nombreDeCuenta: ReadonlyMap<string, string>,
-): { facturas: number; total: number; porCliente: DeudaSinCuotaDeUnCliente[] } {
-  const sinPagar = sinCuota.filter((x) => x.porCobrar > 0.005);
+  yaCargadas: ReadonlyMap<string, string> = new Map(),
+): { facturas: number; total: number; porCliente: DeudaSinCuotaDeUnCliente[]; enOtroLado: FacturaYaCargadaEnOtroLado[] } {
+  const enOtroLado: FacturaYaCargadaEnOtroLado[] = [];
+  const sinPagar = sinCuota.filter((x) => {
+    if (!(x.porCobrar > 0.005)) return false;
+    const en = yaCargadas.get(normalizarNumero(x.numero));
+    if (en) enOtroLado.push({ numero: x.numero.trim(), cliente: (x.cuentaId && nombreDeCuenta.get(x.cuentaId)) || x.cliente, porCobrar: Math.round(x.porCobrar * 100) / 100, en });
+    return !en;
+  });
   const por = new Map<string, DeudaSinCuotaDeUnCliente>();
   for (const x of sinPagar) {
     const nombre = (x.cuentaId && nombreDeCuenta.get(x.cuentaId)) || x.cliente;
@@ -472,6 +538,7 @@ export function deudaSinCuotaPorCliente(
     facturas: sinPagar.length,
     total: r2(sinPagar.reduce((n, x) => n + x.porCobrar, 0)),
     porCliente: [...por.values()].map((g) => ({ ...g, porCobrar: r2(g.porCobrar) })).sort((a, b) => b.porCobrar - a.porCobrar || a.cliente.localeCompare(b.cliente)),
+    enOtroLado: enOtroLado.sort((a, b) => b.porCobrar - a.porCobrar),
   };
 }
 
@@ -480,6 +547,7 @@ export const QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA = [
   "Si es de un servicio vigente: falta cargar ese servicio o su plan de pago en Cobranza, o anotarle el número de la factura a la cuota que le toca.",
   "Si la factura es de otro cliente: se arregla en Finanzas › Conciliación › Emparejar.",
   "Si es algo que Nexus no planifica: se desestima la fila en Finanzas › Conciliación (Facturas de Odoo sin un cobro que las explique) con el motivo.",
+  "Si es de un aliado (su comisión o un fondo de mercadeo): se carga en Finanzas › Comisiones de aliados o Ingresos variables con el número de la factura, y pasa a la lista aparte (no le falta una cuota).",
 ] as const;
 
 // ── Lo vendido a una cuenta (16 dic, ciclo 8) ──────────────────────────────────────────────────────────────────────────

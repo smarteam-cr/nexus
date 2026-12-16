@@ -19632,12 +19632,17 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   (`facturasYaCargadasEnElIngreso` y `juntarYaCargados`, que usa también INV67) y no saca una factura anulada en Odoo: su
   nota de crédito ya la cancela. Los ingresos variables no entran al ingreso: suman a la caja, como en el Punto de equilibrio.
 
-- **«Factura sin cuota» es la de Conciliación** (16 dic, revisión del ciclo 11): la cuenta de un cliente, el total de lo que
-  nos deben y la revisión leen las filas pendientes de «facturas de Odoo sin un cobro que las explique» y «de Mercury que
-  ningún cobro tiene» (`facturasSinCuotaEnConciliacion`), que emparejan también por monto y respetan lo desestimado, la
-  historia y lo liberado. La de un cliente sin cuenta en Nexus entra siempre. Antes el conector miraba solo el número y
-  Transportes Juanva salía con tres facturas sin cuota en la cuenta y una en Conciliación. Con las cuotas en cero, el aviso
-  «No cuadra» separa lo que explican las facturas sin cuota de las facturas con su cuota que Nexus da por cobrada.
+- **«Factura sin cuota» es la de Conciliación** (16 dic, revisiones de los ciclos 11 y 6 a 11): la cuenta de un cliente y
+  el total de lo que nos deben leen lo que Conciliación tiene PENDIENTE, por documento (`loPendientePorDocumento`, con los
+  detectores de Odoo y Mercury): una factura está sin cuota si está en «sin un cobro que la explique» o en «sin cuenta en
+  Nexus». Así quedan fuera, sin reglas propias, lo emparejado por monto, lo desestimado, la historia, lo liberado, lo
+  anulado y los clientes de Mercury marcados «No es cliente nuestro». Antes el conector miraba solo el número (Transportes
+  Juanva: tres facturas en la cuenta, una en Conciliación) y sumaba siempre las de un cliente sin cuenta. Las que ya están
+  en la comisión de un aliado o en un ingreso variable van aparte: Conciliación las lista, pero no les falta una cuota. El
+  total mira las facturas desde 2025 (el 1 de enero no desaparece la deuda del año anterior al anterior) y dice cuántas
+  lista Conciliación que no lee. La lectura de Conciliación se guarda un minuto (arma todo para cada pregunta) y, si
+  falla, la respuesta lo dice. Con las cuotas en cero, el aviso «No cuadra» separa lo que explican las facturas sin cuota
+  del resto, y de cada factura del resto dice en qué línea de Conciliación está; no afirma que su cuota esté cobrada.
 
 - **La meta en el conector es la de la pantalla, con dos avisos** (16 dic, ciclos 12 y 13; `finanzas_crecimiento`, `que:
   meta`): la misma carga que Finanzas › Punto de equilibrio › Meta del año (`cargarMetaYPorFacturar`), con la Caja. Como la

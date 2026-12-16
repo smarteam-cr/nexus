@@ -232,13 +232,6 @@ const normalizar = (s: string) =>
     .trim();
 
 /**
- * El ingreso de Smarteam del año, en total y por cliente. `comisiones` y `comisionesEstimadas` son los totales del año del
- * punto de equilibrio (en dólares); `hubspot`, el reparto de los pagos confirmados de HubSpot del año. Lo de HubSpot
- * nunca puede pasar del total de comisiones: si pasa (un pago en otra moneda, una fila mal), se recorta en el total y en
- * cada cliente por igual, y `comisionesSinCliente` queda en cero. Una factura cuya plata ya está en una comisión o en un
- * ingreso variable (`yaCargadaEn`) no suma al servicio: va a `yaCargadas`.
- */
-/**
  * Las facturas del año cuya plata ya está en una comisión de aliado o en un ingreso variable: id → dónde está. Es la regla
  * de INV67 contando también las por confirmar (casi todas lo están): con las comisiones del Punto de equilibrio sumadas,
  * contarían dos veces. Sin las anuladas en Odoo (`anuladas`, sus números): una factura revertida y su nota de crédito se
@@ -260,6 +253,13 @@ export function facturasYaCargadasEnElIngreso(
   );
 }
 
+/**
+ * El ingreso de Smarteam del año, en total y por cliente. `comisiones` y `comisionesEstimadas` son los totales del año del
+ * punto de equilibrio (en dólares); `hubspot`, el reparto de los pagos confirmados de HubSpot del año. Lo de HubSpot
+ * nunca puede pasar del total de comisiones: si pasa (un pago en otra moneda, una fila mal), se recorta en el total y en
+ * cada cliente por igual, y `comisionesSinCliente` queda en cero. Una factura cuya plata ya está en una comisión o en un
+ * ingreso variable (`yaCargadaEn`) no suma al servicio: va a `yaCargadas`.
+ */
 export function armarIngresoDelAnio(input: {
   documentos: readonly DocumentoParaElIngreso[];
   /**
