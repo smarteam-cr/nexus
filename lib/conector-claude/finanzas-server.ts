@@ -40,6 +40,8 @@ import { estadoDePagoEnPalabras } from "@/lib/cobranza/odoo/diferencias";
 import { leerExtracto } from "@/lib/finanzas/caja/extracto-server";
 import { NOMBRE_DEL_TIPO as NOMBRE_DEL_MOVIMIENTO, TIPOS_DE_MOVIMIENTO, type TipoDeMovimiento } from "@/lib/finanzas/caja/extracto";
 import { cargarDocumentosDelAnio } from "@/lib/finanzas/documentos-server";
+import { cargarIngresoDelAnio } from "@/lib/finanzas/ingreso-de-smarteam-server";
+import { METODO_DEL_REPARTO_DE_HUBSPOT, QUE_MIDE_EL_INGRESO, ingresoDelCliente } from "@/lib/finanzas/ingreso-de-smarteam";
 import { partesDeLaFactura } from "@/lib/finanzas/antes-y-despues";
 import { medirPendientes } from "@/lib/finanzas/pendientes-server";
 import { armarPendientes } from "@/lib/finanzas/pendientes";
@@ -71,7 +73,6 @@ import { definirDeFinanzas, puedeEnFinanzas } from "./finanzas-acceso-server";
 import { negativaDeFinanzas } from "./finanzas-guardas";
 import {
   calzaElMonto,
-  concentracionPorCliente,
   cuentaDeCobroPorNombre,
   diasPromedioDePago,
   diarioDeLaCuenta,
@@ -348,6 +349,12 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     const unAnioAtras = `${anio - 1}${hoy.slice(4)}`;
     const pago = diasPromedioDePago(cobros, unAnioAtras);
     const deLaCuenta = comisiones.comisiones.filter((x) => x.clientId === c.clientId);
+    // Su ingreso de Smarteam del año (servicio + su comisión de HubSpot). La parte del total, solo con la Caja: el total es
+    // del Punto de equilibrio. Sin la Caja no hace falta su reporte (las comisiones del total no se usan).
+    const ingreso = await cargarIngresoDelAnio(anio, hoy, conLicencias ? (await reporteComoLaPantalla(ctx, anio, hoy)).reporte : { meses: [] }, documentos);
+    const suIngreso = ingresoDelCliente(ingreso, c.clientId);
+    const usdC = (n: number) => monto(n, "USD");
+    const comisionAlMes = ingreso.comisionMensualDeHoy.get(c.clientId) ?? 0;
     return {
       ok: true,
       datos: {
@@ -434,6 +441,31 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
           : conLicencias
             ? undefined
             : "Los contratos de licencias se ven con el permiso de la Caja (Finanzas › Punto de equilibrio): esta persona no lo tiene.",
+        enElIngresoDeSmarteam: {
+          anio,
+          ingreso: usdC(suIngreso?.ingreso ?? 0),
+          servicioFacturado: usdC(suIngreso?.servicio ?? 0),
+          comisionDeHubspotEstimada: usdC(suIngreso?.comisionDeHubspot ?? 0),
+          ...(conLicencias && suIngreso
+            ? {
+                parte: `${suIngreso.parte} % del ingreso de Smarteam del año (${usdC(ingreso.ingreso)})`,
+                otrasMedidas: { parteSoloServicio: `${suIngreso.parteSoloServicio} %`, parteConLicencias: `${suIngreso.parteConLicencias} %`, conLicencias: usdC(suIngreso.servicio + suIngreso.licencias) },
+              }
+            : conLicencias
+              ? {}
+              : { parte: "Su parte del total pide el permiso de la Caja (Finanzas › Punto de equilibrio): esta persona no lo tiene." }),
+          queMide: QUE_MIDE_EL_INGRESO,
+        },
+        ...(comisionAlMes || suIngreso?.comisionDeHubspot
+          ? {
+              comisionDeHubspot: {
+                alMesHoy: usdC(comisionAlMes),
+                enElAnioEstimada: usdC(suIngreso?.comisionDeHubspot ?? 0),
+                comoSeReparte: METODO_DEL_REPARTO_DE_HUBSPOT,
+                nota: "Al mes hoy: lo que HubSpot Partner proyecta de esta cuenta (el 20 % de lo que paga de licencias al mes). Es dato interno de partner: nunca va a un documento del cliente.",
+              },
+            }
+          : {}),
         ...(deLaCuenta.length
           ? {
               comisionesDeAliados: {
@@ -1366,27 +1398,43 @@ async function comprometidoDelAnio(ctx: ContextoDeNexus, anio: number, hoy: stri
   };
 }
 
-/** finanzas_crecimiento, que: "concentracion": cuánto de lo facturado del año se lleva cada cliente. */
+/** finanzas_crecimiento, que: "concentracion": cuánto del ingreso de Smarteam del año se lleva cada cliente. */
 async function concentracionDelAnio(ctx: ContextoDeNexus, anio: number, hoy: string): Promise<Resultado> {
   // Cliente por cliente es de Cobranza (la caja y el punto de equilibrio no los muestran uno por uno).
   if (!(await puedeEnFinanzas(ctx.persona, "cobranza"))) return { ok: false, texto: negativaDeFinanzas("cobranza") };
-  const [docs, cuentas] = await Promise.all([cargarDocumentosDelAnio(anio, hoy, "USD"), cuentasDeCobro()]);
-  // El nombre de la cuenta en Nexus («kölbi»), no la razón social de la factura («PUBLIMARK SOCIEDAD ANONIMA»).
-  const nombre = new Map(cuentas.map((x) => [x.id, x.nombre]));
-  const c = concentracionPorCliente(docs.documentos.map((d) => ({ ...d, cliente: (d.cuentaId && nombre.get(d.cuentaId)) || d.cliente })));
+  // El ingreso de Smarteam (servicio + comisiones): las comisiones del año son las del punto de equilibrio.
+  const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
+  const i = await cargarIngresoDelAnio(anio, hoy, reporte);
   const usd = (n: number) => monto(n, "USD");
+  const pctTexto = (n: number) => `${n} %`;
   return {
     ok: true,
     datos: {
       anio,
-      facturadoServicio: usd(c.servicio),
-      facturadoConLicencias: usd(c.conLicencias),
-      clientesConFacturas: c.clientes,
-      losPrimerosSeLlevan: { "1": `${c.primeros["1"]} %`, "3": `${c.primeros["3"]} %`, "5": `${c.primeros["5"]} %`, "10": `${c.primeros["10"]} %` },
-      clientes: c.top.map((t) => ({ cliente: t.cliente, servicio: usd(t.servicio), parte: `${t.pct} %`, conLicencias: usd(t.conLicencias), parteConLicencias: `${t.pctConLicencias} %` })),
-      ...(docs.sinTasa ? { sinSumar: `${docs.sinTasa} montos sin tipo de cambio de su mes no se sumaron.` } : {}),
-      nota: "Sale de las FACTURAS del año (Odoo y Mercury, las notas de crédito restan), por cuenta de Cobranza y en dólares al tipo de cambio de su mes. Ordena por lo que es servicio de Smarteam: las licencias que se revenden pasan a HubSpot. Ninguna pantalla de Nexus la muestra todavía, y como el punto de equilibrio hoy cuenta las cuotas («Usar las facturas» apagado), el total puede no ser igual al facturado de esa pantalla.",
-      fuente: "Las facturas del año de la copia de Odoo y de Mercury, con su clase (servicio, licencias, comisiones), las mismas de Finanzas › Conciliación y del antes y después de lo facturado.",
+      queMide: QUE_MIDE_EL_INGRESO,
+      ingresoDeSmarteam: {
+        total: usd(i.ingreso),
+        servicioFacturado: usd(i.servicio),
+        comisionesDeAliados: usd(i.comisiones),
+        deEsasDeHubspot: usd(i.comisionesDeHubspot),
+        ...(i.comisionesEstimadas ? { comisionesEstimadasQueNoEntran: usd(i.comisionesEstimadas) } : {}),
+        licenciasQueNoEntran: usd(i.licencias),
+      },
+      clientes: i.clientes.length,
+      losPrimerosSeLlevan: { "1": pctTexto(i.primeros["1"]), "3": pctTexto(i.primeros["3"]), "5": pctTexto(i.primeros["5"]), "10": pctTexto(i.primeros["10"]) },
+      primeros: i.clientes.slice(0, 10).map((c) => ({
+        cliente: c.cliente,
+        ingreso: usd(c.ingreso),
+        parte: pctTexto(c.parte),
+        servicio: usd(c.servicio),
+        ...(c.comisionDeHubspot ? { comisionDeHubspotEstimada: usd(c.comisionDeHubspot) } : {}),
+        otrasMedidas: { parteSoloServicio: pctTexto(c.parteSoloServicio), parteConLicencias: pctTexto(c.parteConLicencias), conLicencias: usd(c.servicio + c.licencias) },
+      })),
+      ...(i.comisionesSinCliente ? { comisionesQueNoSonDeUnCliente: `${usd(i.comisionesSinCliente)}: las de los demás aliados, que cuentan en el total pero no son de un cliente.` } : {}),
+      repartoDeHubspot: `${METODO_DEL_REPARTO_DE_HUBSPOT}${i.copiaDePartner ? ` Copia de Partner del ${i.copiaDePartner}.` : " No hay copia de Partner: lo de HubSpot queda sin repartir."}${i.hubspotSinRepartir ? ` ${usd(i.hubspotSinRepartir)} no se pudieron repartir.` : ""}`,
+      ...(i.sinTasa ? { sinSumar: `${i.sinTasa} montos sin tipo de cambio de su mes no se sumaron.` } : {}),
+      nota: "Ordena por el ingreso de Smarteam. Si piden otra medida (solo servicio o con licencias), cada cliente la trae en otrasMedidas: di cuál es y en qué se diferencia (queMide.otrasMedidas). Ninguna pantalla de Nexus muestra esta tabla todavía.",
+      fuente: `Las facturas del año de la copia de Odoo y de Mercury, con su clase (las de Finanzas › Conciliación); las comisiones confirmadas de Finanzas › Comisiones de aliados (las del Punto de equilibrio); la comisión de cada cuenta, de la copia de HubSpot Partner (la de Comisiones de aliados › HubSpot › Por cuenta). En dólares al tipo de cambio de cada mes.`,
     },
   };
 }
@@ -1414,7 +1462,7 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
   titulo: "Crecimiento y punto de equilibrio",
   guarda: "caja",
   descripcion:
-    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente de lo facturado del año. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Son los números de Finanzas › Punto de equilibrio.",
+    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente del ingreso de Smarteam del año (servicio facturado + comisiones, con la de HubSpot repartida por cliente), con su parte en solo servicio y con licencias al lado. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Son los números de Finanzas › Punto de equilibrio.",
   entrada: z.object({
     que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes"]).optional().describe("resumen (por defecto), comprometido, concentracion o ventas_por_mes."),
     anio: z.number().int().min(2025).max(2030).optional().describe("El año (por defecto: este; para comprometido, el que viene)."),
@@ -1452,6 +1500,8 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
     const cierre = reporte.cierres.find((x) => x.periodo === mes) ?? null;
     const gasto = gastoDelMes(m, { hoyISO: hoy, piso: reporte.pisoVigente, cierre });
     const usd = (n: number) => monto(n, reporte.monedaPresentacion);
+    // El ingreso de Smarteam del año (la medida de Nexus) y, cliente por cliente, solo con Cobranza.
+    const [ingreso, conCobranza] = await Promise.all([cargarIngresoDelAnio(anio, hoy, reporte), puedeEnFinanzas(ctx.persona, "cobranza")]);
 
     // Lo recurrente por tipo: la regla de la meta «MRR de servicios recurrentes», partida por el tipo de «Lo recurrente».
     const recurrente = recurrentePorTipo(
@@ -1489,6 +1539,16 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
       ok: true,
       datos: {
         hoy,
+        ingresoDeSmarteam: {
+          anio,
+          hastaHoy: usd(ingreso.ingreso),
+          servicioFacturado: usd(ingreso.servicio),
+          comisionesDeAliados: usd(ingreso.comisiones),
+          ...(ingreso.comisionesEstimadas ? { comisionesEstimadasQueNoEntran: usd(ingreso.comisionesEstimadas) } : {}),
+          licenciasQueNoEntran: usd(ingreso.licencias),
+          queMide: QUE_MIDE_EL_INGRESO,
+          porCliente: conCobranza ? "Con que: concentracion (cuánto se lleva cada cliente) o finanzas_cuenta (uno)." : "Cliente por cliente pide el permiso de Cobranza: esta persona no lo tiene.",
+        },
         recurrenteDelMes: {
           mes,
           porTipo: recurrente.porTipo.map((g) => ({ tipo: g.nombre, servicios: g.servicios, monto: montosPorMoneda(g.porMoneda), ...(g.sinConfirmar ? { conTipoSinConfirmar: g.sinConfirmar } : {}) })),
@@ -1533,6 +1593,16 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
             })),
           cobrado: montosPorMoneda(sumarPorMoneda(deHubspot.filter((c) => c.estado === "COBRADO"))),
           porCobrar: montosPorMoneda(sumarPorMoneda(deHubspot.filter((c) => c.estado !== "COBRADO"))),
+          ...(conCobranza
+            ? {
+                lasCuentasQueMasDejan: ingreso.clientes
+                  .filter((c) => c.comisionDeHubspot > 0)
+                  .sort((a, b) => b.comisionDeHubspot - a.comisionDeHubspot)
+                  .slice(0, 5)
+                  .map((c) => `${c.cliente}: ${usd(c.comisionDeHubspot)}`),
+                comoSeReparte: METODO_DEL_REPARTO_DE_HUBSPOT,
+              }
+            : {}),
         },
         puntoDeEquilibrioDelMes: {
           mes,
@@ -1604,10 +1674,12 @@ export const FINANZAS_MES = definirDeFinanzas({
     const mes = e.mes ?? hoy.slice(0, 7);
     const anio = Number(mes.slice(0, 4));
     if (anio < 2025 || anio > Number(hoy.slice(0, 4)) + 1) return { ok: false, texto: `Nexus tiene el punto de equilibrio de 2025 a ${Number(hoy.slice(0, 4)) + 1}; ${mes} queda afuera.` };
-    const { reporte, veSalarios } = await reporteComoLaPantalla(ctx, anio, hoy);
+    const [{ reporte, veSalarios }, documentos] = await Promise.all([reporteComoLaPantalla(ctx, anio, hoy), cargarDocumentosDelAnio(anio, hoy, "USD")]);
     const m = reporte.meses.find((x) => x.periodo === mes);
     if (!m) return { ok: false, texto: `El reporte de ${anio} no trae ${mes}.` };
     const usd = (n: number) => monto(n, reporte.monedaPresentacion);
+    // El ingreso de Smarteam del mes: el servicio de las facturas del mes + las comisiones confirmadas del mes.
+    const servicioDelMes = documentos.meses.find((x) => x.periodo === mes)?.facturado.servicio ?? 0;
     const { piso, meta } = pisoDe(reporte);
     const cierre = reporte.cierres.find((x) => x.periodo === mes) ?? null;
     const gasto = gastoDelMes(m, { hoyISO: hoy, piso: reporte.pisoVigente, cierre });
@@ -1640,7 +1712,15 @@ export const FINANZAS_MES = definirDeFinanzas({
           ...(m.noVenta ? { noEsVenta: usd(m.noVenta) } : {}),
           ...(m.incobrable ? { incobrable: usd(m.incobrable) } : {}),
           ingresosDelMes: usd(m.ingresosTotales),
-          nota: `${notaDeLosIngresos(m)} Lo que no es venta (un fondo de marketing) y lo incobrable van aparte.`,
+          nota: `Estos son los números del Punto de equilibrio: ${fuenteDelFacturado(reporte.fuenteDelFacturado.activa)}. ${notaDeLosIngresos(m)} Lo que no es venta (un fondo de marketing) y lo incobrable van aparte.`,
+        },
+        ingresoDeSmarteam: {
+          delMes: usd(servicioDelMes + m.partnership),
+          servicioFacturado: usd(servicioDelMes),
+          comisionesDeAliados: usd(m.partnership),
+          definicion: QUE_MIDE_EL_INGRESO.definicion,
+          enQueSeDiferenciaDeIngresosDelMes:
+            "El ingreso de Smarteam sale de las facturas del mes y suma siempre las comisiones confirmadas; «ingresos del mes» es el del Punto de equilibrio, que hoy sale de las cuotas. Si los dos no coinciden, la diferencia son facturas sin cuota, cuotas que se facturaron otro mes o las comisiones.",
         },
         gasto: {
           total: usd(gasto.monto),

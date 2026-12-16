@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   queHacerConElSaldo,
   calzaElMonto,
-  concentracionPorCliente,
   cuentaDeCobroPorNombre,
   diasPromedioDePago,
   diarioDeLaCuenta,
@@ -154,35 +153,6 @@ describe("la cuenta de Cobranza por su nombre", () => {
   it("si para guardar no es exacta, pide confirmar con el id", () => {
     expect(mensajeDeVariasDeCobro("rc inmo", [cuentas[0]], true)).toContain("necesita la cuenta exacta");
     expect(mensajeDeVariasDeCobro("cemaco", [cuentas[2], cuentas[3]], false)).toContain("calza con 2 cuentas");
-  });
-});
-
-describe("la concentración por cliente (de las facturas del año, en dólares)", () => {
-  const docs = [
-    { cuentaId: "k", cliente: "kölbi", facturado: { servicio: 600, licencias: 900 } },
-    { cuentaId: "k", cliente: "kölbi", facturado: { servicio: -100, licencias: 0 } }, // una nota de crédito resta
-    { cuentaId: "a", cliente: "A", facturado: { servicio: 300, licencias: 0 } },
-    { cuentaId: null, cliente: "Sin Cuenta S.A.", facturado: { servicio: 100, licencias: 0 } },
-    { cuentaId: null, cliente: "sin cuenta s.a.", facturado: { servicio: 100, licencias: 0 } }, // el mismo, por el nombre
-    { cuentaId: "x", cliente: "Sin tasa", facturado: null }, // sin tasa de su mes: no suma
-  ];
-
-  it("junta por cuenta (o por nombre), ordena por servicio y da la parte de cada uno", () => {
-    const c = concentracionPorCliente(docs);
-    expect(c.servicio).toBe(1000);
-    expect(c.conLicencias).toBe(1900);
-    expect(c.clientes).toBe(3);
-    expect(c.top.map((t) => [t.cliente, t.servicio, t.pct])).toEqual([
-      ["kölbi", 500, 50],
-      ["A", 300, 30],
-      ["Sin Cuenta S.A.", 200, 20],
-    ]);
-    expect(c.top[0].conLicencias).toBe(1400);
-    expect(c.primeros).toEqual({ "1": 50, "3": 100, "5": 100, "10": 100 });
-  });
-
-  it("sin facturas: ceros, no divide por cero", () => {
-    expect(concentracionPorCliente([])).toMatchObject({ servicio: 0, clientes: 0, top: [], primeros: { "1": 0 } });
   });
 });
 

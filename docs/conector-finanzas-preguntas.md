@@ -134,7 +134,8 @@ Marcas del resultado:
 - **Qué cambió después de cerrar un mes**: el cierre guarda solo si cambió algo (sí o no), no qué fue. La respuesta
   manda a Finanzas › Cierre del mes.
 - **Los días que tarda un cliente en pagar y la concentración por cliente** no salen en ninguna pantalla. El conector
-  los arma con las cuotas y las facturas de Nexus y lo dice en cada respuesta. Lo comprometido sin kölbi sí sale de la
+  los arma con las cuotas, las facturas y las comisiones de Nexus y lo dice en cada respuesta. La comisión de HubSpot
+  de cada cliente es un estimado (HubSpot paga el trimestre en un solo monto). Lo comprometido sin kölbi sí sale de la
   pantalla: es el mismo reporte del punto de equilibrio sin las cuentas de kölbi.
 - **Los pagos a HubSpot en la proyección de la caja**: la caja todavía no los cuenta. El flujo los muestra aparte, y
   solo cuando el contrato tiene cargado su costo.
@@ -189,3 +190,18 @@ Las tres escrituras se le piden así. Estas no se corren contra producción: las
 | `finanzas_registrar_extracto_bcr` | Este es el extracto del BCR en dólares de octubre; marca los traslados a Mercury. | Lo mismo, con los traslados entre cuentas propias marcados |
 | `finanzas_cargar_saldo` | Carga el saldo del BAC en dólares al 1 de enero: [monto]. | Te confirma la cuenta, el día y el monto, y lo guarda con tu aprobación |
 | `finanzas_cargar_saldo` | El 1 de enero el BCR en colones tenía [monto]; cárgalo como cifra provisional. | Lo mismo, con la nota «cifra provisional» |
+
+## El ingreso de Smarteam (16 dic)
+
+Desde el 16 dic, Nexus da UN número de lo que gana Smarteam: el **ingreso de Smarteam**, que es lo facturado como
+servicio (las facturas, sin las licencias que se le pagan a HubSpot) más las comisiones de aliados confirmadas. Toda
+respuesta con un ingreso trae esa definición y en qué se diferencian las otras medidas. Las corrió cada persona con sus
+permisos reales, en solo lectura contra producción.
+
+| # | Quién | Pregunta | Herramienta | Qué tiene que traer | Resultado |
+|---|---|---|---|---|---|
+| 46 | Marco | ¿Cuánto pesa kölbi en nuestros ingresos y cuánto nos deja en comisiones de HubSpot? | `finanzas_cuenta` | Su parte del ingreso de Smarteam con la definición, las otras medidas al lado y su comisión de HubSpot | ✅ leída: 23,8 % (US$185.308,96 de US$777.651,18): US$128.812,89 de servicio y US$56.496,07 de comisión de HubSpot, estimada. Solo servicio, 22,7 %; con licencias, 50,6 %. HubSpot proyecta hoy US$4.701,60 al mes |
+| 47 | Marco | ¿Qué tan concentrados estamos en pocos clientes? | `finanzas_crecimiento` (concentracion) | Los primeros por ingreso de Smarteam, con su servicio, su comisión y las otras partes | ✅ leída: el primero (kölbi) 23,8 %, los 5 primeros 38,5 %, los 10 primeros 48,8 % |
+| 48 | Marco | ¿Cuánto fue el ingreso de Smarteam este año? | `finanzas_crecimiento` | El total, el servicio, las comisiones y lo que no entra | ✅ leída: US$777.651,18 = US$567.633,31 de servicio + US$210.017,87 de comisiones (US$188.168,35 de HubSpot); las licencias, US$320.459,47, no entran |
+| 49 | Alex | ¿Cuánto fue el ingreso de Smarteam de noviembre? | `finanzas_mes` | El del mes y en qué se diferencia de «ingresos del mes» | ✅ leída: US$102.224,29 = US$47.687,67 de servicio + US$54.536,62 de comisiones. El Punto de equilibrio dice US$32.023,61 (las cuotas, sin las comisiones) |
+| 50 | María José | ¿Cuánto pesa kölbi en nuestros ingresos? | `finanzas_cuenta` | Su ingreso; la parte del total no, porque pide la Caja | ✅ leída: US$185.308,96, y «su parte del total pide el permiso de la Caja» |

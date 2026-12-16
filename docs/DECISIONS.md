@@ -19616,6 +19616,16 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   funciona»). Una CSE sigue viendo sus tres pestañas. Lo que dice de cada una vive en `finanzas-en-la-pagina.ts`, y la
   prueba de «Cómo funciona» falla si una herramienta de Finanzas falta ahí o si una pregunta no está en el documento.
 
+- **El ingreso de Smarteam es UNA medida** (16 dic, Elías: para kölbi circulaban 25, 30 y 44 %; `lib/finanzas/ingreso-de-smarteam.ts`):
+  lo facturado como servicio (las facturas, sin licencias) más las comisiones de aliados confirmadas (las del Punto de
+  equilibrio). Toda respuesta que da un ingreso trae la definición y en qué se diferencian las otras medidas: solo servicio,
+  con licencias, lo facturado del Punto de equilibrio y lo vendido. La concentración y el peso de una cuenta se miden con
+  ella y traen las otras dos partes al lado. Por qué no las cuotas: no ven las facturas que ninguna cuota nombra. Por qué
+  no con licencias: es plata que pasa a HubSpot. **La comisión de HubSpot por cliente es un estimado**: HubSpot paga el
+  trimestre en un solo monto, y cada pago se reparte con la comisión que Partner proyecta por cuenta (la guardada con el
+  pago o la de la copia de hoy, por los meses en que la venta ya existía). Las de los demás aliados no son de un cliente:
+  cuentan en el total, en su fila. La parte de una cuenta en el total pide la Caja, porque el total es del Punto de equilibrio.
+
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
 
 ## Las plantillas del conector se arman con secciones comunes (2026-12-11)

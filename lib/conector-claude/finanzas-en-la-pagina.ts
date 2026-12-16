@@ -54,11 +54,11 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "libro",
     area: "cobranza",
     responde:
-      "Sus servicios y cuotas, las facturas con sus pagos, lo vencido, cuánto tarda en pagar, sus licencias y las comisiones de aliados. Si las cuotas y las facturas no coinciden, te lo avisa.",
+      "Sus servicios y cuotas, las facturas con sus pagos, lo vencido, cuánto tarda en pagar, sus licencias, cuánto pesa en el ingreso de Smarteam y cuánto deja en comisiones de HubSpot. Si las cuotas y las facturas no coinciden, te lo avisa.",
     preguntas: [
       "¿Cuándo fue lo último que le facturamos a kölbi y cuánto nos debe?",
       "¿Cuánto tarda en pagar Electrocaribe y qué le falta facturar?",
-      "¿Qué comisiones de aliados tiene kölbi?",
+      "¿Cuánto pesa kölbi en nuestros ingresos y cuánto nos deja en comisiones de HubSpot?",
     ],
   },
   {
@@ -115,7 +115,7 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "capas",
     area: "mes",
     responde:
-      "El ingreso recurrente por tipo, lo vendido contra lo facturado, los clientes nuevos, lo comprometido del año que viene con y sin kölbi, y qué tan concentrados estamos en pocos clientes.",
+      "El ingreso de Smarteam del año (servicio facturado más comisiones, sin licencias), el ingreso recurrente por tipo, lo vendido contra lo facturado, los clientes nuevos, lo comprometido del año que viene con y sin kölbi, y cuánto del ingreso se lleva cada cliente.",
     preguntas: [
       "¿Cuánto tenemos comprometido para 2027, con y sin kölbi?",
       "¿Qué tan concentrados estamos en pocos clientes?",
