@@ -2062,6 +2062,18 @@ export const FINANZAS_MES = definirDeFinanzas({
         resultadoDelMes: ["cerrado", "cambio", "sinCerrar"].includes(estadoDeLaPantalla.clave)
           ? usd(m.ingresosTotales - gasto.monto)
           : `No se da todavía (${estadoDeLaPantalla.etiqueta.toLowerCase()}): ${estadoDeLaPantalla.detalle}`,
+        // «¿Ganamos o perdimos?» tiene dos respuestas ciertas cuando las comisiones no cubren el piso: se dan las dos.
+        ...(["cerrado", "cambio", "sinCerrar"].includes(estadoDeLaPantalla.clave) && m.partnership > 0 && m.partnershipEnIngresos === 0
+          ? {
+              resultadoContandoLasComisiones: {
+                resultado: usd(m.ingresosTotales + m.partnership - gasto.monto),
+                porQueElDelPuntoDeEquilibrioNoLasCuenta: reporte.decisionAliados
+                  ? `Lo decidió dirección: ${reporte.decisionAliados.decididoPor}, el ${reporte.decisionAliados.decididoEn.slice(0, 10)}, dijo que lo que pagan los aliados no cubre el piso (Finanzas › Punto de equilibrio).`
+                  : "Dirección todavía no decidió si lo que pagan los aliados cubre el piso, y mientras tanto el Punto de equilibrio no lo cuenta (se decide en Finanzas › Punto de equilibrio).",
+                nota: "Los dos resultados son ciertos y miden cosas distintas: el del Punto de equilibrio, si lo facturado cubre el gasto; este suma además las comisiones de aliados confirmadas del mes (como el ingreso de Smarteam). Las de HubSpot llegan una vez por trimestre: un mes con ese pago se ve mucho mejor que los otros. Da los dos y di cuál es cuál.",
+              },
+            }
+          : {}),
         vendidoEnElMes: usd(m.vendido),
         paseASmartAgro: pase
           ? { salio: usd(pase.salio), volvio: usd(pase.volvio), nota: "Lo que CR Smarteam puso por Smart Agro: es inversión en otra empresa, no gasto; no entra al punto de equilibrio." }
