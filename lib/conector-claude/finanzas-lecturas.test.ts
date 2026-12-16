@@ -3,8 +3,10 @@ import {
   queHacerConElSaldo,
   calzaElMonto,
   cuentaDeCobroPorNombre,
+  deudaSinCuotaPorCliente,
   diasPromedioDePago,
   diarioDeLaCuenta,
+  facturasSinCuota,
   mensajeDeVariasDeCobro,
   monto,
   montosPorMoneda,
@@ -228,5 +230,42 @@ describe("finanzas_cargar_saldo: qué hace con el saldo pedido", () => {
   it("con el mismo saldo no escribe: no pisa quién lo cargó ni su nota", () => {
     expect(queHacerConElSaldo({ ...base, anterior: 1000 })).toBe("igual");
     expect(queHacerConElSaldo({ ...base, anterior: 1000.004, reemplazar: true })).toBe("igual");
+  });
+});
+
+describe("las facturas que ninguna cuota nombra y lo que se debe por ellas", () => {
+  const f = (numero: string, porCobrar: number, extra: Partial<{ fuente: string; esNota: boolean; cuentaId: string | null; cliente: string; fechaISO: string }> = {}) => ({
+    fuente: "ODOO",
+    numero,
+    esNota: false,
+    porCobrar,
+    cuentaId: "c-kolbi",
+    cliente: "MCCANN ERICKSON CENTROAMERICANA",
+    fechaISO: "2026-10-01",
+    ...extra,
+  });
+  const docs = [
+    f("FAC/2026/0415", 63000, { fechaISO: "2026-11-20" }),
+    f("FAC/2026/0398 ", 38000, { fechaISO: "2026-11-02" }), // el número con espacio también calza
+    f("FAC/2026/0400", 500), // una cuota la nombra
+    f("FAC/2026/0232", 11541250), // anulada en Odoo
+    f("NC/2026/0010", -200, { esNota: true }),
+    f("INV-90", 1200, { fuente: "MERCURY", cuentaId: null, cliente: "Navis One Lab LLC", fechaISO: "2026-09-15" }),
+    f("FAC/2026/0300", 0), // sin cuota pero pagada
+  ];
+  const sinCuota = facturasSinCuota(docs, new Set(["FAC/2026/0400"]), new Set(["FAC/2026/0232"]));
+
+  it("sin las que una cuota nombra, las notas de crédito ni las anuladas en Odoo", () => {
+    expect(sinCuota.map((x) => x.numero.trim())).toEqual(["FAC/2026/0415", "FAC/2026/0398", "INV-90", "FAC/2026/0300"]);
+  });
+
+  it("lo que se debe va por cliente, solo con las sin pagar, de la que más debe a la que menos; sin cuenta, por la razón social", () => {
+    const d = deudaSinCuotaPorCliente(sinCuota, new Map([["c-kolbi", "kölbi"]]));
+    expect(d.facturas).toBe(3);
+    expect(d.total).toBe(102200);
+    expect(d.porCliente).toEqual([
+      { cliente: "kölbi", cuentaId: "c-kolbi", facturas: 2, porCobrar: 101000, desde: "2026-11-02" },
+      { cliente: "Navis One Lab LLC", cuentaId: null, facturas: 1, porCobrar: 1200, desde: "2026-09-15" },
+    ]);
   });
 });

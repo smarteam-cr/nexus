@@ -333,3 +333,67 @@ export function queHacerConElSaldo(p: {
   if (Math.abs(p.anterior - p.monto) < 0.005) return "igual";
   return p.reemplazar ? "guardar" : "pide-reemplazar";
 }
+
+// ── Las facturas que ninguna cuota nombra (16 dic, ciclo 6) ────────────────────────────────────────────────────────────
+
+/** Una factura de Odoo o Mercury, con lo justo para ver si alguna cuota de Cobranza la nombra. */
+export interface FacturaParaLasCuotas {
+  fuente: string;
+  numero: string;
+  esNota: boolean;
+  /** En dólares, al tipo de cambio de su mes. */
+  porCobrar: number;
+  cuentaId: string | null;
+  /** La razón social de la factura. */
+  cliente: string;
+  fechaISO: string;
+}
+
+/**
+ * Las facturas que ninguna cuota de Cobranza nombra por su número, sin las notas de crédito ni las anuladas en Odoo
+ * (revertidas o canceladas: no son plata de nadie). Con «Usar las facturas» apagado, Cobranza no las cuenta.
+ */
+export function facturasSinCuota<T extends FacturaParaLasCuotas>(docs: readonly T[], numerosEnCuotas: ReadonlySet<string>, anuladasEnOdoo: ReadonlySet<string>): T[] {
+  return docs.filter((x) => !x.esNota && !numerosEnCuotas.has(x.numero.trim()) && !(x.fuente === "ODOO" && anuladasEnOdoo.has(x.numero.trim())));
+}
+
+export interface DeudaSinCuotaDeUnCliente {
+  cliente: string;
+  /** null: la factura no está ligada a ninguna cuenta de Nexus (va por la razón social). */
+  cuentaId: string | null;
+  facturas: number;
+  porCobrar: number;
+  /** AAAA-MM-DD de la factura sin pagar más vieja. */
+  desde: string;
+}
+
+/** Lo que se debe según las facturas sin cuota y sin pagar, por cliente (de la que más debe a la que menos). */
+export function deudaSinCuotaPorCliente(
+  sinCuota: readonly FacturaParaLasCuotas[],
+  nombreDeCuenta: ReadonlyMap<string, string>,
+): { facturas: number; total: number; porCliente: DeudaSinCuotaDeUnCliente[] } {
+  const sinPagar = sinCuota.filter((x) => x.porCobrar > 0.005);
+  const por = new Map<string, DeudaSinCuotaDeUnCliente>();
+  for (const x of sinPagar) {
+    const nombre = (x.cuentaId && nombreDeCuenta.get(x.cuentaId)) || x.cliente;
+    const clave = x.cuentaId && nombreDeCuenta.has(x.cuentaId) ? x.cuentaId : `razon:${normalizarNombre(x.cliente)}`;
+    const g = por.get(clave) ?? { cliente: nombre, cuentaId: x.cuentaId && nombreDeCuenta.has(x.cuentaId) ? x.cuentaId : null, facturas: 0, porCobrar: 0, desde: x.fechaISO };
+    g.facturas += 1;
+    g.porCobrar += x.porCobrar;
+    if (x.fechaISO < g.desde) g.desde = x.fechaISO;
+    por.set(clave, g);
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    facturas: sinPagar.length,
+    total: r2(sinPagar.reduce((n, x) => n + x.porCobrar, 0)),
+    porCliente: [...por.values()].map((g) => ({ ...g, porCobrar: r2(g.porCobrar) })).sort((a, b) => b.porCobrar - a.porCobrar || a.cliente.localeCompare(b.cliente)),
+  };
+}
+
+/** Qué revisar de una factura que ninguna cuota nombra: lo dicen la cuenta y el total de lo que nos deben. */
+export const QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA = [
+  "Si es de un servicio vigente: falta cargar ese servicio o su plan de pago en Cobranza, o anotarle el número de la factura a la cuota que le toca.",
+  "Si la factura es de otro cliente: se arregla en Finanzas › Conciliación › Emparejar.",
+  "Si es algo que Nexus no planifica: se desestima la fila en Finanzas › Conciliación (Facturas de Odoo sin un cobro que las explique) con el motivo.",
+] as const;

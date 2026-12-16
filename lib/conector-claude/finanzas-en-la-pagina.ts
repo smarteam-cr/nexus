@@ -45,7 +45,7 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "lista",
     area: "cobranza",
     responde:
-      "Lo que toca facturar esta quincena o hasta un día, las facturas por cobrar con lo vencido, quién nos debe y desde cuándo, y las cuentas marcadas incobrables. Son los números de Cobranza.",
+      "Lo que toca facturar esta quincena o hasta un día, las facturas por cobrar con lo vencido, quién nos debe y desde cuándo, y las cuentas marcadas incobrables. Son los números de Cobranza; si hay facturas que ninguna cuota nombra y siguen sin pagar, te lo avisa aparte, cliente por cliente.",
     preguntas: ["¿Qué tengo que facturar esta quincena?", "¿Cuánto hay por cobrar y cuánto está vencido?", "¿Quién nos debe y desde cuándo?"],
   },
   {
