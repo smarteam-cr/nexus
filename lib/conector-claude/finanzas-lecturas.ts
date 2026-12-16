@@ -109,12 +109,13 @@ export interface VendidoPorCliente {
   sinEmpresa: Record<string, number>;
   ventas: { nuevo: number; yaCliente: number; sinEmpresa: number };
   /**
-   * Cuántas EMPRESAS distintas (no ventas). `nuevas`: las que compraron como cliente nuevo; `yaClientes`: las que solo
-   * compraron como cliente que ya lo era (una empresa con su primera venta y una expansión el mismo año va solo en
-   * `nuevas`: las dos se suman sin contar a nadie dos veces). `ventasNuevasSinEmpresa`: las ventas que HubSpot marca
-   * «nuevo» y no están ligadas a una empresa de Nexus: suman a las ventas nuevas, no a las empresas.
+   * Cuántas EMPRESAS distintas (no ventas), con el mismo grupo que su monto y sus ventas. `nuevas`: las que compraron
+   * como cliente nuevo; `yaClientes`: las que compraron como cliente que ya lo era; `enLasDos`: las que están en los dos
+   * (su primera venta y una ampliación el mismo año): las distintas son nuevas + yaClientes − enLasDos.
+   * `ventasNuevasSinEmpresa`: las ventas que HubSpot marca «nuevo» y no están ligadas a una empresa de Nexus: suman a las
+   * ventas nuevas, no a las empresas.
    */
-  empresas: { nuevas: number; yaClientes: number; ventasNuevasSinEmpresa: number };
+  empresas: { nuevas: number; yaClientes: number; enLasDos: number; ventasNuevasSinEmpresa: number };
   /** Cuántas no tienen el tipo marcado en HubSpot y se dedujeron por la primera venta. */
   deducidas: number;
   /** Cuántas no tienen el tipo marcado en HubSpot: las deducidas y las sin empresa que tampoco lo tienen. */
@@ -191,7 +192,7 @@ export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaD
     yaCliente: {},
     sinEmpresa: {},
     ventas: { nuevo: 0, yaCliente: 0, sinEmpresa: 0 },
-    empresas: { nuevas: 0, yaClientes: 0, ventasNuevasSinEmpresa: 0 },
+    empresas: { nuevas: 0, yaClientes: 0, enLasDos: 0, ventasNuevasSinEmpresa: 0 },
     deducidas: 0,
     sinTipo: 0,
   };
@@ -213,7 +214,7 @@ export function vendidoPorCliente(ventas: readonly VentaDelAnio[], primeraVentaD
     }
     if (v.clientId && cuenta === "yaCliente") yaClientes.add(v.clientId);
   }
-  out.empresas = { nuevas: nuevas.size, yaClientes: [...yaClientes].filter((c) => !nuevas.has(c)).length, ventasNuevasSinEmpresa };
+  out.empresas = { nuevas: nuevas.size, yaClientes: yaClientes.size, enLasDos: [...yaClientes].filter((c) => nuevas.has(c)).length, ventasNuevasSinEmpresa };
   return out;
 }
 
@@ -241,6 +242,36 @@ export function recurrenciaQueSeCorto(
     .filter((c) => !siguen.has(c.cuentaId) && c.usd / meses >= 0.5)
     .map((c) => ({ cuentaId: c.cuentaId, alMes: round2(c.usd / meses) }))
     .sort((a, b) => b.alMes - a.alMes || a.cuentaId.localeCompare(b.cuentaId));
+}
+
+/**
+ * «Si se fueron», qué le pasa a la meta: lo que faltaría sin el aporte de esas cuentas, con la MISMA regla que el camino
+ * (`caminoALaMeta`: la meta menos la recurrencia del año y el pipeline, nunca negativo), comparado con lo que falta hoy.
+ */
+export function faltariaSinEllas(
+  camino: { meta: number; recurrenciaAnual: number; expansiones: number; nuevos: number; falta: number },
+  cortadoAlMes: number,
+  usd: (n: number) => string,
+): string {
+  const sinEllas = Math.max(0, camino.meta - Math.max(0, camino.recurrenciaAnual - cortadoAlMes * 12) - camino.expansiones - camino.nuevos);
+  const mas = Math.round((sinEllas - camino.falta) * 100) / 100;
+  return mas > 0.5 ? `a la meta le faltarían ${usd(mas)} más` : "la meta seguiría cubierta con el pipeline";
+}
+
+/**
+ * Las dos listas del margen (que: "rentabilidad"). Las que más dejan: las 10 de más margen entre las que tienen ingreso.
+ * Las que menos: las 10 de menos margen del resto, también las que tienen horas y no ingreso o un ingreso negativo (que
+ * suelen ser las que más pierden); ninguna cuenta sale en las dos.
+ */
+export function listasDeMargen<F extends { clienteId: string; margen: number }>(
+  conIngreso: readonly F[],
+  sinIngreso: readonly F[],
+  n = 10,
+): { lasQueMas: F[]; lasQueMenos: F[] } {
+  const lasQueMas = [...conIngreso].sort((a, b) => b.margen - a.margen).slice(0, n);
+  const arriba = new Set(lasQueMas.map((f) => f.clienteId));
+  const lasQueMenos = [...conIngreso, ...sinIngreso].filter((f) => !arriba.has(f.clienteId)).sort((a, b) => a.margen - b.margen).slice(0, n);
+  return { lasQueMas, lasQueMenos };
 }
 
 const veces = (x: number) => x.toLocaleString("es-CR", { maximumFractionDigits: 1 });

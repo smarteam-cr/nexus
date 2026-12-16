@@ -89,6 +89,8 @@ import {
   loPendientePorDocumento,
   type LoPendienteEnConciliacion,
   comparacionesDeLaMeta,
+  faltariaSinEllas,
+  listasDeMargen,
   recurrenciaQueSeCorto,
   diasPromedioDePago,
   diarioDeLaCuenta,
@@ -1783,7 +1785,7 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
   const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
   const mesDeHoy = hoy.slice(0, 7);
   const [m, ingreso, conCobranza] = await Promise.all([
-    cargarMetaYPorFacturar(hoy, reporte),
+    cargarMetaYPorFacturar(hoy, reporte, { conElAporteDeCadaCuenta: true }),
     cargarIngresoDelAnio(anio, hoy, reporte),
     puedeEnFinanzas(ctx.persona, "cobranza"),
   ]);
@@ -1861,7 +1863,7 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
               ...(seCorto.length
                 ? {
                     ojoConLaRecurrencia: {
-                      aviso: `⚠ La recurrencia de hoy promedia ${promedio[0]} a ${promedio.at(-1)}, y ${seCorto.length === 1 ? "una cuenta que aporta" : `${seCorto.length} cuentas que aportan`} ${usd(cortadoAlMes)} al mes de ese promedio ${seCorto.length === 1 ? "ya no tiene" : "ya no tienen"} ninguna cuota recurrente de ${mesDeHoy} en adelante: o se fueron, o se les factura sin cuota. Si se fueron, la recurrencia de hoy sería ${usd(Math.max(0, m.camino.recurrenciaMensual - cortadoAlMes))} al mes y a la meta le faltarían unos ${usd(Math.min(m.camino.recurrenciaAnual, cortadoAlMes * 12))} más. Díselo a la persona.`,
+                      aviso: `⚠ La recurrencia de hoy promedia ${promedio[0]} a ${promedio.at(-1)}, y ${seCorto.length === 1 ? "una cuenta que aporta" : `${seCorto.length} cuentas que aportan`} ${usd(cortadoAlMes)} al mes de ese promedio ${seCorto.length === 1 ? "ya no tiene" : "ya no tienen"} ninguna cuota recurrente de ${mesDeHoy} en adelante: o se fueron, o se les factura sin cuota. Si se fueron, la recurrencia de hoy sería ${usd(Math.max(0, m.camino.recurrenciaMensual - cortadoAlMes))} al mes y ${faltariaSinEllas(m.camino, cortadoAlMes, usd)}. Díselo a la persona.`,
                       ...(conCobranza
                         ? { cuentas: seCorto.slice(0, 10).map((x) => `${nombres.get(x.cuentaId) ?? x.cuentaId}: ${usd(x.alMes)} al mes del promedio`) }
                         : { cuentas: "Cuáles son, cuenta por cuenta, pide el permiso de Cobranza: esta persona no lo tiene." }),
@@ -1943,12 +1945,8 @@ async function rentabilidadDeLasCuentas(ctx: ContextoDeNexus): Promise<Resultado
       ...(f.sinEntregaEstimada ? { ojo: "Sin tareas en el período: su trabajo fuera de reunión no se ve." } : {}),
     };
   };
-  const conIngreso = [...porPersona.conIngreso].sort((a, b) => b.margen - a.margen);
-  const lasQueMas = conIngreso.slice(0, 10);
-  // Las que menos dejan: todas las filas de la pantalla (también las que tienen horas y no ingreso, o un ingreso negativo
-  // por una nota de crédito, que suelen ser las que más pierden), de peor a mejor margen, sin repetir las de arriba.
-  const yaArriba = new Set(lasQueMas.map((f) => f.clienteId));
-  const lasQueMenos = [...porPersona.conIngreso, ...porPersona.sinIngreso].filter((f) => !yaArriba.has(f.clienteId)).sort((a, b) => a.margen - b.margen).slice(0, 10);
+  const listas = listasDeMargen(porPersona.conIngreso, porPersona.sinIngreso);
+  const conIngreso = porPersona.conIngreso;
   return {
     ok: true,
     datos: {
@@ -1960,8 +1958,8 @@ async function rentabilidadDeLasCuentas(ctx: ContextoDeNexus): Promise<Resultado
       ...(conLicencia.size
         ? { ojoConLaLicencia: `⚠ ${conLicencia.size === 1 ? "Una cuenta trae" : `${conLicencia.size} cuentas traen`} la licencia de HubSpot en su ingreso (fotos de antes de restarla; lo marca conLaLicenciaAdentro): no la pongas arriba de la lista sin decirlo.` }
         : {}),
-      lasQueMasDejan: lasQueMas.map(fila),
-      lasQueMenosDejan: lasQueMenos.map(fila),
+      lasQueMasDejan: listas.lasQueMas.map(fila),
+      lasQueMenosDejan: listas.lasQueMenos.map(fila),
       comoSeArmanLasListas: "lasQueMasDejan: las 10 de más margen entre las que tienen ingreso. lasQueMenosDejan: las 10 de menos margen del resto, también las que tienen horas y no ingreso (su margen es lo que costaron sus horas, en negativo); ninguna cuenta sale en las dos.",
       cuentasConIngreso: conIngreso.length,
       ...(porPersona.sinIngreso.length
@@ -2168,7 +2166,7 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
           porArea: reporte.indicadores.vendidoPorOrigen.map((o) => ({ area: o.origen, monto: usd(o.monto), ventas: o.ventas })),
           aClientesNuevos: { monto: montosPorMoneda(vendido.nuevo), ventas: vendido.ventas.nuevo, empresas: vendido.empresas.nuevas },
           aClientesQueYaLoEran: { monto: montosPorMoneda(vendido.yaCliente), ventas: vendido.ventas.yaCliente, empresas: vendido.empresas.yaClientes },
-          cuantosClientesNuevos: `${vendido.empresas.nuevas} empresas compraron por primera vez (en ${vendido.ventas.nuevo - vendido.empresas.ventasNuevasSinEmpresa} ventas suyas)${vendido.empresas.ventasNuevasSinEmpresa ? `; además, ${vendido.empresas.ventasNuevasSinEmpresa} ventas marcadas «nuevo» en HubSpot no están ligadas a una empresa de Nexus y no se cuentan como empresas` : ""}. Otras ${vendido.empresas.yaClientes} empresas que ya eran clientes volvieron a comprar (ninguna empresa sale en los dos números: se pueden sumar). Si preguntan «cuántos clientes nuevos», son empresas, no ventas.`,
+          cuantosClientesNuevos: `${vendido.empresas.nuevas} empresas compraron por primera vez (en ${vendido.ventas.nuevo - vendido.empresas.ventasNuevasSinEmpresa} ventas suyas)${vendido.empresas.ventasNuevasSinEmpresa ? `; además, ${vendido.empresas.ventasNuevasSinEmpresa} ventas marcadas «nuevo» en HubSpot no están ligadas a una empresa de Nexus y no se cuentan como empresas` : ""}. ${vendido.empresas.yaClientes} empresas compraron como clientes que ya lo eran (${vendido.ventas.yaCliente} ventas)${vendido.empresas.enLasDos ? `; ${vendido.empresas.enLasDos} de ellas compraron por primera vez este año y después ampliaron, así que están en los dos números: a ${vendido.empresas.nuevas + vendido.empresas.yaClientes - vendido.empresas.enLasDos} empresas distintas se les vendió` : ""}. Si preguntan «cuántos clientes nuevos», son empresas, no ventas.`,
           ...(vendido.ventas.sinEmpresa ? { sinEmpresaEnNexus: { monto: montosPorMoneda(vendido.sinEmpresa), ventas: vendido.ventas.sinEmpresa } } : {}),
           ...(reporte.indicadores.ventasSinMonto ? { ventasSinMonto: reporte.indicadores.ventasSinMonto } : {}),
           nota: `Lo VENDIDO: lo ganado en HubSpot por la fecha de cierre del trato (no es lo facturado). Nuevo o ya cliente: si HubSpot dice el tipo, manda; si no, la primera venta de la empresa es cliente nuevo (la regla del modelo de comisiones). ${vendido.sinTipo} de ${vendido.ventas.nuevo + vendido.ventas.yaCliente + vendido.ventas.sinEmpresa} ventas con monto no tienen el tipo marcado en HubSpot: cuáles son y cómo se corrigen, con que: ventas_sin_tipo.`,

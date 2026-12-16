@@ -19653,8 +19653,9 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   «veces» contra unos días de facturas: dice cuánto lleva de la meta con cada medida (`comparacionesDeLaMeta`). Avisa qué
   cuentas aportan al promedio de la recurrencia sin cuota recurrente de hoy en adelante (kölbi, al medirlo), con lo que el
   promedio contó de cada una: `cargarMetaYPorFacturar` devuelve sus meses y el aporte de cada cuenta (sin licencia, en
-  dólares de su mes), así que el conector no repite la regla del promedio ni suma cuotas enteras. Sus nombres, solo con
-  Cobranza. Con «Usar las facturas» y las licencias fuera, no atribuye a las licencias la diferencia con el ingreso
+  dólares de su mes), así que el conector no repite la regla del promedio ni suma cuotas enteras. Ese cuenta por cuenta
+  solo lo pide el conector (`conElAporteDeCadaCuenta`): las pantallas mandan la meta entera al navegador y lo verían
+  quienes tienen la Caja sin Cobranza. Sus nombres, solo con Cobranza. Con «Usar las facturas» y las licencias fuera, no atribuye a las licencias la diferencia con el ingreso
   (`barraConLicencias`).
 
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.

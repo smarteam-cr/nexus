@@ -23,6 +23,8 @@ import {
   ventasSinTipo,
   aQuienCuentaLaVenta,
   comparacionesDeLaMeta,
+  faltariaSinEllas,
+  listasDeMargen,
   recurrenciaQueSeCorto,
   vendidoDeLaCuenta,
   type CuentaDeCobro,
@@ -85,9 +87,9 @@ describe("lo vendido: a clientes nuevos o a los que ya lo eran (la regla de las 
     expect(r.sinEmpresa).toEqual({ CRC: 70 });
     expect(r.ventas).toEqual({ nuevo: 2, yaCliente: 2, sinEmpresa: 1 });
     // Empresas, no ventas: «b» compró dos veces como nueva y cuenta una.
-    expect(r.empresas).toEqual({ nuevas: 1, yaClientes: 2, ventasNuevasSinEmpresa: 0 });
-    // Una empresa con su primera venta y una expansión el mismo año va solo en las nuevas; una venta «nuevo» sin empresa
-    // suma a las ventas nuevas, no a las empresas.
+    expect(r.empresas).toEqual({ nuevas: 1, yaClientes: 2, enLasDos: 0, ventasNuevasSinEmpresa: 0 });
+    // Una empresa con su primera venta y una expansión el mismo año está en los dos grupos (con su monto en cada uno) y
+    // se dice; una venta «nuevo» sin empresa suma a las ventas nuevas, no a las empresas.
     const dos = vendidoPorCliente(
       [
         { clientId: "b", fecha: "2026-05-10", monto: 500, moneda: "USD", tipoDeNegocio: null },
@@ -97,7 +99,8 @@ describe("lo vendido: a clientes nuevos o a los que ya lo eran (la regla de las 
       primera,
     );
     expect(dos.ventas).toEqual({ nuevo: 2, yaCliente: 1, sinEmpresa: 0 });
-    expect(dos.empresas).toEqual({ nuevas: 1, yaClientes: 0, ventasNuevasSinEmpresa: 1 });
+    expect(dos.empresas).toEqual({ nuevas: 1, yaClientes: 1, enLasDos: 1, ventasNuevasSinEmpresa: 1 });
+    expect(dos.yaCliente).toEqual({ USD: 100 });
     expect(r.deducidas).toBe(2);
     // Sin tipo: las dos deducidas y la sin empresa, que tampoco lo tiene (decía «2 de 5»).
     expect(r.sinTipo).toBe(3);
@@ -169,6 +172,35 @@ describe("la recurrencia del camino a la meta: las cuentas que dejaron de tener 
     const promedio = (9000 + 12000 + 1880 + 1) / 3;
     expect(r.reduce((n, x) => n + x.alMes, 0)).toBeLessThan(promedio);
     expect(recurrenciaQueSeCorto([{ cuentaId: "x", usd: 10 }], 0, new Set())).toEqual([]);
+  });
+});
+
+describe("«si se fueron»: lo que faltaría para la meta, con la regla del camino", () => {
+  const usd = (n: number) => `US$${Math.round(n)}`;
+  it("con la meta lejos, lo que falta sube en lo que esas cuentas aportaban al año", () => {
+    expect(faltariaSinEllas({ meta: 2300000, recurrenciaAnual: 188853, expansiones: 20000, nuevos: 35550, falta: 2055597 }, 11957, usd)).toBe("a la meta le faltarían US$143484 más");
+  });
+  it("con la meta cubierta por el pipeline, no dice que falta: sigue cubierta", () => {
+    expect(faltariaSinEllas({ meta: 100000, recurrenciaAnual: 60000, expansiones: 50000, nuevos: 40000, falta: 0 }, 1000, usd)).toBe("la meta seguiría cubierta con el pipeline");
+  });
+  it("con la meta casi cubierta, solo lo que de verdad faltaría", () => {
+    expect(faltariaSinEllas({ meta: 100000, recurrenciaAnual: 60000, expansiones: 30000, nuevos: 5000, falta: 5000 }, 1000, usd)).toBe("a la meta le faltarían US$12000 más");
+  });
+});
+
+describe("las dos listas del margen", () => {
+  const f = (clienteId: string, margen: number) => ({ clienteId, margen });
+  it("las que menos dejan incluyen las que tienen horas y no ingreso (o uno negativo), y ninguna sale en las dos", () => {
+    const con = [f("kolbi", 240000), f("fundauna", 32000), f("cemaco", -1242), f("vino", -263)];
+    const sin = [f("smartagro", -2070), f("nota", -500)];
+    const { lasQueMas, lasQueMenos } = listasDeMargen(con, sin, 3);
+    expect(lasQueMas.map((x) => x.clienteId)).toEqual(["kolbi", "fundauna", "vino"]);
+    expect(lasQueMenos.map((x) => x.clienteId)).toEqual(["smartagro", "cemaco", "nota"]);
+  });
+  it("con pocas cuentas con ingreso, las de abajo no repiten las de arriba", () => {
+    const { lasQueMas, lasQueMenos } = listasDeMargen([f("a", 10), f("b", 5)], [f("c", -1)]);
+    expect(lasQueMas.map((x) => x.clienteId)).toEqual(["a", "b"]);
+    expect(lasQueMenos.map((x) => x.clienteId)).toEqual(["c"]);
   });
 });
 
