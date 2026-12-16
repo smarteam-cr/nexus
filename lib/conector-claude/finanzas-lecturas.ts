@@ -245,6 +245,39 @@ export function recurrenciaQueSeCorto(
 }
 
 /**
+ * El aviso de la cuenta cuando las cuotas y las facturas no cuadran. Separa lo que explican las facturas sin cuota, lo
+ * que ya está en la comisión de un aliado o en un ingreso variable (no le falta una cuota) y, con las cuotas en cero, el
+ * resto: facturas que alguna cuota explica, cada una con su línea de Conciliación (`facturasConCuotaSinPagar`). No se
+ * afirma que la cuota esté cobrada: puede faltar marcarla facturada.
+ */
+export function avisoDeNoCuadra(x: {
+  segunLasCuotas: string;
+  cuotasEnCero: boolean;
+  porCobrarFacturas: number;
+  sinCuotaSinPagar: number;
+  porCobrarSinCuota: number;
+  porCobrarEnOtroLado: number;
+}): string {
+  const resto = round2(x.porCobrarFacturas - x.porCobrarSinCuota - x.porCobrarEnOtroLado);
+  const cuantas = x.sinCuotaSinPagar === 1 ? "una factura sin pagar" : `${x.sinCuotaSinPagar} facturas sin pagar`;
+  return [
+    `⚠ No cuadra. Según las cuotas de Cobranza ${x.segunLasCuotas}; según Odoo y Mercury, debe ${monto(x.porCobrarFacturas, "USD")}.`,
+    x.porCobrarSinCuota > 1
+      ? `De eso, ${monto(x.porCobrarSinCuota, "USD")} son ${cuantas} que ninguna cuota explica (las mismas que lista Finanzas › Conciliación): abajo, en facturasSinCuota, cuáles son, qué revisar y quién. El estado de cuenta de Cobranza no las muestra.`
+      : "",
+    x.porCobrarEnOtroLado > 1
+      ? `${monto(x.porCobrarEnOtroLado, "USD")} son facturas que ya están en la comisión de un aliado o en un ingreso variable (abajo, en facturasSinCuota, dice dónde): no les falta una cuota, se siguen en Finanzas › Comisiones de aliados o Ingresos variables.`
+      : "",
+    x.cuotasEnCero && resto > 1
+      ? `${x.porCobrarSinCuota > 1 || x.porCobrarEnOtroLado > 1 ? "El resto" : "Todo eso"}, ${monto(resto, "USD")}, son facturas sin pagar que alguna cuota explica: abajo, en facturasConCuotaSinPagar, en qué línea de Finanzas › Conciliación está cada una y qué se hace.`
+      : "",
+    "Díselo a la persona.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
  * «Si se fueron», qué le pasa a la meta: lo que faltaría sin el aporte de esas cuentas, con la MISMA regla que el camino
  * (`caminoALaMeta`: la meta menos la recurrencia del año y el pipeline, nunca negativo), comparado con lo que falta hoy.
  */

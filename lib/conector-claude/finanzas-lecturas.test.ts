@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { detectarDiferenciasMercury, type EstadoMercury, type FacturaMercuryParaCruzar } from "@/lib/cobranza/mercury/diferencias";
+import { DE_LA_LINEA } from "@/lib/finanzas/conciliacion-por-documento";
 import {
   queHacerConElSaldo,
   calzaElMonto,
   cuentaDeCobroPorNombre,
   aniosDeLaDeuda,
+  avisoDeNoCuadra,
   deudaSinCuotaPorCliente,
   dondeEstaEnConciliacion,
   loPendientePorDocumento,
@@ -172,6 +174,26 @@ describe("la recurrencia del camino a la meta: las cuentas que dejaron de tener 
     const promedio = (9000 + 12000 + 1880 + 1) / 3;
     expect(r.reduce((n, x) => n + x.alMes, 0)).toBeLessThan(promedio);
     expect(recurrenciaQueSeCorto([{ cuentaId: "x", usd: 10 }], 0, new Set())).toEqual([]);
+  });
+});
+
+describe("el aviso «No cuadra» de una cuenta", () => {
+  const base = { segunLasCuotas: "no debe nada", cuotasEnCero: true, sinCuotaSinPagar: 0, porCobrarSinCuota: 0, porCobrarEnOtroLado: 0 };
+  it("una factura que ya está en un ingreso variable no se le achaca a una cuota", () => {
+    const a = avisoDeNoCuadra({ ...base, porCobrarFacturas: 1250, porCobrarEnOtroLado: 1250 });
+    expect(a).toMatch(/US\$1\.250 son facturas que ya están en la comisión de un aliado o en un ingreso variable/);
+    expect(a).not.toMatch(/alguna cuota explica|ninguna cuota explica/);
+  });
+  it("separa las tres partes y el resto no incluye lo de aliados", () => {
+    const a = avisoDeNoCuadra({ ...base, porCobrarFacturas: 2000, sinCuotaSinPagar: 1, porCobrarSinCuota: 500, porCobrarEnOtroLado: 300 });
+    expect(a).toMatch(/De eso, US\$500 son una factura sin pagar que ninguna cuota explica/);
+    expect(a).toMatch(/US\$300 son facturas que ya están/);
+    expect(a).toMatch(/El resto, US\$1\.200, son facturas sin pagar que alguna cuota explica/);
+  });
+  it("con todo explicado por cuotas, lo dice sin hablar de facturas sin cuota", () => {
+    const a = avisoDeNoCuadra({ ...base, porCobrarFacturas: 1000 });
+    expect(a).toMatch(/Todo eso, US\$1\.000, son facturas sin pagar que alguna cuota explica/);
+    expect(a).not.toMatch(/ninguna cuota explica/);
   });
 });
 
@@ -417,7 +439,7 @@ describe("las facturas que ninguna cuota nombra y lo que se debe por ellas", () 
     ["f:id-NC/2026/0010", SIN_COBRO],
     ["fm:id-INV-90", ["MERCURY-SIN-CUENTA"]],
     ["f:id-FAC/2026/0300", SIN_COBRO],
-    ["f:id-FAC/2026/0400", ["ODOO-COBRADO-SIN-PAGO"]],
+    ["f:id-FAC/2026/0400", ["ODOO-COBRADO-SIN-PAGAR"]],
   ]);
   const sinCuota = facturasSinCuota(docs, pendiente);
 
@@ -432,9 +454,12 @@ describe("las facturas que ninguna cuota nombra y lo que se debe por ellas", () 
     const deMercury = [f("INV-91", 50, { fuente: "MERCURY" })];
     expect(facturasSinCuota(deMercury, new Map([["f:id-INV-91", SIN_COBRO]]))).toEqual([]);
     expect(facturasSinCuota(deMercury, new Map([["fm:id-INV-91", ["MERCURY-FACTURA-SIN-COBRO"]]])).map((x) => x.numero)).toEqual(["INV-91"]);
-    // En otra línea (cobrada en Nexus, sin pagar en Odoo) tiene su cuota: no está sin cuota, y se dice en qué línea está.
+    // En otra línea (cobrada en Nexus, sin pagar en Odoo) tiene su cuota: no está sin cuota, y se dice en qué línea está,
+    // con la razón y el qué hacer de la pantalla.
     expect(facturasSinCuota([f("FAC/2026/0400", 500)], pendiente)).toEqual([]);
-    expect(dondeEstaEnConciliacion(pendiente.get("f:id-FAC/2026/0400"))).not.toMatch(/^Conciliación no la marca/);
+    const linea = DE_LA_LINEA["ODOO-COBRADO-SIN-PAGAR"];
+    expect(linea).toBeDefined();
+    expect(dondeEstaEnConciliacion(pendiente.get("f:id-FAC/2026/0400"))).toBe(`${linea!.razon} → ${linea!.queHacer}`);
     expect(dondeEstaEnConciliacion(undefined)).toMatch(/^Conciliación no tiene nada pendiente de ella: alguna cuota la explica/);
   });
 

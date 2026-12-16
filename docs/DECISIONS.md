@@ -19640,8 +19640,10 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   Juanva: tres facturas en la cuenta, una en Conciliación) y sumaba siempre las de un cliente sin cuenta. Las que ya están
   en la comisión de un aliado o en un ingreso variable van aparte: Conciliación las lista, pero no les falta una cuota. El
   total mira las facturas desde 2025 (el 1 de enero no desaparece la deuda del año anterior al anterior) y dice cuántas
-  lista Conciliación que no lee. La lectura de Conciliación se guarda un minuto (arma todo para cada pregunta) y, si
-  falla, la respuesta lo dice. Con las cuotas en cero, el aviso «No cuadra» separa lo que explican las facturas sin cuota
+  lista Conciliación que no lee. «¿Qué facturas no tienen cuota?» (la revisión) da el mismo número con la misma regla. La
+  lectura de Conciliación se guarda un minuto para el total (arma todo para cada pregunta); la pregunta por un cliente la
+  lee al momento, porque quien acaba de arreglar una factura pregunta por ese cliente. Si falla, la respuesta lo dice y
+  queda anotado. Con las cuotas en cero, el aviso «No cuadra» separa lo que explican las facturas sin cuota
   del resto, y de cada factura del resto dice en qué línea de Conciliación está; no afirma que su cuota esté cobrada.
 
 - **La meta en el conector es la de la pantalla, con dos avisos** (16 dic, ciclos 12 y 13; `finanzas_crecimiento`, `que:

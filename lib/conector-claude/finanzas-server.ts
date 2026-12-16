@@ -97,6 +97,7 @@ import {
   facturasSinCuota,
   mensajeDeNingunaDeCobro,
   mensajeDeVariasDeCobro,
+  avisoDeNoCuadra,
   monto,
   montosPorMoneda,
   QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA,
@@ -132,22 +133,26 @@ const clienteDeCobro = z
 
 /**
  * Lo que Finanzas › Conciliación tiene pendiente, por documento (Odoo y Mercury): LA regla de «factura sin cuota» y en qué
- * línea está cada factura. La usan la cuenta y el total de lo que nos deben. Arma Conciliación entera (todos los cobros, las
- * facturas, el banco y las marcas), así que se guarda un minuto: cinco preguntas seguidas por cinco clientes la arman una
- * vez. Null si no se pudo leer: la respuesta lo dice en vez de caerse (y la falla no se guarda).
+ * línea está cada factura. La usan la cuenta, el total de lo que nos deben y la revisión. Arma Conciliación entera (todos
+ * los cobros, las facturas, el banco y las marcas), así que el total la guarda un minuto. La pregunta por UN cliente la lee
+ * al momento (`fresca`): quien acaba de arreglar una factura pregunta por ese cliente, y una copia de hace un minuto le
+ * diría que su arreglo no funcionó. Null si no se pudo leer: la respuesta lo dice en vez de caerse, y la falla se anota.
  */
 let conciliacionGuardada: { en: number; lectura: Promise<LoPendienteEnConciliacion | null> } | null = null;
-function loPendienteEnConciliacion(): Promise<LoPendienteEnConciliacion | null> {
+function loPendienteEnConciliacion(o: { fresca?: boolean } = {}): Promise<LoPendienteEnConciliacion | null> {
   const ahora = Date.now();
-  if (conciliacionGuardada && ahora - conciliacionGuardada.en < 60_000) return conciliacionGuardada.lectura;
-  const lectura = Promise.all([cargarDiferencias(), cargarDiferenciasMercury()])
+  if (!o.fresca && conciliacionGuardada && ahora - conciliacionGuardada.en < 60_000) return conciliacionGuardada.lectura;
+  const guardada: { en: number; lectura: Promise<LoPendienteEnConciliacion | null> } = { en: ahora, lectura: Promise.resolve(null) };
+  guardada.lectura = Promise.all([cargarDiferencias(), cargarDiferenciasMercury()])
     .then(([odoo, mercury]): LoPendienteEnConciliacion => loPendientePorDocumento([...odoo.inconsistencias, ...mercury.inconsistencias]))
-    .catch(() => {
-      conciliacionGuardada = null;
+    .catch((err: unknown) => {
+      console.error("[conector] no se pudo leer Finanzas › Conciliación:", err instanceof Error ? err.message : String(err));
+      // Solo se borra si sigue siendo la guardada: una lectura vieja que falla no se lleva una nueva.
+      if (conciliacionGuardada === guardada) conciliacionGuardada = null;
       return null;
     });
-  conciliacionGuardada = { en: ahora, lectura };
-  return lectura;
+  conciliacionGuardada = guardada;
+  return guardada.lectura;
 }
 
 const NO_SE_LEYO_CONCILIACION =
@@ -166,7 +171,7 @@ async function deudaQueCobranzaNoVe(hoy: string, cliente: string | undefined) {
   const anios = aniosDeLaDeuda(anio, PRIMER_ANIO_DE_LA_DEUDA);
   const [cargas, pendiente, cuentas, yaCargados] = await Promise.all([
     Promise.all(anios.map((a) => cargarDocumentosDelAnio(a, hoy, "USD"))),
-    loPendienteEnConciliacion(),
+    loPendienteEnConciliacion({ fresca: !!cliente }),
     cuentasDeCobro(),
     numerosYaCargados(prisma),
   ]);
@@ -317,8 +322,11 @@ export const FINANZAS_COBROS = definirDeFinanzas({
     if (que === "todo" || que === "por_cobrar" || que === "quien_debe") {
       // Lo por cobrar y quién nos debe salen de las cuotas: lo que deben las facturas que ninguna cuota explica, aparte y avisado.
       const sinCuota = await deudaQueCobranzaNoVe(hoy, e.cliente);
+      const aparte = sinCuota ? facturasQueVanAparte(sinCuota) : {};
       if (!sinCuota) datos.noCuadraConLasFacturas = NO_SE_LEYO_CONCILIACION;
-      else if (sinCuota.total > 1 || sinCuota.enOtroLado.length || sinCuota.fueraDelTotal) {
+      else if (sinCuota.total <= 1 && Object.keys(aparte).length) {
+        datos.facturasAparte = { nota: "Ninguna factura que ninguna cuota explica sigue sin pagar: lo de arriba no cambia. Solo esto, que va aparte.", ...aparte };
+      } else if (sinCuota.total > 1) {
         datos.noCuadraConLasFacturas = {
           aviso: `⚠ Además de lo de arriba, que sale de las cuotas de Cobranza: según Odoo y Mercury (las facturas desde ${sinCuota.desde}), ${sinCuota.facturas === 1 ? "una factura que ninguna cuota explica sigue sin pagar" : `${sinCuota.facturas} facturas que ninguna cuota explica siguen sin pagar`}, por ${monto(sinCuota.total, "USD")} (en dólares al tipo de cambio de su mes). Son las que Finanzas › Conciliación lista sin cuota o sin cuenta en Nexus. Cobranza no las cuenta en lo por cobrar ni en quién nos debe. Díselo a la persona junto al total, sin sumarlo a los montos de Cobranza (que van por moneda).`,
           facturas: sinCuota.facturas,
@@ -332,21 +340,9 @@ export const FINANZAS_COBROS = definirDeFinanzas({
           ...(sinCuota.porCliente.length > TOPE_DE_FILAS ? { masClientes: sinCuota.porCliente.length - TOPE_DE_FILAS } : {}),
           queRevisar: QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA,
           quien: `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura.`,
-          comoSeMide: "Con esta misma pregunta: cuando una cuota la explica (con su número o por su monto) o alguien la desestima en Finanzas › Conciliación, sale de esta lista. Si es de una cuota, entra en lo por cobrar de Cobranza.",
+          comoSeMide: `Con esta misma pregunta: cuando una cuota la explica (con su número o por su monto) o alguien la desestima en Finanzas › Conciliación, sale de esta lista. Si es de una cuota, entra en lo por cobrar de Cobranza.${e.cliente ? "" : " El total lee Conciliación guardada hasta un minuto: lo arreglado recién se ve al preguntar por ese cliente."}`,
           paraUnCliente: "Cuáles son las facturas de un cliente y lo que debe según cada lado: finanzas_cuenta.",
-          ...(sinCuota.enOtroLado.length
-            ? {
-                yaCargadasEnOtroLado: {
-                  facturas: sinCuota.enOtroLado.length,
-                  total: monto(round2(sinCuota.enOtroLado.reduce((n, x) => n + x.porCobrar, 0)), "USD"),
-                  cuales: sinCuota.enOtroLado.slice(0, 12).map((x) => `${x.numero} (${x.cliente}, ${monto(x.porCobrar, "USD")}): ya está en ${x.en}`),
-                  nota: "Conciliación también las lista, pero no les falta una cuota: son la comisión de un aliado o un ingreso variable (el fondo de mercadeo), y se siguen en Finanzas › Comisiones de aliados o Ingresos variables. No están en el total de arriba.",
-                },
-              }
-            : {}),
-          ...(sinCuota.fueraDelTotal
-            ? { fueraDelTotal: `Conciliación lista ${sinCuota.fueraDelTotal === 1 ? "una factura más" : `${sinCuota.fueraDelTotal} facturas más`} sin cuota que este total no lee (de antes de ${sinCuota.desde}, o que el punto de equilibrio no cuenta como venta), pagadas o no: se ven en Finanzas › Conciliación.` }
-            : {}),
+          ...aparte,
         };
       }
     }
@@ -465,6 +461,7 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     const enOtroLado = (x: { numero: string }) => yaCargados.get(normalizarNumero(x.numero));
     // Lo que debe según las facturas que ninguna cuota explica: la diferencia que el estado de cuenta de Cobranza no ve.
     const porCobrarSinCuota = Math.round(sinCuota.filter((x) => !enOtroLado(x)).reduce((n, x) => n + x.porCobrar, 0) * 100) / 100;
+    const porCobrarEnOtroLado = Math.round(sinCuota.filter((x) => enOtroLado(x)).reduce((n, x) => n + x.porCobrar, 0) * 100) / 100;
     // Las facturas sin pagar que alguna cuota explica, con su línea de Conciliación (si está en alguna): lo que explica el
     // resto cuando las cuotas dicen que no debe nada.
     const sinCuotaIds = new Set(sinCuota.map((x) => x.id));
@@ -477,6 +474,14 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     // manda el de las cuotas, y una factura sin cuota no está en él (kölbi, 15 dic: ₡20,8 millones que las cuotas no ven).
     const porCobrarFacturas = Math.round([...viejas, ...docs].reduce((n, x) => n + x.porCobrar, 0) * 100) / 100;
     const porPagarCuotas = estado.totales.reduce((n, t) => n + t.porPagar, 0);
+    const avisoDeLaCuenta = {
+      segunLasCuotas: porPagarCuotas < 1 ? "no debe nada" : `debe ${montosPorMoneda(Object.fromEntries(estado.totales.map((t) => [t.moneda, t.porPagar])))}`,
+      cuotasEnCero: porPagarCuotas < 1,
+      porCobrarFacturas,
+      sinCuotaSinPagar: sinCuota.filter((x) => x.porCobrar > 0.005 && !enOtroLado(x)).length,
+      porCobrarSinCuota,
+      porCobrarEnOtroLado,
+    };
     const unAnioAtras = `${anio - 1}${hoy.slice(4)}`;
     const pago = diasPromedioDePago(cobros, unAnioAtras);
     const deLaCuenta = comisiones.comisiones.filter((x) => x.clientId === c.clientId);
@@ -514,17 +519,9 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
           ...(!pendiente
             ? { conciliacion: NO_SE_LEYO_CONCILIACION }
             : porCobrarSinCuota > 1
-              ? {
-                  aviso: avisoDeNoCuadra({
-                    segunLasCuotas: porPagarCuotas < 1 ? "no debe nada" : `debe ${montosPorMoneda(Object.fromEntries(estado.totales.map((t) => [t.moneda, t.porPagar])))}`,
-                    cuotasEnCero: porPagarCuotas < 1,
-                    porCobrarFacturas,
-                    sinCuotaSinPagar: sinCuota.filter((x) => x.porCobrar > 0.005 && !enOtroLado(x)).length,
-                    porCobrarSinCuota,
-                  }),
-                }
+              ? { aviso: avisoDeNoCuadra(avisoDeLaCuenta) }
               : porCobrarFacturas > 1 && porPagarCuotas < 1
-                ? { aviso: "⚠ No cuadra. Las cuotas dicen que no debe nada, pero Odoo o Mercury tienen facturas por cobrar que alguna cuota explica: abajo, en facturasConCuotaSinPagar, en qué línea de Finanzas › Conciliación está cada una y qué se hace. Díselo a la persona." }
+                ? { aviso: avisoDeNoCuadra(avisoDeLaCuenta) }
                 : {}),
           ...(pendiente && porPagarCuotas < 1 && conCuotaSinPagar.length
             ? {
@@ -1488,9 +1485,28 @@ export const FINANZAS_REVISION = definirDeFinanzas({
         const cuentaDe = new Map(deLasFacturas.flatMap((f) => (f.cuentaId && nombreDe.has(f.cuentaId) ? [[f.numero.trim(), nombreDe.get(f.cuentaId)!] as const] : [])));
         deOdoo.filas = deOdoo.filas.map((f) => (cuentaDe.has(numeroDe(f)) ? { ...f, cuentaEnNexus: cuentaDe.get(numeroDe(f))! } : f));
       }
+      const deuda = await deudaQueCobranzaNoVe(hoy, undefined);
       datos.facturasSinCuota = {
         deOdoo,
         deMercury: linea(mercury?.inconsistencias, "MERCURY-FACTURA-SIN-COBRO"),
+        sinCuentaEnNexus: {
+          deOdoo: linea(odoo?.inconsistencias, "ODOO-SIN-CUENTA"),
+          deMercury: linea(mercury?.inconsistencias, "MERCURY-SIN-CUENTA"),
+          nota: "Facturas de un cliente que no tiene cuenta en Nexus: tampoco tienen cuota. Cuentan en lo que se debe (abajo).",
+        },
+        ...(deuda
+          ? {
+              loQueSeDebePorEllas: {
+                facturas: deuda.facturas,
+                total: monto(deuda.total, "USD"),
+                nota: "Las sin pagar de estas líneas (sin cobro y sin cuenta), sin las ya cargadas en otro lado: el mismo número que da «¿cuánto nos deben?» (finanzas_cobros).",
+              },
+              ...facturasQueVanAparte(deuda),
+              ojo: deuda.enOtroLado.length
+                ? "Las facturas de yaCargadasEnOtroLado también salen en las filas de arriba: a esas no les falta una cuota (ni cargar el servicio), ya están en una comisión o un ingreso variable."
+                : undefined,
+            }
+          : { loQueSeDebePorEllas: NO_SE_LEYO_CONCILIACION }),
         porQueImporta:
           "Lo que Cobranza dice que un cliente debe sale de las cuotas. Una factura que ninguna cuota explica no está ahí: si sigue sin pagar, el cliente debe más de lo que dice Cobranza. Las filas van de la que más plata mueve a la que menos (cada una dice si está sin pagar o pagada); una pagada solo falta en lo facturado de la cuota.",
         paraUnCliente: "El detalle de un cliente, con lo que debe según cada lado, está en finanzas_cuenta.",
@@ -1635,23 +1651,25 @@ function ingresoQueNoSeMideEn(anio: number) {
 }
 
 /**
- * El aviso de la cuenta cuando las cuotas y las facturas no cuadran. Separa lo que explican las facturas sin cuota de lo
- * que no: con las cuotas en cero, el resto son facturas que alguna cuota explica, y cada una dice en qué línea de
- * Conciliación está (`facturasConCuotaSinPagar`). No se afirma que la cuota esté cobrada: puede faltar marcarla facturada.
+ * Lo que el total de lo que nos deben pone aparte, sin sumarlo: las facturas sin cuota que ya están en la comisión de un
+ * aliado o en un ingreso variable, y las que Conciliación lista y este total no lee.
  */
-function avisoDeNoCuadra(x: { segunLasCuotas: string; cuotasEnCero: boolean; porCobrarFacturas: number; sinCuotaSinPagar: number; porCobrarSinCuota: number }): string {
-  const resto = Math.round((x.porCobrarFacturas - x.porCobrarSinCuota) * 100) / 100;
-  const cuantas = x.sinCuotaSinPagar === 1 ? "una factura sin pagar" : `${x.sinCuotaSinPagar} facturas sin pagar`;
-  return [
-    `⚠ No cuadra. Según las cuotas de Cobranza ${x.segunLasCuotas}; según Odoo y Mercury, debe ${monto(x.porCobrarFacturas, "USD")}.`,
-    `De eso, ${monto(x.porCobrarSinCuota, "USD")} son ${cuantas} que ninguna cuota explica (las mismas que lista Finanzas › Conciliación): abajo, en facturasSinCuota, cuáles son, qué revisar y quién. El estado de cuenta de Cobranza no las muestra.`,
-    x.cuotasEnCero && resto > 1
-      ? `El resto, ${monto(resto, "USD")}, son facturas sin pagar que alguna cuota explica: abajo, en facturasConCuotaSinPagar, en qué línea de Finanzas › Conciliación está cada una y qué se hace.`
-      : "",
-    "Díselo a la persona.",
-  ]
-    .filter(Boolean)
-    .join(" ");
+function facturasQueVanAparte(sinCuota: NonNullable<Awaited<ReturnType<typeof deudaQueCobranzaNoVe>>>) {
+  return {
+    ...(sinCuota.enOtroLado.length
+      ? {
+          yaCargadasEnOtroLado: {
+            facturas: sinCuota.enOtroLado.length,
+            total: monto(round2(sinCuota.enOtroLado.reduce((n, x) => n + x.porCobrar, 0)), "USD"),
+            cuales: sinCuota.enOtroLado.slice(0, 12).map((x) => `${x.numero} (${x.cliente}, ${monto(x.porCobrar, "USD")}): ya está en ${x.en}`),
+            nota: "Conciliación también las lista, pero no les falta una cuota: son la comisión de un aliado o un ingreso variable (el fondo de mercadeo), y se siguen en Finanzas › Comisiones de aliados o Ingresos variables. No están en el total de lo que nos deben.",
+          },
+        }
+      : {}),
+    ...(sinCuota.fueraDelTotal
+      ? { fueraDelTotal: `Conciliación lista ${sinCuota.fueraDelTotal === 1 ? "una factura más" : `${sinCuota.fueraDelTotal} facturas más`} sin cuota que este total no lee (de antes de ${sinCuota.desde}, u otras que la copia de facturas no trae), pagadas o no: se ven en Finanzas › Conciliación.` }
+      : {}),
+  };
 }
 
 /** La comisión de HubSpot por cliente es interna: lo dice cada respuesta que la da (concentración, resumen y cuenta). */
