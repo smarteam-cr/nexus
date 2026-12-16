@@ -24,7 +24,8 @@ import { esperaLaEntrega, finQuincenaISO } from "@/lib/cobranza/engine";
 import { quienNosDebe } from "@/lib/cobranza/quien-debe";
 import { armarEstadoDeCuenta } from "@/lib/cobranza/estado-de-cuenta";
 import { veRentabilidad } from "@/lib/rentabilidad/acceso";
-import { cargarMargenDeLaCuenta } from "@/lib/rentabilidad/queries";
+import { cargarMargenDeLaCuenta, cargarRentabilidadConFotos } from "@/lib/rentabilidad/queries";
+import { fuentesDelPeriodo, rotuloDelIngreso, tablaDeMargen, type FilaDeMargen } from "@/lib/rentabilidad/margen";
 import { cargarUltimosContactos } from "@/lib/cobranza/quien-debe-server";
 import { esNombreDeHubspot } from "@/lib/cobranza/comision-hubspot-server";
 import { esEntradaDeCliente } from "@/lib/cobranza/mercury/espejo";
@@ -1843,6 +1844,67 @@ async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado
   };
 }
 
+/**
+ * Qué cuentas dejan más y menos margen (que: "rentabilidad"): la tabla de Customer Success › Rentabilidad, con su regla
+ * de acceso (solo dirección: muestra lo que cuestan las horas de cada persona) y su misma carga (`cargarRentabilidadConFotos`
+ * y `tablaDeMargen`, con el costo por persona de la pantalla y el cargado al lado).
+ */
+async function rentabilidadDeLasCuentas(ctx: ContextoDeNexus): Promise<Resultado> {
+  if (!veRentabilidad(ctx.persona.roleEnum)) {
+    return { ok: false, texto: "No tienes acceso a esto en Nexus. La rentabilidad de las cuentas la ve solo dirección (Customer Success › Rentabilidad): muestra lo que cuesta la hora de cada persona. Quien lleva cuentas ve «Tu carga»." };
+  }
+  const datos = await cargarRentabilidadConFotos("trimestre", ctx.ahora);
+  const tarifa = datos.costoDeLaHora.cargado ?? 0;
+  const porPersona = tablaDeMargen(datos.cuentas, tarifa, datos.totales.horasPorSesion, "persona");
+  const cargado = new Map(tablaDeMargen(datos.cuentas, tarifa, datos.totales.horasPorSesion, "cargado").conIngreso.map((f) => [f.clienteId, f] as const));
+  const rotulo = rotuloDelIngreso(fuentesDelPeriodo(datos));
+  // Un mes que sale de una foto de antes de restar la licencia trae la licencia en el ingreso de la cuenta (kölbi, al
+  // medirlo): su margen sale inflado. La pantalla lo dice abajo, en los avisos; acá va en la fila misma.
+  const conLicencia = new Set(datos.sinRestarLaLicencia ?? []);
+  const usd = (n: number) => monto(n, "USD");
+  const pct = (x: number | null) => (x === null ? null : `${Math.round(x * 100)} %`);
+  const fila = (f: FilaDeMargen) => {
+    const c = cargado.get(f.clienteId);
+    return {
+      cuenta: f.nombre,
+      ...(f.cse ? { cse: f.cse } : {}),
+      ingreso: usd(f.ingreso),
+      horas: Math.round(f.horas * 10) / 10,
+      costoDeLasHoras: usd(f.costo),
+      margen: usd(f.margen),
+      ...(f.margenPct !== null ? { margenPct: pct(f.margenPct) } : {}),
+      ...(c ? { margenCargado: usd(c.margen) } : {}),
+      ...(conLicencia.has(f.clienteId)
+        ? { conLaLicenciaAdentro: "⚠ Su ingreso trae la licencia de HubSpot que se le revende: la foto de algún mes es de antes de restarla. Su margen real es menor. Se corrige con «Volver a tomar» la foto de esos meses en Customer Success › Rentabilidad (lo hace dirección)." }
+        : {}),
+      ...(f.sinEntregaEstimada ? { ojo: "Sin tareas en el período: su trabajo fuera de reunión no se ve." } : {}),
+    };
+  };
+  const conIngreso = [...porPersona.conIngreso].sort((a, b) => b.margen - a.margen);
+  return {
+    ok: true,
+    datos: {
+      periodo: datos.rango.etiqueta,
+      elIngresoEs: rotulo.loQue,
+      queMide: `Margen = ${rotulo.loQue} de la cuenta en el período menos lo que costaron sus horas (reuniones, preparación y entrega), con cada hora al costo de quien la hizo (lo que muestra la pantalla por defecto). margenCargado: cada hora paga su parte de la planilla entera (dirección, ventas, marketing, lo interno): es el que dice si una cuenta deja plata.${rotulo.nota ? ` ${rotulo.nota}` : ""}`,
+      noEsElIngresoDeSmarteam: "El ingreso de esta tabla es el de la cuenta en Cobranza o en las facturas del período: no suma la comisión de HubSpot de la cuenta ni es el ingreso de Smarteam del año. Si preguntan cuánto pesa un cliente en los ingresos, es otra pregunta (que: concentracion).",
+      costoDeLaHora: { porHoraPagada: datos.costoDeLaHora.directo !== null ? usd(datos.costoDeLaHora.directo) : null, cargado: datos.costoDeLaHora.cargado !== null ? usd(datos.costoDeLaHora.cargado) : null },
+      ...(conLicencia.size
+        ? { ojoConLaLicencia: `⚠ ${conLicencia.size === 1 ? "Una cuenta trae" : `${conLicencia.size} cuentas traen`} la licencia de HubSpot en su ingreso (fotos de antes de restarla; lo marca conLaLicenciaAdentro): no la pongas arriba de la lista sin decirlo.` }
+        : {}),
+      lasQueMasDejan: conIngreso.slice(0, 10).map(fila),
+      lasQueMenosDejan: conIngreso.length > 10 ? conIngreso.slice(-10).reverse().map(fila) : [],
+      cuentasConIngreso: conIngreso.length,
+      ...(porPersona.sinIngreso.length
+        ? { conHorasYSinIngreso: { cuentas: porPersona.sinIngreso.length, horas: Math.round(porPersona.sinIngreso.reduce((a, f) => a + f.horas, 0) * 10) / 10, primeras: porPersona.sinIngreso.slice(0, 8).map((f) => `${f.nombre}: ${Math.round(f.horas * 10) / 10} h`) } }
+        : {}),
+      ...(datos.avisos.length ? { avisos: datos.avisos } : {}),
+      ...(datos.personas.sinCosto.length ? { personasSinCosto: `${datos.personas.sinCosto.length} personas sin planilla ni salario en el período van al costo de una hora pagada promedio.` } : {}),
+      fuente: "Customer Success › Rentabilidad (el trimestre, la misma carga que la pantalla): las horas del calendario, de Meet y de las tareas, el costo de cada persona de la planilla y el ingreso de cada cuenta. Solo dirección.",
+    },
+  };
+}
+
 async function ventasSinTipoDelAnio(ctx: ContextoDeNexus, anio: number, saltar: number): Promise<Resultado> {
   // Venta por venta, con su cliente, es de Cobranza (como la concentración), y con su monto, de Ventas (como un negocio).
   if (!(await puedeEnFinanzas(ctx.persona, "cobranza"))) return { ok: false, texto: negativaDeFinanzas("cobranza") };
@@ -1915,9 +1977,9 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
   titulo: "Crecimiento y punto de equilibrio",
   guarda: "caja",
   descripcion:
-    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente del ingreso de Smarteam del año (servicio facturado + comisiones, con la de HubSpot repartida por cliente), con su parte en solo servicio y con licencias al lado. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Con que: ventas_sin_tipo, las ventas ganadas que no dicen en HubSpot si el cliente era nuevo, con lo que Nexus cuenta mientras tanto, quién es el dueño del trato y cómo se corrige. Con que: meta, para «¿cómo vamos con la meta?»: la meta del año más cercano que tiene una (la define dirección), lo facturado cada año con la medida de la meta, cuánto hay que crecer, cuánto por mes y qué falta con la recurrencia de hoy y el pipeline, y en qué se diferencia del ingreso de Smarteam. Son los números de Finanzas › Punto de equilibrio.",
+    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente del ingreso de Smarteam del año (servicio facturado + comisiones, con la de HubSpot repartida por cliente), con su parte en solo servicio y con licencias al lado. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Con que: ventas_sin_tipo, las ventas ganadas que no dicen en HubSpot si el cliente era nuevo, con lo que Nexus cuenta mientras tanto, quién es el dueño del trato y cómo se corrige. Con que: meta, para «¿cómo vamos con la meta?»: la meta del año más cercano que tiene una (la define dirección), lo facturado cada año con la medida de la meta, cuánto hay que crecer, cuánto por mes y qué falta con la recurrencia de hoy y el pipeline, y en qué se diferencia del ingreso de Smarteam. Con que: rentabilidad (solo dirección), qué cuentas dejan más y menos margen en el trimestre: lo facturado o cobrado menos lo que costaron sus horas (la tabla de Customer Success › Rentabilidad). Son los números de Finanzas › Punto de equilibrio.",
   entrada: z.object({
-    que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes", "ventas_sin_tipo", "meta"]).optional().describe("resumen (por defecto), comprometido, concentracion, ventas_por_mes, ventas_sin_tipo o meta."),
+    que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes", "ventas_sin_tipo", "meta", "rentabilidad"]).optional().describe("resumen (por defecto), comprometido, concentracion, ventas_por_mes, ventas_sin_tipo, meta o rentabilidad."),
     saltar: z.number().int().min(0).max(1000).optional().describe("Para ventas_sin_tipo: cuántas saltar, para ver las siguientes (0, 40, 80…)."),
     anio: z.number().int().min(2025).max(2030).optional().describe("El año (por defecto: este; para comprometido, el que viene)."),
     sinKolbiDesde: mesISO.optional().describe("Para comprometido: el mes desde el que se quita kölbi («sin kölbi desde abril» = AAAA-04). Antes de ese mes, con kölbi."),
@@ -1932,6 +1994,7 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
     if (e.que === "ventas_por_mes") return ventasContraFacturado(ctx, e.anio ?? esteAnio, hoy);
     if (e.que === "ventas_sin_tipo") return ventasSinTipoDelAnio(ctx, e.anio ?? esteAnio, e.saltar ?? 0);
     if (e.que === "meta") return metaDelAnio(ctx, hoy);
+    if (e.que === "rentabilidad") return rentabilidadDeLasCuentas(ctx);
     const anio = esteAnio;
     const mes = hoy.slice(0, 7);
     // La regla de los salarios vive en `reporteComoLaPantalla`: una sola.
