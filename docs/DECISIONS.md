@@ -20064,6 +20064,10 @@ intenciones tienen diagrama y cuáles no; y que dos personas, cada una con su Cl
   pantalla de Procesos; el documento es el entregable con diagramas. No se esconde ni se reemplaza nada.
 - **`subir_documento` revisa los diagramas** con `avisosDeLosDiagramas` y lo dice en `metodo`; sube igual (un aviso del
   método no rompe una subida).
+- **La intención se pide como «Customer 360»** (mismo día): «arma el Customer 360 de CEMACO» traía el Diagnóstico de
+  rendimiento. La plantilla de intención también se encuentra por «360», «vista única» y «visión única»
+  (`TAMBIEN_SE_PIDE_ASI`, lib/conector-claude/plantillas-server.ts): solo palabras que ningún documento del motor usa,
+  porque una de ellas le gana a la búsqueda del motor.
 - **Leer desde Claude lo que se generó desde Claude** (mismo día): `documento` suma la hoja de ruta, el plan de adopción y
   el diseño de la integración, los tipos de «+ Nuevo artefacto» que no tienen documento de siempre. Trae todos los del tipo
   en el proyecto, cada uno con su nombre (la misma lectura que usan los agentes, `loadCanvasContext`), y la lista con cuándo

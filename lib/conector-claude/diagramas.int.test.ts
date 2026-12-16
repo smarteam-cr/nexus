@@ -184,4 +184,17 @@ describe("plantillas: pedir un proceso trae la plantilla de proceso", () => {
       expect(r.datos.plantillasHtml).toEqual([expect.objectContaining({ plantilla: plantilla.slug, versionDel: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })]);
     }
   });
+
+  it("«arma el Customer 360» y «la vista única del cliente» traen la intención de negocio, sola", async () => {
+    const { ctx } = await mundo();
+    const i = plantillaArmada("intencion-de-negocio")!;
+    await subirVersionDePlantilla({ slug: i.slug, nombre: i.nombre, paraQue: i.paraQue, tipoArtefacto: i.tipoArtefacto, html: i.html, instrucciones: i.instrucciones, porEmail: "csl@smarteamcr.com" });
+    for (const nombre of ["arma el Customer 360 de CEMACO", "la vista única del cliente", "una intención de negocio"]) {
+      const r = await PLANTILLAS.leer(ctx, { nombre });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.datos.plantillasHtml, nombre).toEqual([expect.objectContaining({ plantilla: "intencion-de-negocio" })]);
+      expect(r.datos.plantillas, nombre).toBeUndefined();
+    }
+  });
 });
