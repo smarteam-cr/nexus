@@ -45,7 +45,7 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "lista",
     area: "cobranza",
     responde:
-      "Lo que toca facturar esta quincena o hasta un día, las facturas por cobrar con lo vencido, quién nos debe y desde cuándo, y las cuentas marcadas incobrables. Son los números de Cobranza.",
+      "Lo que toca facturar esta quincena o hasta un día, las facturas por cobrar con lo vencido, quién nos debe y desde cuándo, y las cuentas marcadas incobrables. Son los números de Cobranza; si hay facturas que ninguna cuota explica y siguen sin pagar, te lo avisa aparte, cliente por cliente.",
     preguntas: ["¿Qué tengo que facturar esta quincena?", "¿Cuánto hay por cobrar y cuánto está vencido?", "¿Quién nos debe y desde cuándo?"],
   },
   {
@@ -54,11 +54,11 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "libro",
     area: "cobranza",
     responde:
-      "Sus servicios y cuotas, las facturas con sus pagos, lo vencido, cuánto tarda en pagar, sus licencias y las comisiones de aliados. Si las cuotas y las facturas no coinciden, te lo avisa.",
+      "Sus servicios y cuotas, las facturas con sus pagos, lo vencido, cuánto tarda en pagar, sus licencias, su ingreso de Smarteam (y, con el permiso de la Caja, cuánto pesa en el total) y cuánto deja en comisiones de HubSpot. Si las cuotas y las facturas no coinciden, te lo avisa y te dice qué revisar.",
     preguntas: [
       "¿Cuándo fue lo último que le facturamos a kölbi y cuánto nos debe?",
       "¿Cuánto tarda en pagar Electrocaribe y qué le falta facturar?",
-      "¿Qué comisiones de aliados tiene kölbi?",
+      "¿Cuánto pesa kölbi en nuestros ingresos y cuánto nos deja en comisiones de HubSpot?",
     ],
   },
   {
@@ -115,11 +115,11 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "capas",
     area: "mes",
     responde:
-      "El ingreso recurrente por tipo, lo vendido contra lo facturado, los clientes nuevos, lo comprometido del año que viene con y sin kölbi, y qué tan concentrados estamos en pocos clientes.",
+      "El ingreso de Smarteam del año (servicio facturado más comisiones, sin licencias), el ingreso recurrente por tipo, lo vendido contra lo facturado, los clientes nuevos (y qué ventas no dicen si lo eran, para corregirlas en HubSpot), lo comprometido del año que viene con y sin kölbi, cuánto del ingreso se lleva cada cliente y cómo vamos con la meta del año (y en qué se diferencia del ingreso).",
     preguntas: [
       "¿Cuánto tenemos comprometido para 2027, con y sin kölbi?",
       "¿Qué tan concentrados estamos en pocos clientes?",
-      "¿Cuánto vendimos a clientes nuevos este año?",
+      "¿Qué ventas no dicen si el cliente era nuevo?",
     ],
   },
   {
@@ -161,8 +161,8 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "ojo",
     area: "revision",
     responde:
-      "Lo que te toca hoy y esta semana y cuántos hay en cada lista de Pendientes; los cobros sin factura, las notas de crédito sueltas, lo contado dos veces y las facturas pagadas sin el día del pago. Se corrige en Pendientes y en Conciliación.",
-    preguntas: ["¿Qué me toca hoy en Finanzas?", "¿Qué no cuadra en Finanzas?", "¿Qué cuotas están cobradas sin factura?"],
+      "Lo que te toca hoy y esta semana y cuántos hay en cada lista de Pendientes; las facturas que ninguna cuota explica, los cobros sin factura, las notas de crédito sueltas, lo contado dos veces y las facturas pagadas sin el día del pago, cada cosa con qué hacer y quién la resuelve. Se corrige en Pendientes y en Conciliación.",
+    preguntas: ["¿Qué me toca hoy en Finanzas?", "¿Qué no cuadra en Finanzas?", "¿Qué facturas no tienen cuota y qué hago con ellas?"],
   },
   {
     nombre: "finanzas_marcar_incobrable",

@@ -26,6 +26,17 @@ export interface NumerosYaCargados {
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const mesDe = (fecha: Date) => `${MESES[fecha.getUTCMonth()]} de ${fecha.getUTCFullYear()}`;
 
+/**
+ * Los números ya cargados, juntos: número → dónde está (la comisión, el ingreso variable o los dos). Un solo lugar para
+ * INV67 y el ingreso de Smarteam (lib/finanzas/ingreso-de-smarteam.ts): si cambia uno, no deciden distinto qué factura
+ * cuenta dos veces.
+ */
+export function juntarYaCargados(n: Pick<NumerosYaCargados, "deComisiones" | "deIngresosVariables">): Map<string, string> {
+  const juntos = new Map(n.deComisiones);
+  for (const [numero, donde] of n.deIngresosVariables) juntos.set(numero, juntos.has(numero) ? `${donde} y en ${juntos.get(numero)}` : donde);
+  return juntos;
+}
+
 /** Dónde está cada número: el primero que lo nombra y, si hay más, cuántos («… (y en 1 más)»). */
 function juntar(lugares: Map<string, string[]>): Map<string, string> {
   const out = new Map<string, string>();

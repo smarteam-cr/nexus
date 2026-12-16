@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { aniosDeLaBarra, facturadoPorMes, leerLaMeta, metasVigentes, type MetaVigente } from "./meta";
+import {
+  aniosDeLaBarra,
+  barraLlevaLicencias,
+  facturadoPorMes,
+  leerLaMeta,
+  metasVigentes,
+  recurrenciaPorMesYCuenta,
+  type MetaVigente,
+} from "./meta";
 import { caminoALaMeta, lineaDePorFacturar } from "./por-facturar";
 
 // Un dólar = 500 colones, salvo 2024, que no tiene tasa.
@@ -130,5 +138,46 @@ describe("lineaDePorFacturar con la recurrencia del contrato sin cargar (2026-12
     );
     expect(l.meses[0]).toMatchObject({ porFacturar: 1500, recurrencia: 500, proyectos: 1000, sinDesglose: 0 });
     expect(l.meses[1]).toMatchObject({ porFacturar: 700, recurrencia: 700, proyectos: 0, sinDesglose: 0 });
+  });
+});
+
+describe("la recurrencia del camino: cada mes y lo que aportó cada cuenta, con la misma conversión", () => {
+  // kölbi: cuota con licencia (40 % es servicio), una en colones a ₡500 por dólar; Vino, sin licencia; Sintasa, en una
+  // moneda sin tasa (no suma en ningún lado).
+  const servicio = (cuentaId: string) => (cuentaId === "kolbi" ? 0.4 : 1);
+  const aDolares = (monto: number, moneda: string) => (moneda === "USD" ? monto : moneda === "CRC" ? monto / 500 : null);
+  const r = recurrenciaPorMesYCuenta(
+    [
+      { periodo: "2026-09", monto: 10000, moneda: "USD", cuentaId: "kolbi" },
+      { periodo: "2026-09", monto: 5000000, moneda: "CRC", cuentaId: "kolbi" },
+      { periodo: "2026-10", monto: 940, moneda: "USD", cuentaId: "vino" },
+      { periodo: "2026-10", monto: 300, moneda: "EUR", cuentaId: "sintasa" },
+      { periodo: "2026-08", monto: 999, moneda: "USD", cuentaId: "vieja" },
+    ],
+    ["2026-09", "2026-10", "2026-11"],
+    servicio,
+    aDolares,
+  );
+
+  it("sin la licencia y en dólares de su mes; lo que no se convierte no suma", () => {
+    expect(r.porMes).toEqual([8000, 940, 0]);
+    expect(r.porCuenta).toEqual([
+      { cuentaId: "kolbi", usd: 8000 },
+      { cuentaId: "vino", usd: 940 },
+      { cuentaId: "sintasa", usd: 0 },
+    ]);
+  });
+
+  it("lo de todas las cuentas suma lo mismo que todos los meses: el promedio del camino es el mismo", () => {
+    expect(r.porCuenta.reduce((n, c) => n + c.usd, 0)).toBe(r.porMes.reduce((n, x) => n + x, 0));
+    expect(caminoALaMeta({ anio: 2027, meta: 100000, recurrenciaDeLosUltimosMeses: r.porMes, pipeline: [] }).recurrenciaMensual).toBe(2980);
+  });
+});
+
+describe("¿la barra de la meta lleva las licencias?", () => {
+  it("con las cuotas, siempre; con las facturas, solo si el modo las cuenta como ingreso", () => {
+    expect(barraLlevaLicencias("CUOTAS", "SOLO_SERVICIO")).toBe(true);
+    expect(barraLlevaLicencias("FACTURAS", "INGRESO_Y_COSTO")).toBe(true);
+    expect(barraLlevaLicencias("FACTURAS", "SOLO_SERVICIO")).toBe(false);
   });
 });

@@ -14,6 +14,20 @@ import { puedePorPersona } from "@/lib/auth/salarios-por-persona";
 import { definir, type Herramienta } from "./base-server";
 import { frescuraDeFinanzas } from "./finanzas-frescura-server";
 import { PREFIJO_DE_FINANZAS, negativaDeFinanzas, type GuardaDeFinanzas } from "./finanzas-guardas";
+import { palabrasQueUsa } from "./finanzas-palabras";
+
+/**
+ * ¿Ve el monto de cada venta (trato) de HubSpot? El mismo permiso que pide el monto de un negocio en Nexus (ver Ventas:
+ * `negocios_y_personas`, el módulo de Ventas). Cobranza o la Caja solas no alcanzan: el Punto de equilibrio da lo vendido
+ * en total y por área, no trato por trato.
+ */
+export async function veLosMontosDeLasVentas(tm: TeamMember): Promise<boolean> {
+  return can(tm, "ventas", "read");
+}
+
+/** Lo que dice el conector a quien no ve el monto de cada venta. */
+export const NEGATIVA_DE_LAS_VENTAS =
+  "No tienes acceso a esto en Nexus. Venta por venta, con su monto, pide el permiso de ver Ventas: el mismo que pide el monto de un negocio en Nexus. Si lo necesitas, pídeselo a un Super Admin en Equipo.";
 
 /**
  * ¿Puede esta persona usar una herramienta con esta guarda? La MISMA regla que la pantalla de donde salen sus números:
@@ -54,8 +68,15 @@ export function definirDeFinanzas<S extends z.ZodType>(h: Herramienta<S> & { gua
     async leer(ctx, e) {
       if (!(await puedeEnFinanzas(ctx.persona, h.guarda))) return { ok: false, texto: negativaDeFinanzas(h.guarda) };
       const r = await leer(ctx, e);
-      // Toda lectura dice de qué fecha son sus datos (las escrituras responden lo que guardaron).
-      if (r.ok && !h.escribe) return { ...r, datos: { ...r.datos, datosAl: await frescuraDeFinanzas(ctx.ahora) } };
+      // Toda lectura dice de qué fecha son sus datos y qué significa cada palabra de plata que usa (vendido no es facturado):
+      // las escrituras responden lo que guardaron.
+      if (r.ok && !h.escribe) {
+        const palabras = palabrasQueUsa(r.datos);
+        return {
+          ...r,
+          datos: { ...r.datos, datosAl: await frescuraDeFinanzas(ctx.ahora), ...(Object.keys(palabras).length ? { queSignificaCadaPalabra: palabras } : {}) },
+        };
+      }
       return r;
     },
   });

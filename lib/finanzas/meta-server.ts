@@ -23,9 +23,11 @@ import { facturadoQueCuenta } from "@/lib/finanzas/fuente-del-facturado";
 import { cargarFacturadoPorAnio } from "@/lib/finanzas/documentos-server";
 import {
   aniosDeLaBarra,
+  barraLlevaLicencias,
   facturadoPorMes,
   leerLaMeta,
   metasVigentes,
+  recurrenciaPorMesYCuenta,
   type DocumentoParaLaMeta,
   type MetaVigente,
   type MetaYPorFacturar,
@@ -86,9 +88,9 @@ async function comisionesParaLaMeta(): Promise<DocumentoParaLaMeta[]> {
  * con las cuotas en el reporte es lo cobrado, no lo facturado. Un documento sin tasa va en su moneda: no se convierte y
  * sale en «sin convertir», como hasta ahora (entero: sin tasa no se reparte la licencia).
  */
-async function facturasParaLaMeta(anio: number, hoyISO: string): Promise<{ docs: DocumentoParaLaMeta[]; numerosDelAnio: Set<string> }> {
+async function facturasParaLaMeta(anio: number, hoyISO: string): Promise<{ docs: DocumentoParaLaMeta[]; numerosDelAnio: Set<string>; conLicencias: boolean }> {
   const [anios, decisionLicencias] = await Promise.all([cargarFacturadoPorAnio(null, anio, hoyISO, "USD"), leerDecisionLicencias()]);
-  const conLicencias = (decisionLicencias?.modo ?? MODO_LICENCIAS_POR_DEFECTO) === "INGRESO_Y_COSTO";
+  const conLicencias = barraLlevaLicencias("FACTURAS", decisionLicencias?.modo ?? MODO_LICENCIAS_POR_DEFECTO);
   const docs: DocumentoParaLaMeta[] = [];
   const numerosDelAnio = new Set<string>();
   for (const a of anios) {
@@ -104,7 +106,7 @@ async function facturasParaLaMeta(anio: number, hoyISO: string): Promise<{ docs:
       if (cuenta && d.fechaISO.startsWith(`${a.anio}-`)) docs.push({ fuente, diaISO: d.fechaISO, moneda: d.moneda, monto: d.neto });
     }
   }
-  return { docs, numerosDelAnio };
+  return { docs, numerosDelAnio, conLicencias };
 }
 
 /** Lo facturado en Odoo y Mercury y las comisiones de aliados confirmadas, de todos los años (con la fuente en las cuotas). */
@@ -188,8 +190,15 @@ async function cuotasPorFacturar(anio: number, hoyISO: string, tasas: Map<string
   return out;
 }
 
-/** La recurrencia facturable de los últimos `n` meses que ya pasaron (cualquier estado), en dólares, sin licencias. */
-async function recurrenciaDeLosUltimosMeses(hoyISO: string, tasas: Map<string, TasaDeMes>, n = 3): Promise<number[]> {
+/**
+ * La recurrencia facturable de los últimos `n` meses que ya pasaron (cualquier estado), en dólares, sin licencias: la de
+ * cada mes, qué meses son y lo que aportó cada cuenta en esos meses (con la misma conversión, para decir quién pesa).
+ */
+async function recurrenciaDeLosUltimosMeses(
+  hoyISO: string,
+  tasas: Map<string, TasaDeMes>,
+  n = 3,
+): Promise<{ porMes: number[]; meses: string[]; porCuenta: Array<{ cuentaId: string; usd: number }> }> {
   const [a, m] = hoyISO.slice(0, 7).split("-").map(Number);
   const meses: string[] = [];
   for (let i = n; i >= 1; i--) {
@@ -204,12 +213,13 @@ async function recurrenciaDeLosUltimosMeses(hoyISO: string, tasas: Map<string, T
     }),
     cargarLicencias(),
   ]);
-  const aDolares = aDolaresCon(tasas);
-  return meses.map((p) =>
-    cobros
-      .filter((c) => c.periodo === p)
-      .reduce((s, c) => s + (aDolares(Number(c.monto) * parteDeServicio(licencias, c.cuentaId, c.moneda, p), c.moneda, p) ?? 0), 0),
+  const r = recurrenciaPorMesYCuenta(
+    cobros.map((c) => ({ periodo: c.periodo, monto: Number(c.monto), moneda: c.moneda, cuentaId: c.cuentaId })),
+    meses,
+    (cuentaId, moneda, periodo) => parteDeServicio(licencias, cuentaId, moneda, periodo),
+    aDolaresCon(tasas),
   );
+  return { ...r, meses };
 }
 
 /** Los negocios abiertos de venta propia, ponderados, con si la empresa ya es cliente (expansión). */
@@ -248,7 +258,7 @@ async function pipelinePonderado(tasas: Map<string, TasaDeMes>, hoyISO: string):
 export async function cargarMetaYPorFacturar(
   hoyISO: string,
   reporte?: ReporteEquilibrio | null,
-  opciones?: { fuente?: FuenteDelFacturado },
+  opciones?: { fuente?: FuenteDelFacturado; conElAporteDeCadaCuenta?: boolean },
 ): Promise<MetaYPorFacturar> {
   const anio = Number(hoyISO.slice(0, 4));
   // La fuente de lo facturado (tanda F): con las facturas, lo de Odoo y Mercury sale de los documentos clasificados,
@@ -290,7 +300,10 @@ export async function cargarMetaYPorFacturar(
     historial,
     meta: proxima ? leerLaMeta(anios, proxima, porFacturarDelAnio) : null,
     linea,
-    camino: proxima ? caminoALaMeta({ anio: proxima.anio, meta: proxima.montoUsd, recurrenciaDeLosUltimosMeses: recurrencia, pipeline }) : null,
+    camino: proxima ? caminoALaMeta({ anio: proxima.anio, meta: proxima.montoUsd, recurrenciaDeLosUltimosMeses: recurrencia.porMes, pipeline }) : null,
+    // Cuenta por cuenta es de Cobranza: solo para quien lo pide (el conector, que lo guarda tras su permiso).
+    ...(opciones?.conElAporteDeCadaCuenta ? { recurrencia: { meses: recurrencia.meses, porCuenta: recurrencia.porCuenta } } : {}),
+    barraConLicencias: facturas ? facturas.conLicencias : true,
     sinConvertir: anios.flatMap((a) => Object.entries(a.sinConvertir).map(([moneda, monto]) => ({ anio: a.anio, moneda, monto }))),
   };
 }

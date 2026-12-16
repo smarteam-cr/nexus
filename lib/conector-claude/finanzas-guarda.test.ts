@@ -264,15 +264,51 @@ describe("⛔ lo cliente por cliente y lo de dirección, dentro de las herramien
     expect(texto).toMatch(/conLicencias \? cargarLicencias\(\) : Promise\.resolve\(\[\]\)/);
   });
 
+  it("el ingreso de Smarteam: cliente por cliente pide Cobranza; la parte de un cliente en el total, la Caja", () => {
+    // El resumen del crecimiento (la herramienta pide la Caja): las cuentas que más dejan de HubSpot, solo con Cobranza.
+    expect(texto).toMatch(/const \[ingreso, conCobranza\] = await Promise\.all\(\[cargarIngresoDelAnio\(anio, hoy, reporte\), puedeEnFinanzas\(ctx\.persona, "cobranza"\)\]\);/);
+    expect(texto).toMatch(/\.\.\.\(conCobranza\n\s*\? \{\n\s*lasCuentasQueMasDejan: ingreso\.clientes/);
+    // La cuenta (la herramienta pide Cobranza): la parte del total y las comisiones del año, solo con la Caja.
+    expect(texto).toMatch(/conLicencias \? reporteComoLaPantalla\(ctx, anio, hoy\)\.then\(\(r\): MesesConComisiones => r\.reporte\) : Promise\.resolve\(null\),/);
+    expect(texto).toMatch(/\.\.\.\(conLicencias && suIngreso\n\s*\? \{\n\s*parte: `\$\{suIngreso\.parte\} % del ingreso de Smarteam/);
+    // Las facturas que no se suman dos veces: con su cliente, solo con Cobranza (el resumen lo pregunta con la Caja).
+    expect(texto).toMatch(/noSeSumanDosVeces: yaCargadasEnPalabras\(ingreso, conCobranza\)/);
+    // La meta (con la Caja): las cuentas que dejaron de tener recurrencia, por nombre, solo con Cobranza.
+    expect(cuerpo("async function metaDelAnio(", "async function rentabilidadDeLasCuentas(")).toMatch(/\.\.\.\(conCobranza\n\s*\? \{ cuentas: seCorto\.slice/);
+    // Los nombres de esas cuentas ni se leen sin Cobranza.
+    expect(cuerpo("async function metaDelAnio(", "async function rentabilidadDeLasCuentas(")).toMatch(/seCorto\.length && conCobranza\n\s*\? \(await prisma\.cuentaFinanciera\.findMany/);
+    // La rentabilidad de las cuentas: además de la Caja de la herramienta, la regla de su pantalla (solo dirección), primero.
+    expect(cuerpo("async function rentabilidadDeLasCuentas(", "async function ventasSinTipoDelAnio(")).toMatch(/^[^]*?\{\n\s*if \(!veRentabilidad\(ctx\.persona\.roleEnum\)\) \{\n\s*return \{ ok: false/);
+    expect(cuerpo("function yaCargadasEnPalabras(", "async function concentracionDelAnio(")).toMatch(/\.\.\.\(clientePorCliente\n\s*\? \{\n\s*facturas: i\.yaCargadas\.facturas/);
+  });
+
+  it("lo vendido trato por trato, con su monto, solo con el permiso de ver Ventas (como el monto de un negocio)", () => {
+    // La cuenta: las ventas ni se leen sin el permiso.
+    expect(texto).toMatch(/const conVentas = await veLosMontosDeLasVentas\(ctx\.persona\);/);
+    expect(texto).toMatch(/conVentas\n\s*\? prisma\.ventaGanada\.findMany\(/);
+    expect(texto).toMatch(/\.\.\.\(!conVentas\n\s*\? \{ vendidoEnHubspot: "Lo vendido en HubSpot trato por trato/);
+    // Las ventas sin tipo: Cobranza y Ventas, las dos.
+    const sinTipo = cuerpo("async function ventasSinTipoDelAnio(", "const sin = ventasSinTipo(");
+    expect(sinTipo).toMatch(/if \(!\(await puedeEnFinanzas\(ctx\.persona, "cobranza"\)\)\) return \{ ok: false, texto: negativaDeFinanzas\("cobranza"\) \};/);
+    expect(sinTipo).toMatch(
+      /if \(!\(await veLosMontosDeLasVentas\(ctx\.persona\)\)\) return \{ ok: false, texto: NEGATIVA_DE_LAS_VENTAS \};/,
+    );
+    const acceso = readFileSync(join(CARPETA, "finanzas-acceso-server.ts"), "utf8");
+    expect(acceso).toMatch(/export async function veLosMontosDeLasVentas\(tm: TeamMember\): Promise<boolean> \{\s*return can\(tm, "ventas", "read"\);/);
+  });
+
   it("revisión: lo devuelto de todos, solo Super Admin (como la página)", () => {
     expect(texto).toMatch(/const quien = ctx\.persona\.roleEnum === "SUPER_ADMIN" \? null : ctx\.persona\.email;/);
   });
 });
 
 describe("⛔ toda lectura de Finanzas dice de qué fecha son sus datos (escaneo del texto)", () => {
-  it("definirDeFinanzas suma datosAl a cada lectura que sale bien, y a ninguna escritura", () => {
+  it("definirDeFinanzas suma datosAl (y qué significa cada palabra de plata) a cada lectura que sale bien, y a ninguna escritura", () => {
     const texto = readFileSync(join(CARPETA, "finanzas-acceso-server.ts"), "utf8").replace(/\r\n/g, "\n");
-    expect(texto).toMatch(/if \(r\.ok && !h\.escribe\) return \{ \.\.\.r, datos: \{ \.\.\.r\.datos, datosAl: await frescuraDeFinanzas\(ctx\.ahora\) \} \};/);
+    // Una sola rama que agrega, la de las lecturas que salieron bien; después, lo demás sale como vino.
+    expect(texto).toMatch(
+      /if \(r\.ok && !h\.escribe\) \{\n\s+const palabras = palabrasQueUsa\(r\.datos\);\n\s+return \{\n\s+\.\.\.r,\n\s+datos: \{ \.\.\.r\.datos, datosAl: await frescuraDeFinanzas\(ctx\.ahora\), \.\.\.\(Object\.keys\(palabras\)\.length \? \{ queSignificaCadaPalabra: palabras \} : \{\}\) \},\n\s+\};\n\s+\}\n\s+return r;/,
+    );
   });
 });
 

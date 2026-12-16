@@ -24,7 +24,8 @@ import { esperaLaEntrega, finQuincenaISO } from "@/lib/cobranza/engine";
 import { quienNosDebe } from "@/lib/cobranza/quien-debe";
 import { armarEstadoDeCuenta } from "@/lib/cobranza/estado-de-cuenta";
 import { veRentabilidad } from "@/lib/rentabilidad/acceso";
-import { cargarMargenDeLaCuenta } from "@/lib/rentabilidad/queries";
+import { cargarMargenDeLaCuenta, cargarRentabilidadConFotos } from "@/lib/rentabilidad/queries";
+import { fuentesDelPeriodo, rotuloDelIngreso, tablaDeMargen, type FilaDeMargen } from "@/lib/rentabilidad/margen";
 import { cargarUltimosContactos } from "@/lib/cobranza/quien-debe-server";
 import { esNombreDeHubspot } from "@/lib/cobranza/comision-hubspot-server";
 import { esEntradaDeCliente } from "@/lib/cobranza/mercury/espejo";
@@ -40,6 +41,13 @@ import { estadoDePagoEnPalabras } from "@/lib/cobranza/odoo/diferencias";
 import { leerExtracto } from "@/lib/finanzas/caja/extracto-server";
 import { NOMBRE_DEL_TIPO as NOMBRE_DEL_MOVIMIENTO, TIPOS_DE_MOVIMIENTO, type TipoDeMovimiento } from "@/lib/finanzas/caja/extracto";
 import { cargarDocumentosDelAnio } from "@/lib/finanzas/documentos-server";
+import { juntarYaCargados, numerosYaCargados } from "@/lib/finanzas/numeros-ya-cargados";
+import { normalizarNumero } from "@/lib/finanzas/clase-de-factura";
+import { anuladasEnOdoo, cargarIngresoDelAnio, type IngresoDelAnioCargado, type MesesConComisiones } from "@/lib/finanzas/ingreso-de-smarteam-server";
+import { PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
+import { hubspotDealUrl } from "@/lib/hubspot/urls";
+import { METODO_DEL_REPARTO_DE_HUBSPOT, QUE_MIDE_EL_INGRESO, ingresoDelCliente } from "@/lib/finanzas/ingreso-de-smarteam";
+import { cargarMetaYPorFacturar } from "@/lib/finanzas/meta-server";
 import { partesDeLaFactura } from "@/lib/finanzas/antes-y-despues";
 import { medirPendientes } from "@/lib/finanzas/pendientes-server";
 import { armarPendientes } from "@/lib/finanzas/pendientes";
@@ -65,26 +73,42 @@ import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { cargarVentasSinServicio } from "@/lib/ventas/ventas-sin-servicio-server";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import type { Inconsistencia } from "@/lib/finanzas/inconsistencias";
+import { RESPONSABLE_DE_COBRO } from "@/lib/cobranza/responsables";
 import type { Resultado } from "./base-server";
 import { calzaParaBuscar, normalizarNombre } from "./cuenta-por-nombre";
-import { definirDeFinanzas, puedeEnFinanzas } from "./finanzas-acceso-server";
+import { definirDeFinanzas, NEGATIVA_DE_LAS_VENTAS, puedeEnFinanzas, veLosMontosDeLasVentas } from "./finanzas-acceso-server";
 import { negativaDeFinanzas } from "./finanzas-guardas";
 import {
   calzaElMonto,
-  concentracionPorCliente,
+  aniosDeLaDeuda,
+  claveDeConciliacion,
   cuentaDeCobroPorNombre,
+  deudaSinCuotaPorCliente,
+  dondeEstaEnConciliacion,
+  LINEAS_SIN_CUOTA,
+  loPendientePorDocumento,
+  type LoPendienteEnConciliacion,
+  comparacionesDeLaMeta,
+  faltariaSinEllas,
+  listasDeMargen,
+  recurrenciaQueSeCorto,
   diasPromedioDePago,
   diarioDeLaCuenta,
+  facturasSinCuota,
   mensajeDeNingunaDeCobro,
   mensajeDeVariasDeCobro,
+  avisoDeNoCuadra,
   monto,
   montosPorMoneda,
+  QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA,
   recurrentePorTipo,
   round2,
   sumarPorMoneda,
   tipoDeLineaDeOdoo,
   tipoDeMovimientoDeMercury,
+  vendidoDeLaCuenta,
   vendidoPorCliente,
+  ventasSinTipo,
   type CuentaDeCobro,
 } from "./finanzas-lecturas";
 
@@ -106,6 +130,65 @@ const clienteDeCobro = z
   .min(1)
   .max(120)
   .describe("El cliente: su nombre como lo dijo la persona («RC Inmobiliaria»), o el id de su cuenta de Cobranza. Si el nombre calza con varias, Nexus responde cuáles.");
+
+/**
+ * Lo que Finanzas › Conciliación tiene pendiente, por documento (Odoo y Mercury): LA regla de «factura sin cuota» y en qué
+ * línea está cada factura. La usan la cuenta, el total de lo que nos deben y la revisión. Arma Conciliación entera (todos
+ * los cobros, las facturas, el banco y las marcas), así que el total la guarda un minuto. La pregunta por UN cliente la lee
+ * al momento (`fresca`): quien acaba de arreglar una factura pregunta por ese cliente, y una copia de hace un minuto le
+ * diría que su arreglo no funcionó. Null si no se pudo leer: la respuesta lo dice en vez de caerse, y la falla se anota.
+ */
+let conciliacionGuardada: { en: number; lectura: Promise<LoPendienteEnConciliacion | null> } | null = null;
+function loPendienteEnConciliacion(o: { fresca?: boolean } = {}): Promise<LoPendienteEnConciliacion | null> {
+  const ahora = Date.now();
+  if (!o.fresca && conciliacionGuardada && ahora - conciliacionGuardada.en < 60_000) return conciliacionGuardada.lectura;
+  const guardada: { en: number; lectura: Promise<LoPendienteEnConciliacion | null> } = { en: ahora, lectura: Promise.resolve(null) };
+  guardada.lectura = Promise.all([cargarDiferencias(), cargarDiferenciasMercury()])
+    .then(([odoo, mercury]): LoPendienteEnConciliacion => loPendientePorDocumento([...odoo.inconsistencias, ...mercury.inconsistencias]))
+    .catch((err: unknown) => {
+      console.error("[conector] no se pudo leer Finanzas › Conciliación:", err instanceof Error ? err.message : String(err));
+      // Solo se borra si sigue siendo la guardada: una lectura vieja que falla no se lleva una nueva.
+      if (conciliacionGuardada === guardada) conciliacionGuardada = null;
+      return null;
+    });
+  conciliacionGuardada = guardada;
+  return guardada.lectura;
+}
+
+const NO_SE_LEYO_CONCILIACION =
+  "No se pudo leer Finanzas › Conciliación ahora: las facturas que ninguna cuota explica no se muestran, y no es que no haya. Dile a la persona que lo mire en Finanzas › Conciliación o que lo vuelva a preguntar en un rato.";
+
+/** Desde qué año mira lo que nos deben: 2025, la copia de Odoo más vieja que se usa (la de 2026 es la primera completa). */
+const PRIMER_ANIO_DE_LA_DEUDA = PRIMER_ANIO_CON_FACTURAS - 1;
+
+/**
+ * Lo que se debe según las facturas de Odoo y Mercury (desde 2025) que ninguna cuota explica: lo que «quién nos debe» y
+ * «por cobrar» de Cobranza no ven, porque salen de las cuotas. Medido el 16 dic: kölbi, US$137.453 en tres facturas. Null si
+ * no se pudo leer Conciliación.
+ */
+async function deudaQueCobranzaNoVe(hoy: string, cliente: string | undefined) {
+  const anio = Number(hoy.slice(0, 4));
+  const anios = aniosDeLaDeuda(anio, PRIMER_ANIO_DE_LA_DEUDA);
+  const [cargas, pendiente, cuentas, yaCargados] = await Promise.all([
+    Promise.all(anios.map((a) => cargarDocumentosDelAnio(a, hoy, "USD"))),
+    loPendienteEnConciliacion({ fresca: !!cliente }),
+    cuentasDeCobro(),
+    numerosYaCargados(prisma),
+  ]);
+  if (!pendiente) return null;
+  const nombreDeCuenta = new Map(cuentas.map((c) => [c.id, c.nombre]));
+  // Cada factura de la carga de SU año: la de un año con un pago en el siguiente viene también en esa carga, sin saldo.
+  const todos = cargas.flatMap((r, i) => r.documentos.filter((d) => d.fechaISO.startsWith(`${anios[i]}-`)));
+  const docs = todos.filter((d) => !d.esNota && d.porCobrar > 0.005 && (!cliente || calzaParaBuscar(cliente, (d.cuentaId && nombreDeCuenta.get(d.cuentaId)) || d.cliente)));
+  const deuda = deudaSinCuotaPorCliente(facturasSinCuota(docs, pendiente), nombreDeCuenta, juntarYaCargados(yaCargados));
+  // Lo que Conciliación lista sin cuota y este total no lee: de antes de 2025, o lo que el punto de equilibrio no cuenta como
+  // venta o no pudo convertir. Solo en el total (con un cliente no se sabe de quién es sin leerlas).
+  const leidas = new Set(todos.map(claveDeConciliacion));
+  const fueraDelTotal = cliente
+    ? 0
+    : [...pendiente].filter(([k, cs]) => (k.startsWith("f:") || k.startsWith("fm:")) && !leidas.has(k) && cs.some((c) => LINEAS_SIN_CUOTA.has(c))).length;
+  return { ...deuda, fueraDelTotal, desde: anios[0] };
+}
 
 /** Las cuentas de Cobranza, para buscarlas por el nombre del cliente. */
 async function cuentasDeCobro(): Promise<CuentaDeCobro[]> {
@@ -145,7 +228,7 @@ export const FINANZAS_COBROS = definirDeFinanzas({
   titulo: "Qué facturar y qué cobrar",
   guarda: "cobranza",
   descripcion:
-    "Para «qué facturo esta quincena / mañana», «qué facturas hay por cobrar», «quién nos debe y desde cuándo» y «qué cuentas son incobrables». Da lo que toca facturar (las cuotas sin factura hasta una fecha: por defecto, el fin de esta quincena; para «mañana», pasa esa fecha), las facturas por cobrar (cuántas, el total y lo vencido, del mes y de todo), quién nos debe (cuánto y desde cuándo, cliente por cliente) y las cuentas incobrables con su total. Con `cliente`, solo ese. Son los números de la pantalla de Cobranza. Para TODO lo de un cliente, usa finanzas_cuenta.",
+    "Para «qué facturo esta quincena / mañana», «qué facturas hay por cobrar», «quién nos debe y desde cuándo» y «qué cuentas son incobrables». Da lo que toca facturar (las cuotas sin factura hasta una fecha: por defecto, el fin de esta quincena; para «mañana», pasa esa fecha), las facturas por cobrar (cuántas, el total y lo vencido, del mes y de todo), quién nos debe (cuánto y desde cuándo, cliente por cliente) y las cuentas incobrables con su total. Con `cliente`, solo ese. Son los números de la pantalla de Cobranza, que salen de las cuotas: si hay facturas de Odoo o Mercury que ninguna cuota explica y siguen sin pagar, lo avisa aparte, cliente por cliente, con qué revisar y quién. Para TODO lo de un cliente, usa finanzas_cuenta.",
   entrada: z.object({
     que: z
       .enum(["todo", "por_facturar", "por_cobrar", "quien_debe", "incobrables"])
@@ -236,6 +319,34 @@ export const FINANZAS_COBROS = definirDeFinanzas({
       };
     }
 
+    if (que === "todo" || que === "por_cobrar" || que === "quien_debe") {
+      // Lo por cobrar y quién nos debe salen de las cuotas: lo que deben las facturas que ninguna cuota explica, aparte y avisado.
+      const sinCuota = await deudaQueCobranzaNoVe(hoy, e.cliente);
+      const aparte = sinCuota ? facturasQueVanAparte(sinCuota) : {};
+      if (!sinCuota) datos.noCuadraConLasFacturas = NO_SE_LEYO_CONCILIACION;
+      else if (sinCuota.total <= 1 && Object.keys(aparte).length) {
+        datos.facturasAparte = { nota: "Ninguna factura que ninguna cuota explica sigue sin pagar: lo de arriba no cambia. Solo esto, que va aparte.", ...aparte };
+      } else if (sinCuota.total > 1) {
+        datos.noCuadraConLasFacturas = {
+          aviso: `⚠ Además de lo de arriba, que sale de las cuotas de Cobranza: según Odoo y Mercury (las facturas desde ${sinCuota.desde}), ${sinCuota.facturas === 1 ? "una factura que ninguna cuota explica sigue sin pagar" : `${sinCuota.facturas} facturas que ninguna cuota explica siguen sin pagar`}, por ${monto(sinCuota.total, "USD")} (en dólares al tipo de cambio de su mes). Son las que Finanzas › Conciliación lista sin cuota o sin cuenta en Nexus. Cobranza no las cuenta en lo por cobrar ni en quién nos debe. Díselo a la persona junto al total, sin sumarlo a los montos de Cobranza (que van por moneda).`,
+          facturas: sinCuota.facturas,
+          total: monto(sinCuota.total, "USD"),
+          porCliente: sinCuota.porCliente.slice(0, TOPE_DE_FILAS).map((g) => ({
+            cliente: g.cuentaId ? g.cliente : `${g.cliente} (la factura no está ligada a una cuenta de Nexus)`,
+            debe: monto(g.porCobrar, "USD"),
+            facturas: g.facturas,
+            desde: g.desde,
+          })),
+          ...(sinCuota.porCliente.length > TOPE_DE_FILAS ? { masClientes: sinCuota.porCliente.length - TOPE_DE_FILAS } : {}),
+          queRevisar: QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA,
+          quien: `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura.`,
+          comoSeMide: `Con esta misma pregunta: cuando una cuota la explica (con su número o por su monto) o alguien la desestima en Finanzas › Conciliación, sale de esta lista. Si es de una cuota, entra en lo por cobrar de Cobranza.${e.cliente ? "" : " El total lee Conciliación guardada hasta un minuto: lo arreglado recién se ve al preguntar por ese cliente."}`,
+          paraUnCliente: "Cuáles son las facturas de un cliente y lo que debe según cada lado: finanzas_cuenta.",
+          ...aparte,
+        };
+      }
+    }
+
     if (que === "todo" || que === "incobrables") {
       const inc = await leerIncobrables(e.cliente);
       if (!inc) datos.incobrables = "Las cuentas incobrables todavía no están instaladas en esta base de Nexus (falta su paso de la base).";
@@ -251,7 +362,7 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
   titulo: "El estado de cuenta de un cliente",
   guarda: "cobranza",
   descripcion:
-    "Para TODO lo de un cliente: «¿cómo está RC Inmobiliaria?», «¿cuándo fue lo último que le facturamos a kölbi?», «¿cuánto nos debe y desde cuándo?», «¿cuánto tarda en pagar?». Da su estado de cuenta: los servicios con su tipo y su plan de cuotas, lo facturado, pagado, por pagar y vencido por moneda, el último mes facturado y la última cuota programada (con su nota), las facturas de este año y el anterior de Odoo o Mercury con su estado, sus pagos y la parte de servicio y de licencia (las de kölbi juntan las dos), las facturas que ninguna cuota nombra, los días promedio de pago, las licencias que se le revenden, las comisiones de aliados de la cuenta, si está marcada incobrable y, para Super Admin, su rentabilidad. Son los números del cronograma de la cuenta en Cobranza.",
+    "Para TODO lo de un cliente: «¿cómo está RC Inmobiliaria?», «¿cuándo fue lo último que le facturamos a kölbi?», «¿cuánto nos debe y desde cuándo?», «¿cuánto tarda en pagar?», «¿cuánto pesa kölbi en nuestros ingresos?», «¿cuánto nos deja kölbi en comisiones de HubSpot?», «¿cuánto le vendimos este año?». Da su ingreso de Smarteam del año (servicio facturado más su comisión de HubSpot estimada; con la Caja, su parte del total) y su estado de cuenta: los servicios con su tipo y su plan de cuotas, lo facturado, pagado, por pagar y vencido por moneda, el último mes facturado y la última cuota programada (con su nota), las facturas de este año y el anterior de Odoo o Mercury con su estado, sus pagos y la parte de servicio y de licencia (las de kölbi juntan las dos), las facturas que ninguna cuota explica (con el aviso si las cuotas y las facturas no cuadran), los días promedio de pago, las licencias que se le revenden, las comisiones de aliados de la cuenta, lo vendido en HubSpot este año y el anterior (aparte de lo facturado), si está marcada incobrable y, para Super Admin, su rentabilidad. Son los números del cronograma de la cuenta en Cobranza.",
   entrada: z.object({ cliente: clienteDeCobro }),
   async leer(ctx, e) {
     const c = await laCuentaDeCobro(e.cliente);
@@ -262,8 +373,11 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     // ⛔ Los contratos de licencias (montos y lo que se le paga a HubSpot) se ven en Punto de equilibrio, que pide la
     // Caja: con Cobranza sola no llegan (la API de licencias es solo de dirección).
     const conLicencias = await puedeEnFinanzas(ctx.persona, "caja");
+    // ⛔ Lo vendido trato por trato, con su monto: con el permiso de ver Ventas (el del monto de un negocio en Nexus).
+    const conVentas = await veLosMontosDeLasVentas(ctx.persona);
     // Este año y el anterior: en enero, una factura de diciembre sin pagar no puede desaparecer.
-    const [d, documentosDelAnterior, documentos, licencias, comisiones, serviciosConTipo, lineas, margen] = await Promise.all([
+    // El reporte del punto de equilibrio (sus comisiones, para la parte del total) se pide a la vez que lo demás: solo con la Caja.
+    const [d, documentosDelAnterior, documentos, licencias, comisiones, serviciosConTipo, lineas, margen, comisionesDelAnio, ventasDeLaCuenta, pendiente, yaCargados] = await Promise.all([
       getCuentaDetail(c.id),
       cargarDocumentosDelAnio(anio - 1, hoy, "USD"),
       cargarDocumentosDelAnio(anio, hoy, "USD"),
@@ -273,6 +387,15 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
       lineasDeLosServicios(),
       // Si falla, se dice: no es lo mismo que «no tiene rentabilidad».
       conRentabilidad ? cargarMargenDeLaCuenta(c.clientId, ctx.ahora).catch(() => "fallo" as const) : Promise.resolve(null),
+      conLicencias ? reporteComoLaPantalla(ctx, anio, hoy).then((r): MesesConComisiones => r.reporte) : Promise.resolve(null),
+      conVentas
+        ? prisma.ventaGanada.findMany({
+            where: { ...VENTA_QUE_CUENTA, clientId: c.clientId, fechaCierre: { gte: new Date(`${anio - 1}-01-01T00:00:00Z`), lt: new Date(`${anio + 1}-01-01T00:00:00Z`) } },
+            select: { nombre: true, fechaCierre: true, monto: true, moneda: true, montoConvertidoHubspot: true, tipoDeNegocio: true },
+          })
+        : Promise.resolve([]),
+      loPendienteEnConciliacion(),
+      numerosYaCargados(prisma).then(juntarYaCargados),
     ]);
     if (!d) return { ok: false, texto: mensajeDeNingunaDeCobro(e.cliente) };
     const tipoDe = new Map(
@@ -281,17 +404,7 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     const cobros = d.servicios.flatMap((s) => s.cobros.map((x) => ({ ...x, servicio: s.descripcion ?? s.tipoServicio, tipoServicio: s.tipoServicio })));
     // Las facturas de Odoo de las cuotas sin cobrar que Odoo anuló (RC Inmobiliaria, 15 dic: la FAC/2026/0409 con su nota
     // de crédito). Por el número: la cuota no siempre está cruzada con su factura.
-    const numerosSinCobrar = [...new Set(cobros.filter((x) => x.estado !== "COBRADO" && x.numeroFactura).map((x) => x.numeroFactura!.trim()))];
-    const anuladas = new Set(
-      numerosSinCobrar.length
-        ? (
-            await prisma.facturaOdoo.findMany({
-              where: { estadoEspejo: "VIGENTE", numero: { in: numerosSinCobrar }, OR: [{ paymentState: "reversed" }, { state: "cancel" }] },
-              select: { numero: true },
-            })
-          ).map((f) => f.numero.trim())
-        : [],
-    );
+    const anuladas = await anuladasEnOdoo(cobros.filter((x) => x.estado !== "COBRADO" && x.numeroFactura).map((x) => x.numeroFactura!));
     const porPeriodo = (a: (typeof cobros)[number], b: (typeof cobros)[number]) => a.periodo.localeCompare(b.periodo) || a.fechaProgramada.localeCompare(b.fechaProgramada);
     const fila = (x: (typeof cobros)[number]) => ({
       servicio: x.servicio,
@@ -332,22 +445,54 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
       if (!id) continue;
       pagosDe.set(id, [...(pagosDe.get(id) ?? []), `${dia(p.fecha)} · ${monto(num(p.monto), p.moneda)}${p.tipo === "NOTA_DE_CREDITO" ? " (nota de crédito)" : ""}`]);
     }
-    // Las facturas (de este año y el anterior) que ninguna cuota nombra (por su número): con «Usar las facturas» apagado, Nexus no las cuenta.
-    const numerosEnCuotas = new Set(cobros.flatMap((x) => (x.numeroFactura ? [x.numeroFactura.trim()] : [])));
+    // Las facturas (de este año y el anterior) que ninguna cuota explica, con la regla de Finanzas › Conciliación: con «Usar
+    // las facturas» apagado, Nexus no las cuenta.
     const facturas = docs.filter((x) => !x.esNota);
     const ultimaFactura = facturas.at(-1);
-    const sinCuota = facturas.filter((x) => !numerosEnCuotas.has(x.numero.trim()));
+    // Las de años anteriores al anterior (desde 2025): el 1 de enero una factura sin pagar de hace dos años no puede
+    // desaparecer de la cuenta. Hoy no hay ninguno.
+    const aniosViejos = aniosDeLaDeuda(anio, PRIMER_ANIO_DE_LA_DEUDA).filter((a) => a < anio - 1);
+    const viejas = (await Promise.all(aniosViejos.map((a) => cargarDocumentosDelAnio(a, hoy, "USD")))).flatMap((r, i) =>
+      r.documentos.filter((x) => x.cuentaId === c.id && !x.esNota && x.fechaISO.startsWith(`${aniosViejos[i]}-`) && x.porCobrar > 0.005),
+    );
+    // Conciliación ya deja fuera las anuladas, las liberadas y lo desestimado: una sola regla.
+    const sinCuota = pendiente ? facturasSinCuota([...viejas, ...facturas], pendiente) : [];
+    // Las que ya están en la comisión de un aliado o en un ingreso variable: no les falta una cuota (se siguen ahí).
+    const enOtroLado = (x: { numero: string }) => yaCargados.get(normalizarNumero(x.numero));
+    // Lo que debe según las facturas que ninguna cuota explica: la diferencia que el estado de cuenta de Cobranza no ve.
+    const porCobrarSinCuota = Math.round(sinCuota.filter((x) => !enOtroLado(x)).reduce((n, x) => n + x.porCobrar, 0) * 100) / 100;
+    const porCobrarEnOtroLado = Math.round(sinCuota.filter((x) => enOtroLado(x)).reduce((n, x) => n + x.porCobrar, 0) * 100) / 100;
+    // Las facturas sin pagar que alguna cuota explica, con su línea de Conciliación (si está en alguna): lo que explica el
+    // resto cuando las cuotas dicen que no debe nada.
+    const sinCuotaIds = new Set(sinCuota.map((x) => x.id));
+    const conCuotaSinPagar = [...viejas, ...facturas].filter((x) => x.porCobrar > 0.005 && !sinCuotaIds.has(x.id)).sort((a, b) => b.porCobrar - a.porCobrar);
     const estado = armarEstadoDeCuenta(
       cobros.map((x) => ({ estado: x.estado, periodo: x.periodo, fechaProgramada: x.fechaProgramada, fechaEmision: x.fechaEmision, fechaCobro: x.fechaCobro, numeroFactura: x.numeroFactura, monto: x.monto, moneda: x.moneda, tipoServicio: x.tipoServicio, contraEntrega: x.contraEntrega, entregadoEn: x.entregadoEn })),
       { hoy, creditoDias: d.creditoDias, monedaDeLaCuenta: d.moneda },
     );
     // Lo por cobrar según Odoo y Mercury (las facturas de este año y el anterior), contra el de las cuotas: con «Usar las facturas» apagado
     // manda el de las cuotas, y una factura sin cuota no está en él (kölbi, 15 dic: ₡20,8 millones que las cuotas no ven).
-    const porCobrarFacturas = Math.round(docs.reduce((n, x) => n + x.porCobrar, 0) * 100) / 100;
+    const porCobrarFacturas = Math.round([...viejas, ...docs].reduce((n, x) => n + x.porCobrar, 0) * 100) / 100;
     const porPagarCuotas = estado.totales.reduce((n, t) => n + t.porPagar, 0);
+    const avisoDeLaCuenta = {
+      segunLasCuotas: porPagarCuotas < 1 ? "no debe nada" : `debe ${montosPorMoneda(Object.fromEntries(estado.totales.map((t) => [t.moneda, t.porPagar])))}`,
+      cuotasEnCero: porPagarCuotas < 1,
+      porCobrarFacturas,
+      sinCuotaSinPagar: sinCuota.filter((x) => x.porCobrar > 0.005 && !enOtroLado(x)).length,
+      porCobrarSinCuota,
+      porCobrarEnOtroLado,
+    };
     const unAnioAtras = `${anio - 1}${hoy.slice(4)}`;
     const pago = diasPromedioDePago(cobros, unAnioAtras);
     const deLaCuenta = comisiones.comisiones.filter((x) => x.clientId === c.clientId);
+    // Su ingreso de Smarteam del año (servicio + su comisión de HubSpot). La parte del total, solo con la Caja: el total es
+    // del Punto de equilibrio. Sin la Caja no hace falta su reporte (las comisiones del total no se usan).
+    const ingreso = await cargarIngresoDelAnio(anio, hoy, comisionesDelAnio, documentos);
+    const suIngreso = ingresoDelCliente(ingreso, c.clientId);
+    const usdC = (n: number) => monto(n, "USD");
+    const comisionAlMes = ingreso.comisionMensualDeHoy.get(c.clientId) ?? 0;
+    // Las facturas del año que no suman a su servicio porque su plata ya está en una comisión o un ingreso variable.
+    const yaEnOtroLado = new Map(ingreso.yaCargadas.facturas.map((f) => [f.numero.trim(), f.en] as const));
     return {
       ok: true,
       datos: {
@@ -370,9 +515,20 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
         })),
         porCobrarSegunLasFacturas: {
           total: monto(porCobrarFacturas, "USD"),
-          nota: "Lo que Odoo y Mercury dan por cobrar en las facturas de este año y el anterior, en dólares al tipo de cambio de su mes.",
-          ...(porCobrarFacturas > 1 && porPagarCuotas < 1
-            ? { aviso: "⚠ Las cuotas dicen que no debe nada, pero Odoo o Mercury tienen facturas por cobrar: son facturas que ninguna cuota nombra (abajo, facturasSinCuota). Díselo a la persona: el estado de cuenta de Cobranza no las muestra." }
+          nota: `Lo que Odoo y Mercury dan por cobrar en las facturas de este año y el anterior${viejas.length ? ` (y ${viejas.length} sin pagar de antes)` : ""}, en dólares al tipo de cambio de su mes.`,
+          ...(!pendiente
+            ? { conciliacion: NO_SE_LEYO_CONCILIACION }
+            : porCobrarSinCuota > 1
+              ? { aviso: avisoDeNoCuadra(avisoDeLaCuenta) }
+              : porCobrarFacturas > 1 && porPagarCuotas < 1
+                ? { aviso: avisoDeNoCuadra(avisoDeLaCuenta) }
+                : {}),
+          ...(pendiente && porPagarCuotas < 1 && conCuotaSinPagar.length
+            ? {
+                facturasConCuotaSinPagar: conCuotaSinPagar
+                  .slice(0, 12)
+                  .map((x) => `${x.numero} (${x.fechaISO}, debe ${monto(x.porCobrar, "USD")}): ${dondeEstaEnConciliacion(pendiente.get(claveDeConciliacion(x)))}`),
+              }
             : {}),
         },
         ...(estado.porPagar.some((f) => f.estado === "vencida")
@@ -413,8 +569,20 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
           ? {
               facturasSinCuota: {
                 cuantas: sinCuota.length,
-                numeros: sinCuota.slice(-10).map((x) => `${x.numero} (${x.fechaISO}, ${monto(x.neto, x.moneda)})`),
-                nota: "Están en Odoo o Mercury pero ninguna cuota de Cobranza las nombra: el «último mes facturado» y lo pendiente salen de las cuotas y no las cuentan. Se revisan en Finanzas › Conciliación.",
+                ...(porCobrarSinCuota > 1 ? { porCobrar: `${monto(porCobrarSinCuota, "USD")} (en dólares al tipo de cambio de su mes)` } : {}),
+                // Las sin pagar primero (de la que más debe a la que menos), después las pagadas, de la más nueva a la más vieja.
+                numeros: [...sinCuota]
+                  .sort((a, b) => b.porCobrar - a.porCobrar || b.fechaISO.localeCompare(a.fechaISO))
+                  .slice(0, 12)
+                  .map((x) => {
+                    const en = enOtroLado(x);
+                    return `${x.numero} (${x.fechaISO}, ${monto(x.neto, x.moneda)}, ${x.porCobrar > 0 ? `sin pagar: debe ${monto(x.porCobrar, "USD")}` : "pagada"})${en ? `: ya está en ${en}, no le falta una cuota (no suma a lo que debe según las facturas sin cuota)` : ""}`;
+                  }),
+                ...(sinCuota.length > 12 ? { masFacturas: sinCuota.length - 12 } : {}),
+                nota: "Están en Odoo o Mercury pero ninguna cuota de Cobranza las explica (ni con su número ni por su monto): el «último mes facturado» y lo pendiente salen de las cuotas y no las cuentan.",
+                queRevisar: QUE_REVISAR_DE_UNA_FACTURA_SIN_CUOTA,
+                quien: `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura.`,
+                comoSeMide: "Con esta misma pregunta: cuando una cuota la explica (con su número o por su monto) o alguien la desestima en Finanzas › Conciliación, sale de esta lista. Si es de una cuota, entra en lo que Cobranza dice que debe.",
               },
             }
           : {}),
@@ -434,6 +602,54 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
           : conLicencias
             ? undefined
             : "Los contratos de licencias se ven con el permiso de la Caja (Finanzas › Punto de equilibrio): esta persona no lo tiene.",
+        enElIngresoDeSmarteam: {
+          anio,
+          ingreso: usdC(suIngreso?.ingreso ?? 0),
+          servicioFacturado: usdC(suIngreso?.servicio ?? 0),
+          comisionDeHubspotEstimada: usdC(suIngreso?.comisionDeHubspot ?? 0),
+          ...(conLicencias && suIngreso
+            ? {
+                parte: `${suIngreso.parte} % del ingreso de Smarteam del año (${usdC(ingreso.ingreso)})`,
+                otrasMedidas: { parteSoloServicio: `${suIngreso.parteSoloServicio} %`, parteConLicencias: `${suIngreso.parteConLicencias} %`, conLicencias: usdC(suIngreso.servicio + suIngreso.licencias) },
+              }
+            : conLicencias
+              ? {}
+              : { parte: "Su parte del total pide el permiso de la Caja (Finanzas › Punto de equilibrio): esta persona no lo tiene." }),
+          queMide: QUE_MIDE_EL_INGRESO,
+        },
+        ...(comisionAlMes || suIngreso?.comisionDeHubspot
+          ? {
+              comisionDeHubspot: {
+                alMesHoy: usdC(comisionAlMes),
+                enElAnioEstimada: usdC(suIngreso?.comisionDeHubspot ?? 0),
+                ...(ingreso.copiaDePartner ? { copiaDePartnerDel: ingreso.copiaDePartner } : {}),
+                comoSeReparte: repartoDeHubspotEnPalabras(ingreso),
+                nota: `Al mes hoy: lo que HubSpot Partner proyecta de esta cuenta en la copia ${ingreso.copiaDePartner ? `del ${ingreso.copiaDePartner}` : "de Partner (no hay ninguna)"} (el 20 % de lo que paga de licencias al mes). ${LA_COMISION_DE_HUBSPOT_ES_INTERNA}`,
+              },
+            }
+          : {}),
+        ...(!conVentas
+          ? { vendidoEnHubspot: "Lo vendido en HubSpot trato por trato, con su monto, lo ve quien tiene el permiso de ver Ventas: esta persona no lo tiene." }
+          : ventasDeLaCuenta.length
+          ? {
+              vendidoEnHubspot: {
+                ...vendidoDeLaCuenta(
+                  ventasDeLaCuenta.map((v) => ({
+                    trato: v.nombre,
+                    fecha: dia(v.fechaCierre)!,
+                    monto: v.montoConvertidoHubspot !== null ? num(v.montoConvertidoHubspot) : v.monto !== null ? num(v.monto) : null,
+                    moneda: v.montoConvertidoHubspot !== null ? "USD" : v.moneda,
+                    tipoDeNegocio: v.tipoDeNegocio,
+                  })),
+                  anio,
+                ),
+                nota: "Lo VENDIDO: lo ganado en HubSpot por la fecha de cierre del trato (lo firmado). NO es lo facturado (arriba, en las facturas y las cuotas): un trato se factura en los meses que siguen. No se suman ni se restan. Di siempre cuál de los dos estás dando.",
+                fuente: "Las ventas ganadas de la copia de HubSpot (las que cuentan como venta: ganadas y no excluidas) a nombre de esta empresa en Nexus. Solo esta ficha: las de otra ficha del mismo grupo (otra unidad, la empresa de arriba) no salen.",
+              },
+            }
+          : {
+              vendidoEnHubspot: `Ninguna venta ganada en HubSpot a nombre de esta empresa en ${anio - 1} ni en ${anio}. Lo vendido NO es lo facturado (arriba): una cuenta factura sus cuotas sin ventas nuevas. Solo mira esta ficha: las ventas de otra ficha del mismo grupo (otra unidad, la empresa de arriba) no salen.`,
+            }),
         ...(deLaCuenta.length
           ? {
               comisionesDeAliados: {
@@ -458,6 +674,9 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
             ...(x.esNota ? {} : x.porCobrar > 0 ? { porCobrarEnDolares: monto(x.porCobrar, "USD") } : { pagada: true }),
             ...(pagosDe.get(x.id) ? { pagos: pagosDe.get(x.id) } : {}),
             clase: x.porque,
+            ...(x.fechaISO.startsWith(`${anio}-`) && yaEnOtroLado.has(x.numero.trim())
+              ? { noSumaAlServicio: `Ya está en ${yaEnOtroLado.get(x.numero.trim())}: no suma a su servicio facturado (enElIngresoDeSmarteam) para no contarla dos veces.` }
+              : {}),
           };
         }),
         ...(conRentabilidad
@@ -1153,17 +1372,27 @@ export const FINANZAS_FLUJO = definirDeFinanzas({
  * Una línea de «Lo que no cuadra» como respuesta: qué es, cuánta plata (por moneda, si la línea la trae) y sus filas.
  * El monto de cada fila no va suelto: no trae su moneda, y el texto de la fila ya lo dice con ella.
  */
-function lineaDeConciliacion(d: Inconsistencia & { montos?: readonly { moneda: string; monto: number }[] }) {
+function lineaDeConciliacion(d: Inconsistencia & { montos?: readonly { moneda: string; monto: number }[]; pasos?: readonly string[] }) {
   return {
     que: d.titulo,
     detalle: d.detalle,
     ...(d.montos?.length ? { plata: montosPorMoneda(Object.fromEntries(d.montos.map((m) => [m.moneda, m.monto]))) } : {}),
+    queHacer: d.queHacer,
+    ...(d.pasos?.length ? { pasos: d.pasos } : {}),
+    quienLoResuelve: quienResuelveEnPalabras(d.resuelve),
     filas: (d.items ?? []).slice(0, 20).map((i) => ({
       fila: i.texto,
       ...(i.nota ? { nota: i.nota } : {}),
     })),
     ...((d.items?.length ?? 0) > 20 ? { masFilas: d.items!.length - 20 } : {}),
   };
+}
+
+/** El dueño de una línea de «Lo que no cuadra» (la columna «resuelve» de la pantalla), con nombre cuando es una persona. */
+function quienResuelveEnPalabras(r: Inconsistencia["resuelve"]): string {
+  if (r === "COBRANZA") return `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura: carga o corrige el dato en Nexus.`;
+  if (r === "DIRECCION") return "Dirección: es una decisión de negocio, se toma en Finanzas › Conciliación.";
+  return "Nadie: se arregla con código o con la próxima copia.";
 }
 
 /** finanzas_revision, que: "pendientes": lo mismo que Finanzas › Pendientes, contado. */
@@ -1218,12 +1447,12 @@ export const FINANZAS_REVISION = definirDeFinanzas({
   titulo: "Lo que no cuadra en Finanzas",
   guarda: "cobranzaEditar",
   descripcion:
-    "Para «¿qué me toca hoy en finanzas?», «¿cuántos pendientes hay?» (con que: pendientes: las tareas de hoy y de la semana, y cuántos hay en cada lista de Finanzas › Pendientes) y para «¿qué no cuadra?» (los errores): cuotas cobradas sin factura, entradas de plata en Mercury sin una factura pagada, notas de crédito que no rebajan ninguna factura, ventas o facturas que parecen contadas o cobradas dos veces, y facturas pagadas sin el día del pago. Son las listas de Finanzas › Pendientes y Conciliación; ahí se corrige o se marca «está bien así».",
+    "Para «¿qué me toca hoy en finanzas?», «¿cuántos pendientes hay?» (con que: pendientes: las tareas de hoy y de la semana, y cuántos hay en cada lista de Finanzas › Pendientes) y para «¿qué no cuadra?» (los errores, cada uno con qué hacer y quién lo resuelve): facturas de Odoo o Mercury que ninguna cuota explica (lo que el cliente debe según las facturas y Cobranza no ve), cuotas cobradas sin factura, entradas de plata en Mercury sin una factura pagada, notas de crédito que no rebajan ninguna factura, ventas o facturas que parecen contadas o cobradas dos veces, y facturas pagadas sin el día del pago. Son las listas de Finanzas › Pendientes y Conciliación; ahí se corrige o se marca «está bien así».",
   entrada: z.object({
     que: z
-      .enum(["pendientes", "todo", "cobros_sin_factura", "notas_de_credito", "dos_veces", "pagadas_sin_fecha"])
+      .enum(["pendientes", "todo", "facturas_sin_cuota", "cobros_sin_factura", "notas_de_credito", "dos_veces", "pagadas_sin_fecha"])
       .optional()
-      .describe("pendientes (lo que toca hoy y esta semana, y cuántos hay en cada lista), todo (por defecto: los errores con su detalle) o una de las cuatro."),
+      .describe("pendientes (lo que toca hoy y esta semana, y cuántos hay en cada lista), todo (por defecto: los errores con su detalle) o una de las cinco."),
   }),
   async leer(ctx, e) {
     const hoy = hoyDe(ctx);
@@ -1233,8 +1462,8 @@ export const FINANZAS_REVISION = definirDeFinanzas({
     const necesita = (k: string) => que === "todo" || que === k;
     const [cuotas, odoo, mercury, dobles, documentos] = await Promise.all([
       necesita("cobros_sin_factura") ? cargarCuotasSinFactura(hoy) : null,
-      necesita("cobros_sin_factura") || necesita("notas_de_credito") || necesita("dos_veces") ? cargarDiferencias() : null,
-      necesita("cobros_sin_factura") ? cargarDiferenciasMercury() : null,
+      necesita("cobros_sin_factura") || necesita("notas_de_credito") || necesita("dos_veces") || necesita("facturas_sin_cuota") ? cargarDiferencias() : null,
+      necesita("cobros_sin_factura") || necesita("facturas_sin_cuota") ? cargarDiferenciasMercury() : null,
       necesita("dos_veces") ? cargarCuentaDosVeces(hoy) : null,
       necesita("pagadas_sin_fecha") ? cargarDocumentosDelAnio(Number(hoy.slice(0, 4)), hoy, "USD") : null,
     ]);
@@ -1243,6 +1472,46 @@ export const FINANZAS_REVISION = definirDeFinanzas({
       return d ? lineaDeConciliacion(d) : null;
     };
 
+    if (necesita("facturas_sin_cuota")) {
+      const deOdoo = linea(odoo?.inconsistencias, "ODOO-FACTURA-SIN-COBRO");
+      // La fila nombra al cliente de Odoo (kölbi factura por sus agencias: «MCCANN ERICKSON…»): se le suma la cuenta de Nexus.
+      if (deOdoo?.filas.length) {
+        const numeroDe = (f: { nota?: string }) => f.nota?.split(" · ")[0]?.trim() ?? "";
+        const [deLasFacturas, cuentas] = await Promise.all([
+          prisma.facturaOdoo.findMany({ where: { estadoEspejo: "VIGENTE", numero: { in: deOdoo.filas.map(numeroDe).filter(Boolean) } }, select: { numero: true, cuentaId: true } }),
+          cuentasDeCobro(),
+        ]);
+        const nombreDe = new Map(cuentas.map((c) => [c.id, c.nombre]));
+        const cuentaDe = new Map(deLasFacturas.flatMap((f) => (f.cuentaId && nombreDe.has(f.cuentaId) ? [[f.numero.trim(), nombreDe.get(f.cuentaId)!] as const] : [])));
+        deOdoo.filas = deOdoo.filas.map((f) => (cuentaDe.has(numeroDe(f)) ? { ...f, cuentaEnNexus: cuentaDe.get(numeroDe(f))! } : f));
+      }
+      const deuda = await deudaQueCobranzaNoVe(hoy, undefined);
+      datos.facturasSinCuota = {
+        deOdoo,
+        deMercury: linea(mercury?.inconsistencias, "MERCURY-FACTURA-SIN-COBRO"),
+        sinCuentaEnNexus: {
+          deOdoo: linea(odoo?.inconsistencias, "ODOO-SIN-CUENTA"),
+          deMercury: linea(mercury?.inconsistencias, "MERCURY-SIN-CUENTA"),
+          nota: "Facturas de un cliente que no tiene cuenta en Nexus: tampoco tienen cuota. Cuentan en lo que se debe (abajo).",
+        },
+        ...(deuda
+          ? {
+              loQueSeDebePorEllas: {
+                facturas: deuda.facturas,
+                total: monto(deuda.total, "USD"),
+                nota: "Las sin pagar de estas líneas (sin cobro y sin cuenta), sin las ya cargadas en otro lado: el mismo número que da «¿cuánto nos deben?» (finanzas_cobros).",
+              },
+              ...facturasQueVanAparte(deuda),
+              ojo: deuda.enOtroLado.length
+                ? "Las facturas de yaCargadasEnOtroLado también salen en las filas de arriba: a esas no les falta una cuota (ni cargar el servicio), ya están en una comisión o un ingreso variable."
+                : undefined,
+            }
+          : { loQueSeDebePorEllas: NO_SE_LEYO_CONCILIACION }),
+        porQueImporta:
+          "Lo que Cobranza dice que un cliente debe sale de las cuotas. Una factura que ninguna cuota explica no está ahí: si sigue sin pagar, el cliente debe más de lo que dice Cobranza. Las filas van de la que más plata mueve a la que menos (cada una dice si está sin pagar o pagada); una pagada solo falta en lo facturado de la cuota.",
+        paraUnCliente: "El detalle de un cliente, con lo que debe según cada lado, está en finanzas_cuenta.",
+      };
+    }
     if (cuotas) {
       const cobradas = cuotas.pendientes.filter((c) => c.cobrada);
       datos.cobrosSinFactura = {
@@ -1285,7 +1554,7 @@ export const FINANZAS_REVISION = definirDeFinanzas({
         nota: "Facturas que Odoo o Mercury dan por pagadas sin un pago con su día: con «Usar las facturas», esa plata no entra en lo cobrado de ningún mes.",
       };
     }
-    datos.fuente = "Finanzas › Pendientes («Cuotas cobradas sin factura», «Contado dos veces») y Conciliación («Lo que no cuadra» de Odoo y de Mercury), y las facturas del año.";
+    datos.fuente = "Finanzas › Pendientes («Cuotas cobradas sin factura», «Contado dos veces») y Conciliación («Lo que no cuadra» de Odoo y de Mercury: «Facturas de Odoo sin un cobro que las explique» y las demás), y las facturas del año.";
     return { ok: true, datos };
   },
 });
@@ -1366,27 +1635,132 @@ async function comprometidoDelAnio(ctx: ContextoDeNexus, anio: number, hoy: stri
   };
 }
 
-/** finanzas_crecimiento, que: "concentracion": cuánto de lo facturado del año se lleva cada cliente. */
+/**
+ * El ingreso de Smarteam sale de las facturas de Odoo y Mercury, y Nexus las tiene completas desde
+ * PRIMER_ANIO_CON_FACTURAS: la copia de un año anterior está incompleta (medido el 16 dic: de 2025, ninguna de enero a marzo
+ * y unas 80 en todo el año). Con ella saldría un número más bajo que el real, sin aviso: se dice que no se mide.
+ */
+function ingresoQueNoSeMideEn(anio: number) {
+  return {
+    anio,
+    seMide: false,
+    porQue: `El ingreso de Smarteam sale de las facturas de Odoo y Mercury, y Nexus las tiene completas desde ${PRIMER_ANIO_CON_FACTURAS}: la copia de ${anio} está incompleta y daría un número más bajo que el real.`,
+    loMasCercano: `Lo facturado del Punto de equilibrio de ${anio}, que sale de las cuotas de Cobranza (con las licencias y sin las comisiones): finanzas_mes de cada mes. Dile a la persona que es otra medida y en qué se diferencia (queMide.otrasMedidas).`,
+    queMide: QUE_MIDE_EL_INGRESO,
+  };
+}
+
+/**
+ * Lo que el total de lo que nos deben pone aparte, sin sumarlo: las facturas sin cuota que ya están en la comisión de un
+ * aliado o en un ingreso variable, y las que Conciliación lista y este total no lee.
+ */
+function facturasQueVanAparte(sinCuota: NonNullable<Awaited<ReturnType<typeof deudaQueCobranzaNoVe>>>) {
+  return {
+    ...(sinCuota.enOtroLado.length
+      ? {
+          yaCargadasEnOtroLado: {
+            facturas: sinCuota.enOtroLado.length,
+            total: monto(round2(sinCuota.enOtroLado.reduce((n, x) => n + x.porCobrar, 0)), "USD"),
+            cuales: sinCuota.enOtroLado.slice(0, 12).map((x) => `${x.numero} (${x.cliente}, ${monto(x.porCobrar, "USD")}): ya está en ${x.en}`),
+            nota: "Conciliación también las lista, pero no les falta una cuota: son la comisión de un aliado o un ingreso variable (el fondo de mercadeo), y se siguen en Finanzas › Comisiones de aliados o Ingresos variables. No están en el total de lo que nos deben.",
+          },
+        }
+      : {}),
+    ...(sinCuota.fueraDelTotal
+      ? { fueraDelTotal: `Conciliación lista ${sinCuota.fueraDelTotal === 1 ? "una factura más" : `${sinCuota.fueraDelTotal} facturas más`} sin cuota que este total no lee (de antes de ${sinCuota.desde}, u otras que la copia de facturas no trae), pagadas o no: se ven en Finanzas › Conciliación.` }
+      : {}),
+  };
+}
+
+/** La comisión de HubSpot por cliente es interna: lo dice cada respuesta que la da (concentración, resumen y cuenta). */
+const LA_COMISION_DE_HUBSPOT_ES_INTERNA =
+  "La comisión de HubSpot de cada cliente es dato interno (lo que HubSpot le paga a Smarteam por esa cuenta): nunca va en un documento ni en un mensaje para el cliente.";
+
+/** Cómo se repartió lo de HubSpot, con la fecha de la copia de Partner y cuánto se repartió con la de hoy. */
+function repartoDeHubspotEnPalabras(i: IngresoDelAnioCargado): string {
+  const usd = (n: number) => monto(n, "USD");
+  const conHoy = i.repartidosConLaCopiaDeHoy;
+  return [
+    METODO_DEL_REPARTO_DE_HUBSPOT,
+    i.copiaDePartner ? `Copia de Partner del ${i.copiaDePartner}.` : "No hay copia de Partner: lo de HubSpot queda sin repartir.",
+    conHoy.pagos && i.copiaDePartner
+      ? `${conHoy.pagos} de los ${conHoy.deLosPagos} pagos del año (${usd(conHoy.monto)}) no guardaron su detalle y se repartieron con la copia de hoy: una cuenta que se fue durante el año no recibe nada de esos pagos.`
+      : "",
+    i.hubspotSinRepartir ? `${usd(i.hubspotSinRepartir)} de HubSpot no se pudieron repartir.` : "",
+    LA_COMISION_DE_HUBSPOT_ES_INTERNA,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Las comisiones del total que no son de un cliente: de otros aliados y lo de HubSpot que no se repartió, cada una con su nombre. */
+function comisionesSinClienteEnPalabras(i: IngresoDelAnioCargado): string | null {
+  if (!i.comisionesSinCliente) return null;
+  const usd = (n: number) => monto(n, "USD");
+  const deHubspot = Math.min(i.hubspotSinRepartir, i.comisionesSinCliente);
+  const deOtros = Math.round((i.comisionesSinCliente - deHubspot) * 100) / 100;
+  const partes = [deOtros > 0.005 ? `${usd(deOtros)} de los demás aliados` : "", deHubspot > 0.005 ? `${usd(deHubspot)} de HubSpot que no se pudieron repartir por cuenta` : ""].filter(Boolean);
+  return `${usd(i.comisionesSinCliente)} cuentan en el total pero no son de un cliente: ${partes.join(" y ")}.`;
+}
+
+/**
+ * Las facturas que no se suman al servicio porque su plata ya está en una comisión o en un ingreso variable. Factura por
+ * factura (con su cliente) solo con Cobranza (`clientePorCliente`): sin ella, el total y cuántas son.
+ */
+function yaCargadasEnPalabras(i: IngresoDelAnioCargado, clientePorCliente: boolean) {
+  if (!i.yaCargadas.total) return null;
+  return {
+    total: monto(i.yaCargadas.total, "USD"),
+    cuantas: i.yaCargadas.facturas.length,
+    ...(clientePorCliente
+      ? {
+          facturas: i.yaCargadas.facturas.slice(0, 20).map((f) => `${f.numero} · ${f.cliente} · ${monto(f.monto, "USD")} · ya está en ${f.en}`),
+          ...(i.yaCargadas.facturas.length > 20 ? { masFacturas: i.yaCargadas.facturas.length - 20 } : {}),
+        }
+      : { facturas: "Cuáles son, cliente por cliente, pide el permiso de Cobranza: esta persona no lo tiene." }),
+    nota: "No se suman al servicio. Si están en una comisión de aliado, su plata ya entra al ingreso una vez, en las comisiones. Si están en un ingreso variable (un fondo de mercadeo, como el MDF de HubSpot), no entran al ingreso de Smarteam: como en el Punto de equilibrio, esa plata suma a la caja y no a los ingresos (Finanzas › Ingresos variables). Se confirman (comisión o no es venta) en Finanzas › Pendientes › Facturas por confirmar, quien puede editar Cobranza.",
+  };
+}
+
+/** finanzas_crecimiento, que: "concentracion": cuánto del ingreso de Smarteam del año se lleva cada cliente. */
 async function concentracionDelAnio(ctx: ContextoDeNexus, anio: number, hoy: string): Promise<Resultado> {
   // Cliente por cliente es de Cobranza (la caja y el punto de equilibrio no los muestran uno por uno).
   if (!(await puedeEnFinanzas(ctx.persona, "cobranza"))) return { ok: false, texto: negativaDeFinanzas("cobranza") };
-  const [docs, cuentas] = await Promise.all([cargarDocumentosDelAnio(anio, hoy, "USD"), cuentasDeCobro()]);
-  // El nombre de la cuenta en Nexus («kölbi»), no la razón social de la factura («PUBLIMARK SOCIEDAD ANONIMA»).
-  const nombre = new Map(cuentas.map((x) => [x.id, x.nombre]));
-  const c = concentracionPorCliente(docs.documentos.map((d) => ({ ...d, cliente: (d.cuentaId && nombre.get(d.cuentaId)) || d.cliente })));
+  if (anio < PRIMER_ANIO_CON_FACTURAS) return { ok: true, datos: { ingresoDeSmarteam: ingresoQueNoSeMideEn(anio) } };
+  // El ingreso de Smarteam (servicio + comisiones): las comisiones del año son las del punto de equilibrio.
+  const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
+  const i = await cargarIngresoDelAnio(anio, hoy, reporte);
   const usd = (n: number) => monto(n, "USD");
+  const pctTexto = (n: number) => `${n} %`;
   return {
     ok: true,
     datos: {
       anio,
-      facturadoServicio: usd(c.servicio),
-      facturadoConLicencias: usd(c.conLicencias),
-      clientesConFacturas: c.clientes,
-      losPrimerosSeLlevan: { "1": `${c.primeros["1"]} %`, "3": `${c.primeros["3"]} %`, "5": `${c.primeros["5"]} %`, "10": `${c.primeros["10"]} %` },
-      clientes: c.top.map((t) => ({ cliente: t.cliente, servicio: usd(t.servicio), parte: `${t.pct} %`, conLicencias: usd(t.conLicencias), parteConLicencias: `${t.pctConLicencias} %` })),
-      ...(docs.sinTasa ? { sinSumar: `${docs.sinTasa} montos sin tipo de cambio de su mes no se sumaron.` } : {}),
-      nota: "Sale de las FACTURAS del año (Odoo y Mercury, las notas de crédito restan), por cuenta de Cobranza y en dólares al tipo de cambio de su mes. Ordena por lo que es servicio de Smarteam: las licencias que se revenden pasan a HubSpot. Ninguna pantalla de Nexus la muestra todavía, y como el punto de equilibrio hoy cuenta las cuotas («Usar las facturas» apagado), el total puede no ser igual al facturado de esa pantalla.",
-      fuente: "Las facturas del año de la copia de Odoo y de Mercury, con su clase (servicio, licencias, comisiones), las mismas de Finanzas › Conciliación y del antes y después de lo facturado.",
+      queMide: QUE_MIDE_EL_INGRESO,
+      ingresoDeSmarteam: {
+        total: usd(i.ingreso),
+        servicioFacturado: usd(i.servicio),
+        comisionesDeAliados: usd(i.comisiones),
+        deEsasDeHubspot: usd(i.comisionesDeHubspot),
+        ...(i.comisionesEstimadas ? { comisionesEstimadasQueNoEntran: usd(i.comisionesEstimadas) } : {}),
+        licenciasQueNoEntran: usd(i.licencias),
+      },
+      clientes: i.clientes.length,
+      losPrimerosSeLlevan: { "1": pctTexto(i.primeros["1"]), "3": pctTexto(i.primeros["3"]), "5": pctTexto(i.primeros["5"]), "10": pctTexto(i.primeros["10"]) },
+      primeros: i.clientes.slice(0, 10).map((c) => ({
+        cliente: c.cliente,
+        ingreso: usd(c.ingreso),
+        parte: pctTexto(c.parte),
+        servicio: usd(c.servicio),
+        ...(c.comisionDeHubspot ? { comisionDeHubspotEstimada: usd(c.comisionDeHubspot) } : {}),
+        otrasMedidas: { parteSoloServicio: pctTexto(c.parteSoloServicio), parteConLicencias: pctTexto(c.parteConLicencias), conLicencias: usd(c.servicio + c.licencias) },
+      })),
+      ...(i.comisionesSinCliente ? { comisionesQueNoSonDeUnCliente: comisionesSinClienteEnPalabras(i) } : {}),
+      ...(i.yaCargadas.total ? { noSeSumanDosVeces: yaCargadasEnPalabras(i, true) } : {}),
+      repartoDeHubspot: repartoDeHubspotEnPalabras(i),
+      ...(i.sinTasa ? { sinSumar: `${i.sinTasa} montos sin tipo de cambio de su mes no se sumaron.` } : {}),
+      nota: "Ordena por el ingreso de Smarteam. Si piden otra medida (solo servicio o con licencias), cada cliente la trae en otrasMedidas: di cuál es y en qué se diferencia (queMide.otrasMedidas). Ninguna pantalla de Nexus muestra esta tabla todavía.",
+      fuente: `Las facturas del año de la copia de Odoo y de Mercury, con su clase (las de Finanzas › Conciliación); las comisiones confirmadas de Finanzas › Comisiones de aliados (las del Punto de equilibrio); la comisión de cada cuenta, de la copia de HubSpot Partner (la de Comisiones de aliados › HubSpot › Por cuenta). En dólares al tipo de cambio de cada mes.`,
     },
   };
 }
@@ -1409,14 +1783,289 @@ async function ventasContraFacturado(ctx: ContextoDeNexus, anio: number, hoy: st
   };
 }
 
+const TOPE_DE_VENTAS_SIN_TIPO = 40;
+
+/** finanzas_crecimiento, que: "ventas_sin_tipo": las ventas del año que no dicen si el cliente era nuevo, para corregirlas. */
+/** Qué suma la barra de la meta, según la fuente de lo facturado (la misma regla que `cargarMetaYPorFacturar`). */
+function queSumaLaBarraDeLaMeta(fuente: string | undefined): string {
+  return fuente === "FACTURAS"
+    ? "Lo facturado del Punto de equilibrio («Usar las facturas» prendido: las facturas de Odoo y Mercury clasificadas, sin entre sociedades, sin lo que no es venta y con las licencias solo si cuentan) más las comisiones de aliados confirmadas, en dólares al tipo de cambio de su mes."
+    : "Las facturas enteras de Odoo y Mercury, menos las notas de crédito («Usar las facturas» apagado): también las licencias que se le pagan a HubSpot, los fondos de mercadeo y lo que no es venta. Más las comisiones de aliados confirmadas, en dólares al tipo de cambio de su mes. Una factura que ya está en una comisión puede contar dos veces.";
+}
+
+/**
+ * La meta del año (que: "meta"): la barra de Finanzas › Punto de equilibrio › Meta del año, con lo que se pide para la
+ * pantalla (la Caja). La misma carga que la página (`cargarMetaYPorFacturar` con el reporte de la pantalla), y al lado el
+ * ingreso de Smarteam, porque la barra no es esa medida.
+ */
+async function metaDelAnio(ctx: ContextoDeNexus, hoy: string): Promise<Resultado> {
+  const anio = Number(hoy.slice(0, 4));
+  const { reporte } = await reporteComoLaPantalla(ctx, anio, hoy);
+  const mesDeHoy = hoy.slice(0, 7);
+  const [m, ingreso, conCobranza] = await Promise.all([
+    cargarMetaYPorFacturar(hoy, reporte, { conElAporteDeCadaCuenta: true }),
+    cargarIngresoDelAnio(anio, hoy, reporte),
+    puedeEnFinanzas(ctx.persona, "cobranza"),
+  ]);
+  // Los meses que promedia la recurrencia y lo que aportó cada cuenta salen de la misma carga que la pantalla: si el
+  // promedio cambia allá, el aviso cambia solo.
+  const promedio = m.recurrencia?.meses ?? [];
+  const aportan = (m.recurrencia?.porCuenta ?? []).filter((c) => c.usd > 0).map((c) => c.cuentaId);
+  const siguen = aportan.length
+    ? new Set(
+        (
+          await prisma.cobro.findMany({
+            where: { cuentaId: { in: aportan }, periodo: { gte: mesDeHoy }, servicio: { modalidad: "RECURRENTE" } },
+            select: { cuentaId: true },
+            distinct: ["cuentaId"],
+          })
+        ).map((c) => c.cuentaId),
+      )
+    : new Set<string>();
+  const seCorto = recurrenciaQueSeCorto(m.recurrencia?.porCuenta ?? [], promedio.length, siguen);
+  const nombres = new Map(
+    seCorto.length && conCobranza
+      ? (await prisma.cuentaFinanciera.findMany({ where: { id: { in: seCorto.map((x) => x.cuentaId) } }, select: { id: true, client: { select: { name: true } } } })).map(
+          (c) => [c.id, c.client?.name ?? c.id] as const,
+        )
+      : [],
+  );
+  const usd = (n: number) => monto(n, "USD");
+  const lectura = m.meta;
+  const esteAnio = m.anios.find((a) => a.anio === anio) ?? null;
+  const fuentes = (a: (typeof m.anios)[number]) => ({ odoo: usd(a.usdPorFuente.odoo), mercury: usd(a.usdPorFuente.mercury), comisionesDeAliados: usd(a.usdPorFuente.aliados) });
+  const diferencia = esteAnio ? Math.round((esteAnio.usd - ingreso.ingreso) * 100) / 100 : 0;
+  const mesesConFacturas = (n: number) => {
+    const a = m.anios.find((x) => x.anio === n);
+    return a ? `facturas en ${a.meses} de 12 meses` : "sin facturas";
+  };
+  const cortadoAlMes = Math.round(seCorto.reduce((n, x) => n + x.alMes, 0) * 100) / 100;
+  return {
+    ok: true,
+    datos: {
+      hoy,
+      queMide: queSumaLaBarraDeLaMeta(m.fuenteDelFacturado),
+      meta: lectura
+        ? {
+            monto: usd(lectura.meta.montoUsd),
+            anio: lectura.meta.anio,
+            laDefinio: lectura.meta.definidaPor,
+            el: diaEnCostaRica(lectura.meta.definidaAt),
+            ...(lectura.meta.nota ? { nota: lectura.meta.nota } : {}),
+            porMes: `Para llegar hay que facturar ${usd(lectura.porMes)} cada mes de ${lectura.meta.anio}.`,
+            ...comparacionesDeLaMeta({
+              meta: { anio: lectura.meta.anio, montoUsd: lectura.meta.montoUsd },
+              enCurso: lectura.enCurso,
+              base: lectura.base,
+              crecimiento: lectura.crecimiento,
+              primerAnio: PRIMER_ANIO_CON_FACTURAS,
+              mesesDeLaBase: lectura.base ? mesesConFacturas(lectura.base.anio) : "",
+              lleva: { barra: esteAnio?.usd ?? 0, ingreso: esteAnio ? ingreso.ingreso : null },
+              usd,
+            }),
+          }
+        : "Todavía no hay una meta definida. La define dirección en Finanzas › Punto de equilibrio › Meta del año.",
+      ...(m.camino
+        ? {
+            queFaltaParaLaMeta: {
+              anio: m.camino.anio,
+              conLaRecurrenciaDeHoy: `${usd(m.camino.recurrenciaAnual)} (${usd(m.camino.recurrenciaMensual)} al mes, el promedio de las cuotas recurrentes${promedio.length ? ` de ${promedio[0]} a ${promedio.at(-1)}` : ""}, sin la parte de licencias)`,
+              expansionesEnElPipeline: usd(m.camino.expansiones),
+              negociosNuevosEnElPipeline: usd(m.camino.nuevos),
+              falta: usd(m.camino.falta),
+              enPalabras:
+                m.camino.falta > 0
+                  ? `Faltan ${usd(m.camino.falta)}: unos ${usd(m.camino.recurrenciaNuevaPorMes)} al mes de recurrencia nueva desde enero de ${m.camino.anio}.`
+                  : "El pipeline ponderado alcanza para la meta.",
+              nota: "Es una cuenta, no una predicción: no supone que la recurrencia crezca ni que se pierda. El pipeline va ponderado por la probabilidad de cada etapa.",
+              ...(seCorto.length
+                ? {
+                    ojoConLaRecurrencia: {
+                      aviso: `⚠ La recurrencia de hoy promedia ${promedio[0]} a ${promedio.at(-1)}, y ${seCorto.length === 1 ? "una cuenta que aporta" : `${seCorto.length} cuentas que aportan`} ${usd(cortadoAlMes)} al mes de ese promedio ${seCorto.length === 1 ? "ya no tiene" : "ya no tienen"} ninguna cuota recurrente de ${mesDeHoy} en adelante: o se fueron, o se les factura sin cuota. Si se fueron, la recurrencia de hoy sería ${usd(Math.max(0, m.camino.recurrenciaMensual - cortadoAlMes))} al mes y ${faltariaSinEllas(m.camino, cortadoAlMes, usd)}. Díselo a la persona.`,
+                      ...(conCobranza
+                        ? { cuentas: seCorto.slice(0, 10).map((x) => `${nombres.get(x.cuentaId) ?? x.cuentaId}: ${usd(x.alMes)} al mes del promedio`) }
+                        : { cuentas: "Cuáles son, cuenta por cuenta, pide el permiso de Cobranza: esta persona no lo tiene." }),
+                      comoSeCuenta: "Lo que cada cuenta aporta es lo que el promedio contó de ella: la parte de servicio de sus cuotas recurrentes (sin la licencia), en dólares al tipo de cambio de su mes, dividida entre los meses del promedio.",
+                      queRevisar: "Si la cuenta sigue, falta cargar sus cuotas recurrentes en Cobranza (con el número de factura, si ya se facturó). Si se fue, no hay nada que corregir: la meta lo va a ver cuando el promedio deje esos meses.",
+                      quien: `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura.`,
+                    },
+                  }
+                : {}),
+            },
+          }
+        : {}),
+      anios: m.anios.map((a) => ({
+        anio: a.anio,
+        facturado: usd(a.usd),
+        ...fuentes(a),
+        ...(a.enCurso ? { enCurso: true } : {}),
+        ...(a.documentos === 0
+          ? { nota: "No hay facturas de ese año en la base." }
+          : a.anio < PRIMER_ANIO_CON_FACTURAS
+            ? { nota: `La copia de facturas de ese año está incompleta (facturas en ${a.meses} de 12 meses): no sirve para comparar.` }
+            : {}),
+      })),
+      ...(m.sinConvertir.length ? { sinConvertir: m.sinConvertir.map((s) => `${s.anio}: ${montosPorMoneda({ [s.moneda]: s.monto })} sin tipo de cambio de su mes (no está en la barra)`) } : {}),
+      ...(esteAnio
+        ? {
+            noEsElIngresoDeSmarteam: {
+              barraDeLaMeta: usd(esteAnio.usd),
+              ingresoDeSmarteam: usd(ingreso.ingreso),
+              diferencia: usd(diferencia),
+              // Con «Usar las facturas» y las licencias fuera, la barra ya no las trae: la diferencia no son las licencias.
+              ...(m.barraConLicencias === false
+                ? { licencias: "La barra no lleva las licencias (se cuentan como no ingreso): la diferencia no son las licencias, y si es grande se revisa en Finanzas › Punto de equilibrio." }
+                : { deEsaLasLicencias: usd(ingreso.licencias) }),
+              nota: `En ${anio} la barra de la meta lleva ${usd(esteAnio.usd)} y el ingreso de Smarteam (servicio sin licencias más comisiones) ${usd(ingreso.ingreso)}. Si preguntan por el ingreso, es el segundo; si preguntan por la meta, el primero, porque la meta se mide así. Di los dos y cuál es cuál.`,
+            },
+          }
+        : {}),
+      historial: m.historial.map((h) => `${h.anio}: ${usd(h.montoUsd)}, la definió ${h.definidaPor} el ${diaEnCostaRica(h.definidaAt)}`),
+      fuente: "Finanzas › Punto de equilibrio › Meta del año (la misma carga que la pantalla): las facturas de las copias de Odoo y Mercury, las comisiones confirmadas de Finanzas › Comisiones de aliados, la recurrencia de Cobranza y el pipeline de HubSpot ponderado.",
+    },
+  };
+}
+
+/**
+ * Qué cuentas dejan más y menos margen (que: "rentabilidad"): la tabla de Customer Success › Rentabilidad, con su regla
+ * de acceso (solo dirección: muestra lo que cuestan las horas de cada persona) y su misma carga (`cargarRentabilidadConFotos`
+ * y `tablaDeMargen`, con el costo por persona de la pantalla y el cargado al lado).
+ */
+async function rentabilidadDeLasCuentas(ctx: ContextoDeNexus): Promise<Resultado> {
+  if (!veRentabilidad(ctx.persona.roleEnum)) {
+    return { ok: false, texto: "No tienes acceso a esto en Nexus. La rentabilidad de las cuentas la ve solo dirección (Customer Success › Rentabilidad): muestra lo que cuesta la hora de cada persona. Quien lleva cuentas ve «Tu carga»." };
+  }
+  const datos = await cargarRentabilidadConFotos("trimestre", ctx.ahora);
+  const tarifa = datos.costoDeLaHora.cargado ?? 0;
+  const porPersona = tablaDeMargen(datos.cuentas, tarifa, datos.totales.horasPorSesion, "persona");
+  const tablaCargada = tablaDeMargen(datos.cuentas, tarifa, datos.totales.horasPorSesion, "cargado");
+  const cargado = new Map([...tablaCargada.conIngreso, ...tablaCargada.sinIngreso].map((f) => [f.clienteId, f] as const));
+  const rotulo = rotuloDelIngreso(fuentesDelPeriodo(datos));
+  // Un mes que sale de una foto de antes de restar la licencia trae la licencia en el ingreso de la cuenta (kölbi, al
+  // medirlo): su margen sale inflado. La pantalla lo dice abajo, en los avisos; acá va en la fila misma.
+  const conLicencia = new Set(datos.sinRestarLaLicencia ?? []);
+  const usd = (n: number) => monto(n, "USD");
+  const pct = (x: number | null) => (x === null ? null : `${Math.round(x * 100)} %`);
+  const fila = (f: FilaDeMargen) => {
+    const c = cargado.get(f.clienteId);
+    return {
+      cuenta: f.nombre,
+      ...(f.cse ? { cse: f.cse } : {}),
+      ingreso: usd(f.ingreso),
+      horas: Math.round(f.horas * 10) / 10,
+      costoDeLasHoras: usd(f.costo),
+      margen: usd(f.margen),
+      ...(f.margenPct !== null ? { margenPct: pct(f.margenPct) } : {}),
+      ...(c ? { margenCargado: usd(c.margen) } : {}),
+      ...(conLicencia.has(f.clienteId)
+        ? { conLaLicenciaAdentro: "⚠ Su ingreso trae la licencia de HubSpot que se le revende: la foto de algún mes es de antes de restarla. Su margen real es menor. Se corrige con «Volver a tomar» la foto de esos meses en Customer Success › Rentabilidad (lo hace dirección)." }
+        : {}),
+      ...(f.sinEntregaEstimada ? { ojo: "Sin tareas en el período: su trabajo fuera de reunión no se ve." } : {}),
+    };
+  };
+  const listas = listasDeMargen(porPersona.conIngreso, porPersona.sinIngreso);
+  const conIngreso = porPersona.conIngreso;
+  return {
+    ok: true,
+    datos: {
+      periodo: datos.rango.etiqueta,
+      elIngresoEs: rotulo.loQue,
+      queMide: `Margen = ${rotulo.loQue} de la cuenta en el período menos lo que costaron sus horas (reuniones, preparación y entrega), con cada hora al costo de quien la hizo (lo que muestra la pantalla por defecto). margenCargado: cada hora paga su parte de la planilla entera (dirección, ventas, marketing, lo interno): es el que dice si una cuenta deja plata.${rotulo.nota ? ` ${rotulo.nota}` : ""}`,
+      noEsElIngresoDeSmarteam: "El ingreso de esta tabla es el de la cuenta en Cobranza o en las facturas del período: no suma la comisión de HubSpot de la cuenta ni es el ingreso de Smarteam del año. Si preguntan cuánto pesa un cliente en los ingresos, es otra pregunta (que: concentracion).",
+      costoDeLaHora: { porHoraPagada: datos.costoDeLaHora.directo !== null ? usd(datos.costoDeLaHora.directo) : null, cargado: datos.costoDeLaHora.cargado !== null ? usd(datos.costoDeLaHora.cargado) : null },
+      ...(conLicencia.size
+        ? { ojoConLaLicencia: `⚠ ${conLicencia.size === 1 ? "Una cuenta trae" : `${conLicencia.size} cuentas traen`} la licencia de HubSpot en su ingreso (fotos de antes de restarla; lo marca conLaLicenciaAdentro): no la pongas arriba de la lista sin decirlo.` }
+        : {}),
+      lasQueMasDejan: listas.lasQueMas.map(fila),
+      lasQueMenosDejan: listas.lasQueMenos.map(fila),
+      comoSeArmanLasListas: "lasQueMasDejan: las 10 de más margen entre las que tienen ingreso. lasQueMenosDejan: las 10 de menos margen del resto, también las que tienen horas y no ingreso (su margen es lo que costaron sus horas, en negativo); ninguna cuenta sale en las dos.",
+      cuentasConIngreso: conIngreso.length,
+      ...(porPersona.sinIngreso.length
+        ? { conHorasYSinIngreso: { cuentas: porPersona.sinIngreso.length, horas: Math.round(porPersona.sinIngreso.reduce((a, f) => a + f.horas, 0) * 10) / 10, primeras: porPersona.sinIngreso.slice(0, 8).map((f) => `${f.nombre}: ${Math.round(f.horas * 10) / 10} h`) } }
+        : {}),
+      ...(datos.avisos.length ? { avisos: datos.avisos } : {}),
+      ...(datos.personas.sinCosto.length ? { personasSinCosto: `${datos.personas.sinCosto.length} personas sin planilla ni salario en el período van al costo de una hora pagada promedio.` } : {}),
+      fuente: "Customer Success › Rentabilidad (el trimestre, la misma carga que la pantalla): las horas del calendario, de Meet y de las tareas, el costo de cada persona de la planilla y el ingreso de cada cuenta. Solo dirección.",
+    },
+  };
+}
+
+async function ventasSinTipoDelAnio(ctx: ContextoDeNexus, anio: number, saltar: number): Promise<Resultado> {
+  // Venta por venta, con su cliente, es de Cobranza (como la concentración), y con su monto, de Ventas (como un negocio).
+  if (!(await puedeEnFinanzas(ctx.persona, "cobranza"))) return { ok: false, texto: negativaDeFinanzas("cobranza") };
+  if (!(await veLosMontosDeLasVentas(ctx.persona))) return { ok: false, texto: NEGATIVA_DE_LAS_VENTAS };
+  const [ventas, portal] = await Promise.all([
+    prisma.ventaGanada.findMany({
+      where: { ...VENTA_QUE_CUENTA, fechaCierre: { gte: new Date(`${anio}-01-01T00:00:00Z`), lt: new Date(`${anio + 1}-01-01T00:00:00Z`) } },
+      select: {
+        hubspotDealId: true, nombre: true, clientId: true, fechaCierre: true, monto: true, moneda: true, montoConvertidoHubspot: true, tipoDeNegocio: true,
+        client: { select: { name: true } }, vendedor: { select: { name: true, deactivatedAt: true } },
+      },
+    }),
+    prisma.hubspotAccount.findFirst({ where: { isSystem: true }, select: { hubspotPortalId: true } }),
+  ]);
+  const clientes = [...new Set(ventas.map((v) => v.clientId).filter((c): c is string => !!c))];
+  const primeras = clientes.length
+    ? await prisma.ventaGanada.groupBy({ by: ["clientId"], where: { clientId: { in: clientes }, ...VENTA_QUE_CUENTA }, _min: { fechaCierre: true } })
+    : [];
+  const sin = ventasSinTipo(
+    ventas.map((v) => {
+      const conMonto = v.montoConvertidoHubspot !== null || v.monto !== null;
+      return {
+        trato: v.nombre,
+        clientId: v.clientId,
+        cliente: v.client?.name ?? null,
+        vendedor: v.vendedor ? `${v.vendedor.name}${v.vendedor.deactivatedAt ? " (ya no está en el equipo)" : ""}` : null,
+        fecha: dia(v.fechaCierre)!,
+        monto: v.montoConvertidoHubspot !== null ? num(v.montoConvertidoHubspot) : v.monto !== null ? num(v.monto) : 0,
+        moneda: v.montoConvertidoHubspot !== null ? "USD" : v.moneda,
+        sinMonto: !conMonto,
+        tipoDeNegocio: v.tipoDeNegocio,
+        enHubspot: hubspotDealUrl(portal?.hubspotPortalId, v.hubspotDealId),
+      };
+    }),
+    new Map(primeras.flatMap((p) => (p.clientId && p._min.fechaCierre ? [[p.clientId, dia(p._min.fechaCierre)!] as const] : []))),
+  );
+  const porVendedor = [...sin.reduce((m, v) => m.set(v.vendedor ?? "sin dueño en Nexus", [...(m.get(v.vendedor ?? "sin dueño en Nexus") ?? []), v]), new Map<string, typeof sin>())]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([vendedor, vs]) => ({ vendedor, ventas: vs.length, monto: montosPorMoneda(sumarPorMoneda(vs.filter((v) => !v.sinMonto))) }));
+  const pagina = sin.slice(saltar, saltar + TOPE_DE_VENTAS_SIN_TIPO);
+  return {
+    ok: true,
+    datos: {
+      anio,
+      cuantas: `${sin.length} de ${ventas.length} ventas ganadas de ${anio} no dicen en HubSpot si el cliente era nuevo (${sin.filter((v) => !v.sinMonto).length} de ellas tienen monto).`,
+      mientrasTanto:
+        "Nexus cuenta la primera venta ganada de cada empresa como cliente nuevo y las demás como de un cliente que ya lo era (la regla del modelo de comisiones). Con eso se arma lo vendido a clientes nuevos y la comisión: una mal deducida cambia los dos.",
+      comoSeCorrige:
+        "En HubSpot, en el trato, la propiedad «Motion comercial»: Nuevo negocio (o Recuperación), Expansión o Renovación. La marca el dueño del trato (si ya no está en el equipo, quien tomó sus cuentas); Nexus la lee en la siguiente copia de las ventas ganadas (una vez al día) y desde ahí manda lo que dice HubSpot. Se mide con esta misma pregunta: el número de «cuantas» tiene que bajar.",
+      quienLasTiene: porVendedor,
+      ventas: pagina.map((v) => ({
+        trato: v.trato,
+        fecha: v.fecha,
+        monto: v.sinMonto ? "sin monto en HubSpot" : monto(v.monto, v.moneda),
+        cliente: v.cliente ?? "sin empresa en Nexus",
+        dueno: v.vendedor ?? "sin dueño en Nexus",
+        nexusCuenta: v.nexusCuenta,
+        porque: v.porque,
+        ...(v.enHubspot ? { enHubspot: v.enHubspot } : {}),
+      })),
+      ...(sin.length > saltar + TOPE_DE_VENTAS_SIN_TIPO ? { siguen: `Faltan ${sin.length - saltar - TOPE_DE_VENTAS_SIN_TIPO}: pide las siguientes con saltar: ${saltar + TOPE_DE_VENTAS_SIN_TIPO}.` } : {}),
+      orden: "De la venta más grande a la más chica: las primeras son las que más mueven lo vendido a clientes nuevos. Las sin monto, al final.",
+      fuente: "Las ventas ganadas de la copia de HubSpot (las que cuentan como venta: ganadas y no excluidas), con su dueño, su empresa en Nexus y el tipo que dice HubSpot hoy.",
+    },
+  };
+}
+
 export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
   nombre: "finanzas_crecimiento",
   titulo: "Crecimiento y punto de equilibrio",
   guarda: "caja",
   descripcion:
-    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente de lo facturado del año. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Son los números de Finanzas › Punto de equilibrio.",
+    "Lo que mira el plan de crecimiento (2x, 3x). Con que: resumen (por defecto), el ingreso recurrente de este mes por tipo (implementación recurrente, hosting, smartflow), lo vendido en el año y cuánto fue a clientes que ya lo eran, las comisiones de HubSpot y cómo va el punto de equilibrio este mes. Con que: comprometido, lo del año que viene (o el que digas) ya facturado o programado contra el piso, con y sin kölbi, mes a mes (con sinKolbiDesde, sin kölbi desde ese mes: lo suma Nexus). Con que: concentracion, cuánto se lleva cada cliente del ingreso de Smarteam del año (servicio facturado + comisiones, con la de HubSpot repartida por cliente), con su parte en solo servicio y con licencias al lado. Con que: ventas_por_mes, lo vendido en HubSpot contra lo facturado, mes a mes. Con que: ventas_sin_tipo, las ventas ganadas que no dicen en HubSpot si el cliente era nuevo, con lo que Nexus cuenta mientras tanto, quién es el dueño del trato y cómo se corrige. Con que: meta, para «¿cómo vamos con la meta?»: la meta del año más cercano que tiene una (la define dirección), lo facturado cada año con la medida de la meta, cuánto hay que crecer, cuánto por mes y qué falta con la recurrencia de hoy y el pipeline, y en qué se diferencia del ingreso de Smarteam. Con que: rentabilidad (solo dirección), qué cuentas dejan más y menos margen en el trimestre: lo facturado o cobrado menos lo que costaron sus horas (la tabla de Customer Success › Rentabilidad). Son los números de Finanzas › Punto de equilibrio.",
   entrada: z.object({
-    que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes"]).optional().describe("resumen (por defecto), comprometido, concentracion o ventas_por_mes."),
+    que: z.enum(["resumen", "comprometido", "concentracion", "ventas_por_mes", "ventas_sin_tipo", "meta", "rentabilidad"]).optional().describe("resumen (por defecto), comprometido, concentracion, ventas_por_mes, ventas_sin_tipo, meta o rentabilidad."),
+    saltar: z.number().int().min(0).max(1000).optional().describe("Para ventas_sin_tipo: cuántas saltar, para ver las siguientes (0, 40, 80…)."),
     anio: z.number().int().min(2025).max(2030).optional().describe("El año (por defecto: este; para comprometido, el que viene)."),
     sinKolbiDesde: mesISO.optional().describe("Para comprometido: el mes desde el que se quita kölbi («sin kölbi desde abril» = AAAA-04). Antes de ese mes, con kölbi."),
   }),
@@ -1428,15 +2077,18 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
     if (e.que === "comprometido") return comprometidoDelAnio(ctx, e.anio ?? esteAnio + 1, hoy, e.sinKolbiDesde);
     if (e.que === "concentracion") return concentracionDelAnio(ctx, e.anio ?? esteAnio, hoy);
     if (e.que === "ventas_por_mes") return ventasContraFacturado(ctx, e.anio ?? esteAnio, hoy);
+    if (e.que === "ventas_sin_tipo") return ventasSinTipoDelAnio(ctx, e.anio ?? esteAnio, e.saltar ?? 0);
+    if (e.que === "meta") return metaDelAnio(ctx, hoy);
+    if (e.que === "rentabilidad") return rentabilidadDeLasCuentas(ctx);
     const anio = esteAnio;
     const mes = hoy.slice(0, 7);
     // La regla de los salarios vive en `reporteComoLaPantalla`: una sola.
-    const [{ reporte }, servicios, lineas, ventas, comisiones] = await Promise.all([
+    const [{ reporte }, servicios, lineas, ventas, comisiones, casos] = await Promise.all([
       reporteComoLaPantalla(ctx, anio, hoy),
       prisma.servicioContratado.findMany({
         where: { modalidad: "RECURRENTE", estado: "ACTIVO" },
         select: {
-          id: true, tipoServicio: true, modalidad: true, descripcion: true, tipoFinanzas: true,
+          id: true, tipoServicio: true, modalidad: true, descripcion: true, tipoFinanzas: true, cuentaId: true,
           cobros: { where: { periodo: mes }, select: { monto: true, moneda: true } },
         },
       }),
@@ -1446,12 +2098,15 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
         select: { clientId: true, fechaCierre: true, monto: true, moneda: true, montoConvertidoHubspot: true, tipoDeNegocio: true },
       }),
       loadComisionesPartner(),
+      prisma.casoDeUso.groupBy({ by: ["estado"], _count: { _all: true } }),
     ]);
     const m = reporte.meses.find((x) => x.periodo === mes)!;
     const { piso, meta } = pisoDe(reporte);
     const cierre = reporte.cierres.find((x) => x.periodo === mes) ?? null;
     const gasto = gastoDelMes(m, { hoyISO: hoy, piso: reporte.pisoVigente, cierre });
     const usd = (n: number) => monto(n, reporte.monedaPresentacion);
+    // El ingreso de Smarteam del año (la medida de Nexus) y, cliente por cliente, solo con Cobranza.
+    const [ingreso, conCobranza] = await Promise.all([cargarIngresoDelAnio(anio, hoy, reporte), puedeEnFinanzas(ctx.persona, "cobranza")]);
 
     // Lo recurrente por tipo: la regla de la meta «MRR de servicios recurrentes», partida por el tipo de «Lo recurrente».
     const recurrente = recurrentePorTipo(
@@ -1489,6 +2144,23 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
       ok: true,
       datos: {
         hoy,
+        ingresoDeSmarteam: {
+          anio,
+          hastaHoy: usd(ingreso.ingreso),
+          servicioFacturado: usd(ingreso.servicio),
+          comisionesDeAliados: usd(ingreso.comisiones),
+          ...(ingreso.comisionesEstimadas ? { comisionesEstimadasQueNoEntran: usd(ingreso.comisionesEstimadas) } : {}),
+          licenciasQueNoEntran: usd(ingreso.licencias),
+          ...(ingreso.yaCargadas.total ? { noSeSumanDosVeces: yaCargadasEnPalabras(ingreso, conCobranza) } : {}),
+          porMes: reporte.meses
+            .filter((x) => x.periodo <= mes)
+            .map((x) => {
+              const servicio = ingreso.servicioPorMes[x.periodo] ?? 0;
+              return { mes: x.periodo, ingreso: usd(servicio + x.partnership), servicioFacturado: usd(servicio), comisionesDeAliados: usd(x.partnership) };
+            }),
+          queMide: QUE_MIDE_EL_INGRESO,
+          porCliente: conCobranza ? "Con que: concentracion (cuánto se lleva cada cliente) o finanzas_cuenta (uno)." : "Cliente por cliente pide el permiso de Cobranza: esta persona no lo tiene.",
+        },
         recurrenteDelMes: {
           mes,
           porTipo: recurrente.porTipo.map((g) => ({ tipo: g.nombre, servicios: g.servicios, monto: montosPorMoneda(g.porMoneda), ...(g.sinConfirmar ? { conTipoSinConfirmar: g.sinConfirmar } : {}) })),
@@ -1510,13 +2182,14 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
           total: usd(reporte.indicadores.vendidoTotal),
           ventas: reporte.indicadores.ventasConMonto,
           porArea: reporte.indicadores.vendidoPorOrigen.map((o) => ({ area: o.origen, monto: usd(o.monto), ventas: o.ventas })),
-          aClientesNuevos: { monto: montosPorMoneda(vendido.nuevo), ventas: vendido.ventas.nuevo },
-          aClientesQueYaLoEran: { monto: montosPorMoneda(vendido.yaCliente), ventas: vendido.ventas.yaCliente },
+          aClientesNuevos: { monto: montosPorMoneda(vendido.nuevo), ventas: vendido.ventas.nuevo, empresas: vendido.empresas.nuevas },
+          aClientesQueYaLoEran: { monto: montosPorMoneda(vendido.yaCliente), ventas: vendido.ventas.yaCliente, empresas: vendido.empresas.yaClientes },
+          cuantosClientesNuevos: `${vendido.empresas.nuevas} empresas compraron por primera vez (en ${vendido.ventas.nuevo - vendido.empresas.ventasNuevasSinEmpresa} ventas suyas)${vendido.empresas.ventasNuevasSinEmpresa ? `; además, ${vendido.empresas.ventasNuevasSinEmpresa} ventas marcadas «nuevo» en HubSpot no están ligadas a una empresa de Nexus y no se cuentan como empresas` : ""}. ${vendido.empresas.yaClientes} empresas compraron como clientes que ya lo eran (${vendido.ventas.yaCliente} ventas)${vendido.empresas.enLasDos ? `; ${vendido.empresas.enLasDos} de ellas compraron por primera vez este año y después ampliaron, así que están en los dos números: a ${vendido.empresas.nuevas + vendido.empresas.yaClientes - vendido.empresas.enLasDos} empresas distintas se les vendió` : ""}. Si preguntan «cuántos clientes nuevos», son empresas, no ventas.`,
           ...(vendido.ventas.sinEmpresa ? { sinEmpresaEnNexus: { monto: montosPorMoneda(vendido.sinEmpresa), ventas: vendido.ventas.sinEmpresa } } : {}),
           ...(reporte.indicadores.ventasSinMonto ? { ventasSinMonto: reporte.indicadores.ventasSinMonto } : {}),
-          nota: `Nuevo o ya cliente: si HubSpot dice el tipo, manda; si no, la primera venta de la empresa es cliente nuevo (la regla del modelo de comisiones). ${vendido.deducidas} de ${vendido.ventas.nuevo + vendido.ventas.yaCliente + vendido.ventas.sinEmpresa} ventas no tienen el tipo marcado en HubSpot.`,
+          nota: `Lo VENDIDO: lo ganado en HubSpot por la fecha de cierre del trato (no es lo facturado). Nuevo o ya cliente: si HubSpot dice el tipo, manda; si no, la primera venta de la empresa es cliente nuevo (la regla del modelo de comisiones). ${vendido.sinTipo} de ${vendido.ventas.nuevo + vendido.ventas.yaCliente + vendido.ventas.sinEmpresa} ventas con monto no tienen el tipo marcado en HubSpot: cuáles son y cómo se corrigen, con que: ventas_sin_tipo.`,
         },
-        casosDeUso: "Nexus todavía no sabe cuántos casos de uso activos se facturan cada mes ni su precio promedio: las cuotas no dicen de qué caso de uso son.",
+        casosDeUsoFacturados: casosDeUsoFacturados(casos, servicios, mes),
         comisionesDeHubspot: {
           anio,
           porMes: Object.entries(
@@ -1533,6 +2206,16 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
             })),
           cobrado: montosPorMoneda(sumarPorMoneda(deHubspot.filter((c) => c.estado === "COBRADO"))),
           porCobrar: montosPorMoneda(sumarPorMoneda(deHubspot.filter((c) => c.estado !== "COBRADO"))),
+          ...(conCobranza
+            ? {
+                lasCuentasQueMasDejan: ingreso.clientes
+                  .filter((c) => c.comisionDeHubspot > 0)
+                  .sort((a, b) => b.comisionDeHubspot - a.comisionDeHubspot)
+                  .slice(0, 5)
+                  .map((c) => `${c.cliente}: ${usd(c.comisionDeHubspot)}`),
+                comoSeReparte: repartoDeHubspotEnPalabras(ingreso),
+              }
+            : {}),
         },
         puntoDeEquilibrioDelMes: {
           mes,
@@ -1566,6 +2249,44 @@ export const FINANZAS_CRECIMIENTO = definirDeFinanzas({
     };
   },
 });
+
+/**
+ * Lo que Nexus puede decir hoy de la meta de 2027 (los casos de uso activos que se facturan y su precio promedio): que no
+ * se mide todavía y por qué, cuántos casos de uso hay en Nexus, y lo más cercano que sí existe (lo recurrente del mes y lo
+ * que factura en promedio cada cliente recurrente, por moneda).
+ */
+function casosDeUsoFacturados(
+  casos: ReadonlyArray<{ estado: string; _count: { _all: number } }>,
+  servicios: ReadonlyArray<{ cuentaId: string; cobros: ReadonlyArray<{ monto: unknown; moneda: string }> }>,
+  mes: string,
+) {
+  const total = casos.reduce((n, c) => n + c._count._all, 0);
+  const enCiclo = casos.find((c) => c.estado === "en_ciclo")?._count._all ?? 0;
+  const porMoneda = new Map<string, { monto: number; cuentas: Set<string> }>();
+  for (const s of servicios) {
+    for (const c of s.cobros) {
+      const g = porMoneda.get(c.moneda) ?? { monto: 0, cuentas: new Set<string>() };
+      g.monto += num(c.monto as { toString(): string });
+      g.cuentas.add(s.cuentaId);
+      porMoneda.set(c.moneda, g);
+    }
+  }
+  return {
+    seMideHoy: false,
+    porQue: `Ninguna cuota dice de qué caso de uso es, y Nexus tiene ${total} casos de uso cargados (${enCiclo} en un ciclo). Sin esa liga no se puede contar cuántos se facturan ni su precio promedio: no lo estimes.`,
+    loMasCercano: {
+      mes,
+      queEs: "Las mismas cuotas de recurrenteDelMes (facturadas o por facturar, de los servicios recurrentes activos de Cobranza), por cuenta: cuántas cuentas y lo que suman en promedio cada una. Es por cuenta, no por caso de uso.",
+      porMoneda: [...porMoneda].map(([moneda, g]) => ({
+        moneda,
+        cuentas: g.cuentas.size,
+        cuotasEsteMes: monto(g.monto, moneda),
+        promedioPorCuenta: monto(g.monto / g.cuentas.size, moneda),
+      })),
+    },
+    paraMedirlo: "Cada servicio recurrente tiene que decir qué casos de uso cubre (o cada caso de uso, con qué servicio se cobra). Hoy no lo dice: es una decisión de dirección.",
+  };
+}
 
 // ── El resumen de un mes ────────────────────────────────────────────────────────
 
@@ -1604,10 +2325,13 @@ export const FINANZAS_MES = definirDeFinanzas({
     const mes = e.mes ?? hoy.slice(0, 7);
     const anio = Number(mes.slice(0, 4));
     if (anio < 2025 || anio > Number(hoy.slice(0, 4)) + 1) return { ok: false, texto: `Nexus tiene el punto de equilibrio de 2025 a ${Number(hoy.slice(0, 4)) + 1}; ${mes} queda afuera.` };
-    const { reporte, veSalarios } = await reporteComoLaPantalla(ctx, anio, hoy);
+    const [{ reporte, veSalarios }, documentos] = await Promise.all([reporteComoLaPantalla(ctx, anio, hoy), cargarDocumentosDelAnio(anio, hoy, "USD")]);
     const m = reporte.meses.find((x) => x.periodo === mes);
     if (!m) return { ok: false, texto: `El reporte de ${anio} no trae ${mes}.` };
     const usd = (n: number) => monto(n, reporte.monedaPresentacion);
+    // El ingreso de Smarteam del mes: el servicio de las facturas del mes + las comisiones confirmadas del mes, con la
+    // misma regla que el del año (sin las facturas cuya plata ya está en una comisión o en un ingreso variable).
+    const servicioDelMes = anio < PRIMER_ANIO_CON_FACTURAS ? 0 : ((await cargarIngresoDelAnio(anio, hoy, reporte, documentos)).servicioPorMes[mes] ?? 0);
     const { piso, meta } = pisoDe(reporte);
     const cierre = reporte.cierres.find((x) => x.periodo === mes) ?? null;
     const gasto = gastoDelMes(m, { hoyISO: hoy, piso: reporte.pisoVigente, cierre });
@@ -1640,7 +2364,14 @@ export const FINANZAS_MES = definirDeFinanzas({
           ...(m.noVenta ? { noEsVenta: usd(m.noVenta) } : {}),
           ...(m.incobrable ? { incobrable: usd(m.incobrable) } : {}),
           ingresosDelMes: usd(m.ingresosTotales),
-          nota: `${notaDeLosIngresos(m)} Lo que no es venta (un fondo de marketing) y lo incobrable van aparte.`,
+          nota: `Estos son los números del Punto de equilibrio: ${fuenteDelFacturado(reporte.fuenteDelFacturado.activa)}. ${notaDeLosIngresos(m)} Lo que no es venta (un fondo de marketing) y lo incobrable van aparte.`,
+        },
+        ingresoDeSmarteam: anio < PRIMER_ANIO_CON_FACTURAS ? ingresoQueNoSeMideEn(anio) : {
+          delMes: usd(servicioDelMes + m.partnership),
+          servicioFacturado: usd(servicioDelMes),
+          comisionesDeAliados: usd(m.partnership),
+          definicion: QUE_MIDE_EL_INGRESO.definicion,
+          enQueSeDiferenciaDeIngresosDelMes: `El ingreso de Smarteam sale siempre de las facturas del mes (sin licencias) y suma las comisiones confirmadas; «ingresos del mes» es el del Punto de equilibrio: ${fuenteDelFacturado(reporte.fuenteDelFacturado.activa)}, y ${m.partnershipEnIngresos > 0 ? "suma las comisiones confirmadas" : "no suma las comisiones"}. Si los dos no coinciden, la diferencia son ${m.partnershipEnIngresos > 0 ? "" : "las comisiones, "}las licencias, las facturas cuya plata ya está en una comisión${reporte.fuenteDelFacturado.activa === "FACTURAS" ? "" : ", facturas sin cuota o cuotas que se facturaron otro mes"}.`,
         },
         gasto: {
           total: usd(gasto.monto),
@@ -1660,6 +2391,18 @@ export const FINANZAS_MES = definirDeFinanzas({
         resultadoDelMes: ["cerrado", "cambio", "sinCerrar"].includes(estadoDeLaPantalla.clave)
           ? usd(m.ingresosTotales - gasto.monto)
           : `No se da todavía (${estadoDeLaPantalla.etiqueta.toLowerCase()}): ${estadoDeLaPantalla.detalle}`,
+        // «¿Ganamos o perdimos?» tiene dos respuestas ciertas cuando las comisiones no cubren el piso: se dan las dos.
+        ...(["cerrado", "cambio", "sinCerrar"].includes(estadoDeLaPantalla.clave) && m.partnership > 0 && m.partnershipEnIngresos === 0
+          ? {
+              resultadoContandoLasComisiones: {
+                resultado: usd(m.ingresosTotales + m.partnership - gasto.monto),
+                porQueElDelPuntoDeEquilibrioNoLasCuenta: reporte.decisionAliados
+                  ? `Lo decidió dirección: ${reporte.decisionAliados.decididoPor}, el ${reporte.decisionAliados.decididoEn.slice(0, 10)}, dijo que lo que pagan los aliados no cubre el piso (Finanzas › Punto de equilibrio).`
+                  : "Dirección todavía no decidió si lo que pagan los aliados cubre el piso, y mientras tanto el Punto de equilibrio no lo cuenta (se decide en Finanzas › Punto de equilibrio).",
+                nota: `Los dos resultados son ciertos y miden cosas distintas: el del Punto de equilibrio, si lo facturado cubre el gasto; este suma además las comisiones de aliados confirmadas del mes. Las de HubSpot llegan una vez por trimestre: un mes con ese pago se ve mucho mejor que los otros. Da los dos y di cuál es cuál.${reporte.fuenteDelFacturado.activa === "FACTURAS" ? " ⚠ Con «Usar las facturas» prendido, lo facturado ya trae las facturas cuya plata está en una comisión de aliado: este resultado puede contarlas dos veces. El ingreso de Smarteam del mes (ingresoDeSmarteam) no las cuenta dos veces." : ""}`,
+              },
+            }
+          : {}),
         vendidoEnElMes: usd(m.vendido),
         paseASmartAgro: pase
           ? { salio: usd(pase.salio), volvio: usd(pase.volvio), nota: "Lo que CR Smarteam puso por Smart Agro: es inversión en otra empresa, no gasto; no entra al punto de equilibrio." }

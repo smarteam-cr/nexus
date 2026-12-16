@@ -451,6 +451,12 @@ export function juntarMeses(rango: RangoDelPeriodo, meses: DatosDeRentabilidad[]
     // quede con una sola.
     fuentesDelIngreso: [...new Set(meses.flatMap((d) => fuentesDelPeriodo(d)))],
     origenDeLosMeses: origenes,
+    // Las cuentas con la licencia adentro en ALGÚN mes del período: su ingreso juntado también la trae (la lee el conector
+    // de Claude para marcar la fila; la pantalla lo dice en los avisos de cada mes).
+    ...(() => {
+      const sinRestar = [...new Set(meses.flatMap((d) => d.sinRestarLaLicencia ?? []))];
+      return sinRestar.length ? { sinRestarLaLicencia: sinRestar } : {};
+    })(),
   };
 }
 

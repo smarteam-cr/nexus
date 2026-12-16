@@ -5,7 +5,7 @@ import { cumple, viola, type Invariante } from "./contrato";
 import { PRIMER_ANIO_CON_FACTURAS } from "@/lib/finanzas/fuente-del-facturado";
 import { desdeQueAnioLaLista, facturasQueCuentanDosVeces } from "@/lib/finanzas/clase-de-factura";
 import { crDateParts } from "@/lib/jobs/time";
-import { numerosYaCargados } from "@/lib/finanzas/numeros-ya-cargados";
+import { juntarYaCargados, numerosYaCargados } from "@/lib/finanzas/numeros-ya-cargados";
 
 /** Cuántas se nombran en el mensaje; el resto se cuenta. */
 const TOPE = 8;
@@ -35,8 +35,7 @@ export const INV67: Invariante = {
   nombre: "ninguna factura cuenta a la vez como venta y como comisión o ingreso variable",
   async correr(db, ahora) {
     const { deComisiones, deIngresosVariables } = await numerosYaCargados(db);
-    const yaCargadas = new Map(deComisiones);
-    for (const [n, donde] of deIngresosVariables) yaCargadas.set(n, yaCargadas.has(n) ? `${donde} y en ${yaCargadas.get(n)}` : donde);
+    const yaCargadas = juntarYaCargados({ deComisiones, deIngresosVariables });
     if (!yaCargadas.size) return cumple("✓ INV67: ninguna comisión ni ingreso variable nombra una factura");
     const enLosDos = [...deIngresosVariables.keys()].filter((n) => deComisiones.has(n));
     const nota = enLosDos.length

@@ -143,6 +143,35 @@ export interface LecturaDeLaMeta {
 }
 
 /** Cuánto falta: contra el último año completo, y lo que hay que facturar por mes en el año de la meta. */
+/**
+ * La recurrencia de cada mes del promedio y lo que aportó cada cuenta, con la MISMA conversión: `servicio` es la parte de
+ * servicio de una cuota (sin la licencia) y `aDolares` la pasa a dólares con la tasa de su mes (null sin tasa: no suma).
+ * Lo de todas las cuentas suma lo mismo que todos los meses.
+ */
+export function recurrenciaPorMesYCuenta(
+  cobros: ReadonlyArray<{ periodo: string; monto: number; moneda: string; cuentaId: string }>,
+  meses: readonly string[],
+  servicio: (cuentaId: string, moneda: string, periodo: string) => number,
+  aDolares: (monto: number, moneda: string, periodo: string) => number | null,
+): { porMes: number[]; porCuenta: Array<{ cuentaId: string; usd: number }> } {
+  const porCuenta = new Map<string, number>();
+  const porMes = meses.map((p) =>
+    cobros
+      .filter((c) => c.periodo === p)
+      .reduce((s, c) => {
+        const usd = aDolares(c.monto * servicio(c.cuentaId, c.moneda, p), c.moneda, p) ?? 0;
+        porCuenta.set(c.cuentaId, (porCuenta.get(c.cuentaId) ?? 0) + usd);
+        return s + usd;
+      }, 0),
+  );
+  return { porMes, porCuenta: [...porCuenta].map(([cuentaId, usd]) => ({ cuentaId, usd: Math.round(usd * 100) / 100 })) };
+}
+
+/** ¿La barra de la meta lleva las licencias? Con las cuotas, siempre (las facturas enteras); con las facturas, si el modo las cuenta. */
+export function barraLlevaLicencias(fuente: "CUOTAS" | "FACTURAS", modoDeLicencias: string): boolean {
+  return fuente !== "FACTURAS" || modoDeLicencias === "INGRESO_Y_COSTO";
+}
+
 export function leerLaMeta(anios: readonly AnioDeLaBarra[], meta: MetaVigente, porFacturarDelAnioEnCurso: number): LecturaDeLaMeta {
   const completos = anios.filter((a) => !a.enCurso && a.anio < meta.anio && a.documentos > 0);
   const ultimo = completos.at(-1) ?? null;
@@ -175,4 +204,12 @@ export interface MetaYPorFacturar {
   camino: CaminoALaMeta | null;
   /** Lo que no se pudo convertir (sin tasa), por año y moneda: existe, pero no está en las barras. */
   sinConvertir: Array<{ anio: number; moneda: string; monto: number }>;
+  /**
+   * Los meses que promedia la recurrencia del camino y lo que aportó cada cuenta en esos meses (en dólares de su mes, sin
+   * licencias): lo que el promedio cuenta de cada una. Solo si se pide (`conElAporteDeCadaCuenta`): cuenta por cuenta es
+   * de Cobranza, y las pantallas que muestran la meta la mandan entera al navegador.
+   */
+  recurrencia?: { meses: string[]; porCuenta: Array<{ cuentaId: string; usd: number }> };
+  /** ¿La barra lleva las licencias? Con CUOTAS, siempre (las facturas enteras); con FACTURAS, si la decisión las cuenta. */
+  barraConLicencias?: boolean;
 }

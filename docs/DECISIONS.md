@@ -19616,6 +19616,50 @@ herramienta» para Cobranza, rentabilidad, comisiones y salarios) solo para esta
   funciona»). Una CSE sigue viendo sus tres pestañas. Lo que dice de cada una vive en `finanzas-en-la-pagina.ts`, y la
   prueba de «Cómo funciona» falla si una herramienta de Finanzas falta ahí o si una pregunta no está en el documento.
 
+- **El ingreso de Smarteam es UNA medida** (16 dic, Elías: para kölbi circulaban 25, 30 y 44 %; `lib/finanzas/ingreso-de-smarteam.ts`):
+  lo facturado como servicio (las facturas, sin licencias) más las comisiones de aliados confirmadas (las del Punto de
+  equilibrio). Toda respuesta que da un ingreso trae la definición y en qué se diferencian las otras medidas: solo servicio,
+  con licencias, lo facturado del Punto de equilibrio y lo vendido. La concentración y el peso de una cuenta se miden con
+  ella y traen las otras dos partes al lado. Por qué no las cuotas: no ven las facturas que ninguna cuota nombra. Por qué
+  no con licencias: es plata que pasa a HubSpot. **La comisión de HubSpot por cliente es un estimado**: HubSpot paga el
+  trimestre en un solo monto, y cada pago se reparte con la comisión que Partner proyecta por cuenta (la guardada con el
+  pago o la de la copia de hoy, por los meses en que la venta ya existía). Las de los demás aliados no son de un cliente:
+  cuentan en el total, en su fila. La parte de una cuenta en el total pide la Caja, porque el total es del Punto de equilibrio.
+  **Una factura cuya plata ya está en una comisión o en un ingreso variable no suma al servicio** (la regla de INV67,
+  `facturasQueCuentanDosVeces`, también para las por confirmar): se muestra aparte. Medido el 16 dic: 15 facturas,
+  US$21.255 (fondos de mercadeo de HubSpot e Insider, comisiones de aliados facturadas por Odoo o Mercury). Si lo de HubSpot
+  pasa del total de comisiones, se recorta también en cada cliente, en la misma proporción. La regla vive una vez
+  (`facturasYaCargadasEnElIngreso` y `juntarYaCargados`, que usa también INV67) y no saca una factura anulada en Odoo: su
+  nota de crédito ya la cancela. Los ingresos variables no entran al ingreso: suman a la caja, como en el Punto de equilibrio.
+
+- **«Factura sin cuota» es la de Conciliación** (16 dic, revisiones de los ciclos 11 y 6 a 11): la cuenta de un cliente y
+  el total de lo que nos deben leen lo que Conciliación tiene PENDIENTE, por documento (`loPendientePorDocumento`, con los
+  detectores de Odoo y Mercury): una factura está sin cuota si está en «sin un cobro que la explique» o en «sin cuenta en
+  Nexus». Así quedan fuera, sin reglas propias, lo emparejado por monto, lo desestimado, la historia, lo liberado, lo
+  anulado y los clientes de Mercury marcados «No es cliente nuestro». Antes el conector miraba solo el número (Transportes
+  Juanva: tres facturas en la cuenta, una en Conciliación) y sumaba siempre las de un cliente sin cuenta. Las que ya están
+  en la comisión de un aliado o en un ingreso variable van aparte: Conciliación las lista, pero no les falta una cuota. El
+  total mira las facturas desde 2025 (el 1 de enero no desaparece la deuda del año anterior al anterior) y dice cuántas
+  lista Conciliación que no lee. «¿Qué facturas no tienen cuota?» (la revisión) da el mismo número con la misma regla. La
+  lectura de Conciliación se guarda un minuto para el total (arma todo para cada pregunta); la pregunta por un cliente la
+  lee al momento, porque quien acaba de arreglar una factura pregunta por ese cliente. Si falla, la respuesta lo dice y
+  queda anotado. Con las cuotas en cero, el aviso «No cuadra» separa lo que explican las facturas sin cuota
+  del resto, y de cada factura del resto dice en qué línea de Conciliación está; no afirma que su cuota esté cobrada.
+
+- **La meta en el conector es la de la pantalla, con dos avisos** (16 dic, ciclos 12 y 13; `finanzas_crecimiento`, `que:
+  meta`): la misma carga que Finanzas › Punto de equilibrio › Meta del año (`cargarMetaYPorFacturar`), con la Caja. Como la
+  copia de facturas de los años antes de 2026 está incompleta, la compara contra el cierre del año en curso (facturado más
+  lo programado) y dice que la pantalla compara contra 2025. Pone la medida de la barra (con licencias, mientras «Usar las
+  facturas» esté apagado) al lado del ingreso de Smarteam: con qué medida se cuenta la meta es una decisión de dirección
+  todavía abierta (2 veces con la barra, 3 con el ingreso). Desde el 1 de enero, con la meta del año en curso, no da
+  «veces» contra unos días de facturas: dice cuánto lleva de la meta con cada medida (`comparacionesDeLaMeta`). Avisa qué
+  cuentas aportan al promedio de la recurrencia sin cuota recurrente de hoy en adelante (kölbi, al medirlo), con lo que el
+  promedio contó de cada una: `cargarMetaYPorFacturar` devuelve sus meses y el aporte de cada cuenta (sin licencia, en
+  dólares de su mes), así que el conector no repite la regla del promedio ni suma cuotas enteras. Ese cuenta por cuenta
+  solo lo pide el conector (`conElAporteDeCadaCuenta`): las pantallas mandan la meta entera al navegador y lo verían
+  quienes tienen la Caja sin Cobranza. Sus nombres, solo con Cobranza. Con «Usar las facturas» y las licencias fuera, no atribuye a las licencias la diferencia con el ingreso
+  (`barraConLicencias`).
+
 Las preguntas de prueba y sus resultados contra producción: `docs/conector-finanzas-preguntas.md`.
 
 ## Las plantillas del conector se arman con secciones comunes (2026-12-11)

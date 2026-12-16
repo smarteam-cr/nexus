@@ -594,6 +594,15 @@ export const DIVISOR_AGUINALDO_NEXUS = 12;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * Una comisión de aliado es una ESTIMACIÓN (no suma a ingresos, margen ni cobertura: va a `partnershipProyectado`) si
+ * nadie confirmó el monto y la plata no entró: cobrada manda sobre la marca. Una sola regla, que usan el motor y el
+ * ingreso de Smarteam por cliente (lib/finanzas/ingreso-de-smarteam-server.ts).
+ */
+export function esComisionEstimada(c: { esProyeccion?: boolean; cobrada?: boolean }): boolean {
+  return !!c.esProyeccion && !c.cobrada;
+}
+
 const rubrosEnCero = (): Record<RubroEgreso, number> => ({
   PLANILLA: 0,
   HERRAMIENTA: 0,
@@ -1237,7 +1246,7 @@ export function calcularEquilibrio(
       // noviembre sumaban al margen a la fecha con el mismo peso que los US$45.921,72 que sí
       // entraron (H12). No es una decisión de Dirección, es un error de fidelidad: se declara aparte.
       // Cobrada manda sobre la marca: si entró, alguien la confirmó.
-      if (i.esProyeccion && !i.cobrada) {
+      if (esComisionEstimada(i)) {
         acc.partnershipProyectado = round2(acc.partnershipProyectado + monto);
         continue;
       }

@@ -207,6 +207,12 @@ describe("juntarMeses: un período es la suma de sus meses", () => {
     expect(juntos.cuentas.find((c) => c.clienteId === "a")!.fuenteDelIngreso).toBe("Facturas");
   });
 
+  it("una cuenta con la licencia adentro en algún mes la trae en el período juntado; sin ninguna, no hay campo", () => {
+    const viejo = { ...mes(rango.meses[0]), sinRestarLaLicencia: ["a"] };
+    expect(juntarMeses(rango, [viejo, mes(rango.meses[1]), mes(rango.meses[2])], origenes).sinRestarLaLicencia).toEqual(["a"]);
+    expect(junto.sinRestarLaLicencia).toBeUndefined();
+  });
+
   it("el ingreso de una cuenta se junta a centavos: tres meses que se anulan dan 0, no un resto de coma flotante", () => {
     const tres = [0.1, 0.2, -0.3].map((ingreso, i) => mes(rango.meses[i], { cuentas: [cuenta("a", { ingreso, fuenteDelIngreso: "Facturas" })] }));
     expect(juntarMeses(rango, tres, origenes).cuentas.find((c) => c.clienteId === "a")!.ingreso).toBe(0);

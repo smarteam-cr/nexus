@@ -1226,6 +1226,13 @@
   cuánto es servicio, cuánto licencia y el margen de cada licencia. Con el dato completo se vuelve un contrato con
   licencias para el punto de equilibrio y reemplaza a la carga a mano en sus meses.
 
+- **Ingreso de Smarteam** (16 dic, Elías; `lib/finanzas/ingreso-de-smarteam.ts`): EL número de lo que gana Smarteam. Lo
+  facturado como servicio (facturas de Odoo y Mercury, sin las licencias que se le pagan a HubSpot) más las comisiones de
+  aliados confirmadas. Una factura cuya plata ya está en una comisión o en un ingreso variable se cuenta una sola vez (la
+  regla de INV67). No es «lo facturado con licencias» (incluye plata de HubSpot), ni lo facturado del Punto de equilibrio
+  (sale de las cuotas mientras «Usar las facturas» esté apagado), ni **lo vendido** (lo ganado en HubSpot, por la fecha de
+  cierre). La **comisión de HubSpot de un cliente** es su parte estimada de cada pago trimestral, según lo que HubSpot
+  Partner proyecta de su cuenta; es dato interno, nunca va a un documento del cliente.
 - **Meta del año** (`MetaDeFacturacion`, desde el 2026-10-18): cuánto quiere facturar Smarteam en un año, en dólares, entre
   facturación y comisiones (la de 2027: US$2,3 millones). Se dibuja como barra contra lo facturado de cada año (Odoo,
   Mercury y comisiones de aliados) en Rentabilidad y en el punto de equilibrio. La define dirección; cada cambio queda.
