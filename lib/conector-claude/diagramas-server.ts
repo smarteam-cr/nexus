@@ -150,7 +150,7 @@ export const PROCESOS_E_INTENCIONES = definir({
       ...lista.mapas.map((m) => ({
         id: m.id,
         nombre: m.nombre,
-        enElMapaDeNexus: `${m.estado === "validado" ? "Validado con el cliente" : m.estado === "revisado" ? "Revisado por el equipo" : "Borrador del agente"}; ${m.pasosHoy} pasos hoy${m.pasosDespues ? ` y ${m.pasosDespues} después` : ""}`,
+        enElMapaDeNexus: `${m.estado === "validado" ? "Validado con el cliente" : m.estado === "revisado" ? "Revisado por el equipo" : "Borrador del agente"}; ${m.pasosHoy} pasos hoy${m.pasosDespues ? ` y ${m.pasosDespues} después` : ""}${m.al ? `; último cambio del ${dia(new Date(m.al))}` : ""}`,
         ...deUnProceso(m.id, m.nombre),
       })),
       ...lista.porLevantar.map((p) => ({

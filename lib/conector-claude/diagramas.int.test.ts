@@ -15,9 +15,11 @@ import { pipelineByKey, SENTINEL_SERVICE_TYPE } from "@/lib/projects/kind";
 import { contextoDeOperacion } from "@/lib/operaciones/contexto-server";
 import { subirVersionDePlantilla } from "@/lib/plantillas/plantillas-server";
 import { plantillaArmada } from "@/lib/plantillas/semillas";
-import { FORMATO_MAPA } from "@/lib/procesos/mapa";
+import { FORMATO_INDICE, FORMATO_MAPA } from "@/lib/procesos/mapa";
 import { METODO_DE_DIAGRAMAS, PROCESOS_E_INTENCIONES } from "./diagramas-server";
 import { SUBIR_DOCUMENTO } from "./escrituras-server";
+import { DOCUMENTO } from "./documentos-server";
+import { PLANTILLAS } from "./plantillas-server";
 import { NO_EXISTE } from "./base-server";
 
 const CS = pipelineByKey("customer-success").hubspotPipelineId;
@@ -32,7 +34,7 @@ async function cuenta(nombre: string, dueno: string) {
 }
 
 /** El mapa de Procesos de la cuenta (Información del cliente › Procesos), con los mapas dados. */
-async function conProcesos(clientId: string, mapas: { id: string; nombre: string; estado: string }[]) {
+async function conProcesos(clientId: string, mapas: { id: string; nombre: string; estado: string; generadoEn?: string; validadoEn?: string }[], sesiones: { id: string; titulo: string; fecha: string; hechos: number }[] = []) {
   const strategy = await prisma.project.create({ data: { name: "__strategy__", clientId, serviceType: SENTINEL_SERVICE_TYPE } });
   const canvas = await prisma.projectCanvas.create({ data: { projectId: strategy.id, name: "Información del cliente", slug: "client-info" } });
   const seccion = await prisma.canvasSection.create({ data: { canvasId: canvas.id, key: "procesos", label: "Procesos" } });
@@ -44,8 +46,26 @@ async function conProcesos(clientId: string, mapas: { id: string; nombre: string
         blockType: "FLOWCHART",
         content: m.nombre,
         order: i,
-        data: { formato: FORMATO_MAPA, id: m.id, nombre: m.nombre, area: "ventas", queResuelve: "", hoy: vacia, despues: { ...vacia, seVa: [] }, cambios: [], preguntas: [], estado: m.estado, generadoEn: new Date().toISOString() },
+        data: {
+          formato: FORMATO_MAPA,
+          id: m.id,
+          nombre: m.nombre,
+          area: "ventas",
+          queResuelve: "",
+          hoy: vacia,
+          despues: { ...vacia, seVa: [] },
+          cambios: [],
+          preguntas: [],
+          estado: m.estado,
+          generadoEn: m.generadoEn ?? new Date().toISOString(),
+          ...(m.validadoEn ? { validadoEn: m.validadoEn, validadoPor: "Alex" } : {}),
+        },
       },
+    });
+  }
+  if (sesiones.length) {
+    await prisma.canvasBlock.create({
+      data: { sectionId: seccion.id, blockType: "CARD", content: "Índice", order: mapas.length, data: { formato: FORMATO_INDICE, resumen: "", porLevantar: [], sesiones, generadoEn: new Date().toISOString() } },
     });
   }
 }
@@ -126,5 +146,42 @@ describe("subir_documento con un diagrama fuera del método", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect((r.datos.metodo as string[]).join(" ")).toContain("no dice de qué proceso es");
+  });
+});
+
+describe("documento (procesos): de dónde sale y de cuándo es (regla de contexto, 16 dic)", () => {
+  it("dice la fuente, la fecha del último cambio de un mapa, qué significa cada estado y qué reuniones se leyeron", async () => {
+    const { ctx, propia } = await mundo();
+    await conProcesos(
+      propia.id,
+      [
+        { id: "admision", nombre: "Admisión de un estudiante nuevo", estado: "validado", generadoEn: "2026-11-02T15:00:00.000Z", validadoEn: "2026-12-10T15:00:00.000Z" },
+        { id: "cobro", nombre: "Cobro de mensualidades", estado: "borrador", generadoEn: "2026-11-02T15:00:00.000Z" },
+      ],
+      [{ id: "s1", titulo: "Levantamiento de admisiones", fecha: "2026-10-28", hechos: 6 }],
+    );
+    const r = await DOCUMENTO.leer(ctx, { cuenta: propia.id, tipo: "procesos" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(String(r.datos.fuente)).toContain("Procesos");
+    expect(r.datos.datosAl).toBe("2026-12-10");
+    expect(String(r.datos.definicion)).toContain("validado");
+    expect(r.datos.reunionesLeidas).toEqual([{ titulo: "Levantamiento de admisiones", fecha: "2026-10-28" }]);
+
+    // Y procesos_e_intenciones dice el último cambio de cada uno.
+    const cobertura = await PROCESOS_E_INTENCIONES.leer(ctx, { cuenta: propia.id });
+    expect(cobertura.ok && JSON.stringify(cobertura.datos.procesos)).toContain("último cambio del 2026-12-10");
+  });
+});
+
+describe("plantillas: pedir un proceso trae la plantilla de proceso", () => {
+  it("«documentar un proceso» y «mapear el proceso de cobro» traen «Proceso», no la Planificación", async () => {
+    const { ctx, plantilla } = await mundo();
+    for (const nombre of ["documentar un proceso", "mapear el proceso de cobro"]) {
+      const r = await PLANTILLAS.leer(ctx, { nombre });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.datos.plantillasHtml).toEqual([expect.objectContaining({ plantilla: plantilla.slug, versionDel: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })]);
+    }
   });
 });

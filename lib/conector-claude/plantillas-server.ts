@@ -10,9 +10,10 @@
 import "server-only";
 import { z } from "zod";
 import { buscarPlantillas, dondeSeCrea, plantillaDelMotor, seCreaNuevaDesdeClaude, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
-import { definir, partesQueTiene, unaParte } from "./base-server";
+import { definir, dia, partesQueTiene, unaParte } from "./base-server";
 import { listarPlantillasHtml, versionVigente } from "@/lib/plantillas/plantillas-server";
 import { sinTildes } from "@/lib/plantillas/estructura";
+import { TIPO_DOCUMENTO_DE_CLAUDE } from "@/lib/artefactos/tipos";
 import { conElKit } from "@/lib/plantillas/aislado";
 import { COMO_USAR_EL_KIT } from "@/lib/plantillas/kit";
 import { ANTES_DE_LLENARLA } from "./reuniones";
@@ -37,6 +38,8 @@ async function plantillasHtml() {
       // El tipo de documento del motor del que es (el mismo `idDelTipo` de las plantillas del motor).
       idDelTipo: p.tipoArtefacto,
       version: p.vigente!.numero,
+      // De cuándo es la versión que se va a usar (la regla de contexto del conector, 16 dic).
+      versionDel: dia(p.vigente!.en),
       comoSeUsa: `${ANTES_DE_TRAERLA} Tráela con leer_plantilla (plantilla: "${p.slug}"). ${ANTES_DE_LLENARLA} Llénala y súbela a su proyecto con subir_documento.`,
     }));
 }
@@ -52,6 +55,18 @@ function pideLaHtml(nombre: string, p: { plantilla: string; nombre: string }): b
 }
 
 type PlantillaHtmlParaClaude = Awaited<ReturnType<typeof plantillasHtml>>[number];
+
+/**
+ * Las plantillas que solo se arman en Claude (las de «Documento armado en Claude», sin documento del motor: Proceso,
+ * Intención de negocio) también se encuentran por su palabra principal dentro de lo pedido: «documentar un proceso» o
+ * «mapear el proceso de cobro» traen la plantilla de proceso. Antes llevaban a la Planificación (16 dic). Las de un tipo
+ * del motor no: ahí «planificación de marketing» tiene que seguir encontrando la plantilla del motor.
+ */
+function laNombraLoPedido(nombre: string, p: PlantillaHtmlParaClaude): boolean {
+  if (p.idDelTipo !== TIPO_DOCUMENTO_DE_CLAUDE) return false;
+  const cabeza = sinTildes(p.nombre).split(/[^a-z0-9ñ]+/).find((w) => w.length >= 4);
+  return !!cabeza && sinTildes(nombre).includes(cabeza);
+}
 
 /** Cómo se trae una plantilla HTML, dicho igual en `plantillas` y en `leer_plantilla`. */
 const traela = (p: PlantillaHtmlParaClaude) => `tráela con leer_plantilla (plantilla: "${p.plantilla}")`;
@@ -138,7 +153,7 @@ export const PLANTILLAS = definir({
         : "";
       return { ok: true, datos: { ...conHtml, tipos, nota: `Pide una con su nombre para ver sus secciones.${dos}` } };
     }
-    const htmlPedidas = html.filter((p) => pideLaHtml(e.nombre!, p));
+    const htmlPedidas = html.filter((p) => pideLaHtml(e.nombre!, p) || laNombraLoPedido(e.nombre!, p));
     if (htmlPedidas.length) {
       // ⛔ El del motor del mismo tipo va también: pedir «kickoff» no puede esconder el documento que se publica al cliente.
       const delMotor = htmlPedidas.flatMap((h) => {
@@ -226,6 +241,7 @@ export const LEER_PLANTILLA = definir({
         plantilla: v.plantilla.slug,
         nombre: v.plantilla.nombre,
         version: v.version.numero,
+        versionDel: dia(v.version.en),
         ...(primera
           ? {
               // Antes de las instrucciones de la plantilla: qué reuniones usar lo decide la persona (Elías, 10 dic).

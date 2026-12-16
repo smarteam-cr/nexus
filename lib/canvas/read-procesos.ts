@@ -93,11 +93,22 @@ export async function readClientProcesos(
  * «por levantar» del índice. No trae el mapa: para eso está `serializeProcesosForPrompt`.
  */
 export async function listarProcesosDelCliente(clientId: string): Promise<{
-  mapas: { id: string; nombre: string; estado: string; pasosHoy: number; pasosDespues: number; formato: "carriles" | "anterior" }[];
+  mapas: {
+    id: string;
+    nombre: string;
+    estado: string;
+    pasosHoy: number;
+    pasosDespues: number;
+    formato: "carriles" | "anterior";
+    /** La última vez que alguien lo tocó: validado, revisado o generado (ISO). null si no se sabe (formato anterior). */
+    al: string | null;
+  }[];
   porLevantar: { nombre: string; falta: string }[];
+  /** Las reuniones que leyó el agente al armar el mapa (del índice). */
+  reunionesLeidas: { titulo: string; fecha: string }[];
 }> {
   const strategy = await prisma.project.findFirst({ where: { clientId, serviceType: SENTINEL }, select: { id: true } });
-  if (!strategy) return { mapas: [], porLevantar: [] };
+  if (!strategy) return { mapas: [], porLevantar: [], reunionesLeidas: [] };
   const blocks = await prisma.canvasBlock.findMany({
     where: { section: { key: "procesos", canvas: canvasOfNested("client-info", { projectId: strategy.id }) } },
     orderBy: [{ order: "asc" }, { id: "asc" }],
@@ -105,18 +116,21 @@ export async function listarProcesosDelCliente(clientId: string): Promise<{
   });
   const mapas: Awaited<ReturnType<typeof listarProcesosDelCliente>>["mapas"] = [];
   const porLevantar: { nombre: string; falta: string }[] = [];
+  const reunionesLeidas: { titulo: string; fecha: string }[] = [];
   for (const b of blocks) {
     const data: unknown = b.data;
     if (esMapaDeCarriles(data)) {
-      mapas.push({ id: data.id, nombre: data.nombre, estado: data.estado, pasosHoy: data.hoy?.pasos?.length ?? 0, pasosDespues: data.despues?.pasos?.length ?? 0, formato: "carriles" });
+      const al = [data.validadoEn, data.revisadoEn, data.generadoEn].filter((x): x is string => !!x).sort().at(-1) ?? null;
+      mapas.push({ id: data.id, nombre: data.nombre, estado: data.estado, pasosHoy: data.hoy?.pasos?.length ?? 0, pasosDespues: data.despues?.pasos?.length ?? 0, formato: "carriles", al });
     } else if (esIndiceDeProcesos(data)) {
       porLevantar.push(...(data.porLevantar ?? []));
+      reunionesLeidas.push(...(data.sesiones ?? []).map((s) => ({ titulo: s.titulo, fecha: s.fecha })));
     } else if (esMapaAnterior(data)) {
       const nombre = (b.content ?? "").trim() || "Proceso sin nombre";
-      mapas.push({ id: b.id, nombre, estado: b.status === "CONFIRMED" ? "validado" : "borrador", pasosHoy: ((data as { nodes: unknown[] }).nodes ?? []).length, pasosDespues: 0, formato: "anterior" });
+      mapas.push({ id: b.id, nombre, estado: b.status === "CONFIRMED" ? "validado" : "borrador", pasosHoy: ((data as { nodes: unknown[] }).nodes ?? []).length, pasosDespues: 0, formato: "anterior", al: null });
     }
   }
-  return { mapas, porLevantar };
+  return { mapas, porLevantar, reunionesLeidas };
 }
 
 // ── Serialización para agentes ──────────────────────────────────────────────────

@@ -21,7 +21,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { modeloDisponible } from "@/lib/db/esquema";
 import { loadCanvasContext, loadTimelineContext, textoDeUnBloque } from "@/lib/canvas/load-canvas-context";
-import { serializeProcesosForPrompt } from "@/lib/canvas/read-procesos";
+import { listarProcesosDelCliente, serializeProcesosForPrompt } from "@/lib/canvas/read-procesos";
 import { canvasOf } from "@/lib/pieces/canvas-query";
 import { armarFotoDelKickoff } from "@/lib/canvas/kickoff-snapshot";
 import { kickoffSinSubir } from "@/lib/canvas/kickoff-foto";
@@ -37,7 +37,7 @@ import { DE_LA_PREVENTA } from "@/lib/exploraciones/marco";
 import { proyectoNavegableWhere } from "@/lib/projects/scope";
 import { pieceBySlug } from "@/lib/pieces/registry";
 import { can } from "@/lib/auth/permissions/engine";
-import { TAMANO_DE_PARTE, definir, idDeCuenta, idDeProyecto, laCuenta, noExiste, numeroDeParte, partesQueTiene, unaParte, type Cuenta, type Resultado } from "./base-server";
+import { TAMANO_DE_PARTE, definir, dia, idDeCuenta, idDeProyecto, laCuenta, noExiste, numeroDeParte, partesQueTiene, unaParte, type Cuenta, type Resultado } from "./base-server";
 
 /** Los documentos de un proyecto: el nombre para Claude → el slug de la pieza (lib/pieces/registry.ts). */
 export const DEL_PROYECTO = {
@@ -323,8 +323,19 @@ export const DOCUMENTO = definir({
     let estado: Record<string, unknown> = {};
     let extra: Record<string, unknown> = {};
     if (e.tipo === "procesos") {
-      texto = await serializeProcesosForPrompt(c.id, { onlyConfirmed: version === "publicado", version: "ambas" });
-      extra = { nota: version === "publicado" ? "Los procesos no se publican aparte: van los confirmados." : "Los procesos de hoy y los de después." };
+      const [serializado, lista] = await Promise.all([serializeProcesosForPrompt(c.id, { onlyConfirmed: version === "publicado", version: "ambas" }), listarProcesosDelCliente(c.id)]);
+      texto = serializado;
+      // De dónde sale y de cuándo es (la regla de contexto del conector, 16 dic): el último cambio de un mapa y las reuniones
+      // que leyó el agente al armarlos.
+      const ultimo = lista.mapas.map((m) => m.al).filter((x): x is string => !!x).sort().at(-1);
+      extra = {
+        nota: version === "publicado" ? "Los procesos no se publican aparte: van los confirmados." : "Los procesos de hoy y los de después.",
+        fuente: "Nexus › la cuenta › Información del cliente › Procesos: un mapa por proceso, que arma la IA de Nexus con las reuniones de la cuenta y revisa el equipo.",
+        datosAl: ultimo ? dia(new Date(ultimo)) : null,
+        definicion:
+          "Cada proceso dice su estado: validado (el cliente lo confirmó), revisado (lo revisó el equipo) o borrador (lo escribió la IA y nadie lo revisó). Un paso «supuesto, sin confirmar» o «propuesto por Smarteam» no salió de una reunión. Qué procesos tienen su diagrama lo dice procesos_e_intenciones.",
+        ...(lista.reunionesLeidas.length ? { reunionesLeidas: lista.reunionesLeidas.slice(0, 20) } : {}),
+      };
     } else if (e.tipo === "la_escala") {
       // Como la herramienta «preventa»: La escala es de la preventa.
       if (!(await can(ctx.persona, "preventa", "read"))) return { ok: false, texto: "Tu usuario no ve las preventas en Nexus." };
