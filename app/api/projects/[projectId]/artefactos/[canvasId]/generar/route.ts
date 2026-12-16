@@ -25,11 +25,10 @@ import { z } from "zod";
 import { guardAccessToProject, guardPermission } from "@/lib/auth/api-guards";
 import { cuerpoInvalido } from "@/lib/api/cuerpo-invalido";
 import { triggeredByEmail } from "@/lib/agents/triggered-by";
-import { humanizeAgentError } from "@/lib/agents/anthropic-error";
-import { conContextoDeIA } from "@/lib/ai/contexto-de-corrida";
 import { prisma } from "@/lib/db/prisma";
 import { ErrorDelArtefacto } from "@/lib/artefactos/copias-server";
-import { copiaParaGenerar, generarCopia } from "@/lib/artefactos/generar-server";
+import { copiaParaGenerar } from "@/lib/artefactos/generar-server";
+import { EN_CURSO_MS, lanzarGeneracionDeCopia } from "@/lib/artefactos/lanzar-copia-server";
 import { TOPE_INSTRUCCIONES_DEL_PEDIDO } from "@/lib/entregables/registro";
 import { nombreDelArtefacto } from "@/lib/artefactos/copias";
 import { comentariosDe, pendientes } from "@/lib/recorridos/comentarios";
@@ -44,9 +43,6 @@ const cuerpo = z.strictObject({
   seccion: z.string().min(1).max(120).nullish(),
   comentarios: z.literal(true).nullish(),
 });
-
-/** Una corrida de esta copia empezada hace menos de esto se da por en curso. */
-const EN_CURSO_MS = 15 * 60_000;
 
 export async function POST(req: NextRequest, { params }: { params: Params }) {
   const { projectId, canvasId } = await params;
@@ -90,65 +86,30 @@ export async function POST(req: NextRequest, { params }: { params: Params }) {
     return NextResponse.json({ error }, { status: 400 });
   }
 
-  const agentSlug = `artefacto:${copia.tipo.id}`;
   const quien = await triggeredByEmail();
-  /* La toma, atómica: dos clics (o dos pestañas) no pagan dos corridas. La fila del documento bloqueada mientras se busca
-     una corrida en curso y se crea la nueva. */
-  const toma = await prisma.$transaction(
-    async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "ProjectCanvas" WHERE id = ${canvasId} FOR UPDATE`;
-      const enCurso = await tx.agentRun.findFirst({
-        where: { projectId, agentSlug, status: "RUNNING", sectionLabel: canvasId, createdAt: { gte: new Date(Date.now() - EN_CURSO_MS) } },
-        select: { id: true },
-      });
-      if (enCurso) return null;
-      return tx.agentRun.create({
-        data: {
-          agentId: null,
-          agentSlug,
-          clientId: guard.clientId,
-          projectId,
-          status: "RUNNING",
-          // El nombre es lo que muestra el centro de corridas. El id de la copia dice cuál se está generando: varias
-          // copias del mismo tipo conviven y comparten `agentSlug`.
-          stepLabel: nombreDelArtefacto(copia.canvas),
-          sectionLabel: canvasId,
-          output: "{}",
-          triggeredByEmail: quien,
-        },
-        select: { id: true },
-      });
-    },
-    { maxWait: 5000, timeout: 10000 },
-  );
+  /* La toma es atómica y la corrida corre aparte (lib/artefactos/lanzar-copia-server.ts, la misma que usa el conector). Lo
+     que la persona contó en el recuadro ámbar se guarda solo si la corrida se tomó. */
+  const instrucciones = parsed.data.instrucciones?.trim() ?? "";
+  const toma = await lanzarGeneracionDeCopia({
+    projectId,
+    clientId: guard.clientId,
+    canvasId,
+    tipo: copia.tipo.id,
+    nombre: nombreDelArtefacto(copia.canvas),
+    quien,
+    instrucciones: parsed.data.instrucciones ?? null,
+    seccion,
+    conComentarios,
+    origen: "artefactos/generar",
+    // Lo que la persona contó en el recuadro ámbar queda en las notas de la copia: la próxima regeneración entera lo lee.
+    antesDeCorrer:
+      laSeccion && instrucciones
+        ? () => guardarContextoDeLaSeccion({ projectId, canvasId, seccion: laSeccion.titleOverride?.trim() || laSeccion.label, texto: instrucciones, porEmail: quien })
+        : undefined,
+  });
   if (!toma) return NextResponse.json({ error: "Este documento ya se está generando: espera a que termine." }, { status: 409 });
 
-  // Lo que la persona contó en el recuadro ámbar queda en las notas de la copia: la próxima regeneración entera lo lee.
-  const instrucciones = parsed.data.instrucciones?.trim() ?? "";
-  if (laSeccion && instrucciones) {
-    await guardarContextoDeLaSeccion({ projectId, canvasId, seccion: laSeccion.titleOverride?.trim() || laSeccion.label, texto: instrucciones, porEmail: quien });
-  }
-
-  const setPhase = (fase: string) => {
-    prisma.agentRun.update({ where: { id: toma.id }, data: { currentPhase: fase } }).catch(() => {});
-  };
-  // Aparte, como el botón de siempre: la corrida la siguen el editor y el centro de corridas.
-  void (async () => {
-    try {
-      const r = await conContextoDeIA(
-        { agentSlug, agentRunId: toma.id, clientId: guard.clientId, projectId, triggeredByEmail: quien, origen: "artefactos/generar" },
-        () => generarCopia({ projectId, canvasId, agentRunId: toma.id, instrucciones: parsed.data.instrucciones ?? null, seccion, conComentarios, alFase: setPhase, porEmail: quien }),
-      );
-      await prisma.agentRun.update({ where: { id: toma.id }, data: { status: "DONE", output: JSON.stringify({ sectionCount: r.sectionCount, comentariosAplicados: r.comentariosAplicados }) } }).catch(() => {});
-    } catch (err) {
-      console.error("[artefactos] generar:", err);
-      await prisma.agentRun
-        .update({ where: { id: toma.id }, data: { status: "ERROR", output: JSON.stringify({ error: humanizeAgentError(err) }) } })
-        .catch(() => {});
-    }
-  })();
-
-  return NextResponse.json({ runId: toma.id }, { status: 202 });
+  return NextResponse.json({ runId: toma.runId }, { status: 202 });
 }
 
 /**

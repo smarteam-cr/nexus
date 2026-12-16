@@ -9,7 +9,7 @@
  */
 import "server-only";
 import { z } from "zod";
-import { buscarPlantillas, dondeSeCrea, plantillaDelMotor, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
+import { buscarPlantillas, dondeSeCrea, plantillaDelMotor, seCreaNuevaDesdeClaude, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
 import { definir, partesQueTiene, unaParte } from "./base-server";
 import { listarPlantillasHtml, versionVigente } from "@/lib/plantillas/plantillas-server";
 import { sinTildes } from "@/lib/plantillas/estructura";
@@ -144,7 +144,7 @@ export const PLANTILLAS = definir({
       const delMotor = htmlPedidas.flatMap((h) => {
         const t = tipos.find((x) => x.tipo === h.idDelTipo);
         // El documento de siempre (el que genera generar_documento) primero: en «Entrega» la primera es el Informe de avance.
-        const p = t?.plantillas.find((x) => x.seGeneraDesdeClaude) ?? t?.plantillas.find((x) => x.recomendada) ?? t?.plantillas[0];
+        const p = t?.plantillas.find((x) => x.seGeneraDesdeClaude && !seCreaNuevaDesdeClaude(t.tipo, x.id)) ?? t?.plantillas.find((x) => x.recomendada) ?? t?.plantillas[0];
         return t && p
           ? [{ html: h.nombre, motor: { tipo: t.nombre, idDelTipo: t.tipo, plantilla: p.nombre, idDeLaPlantilla: p.id, paraQue: p.paraQue, seGeneraDesdeClaude: p.seGeneraDesdeClaude, comoSeCrea: dondeSeCrea(t.tipo, p.id) } }]
           : [];

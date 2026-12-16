@@ -37,7 +37,7 @@ import { plantillasDelTipo, tiposCreablesPorClase } from "@/lib/artefactos/tipos
 import { seccionesDeUnaCopia, templateDelTipo } from "@/lib/artefactos/catalogo";
 import { entregableDe } from "@/lib/entregables/registro";
 import { templateDeLaPlantilla } from "@/lib/entregables/plantillas";
-import { buscarPlantillas, plantillaParaGenerar, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
+import { buscarPlantillas, plantillaNuevaParaGenerar, plantillaParaGenerar, seCreaNuevaDesdeClaude, seccionesDeLaPlantilla, tiposConPlantillas } from "./plantillas";
 import { ANTES_DE_TRAERLA, LEER_PLANTILLA, PLANTILLAS } from "./plantillas-server";
 import { KIT_DE_INTERACCIONES } from "@/lib/plantillas/kit";
 import { ANTES_DE_LLENARLA } from "./reuniones";
@@ -77,8 +77,15 @@ describe("⛔ sale de «+ Nuevo artefacto», no de una lista aparte", () => {
     let generables = 0;
     for (const t of tiposConPlantillas()) {
       for (const p of t.plantillas) {
-        if (p.seGeneraDesdeClaude) {
+        if (p.seGeneraDesdeClaude && seCreaNuevaDesdeClaude(t.tipo, p.id)) {
+          // Un documento nuevo (16 dic): por su nombre y por su id, y nunca la confunde con otra.
           generables++;
+          for (const pedida of [p.nombre, p.id]) {
+            expect(plantillaNuevaParaGenerar(pedida), `${t.tipo}/${pedida}`).toMatchObject({ tipo: { tipo: t.tipo }, plantilla: { id: p.id } });
+          }
+        } else if (p.seGeneraDesdeClaude) {
+          generables++;
+          expect(plantillaNuevaParaGenerar(p.id), `${t.tipo}/${p.id} es la del documento de siempre`).toBeNull();
           expect(plantillaParaGenerar(t.tipo, p.nombre), `${t.tipo}/${p.nombre}`).toEqual({ ok: true, id: p.id });
           expect(plantillaParaGenerar(t.tipo, p.id), `${t.tipo}/${p.id}`).toEqual({ ok: true, id: p.id });
         } else {
@@ -89,10 +96,20 @@ describe("⛔ sale de «+ Nuevo artefacto», no de una lista aparte", () => {
     expect(generables).toBeGreaterThan(5);
   });
 
-  it("la Entrega del cierre aparece y se genera; el informe de avance, no desde Claude", () => {
+  it("la Entrega del cierre se genera como el documento de siempre; el informe de avance, como un documento nuevo", () => {
     const entrega = tiposConPlantillas().find((t) => t.tipo === "delivery")!;
     expect(entrega.plantillas.find((p) => p.id === "entrega")).toMatchObject({ seGeneraDesdeClaude: true });
-    expect(entrega.plantillas.find((p) => p.id === "informe-de-avance")).toMatchObject({ seGeneraDesdeClaude: false });
+    expect(seCreaNuevaDesdeClaude("delivery", "entrega")).toBe(false);
+    expect(entrega.plantillas.find((p) => p.id === "informe-de-avance")).toMatchObject({ seGeneraDesdeClaude: true });
+    expect(seCreaNuevaDesdeClaude("delivery", "informe-de-avance")).toBe(true);
+  });
+
+  it("⭐ todas las plantillas de «+ Nuevo artefacto» se generan desde Claude, menos las que no son documentos del motor (16 dic)", () => {
+    const fuera = tiposConPlantillas()
+      .flatMap((t) => t.plantillas.filter((p) => !p.seGeneraDesdeClaude).map((p) => `${t.tipo}/${p.id}`))
+      .sort();
+    // La exploración y los cuestionarios tienen su herramienta; la Ejecución, su documento de siempre con su runner.
+    expect(fuera).toEqual(["exploration/exploracion", "implementation/ejecucion", "questionnaires/cuestionarios"]);
   });
 });
 

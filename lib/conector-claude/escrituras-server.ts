@@ -38,7 +38,9 @@ import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import { definir, idDeCuenta, idDeProyecto, laCuenta, noExiste, type Cuenta } from "./base-server";
 import { DEL_PROYECTO, SIN_PROYECTOS, elProyecto } from "./documentos-server";
 import { deLaCuenta } from "./herramientas-server";
-import { plantillaParaGenerar } from "./plantillas";
+import { plantillaNuevaParaGenerar, plantillaParaGenerar } from "./plantillas";
+import { crearCopia, ErrorDelArtefacto } from "@/lib/artefactos/copias-server";
+import { lanzarGeneracionDeCopia } from "@/lib/artefactos/lanzar-copia-server";
 import { guiaSinPlantilla } from "./plantillas-server";
 import { versionVigente } from "@/lib/plantillas/plantillas-server";
 import { DocumentoRechazado, subirDocumentoHtml } from "@/lib/plantillas/documentos-server";
@@ -157,18 +159,72 @@ const GENERABLES = Object.fromEntries(
   (Object.entries(DEL_PROYECTO) as [keyof typeof DEL_PROYECTO, string][]).filter(([, slug]) => ENTREGABLES.some((x) => x.slug === slug)),
 ) as Partial<Record<keyof typeof DEL_PROYECTO, string>>;
 
+/**
+ * Un documento NUEVO con una plantilla de «+ Nuevo artefacto» (16 dic): lo mismo que crear el artefacto en Nexus y apretar
+ * «Generar» (`crearCopia` y `lanzarGeneracionDeCopia`, las mismas funciones que esas dos rutas). La celda es la del tipo
+ * (`generate`: el documento nace vacío). Nunca toca un documento que ya existe: crea otro.
+ */
+async function crearYGenerar(
+  ctx: ContextoDeNexus,
+  c: Cuenta,
+  p: { id: string; nombre: string },
+  o: { tipo: string; plantillaId: string; plantilla: string; nombre: string | null; instrucciones: string | null },
+) {
+  const t = tipoDeArtefacto(o.tipo)!;
+  if (!(await can(ctx.persona, t.permiso, "generate"))) {
+    return { ok: false as const, texto: `No tienes permiso para generar ${t.conArticulo} en Nexus (lo da la celda de generar de su sección).` };
+  }
+  let creado: { canvasId: string; nombre: string };
+  try {
+    const datos = { projectId: p.id, tipo: o.tipo, plantillaId: o.plantillaId, nombre: o.nombre, porEmail: ctx.persona.email };
+    // Nunca la de un documento de siempre (`seCreaNuevaDesdeClaude` las deja afuera): siempre una copia, como «Crear otro».
+    creado = await crearCopia(datos);
+  } catch (err) {
+    if (err instanceof ErrorDelArtefacto) return { ok: false as const, texto: err.message };
+    throw err;
+  }
+  const lanzado = await lanzarGeneracionDeCopia({
+    projectId: p.id,
+    clientId: c.id,
+    canvasId: creado.canvasId,
+    tipo: o.tipo,
+    nombre: creado.nombre,
+    quien: ctx.persona.email,
+    instrucciones: o.instrucciones,
+    origen: "conector-claude",
+  });
+  await anotarEscritura(ctx, { herramienta: "generar_documento", cuenta: c, projectId: p.id, detalle: { plantilla: o.plantillaId, documento: creado.canvasId, runId: lanzado?.runId ?? null, nuevo: true } });
+  const { emisor } = await direccionesDeLaPantalla();
+  return {
+    ok: true as const,
+    datos: {
+      cuenta: c,
+      proyecto: p,
+      documento: creado.canvasId,
+      nombre: creado.nombre,
+      corrida: lanzado?.runId ?? null,
+      enNexus: `${emisor}/clients/${c.id}?tab=${p.id}&canvas=${creado.canvasId}`,
+      guardado: `Creé «${creado.nombre}» en «${p.nombre}» con la plantilla «${o.plantilla}», y la IA de Nexus lo está escribiendo (unos minutos). Queda como borrador en Nexus; no se publica al cliente.`,
+    },
+  };
+}
+
 export const GENERAR_DOCUMENTO_DESDE_CLAUDE = definir({
   nombre: "generar_documento",
   titulo: "Generar un documento",
   escribe: true,
   reescribe: true,
   descripcion:
-    "Genera un documento de un proyecto con su plantilla, igual que el botón «Generar» de Nexus: kickoff, diagnostico, planificacion, desarrollo (el requerimiento técnico) o entrega. Antes, consulta la herramienta plantillas para elegir la plantilla y pásala con su nombre tal como lo devuelve (o su id). Lo escribe la IA de Nexus en segundo plano (tarda unos minutos) con las reuniones elegidas y lo que Nexus sabe; queda como borrador para revisar en Nexus y NO se publica al cliente. En instrucciones va lo que pidió la persona, con sus palabras. Si el documento ya existe, la primera llamada avisa y hay que volver a llamar con reescribir: true: reescribe lo que escribió la IA.",
+    "Genera un documento de un proyecto con su plantilla, igual que el botón «Generar» de Nexus. Dos formas: (1) el documento de siempre del proyecto (documento: kickoff, diagnostico, planificacion, desarrollo o entrega), y (2) un documento NUEVO con cualquier otra plantilla de «+ Nuevo artefacto» (plan de adopción, hoja de ruta, diseño de la integración, informe de avance, campaña…): pasa solo plantilla (y nombre si la persona le dio uno); Nexus lo crea en el proyecto y lo genera, sin tocar los que ya hay. Antes, consulta la herramienta plantillas: las que se pueden generar dicen seGeneraDesdeClaude, y pásala con su nombre tal como lo devuelve (o su id). Lo escribe la IA de Nexus en segundo plano (tarda unos minutos) con las reuniones elegidas y lo que Nexus sabe; queda como borrador para revisar en Nexus y NO se publica al cliente. En instrucciones va lo que pidió la persona, con sus palabras. Si el documento de siempre ya existe, la primera llamada avisa y hay que volver a llamar con reescribir: true: reescribe lo que escribió la IA.",
   entrada: z.object({
     cuenta: idDeCuenta,
     proyecto: idDeProyecto.optional().describe("El id del proyecto (si la cuenta tiene varios)."),
-    documento: z.enum(Object.keys(GENERABLES) as [keyof typeof DEL_PROYECTO, ...(keyof typeof DEL_PROYECTO)[]]).describe("Qué documento."),
-    plantilla: z.string().trim().min(1).max(120).optional().describe("La plantilla, con el nombre o el id que devuelve la herramienta plantillas (solo las marcadas seGeneraDesdeClaude). Sin ella, la misma que elige el botón «Generar» para ese proyecto."),
+    documento: z
+      .enum(Object.keys(GENERABLES) as [keyof typeof DEL_PROYECTO, ...(keyof typeof DEL_PROYECTO)[]])
+      .optional()
+      .describe("El documento de siempre del proyecto. Sin él, va plantilla: un documento nuevo con esa plantilla."),
+    plantilla: z.string().trim().min(1).max(120).optional().describe("La plantilla, con el nombre o el id que devuelve la herramienta plantillas (solo las marcadas seGeneraDesdeClaude). Con documento y sin plantilla, la misma que elige el botón «Generar» para ese proyecto."),
+    nombre: z.string().trim().max(120).optional().describe("El nombre del documento nuevo (solo con una plantilla de «+ Nuevo artefacto»). Sin él, el que le pone Nexus."),
     instrucciones: z.string().trim().max(TOPE_INSTRUCCIONES_DEL_PEDIDO).optional().describe("Lo que pidió la persona para esta generación."),
     reescribir: z.boolean().optional().describe("true para confirmar que reescribe un documento que ya existe."),
   }),
@@ -177,6 +233,17 @@ export const GENERAR_DOCUMENTO_DESDE_CLAUDE = definir({
     if (!c) return noExiste();
     const p = await elProyecto(c, e.proyecto);
     if ("ok" in p) return p;
+    // Una plantilla de «+ Nuevo artefacto» que no es la del documento de siempre: un documento nuevo (16 dic).
+    const nueva = e.plantilla ? plantillaNuevaParaGenerar(e.plantilla) : null;
+    if (nueva) {
+      if (e.documento && GENERABLES[e.documento] !== nueva.tipo.tipo) {
+        return { ok: false, texto: `«${nueva.plantilla.nombre}» es una plantilla de ${nueva.tipo.nombre}, no de ${e.documento}: llama sin documento y Nexus crea uno nuevo de ${nueva.tipo.nombre}.` };
+      }
+      return crearYGenerar(ctx, c, p, { tipo: nueva.tipo.tipo, plantillaId: nueva.plantilla.id, plantilla: nueva.plantilla.nombre, nombre: e.nombre ?? null, instrucciones: e.instrucciones ?? null });
+    }
+    if (!e.documento) {
+      return { ok: false, texto: "Di qué documento generar: documento (el de siempre del proyecto) o plantilla (un documento nuevo). Las plantillas que se pueden generar las da la herramienta plantillas." };
+    }
     const pieza = GENERABLES[e.documento];
     if (!pieza) return { ok: false, texto: "Ese documento no se genera con plantilla." };
     // La plantilla por su nombre (como la devuelve `plantillas`) o su id.

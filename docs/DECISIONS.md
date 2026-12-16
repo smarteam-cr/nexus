@@ -20064,6 +20064,14 @@ intenciones tienen diagrama y cuáles no; y que dos personas, cada una con su Cl
   pantalla de Procesos; el documento es el entregable con diagramas. No se esconde ni se reemplaza nada.
 - **`subir_documento` revisa los diagramas** con `avisosDeLosDiagramas` y lo dice en `metodo`; sube igual (un aviso del
   método no rompe una subida).
+- **Generar con cualquier plantilla** (mismo día, «todo artefacto sale de una plantilla y Claude puede usarlas todas»):
+  `generar_documento` con una plantilla de «+ Nuevo artefacto» que no es la de un documento de siempre (plan de adopción,
+  hoja de ruta, diseño de la integración, informe de avance, campaña…) crea el documento en el proyecto y lo genera: es
+  `crearCopia` y el mismo lanzador que el botón «Generar» de una copia (`lib/artefactos/lanzar-copia-server.ts`, que antes
+  vivía dentro de su ruta), con la celda `generate` del tipo. Siempre crea uno nuevo: regenerar uno que ya existe sigue en
+  Nexus, para que Claude no reescriba sin que la persona lo vea. Fuera, a propósito: la exploración y los cuestionarios
+  (no son documentos del motor) y la Ejecución (su primera plantilla toma el documento de siempre, que se genera con su
+  runner). Lo cuida `plantillas.test.ts` con la lista exacta de lo que queda fuera.
 - **Lo que queda abierto**: los procesos internos de Smarteam necesitan que la cuenta interna sea visible en el conector,
   y hoy no lo es para nadie (`cuentasQueVe` saca las de tipo INTERNO). Cambiar eso es decidir qué ve cada persona: va a
   Elías.
