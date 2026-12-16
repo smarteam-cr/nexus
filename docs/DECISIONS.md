@@ -20064,6 +20064,12 @@ intenciones tienen diagrama y cuáles no; y que dos personas, cada una con su Cl
   pantalla de Procesos; el documento es el entregable con diagramas. No se esconde ni se reemplaza nada.
 - **`subir_documento` revisa los diagramas** con `avisosDeLosDiagramas` y lo dice en `metodo`; sube igual (un aviso del
   método no rompe una subida).
+- **De dónde sale y de cuándo es, también en los procesos** (mismo día, la regla de contexto del conector): leer los
+  procesos de una cuenta (`documento`, procesos) dice la fuente, la fecha del último cambio de un mapa (el más nuevo entre
+  validado, revisado y generado: lo que cuenta es cuándo alguien lo tocó), qué significa cada estado y las reuniones que leyó
+  el agente. Las plantillas HTML dicen de qué fecha es su versión. Y las plantillas que solo se arman en Claude (Proceso,
+  Intención de negocio) se encuentran por su palabra principal dentro de lo pedido («documentar un proceso»); las de un
+  tipo del motor no, para que «planificación de marketing» siga encontrando la del motor.
 - **Generar con cualquier plantilla** (mismo día, «todo artefacto sale de una plantilla y Claude puede usarlas todas»):
   `generar_documento` con una plantilla de «+ Nuevo artefacto» que no es la de un documento de siempre (plan de adopción,
   hoja de ruta, diseño de la integración, informe de avance, campaña…) crea el documento en el proyecto y lo genera: es
