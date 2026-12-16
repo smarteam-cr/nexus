@@ -21,17 +21,17 @@ export type GuardaDeFinanzas = "cobranza" | "cobranzaEditar" | "caja" | "cajaEdi
 export const PREFIJO_DE_FINANZAS = "finanzas_";
 
 const PANTALLA: Record<GuardaDeFinanzas, string> = {
-  cobranza: "Finanzas (la misma que pide Cobranza)",
+  cobranza: "ver Cobranza",
   cobranzaEditar: "editar Cobranza",
-  caja: "el punto de equilibrio y «Dónde está la plata» («Caja y pagos»)",
+  caja: "ver el punto de equilibrio y «Dónde está la plata» («Caja y pagos»)",
   cajaEditar: "cargar los saldos de los bancos («Caja y pagos», editar)",
-  planilla: "la planilla",
-  gastos: "Finanzas › Gastos",
+  planilla: "ver la planilla",
+  gastos: "ver Finanzas › Gastos",
 };
 
 /** La negativa: clara, sin decir nada de los datos. Empieza igual en todas para que el registro la reconozca. */
 export const INICIO_DE_LA_NEGATIVA = "No tienes acceso a esto en Nexus.";
 
 export function negativaDeFinanzas(g: GuardaDeFinanzas): string {
-  return `${INICIO_DE_LA_NEGATIVA} Esta herramienta pide el permiso de ${PANTALLA[g]}, el mismo que la pantalla de Nexus. Si lo necesitas, pídeselo a un Super Admin en Equipo.`;
+  return `${INICIO_DE_LA_NEGATIVA} Esta herramienta pide el permiso de ${PANTALLA[g]}: el mismo que pide su pantalla en Nexus. Si lo necesitas, pídeselo a un Super Admin en Equipo.`;
 }

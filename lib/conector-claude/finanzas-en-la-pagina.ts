@@ -161,8 +161,8 @@ export const FINANZAS_EN_LA_PAGINA: readonly HerramientaDeFinanzasEnLaPagina[] =
     icono: "ojo",
     area: "revision",
     responde:
-      "Lo que te toca hoy y esta semana y cuántos hay en cada lista de Pendientes; los cobros sin factura, las notas de crédito sueltas, lo contado dos veces y las facturas pagadas sin el día del pago. Se corrige en Pendientes y en Conciliación.",
-    preguntas: ["¿Qué me toca hoy en Finanzas?", "¿Qué no cuadra en Finanzas?", "¿Qué cuotas están cobradas sin factura?"],
+      "Lo que te toca hoy y esta semana y cuántos hay en cada lista de Pendientes; las facturas que ninguna cuota nombra, los cobros sin factura, las notas de crédito sueltas, lo contado dos veces y las facturas pagadas sin el día del pago, cada cosa con qué hacer y quién la resuelve. Se corrige en Pendientes y en Conciliación.",
+    preguntas: ["¿Qué me toca hoy en Finanzas?", "¿Qué no cuadra en Finanzas?", "¿Qué facturas no tienen cuota y qué hago con ellas?"],
   },
   {
     nombre: "finanzas_marcar_incobrable",

@@ -68,6 +68,7 @@ import { VENTA_QUE_CUENTA } from "@/lib/ventas/regla-de-lo-vendido";
 import { cargarVentasSinServicio } from "@/lib/ventas/ventas-sin-servicio-server";
 import type { ContextoDeNexus } from "@/lib/operaciones/contexto-server";
 import type { Inconsistencia } from "@/lib/finanzas/inconsistencias";
+import { RESPONSABLE_DE_COBRO } from "@/lib/cobranza/responsables";
 import type { Resultado } from "./base-server";
 import { calzaParaBuscar, normalizarNombre } from "./cuenta-por-nombre";
 import { definirDeFinanzas, puedeEnFinanzas } from "./finanzas-acceso-server";
@@ -339,7 +340,22 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
     const numerosEnCuotas = new Set(cobros.flatMap((x) => (x.numeroFactura ? [x.numeroFactura.trim()] : [])));
     const facturas = docs.filter((x) => !x.esNota);
     const ultimaFactura = facturas.at(-1);
-    const sinCuota = facturas.filter((x) => !numerosEnCuotas.has(x.numero.trim()));
+    // Sin las anuladas en Odoo (revertidas con su nota de crédito, o canceladas): no son plata de nadie. Medido el 16 dic: la
+    // FAC/2026/0232 de kölbi, revertida, salía como «US$11.541.250» (la copia de Odoo la tiene en dólares).
+    const sinCuotaOdoo = facturas.filter((x) => x.fuente === "ODOO" && !numerosEnCuotas.has(x.numero.trim())).map((x) => x.numero.trim());
+    const anuladasSinCuota = new Set(
+      sinCuotaOdoo.length
+        ? (
+            await prisma.facturaOdoo.findMany({
+              where: { estadoEspejo: "VIGENTE", numero: { in: sinCuotaOdoo }, OR: [{ paymentState: "reversed" }, { state: "cancel" }] },
+              select: { numero: true },
+            })
+          ).map((f) => f.numero.trim())
+        : [],
+    );
+    const sinCuota = facturas.filter((x) => !numerosEnCuotas.has(x.numero.trim()) && !(x.fuente === "ODOO" && anuladasSinCuota.has(x.numero.trim())));
+    // Lo que debe según las facturas que ninguna cuota nombra: la diferencia que el estado de cuenta de Cobranza no ve.
+    const porCobrarSinCuota = Math.round(sinCuota.reduce((n, x) => n + x.porCobrar, 0) * 100) / 100;
     const estado = armarEstadoDeCuenta(
       cobros.map((x) => ({ estado: x.estado, periodo: x.periodo, fechaProgramada: x.fechaProgramada, fechaEmision: x.fechaEmision, fechaCobro: x.fechaCobro, numeroFactura: x.numeroFactura, monto: x.monto, moneda: x.moneda, tipoServicio: x.tipoServicio, contraEntrega: x.contraEntrega, entregadoEn: x.entregadoEn })),
       { hoy, creditoDias: d.creditoDias, monedaDeLaCuenta: d.moneda },
@@ -380,9 +396,13 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
         porCobrarSegunLasFacturas: {
           total: monto(porCobrarFacturas, "USD"),
           nota: "Lo que Odoo y Mercury dan por cobrar en las facturas de este año y el anterior, en dólares al tipo de cambio de su mes.",
-          ...(porCobrarFacturas > 1 && porPagarCuotas < 1
-            ? { aviso: "⚠ Las cuotas dicen que no debe nada, pero Odoo o Mercury tienen facturas por cobrar: son facturas que ninguna cuota nombra (abajo, facturasSinCuota). Díselo a la persona: el estado de cuenta de Cobranza no las muestra." }
-            : {}),
+          ...(porCobrarSinCuota > 1
+            ? {
+                aviso: `⚠ No cuadra. Según las cuotas de Cobranza ${porPagarCuotas < 1 ? "no debe nada" : `debe ${montosPorMoneda(Object.fromEntries(estado.totales.map((t) => [t.moneda, t.porPagar])))}`}; según Odoo y Mercury, debe ${monto(porCobrarFacturas, "USD")}. La diferencia son ${sinCuota.filter((x) => x.porCobrar > 0).length === 1 ? "una factura sin pagar" : `${sinCuota.filter((x) => x.porCobrar > 0).length} facturas sin pagar`} que ninguna cuota nombra, por ${monto(porCobrarSinCuota, "USD")}: abajo, en facturasSinCuota, cuáles son, qué revisar y quién. Díselo a la persona: el estado de cuenta de Cobranza no las muestra.`,
+              }
+            : porCobrarFacturas > 1 && porPagarCuotas < 1
+              ? { aviso: "⚠ No cuadra. Las cuotas dicen que no debe nada, pero Odoo o Mercury tienen facturas por cobrar con su cuota: alguna cuota está cobrada en Nexus y su factura sigue sin pagar allá. Se revisa en Finanzas › Conciliación (Lo que no cuadra de Odoo y de Mercury)." }
+              : {}),
         },
         ...(estado.porPagar.some((f) => f.estado === "vencida")
           ? {
@@ -422,8 +442,22 @@ export const FINANZAS_CUENTA = definirDeFinanzas({
           ? {
               facturasSinCuota: {
                 cuantas: sinCuota.length,
-                numeros: sinCuota.slice(-10).map((x) => `${x.numero} (${x.fechaISO}, ${monto(x.neto, x.moneda)})`),
-                nota: "Están en Odoo o Mercury pero ninguna cuota de Cobranza las nombra: el «último mes facturado» y lo pendiente salen de las cuotas y no las cuentan. Se revisan en Finanzas › Conciliación.",
+                ...(porCobrarSinCuota > 1 ? { porCobrar: `${monto(porCobrarSinCuota, "USD")} (en dólares al tipo de cambio de su mes)` } : {}),
+                // Las sin pagar primero (de la que más debe a la que menos), después las pagadas, de la más nueva a la más vieja.
+                numeros: [...sinCuota]
+                  .sort((a, b) => b.porCobrar - a.porCobrar || b.fechaISO.localeCompare(a.fechaISO))
+                  .slice(0, 12)
+                  .map((x) => `${x.numero} (${x.fechaISO}, ${monto(x.neto, x.moneda)}, ${x.porCobrar > 0 ? `sin pagar: debe ${monto(x.porCobrar, "USD")}` : "pagada"})`),
+                ...(sinCuota.length > 12 ? { masFacturas: sinCuota.length - 12 } : {}),
+                ...(anuladasSinCuota.size ? { anuladasQueNoSeListan: [...anuladasSinCuota].join(", ") } : {}),
+                nota: "Están en Odoo o Mercury pero ninguna cuota de Cobranza las nombra: el «último mes facturado» y lo pendiente salen de las cuotas y no las cuentan.",
+                queRevisar: [
+                  "Si es de un servicio vigente: falta cargar ese servicio o su plan de pago en Cobranza, o anotarle el número de la factura a la cuota que le toca.",
+                  "Si la factura es de otro cliente: se arregla en Finanzas › Conciliación › Emparejar.",
+                  "Si es algo que Nexus no planifica: se desestima la fila en Finanzas › Conciliación (Facturas de Odoo sin un cobro que las explique) con el motivo.",
+                ],
+                quien: `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura.`,
+                comoSeMide: "Con esta misma pregunta: cuando una cuota nombra la factura, sale de esta lista y entra en lo que Cobranza dice que debe.",
               },
             }
           : {}),
@@ -1187,17 +1221,27 @@ export const FINANZAS_FLUJO = definirDeFinanzas({
  * Una línea de «Lo que no cuadra» como respuesta: qué es, cuánta plata (por moneda, si la línea la trae) y sus filas.
  * El monto de cada fila no va suelto: no trae su moneda, y el texto de la fila ya lo dice con ella.
  */
-function lineaDeConciliacion(d: Inconsistencia & { montos?: readonly { moneda: string; monto: number }[] }) {
+function lineaDeConciliacion(d: Inconsistencia & { montos?: readonly { moneda: string; monto: number }[]; pasos?: readonly string[] }) {
   return {
     que: d.titulo,
     detalle: d.detalle,
     ...(d.montos?.length ? { plata: montosPorMoneda(Object.fromEntries(d.montos.map((m) => [m.moneda, m.monto]))) } : {}),
+    queHacer: d.queHacer,
+    ...(d.pasos?.length ? { pasos: d.pasos } : {}),
+    quienLoResuelve: quienResuelveEnPalabras(d.resuelve),
     filas: (d.items ?? []).slice(0, 20).map((i) => ({
       fila: i.texto,
       ...(i.nota ? { nota: i.nota } : {}),
     })),
     ...((d.items?.length ?? 0) > 20 ? { masFilas: d.items!.length - 20 } : {}),
   };
+}
+
+/** El dueño de una línea de «Lo que no cuadra» (la columna «resuelve» de la pantalla), con nombre cuando es una persona. */
+function quienResuelveEnPalabras(r: Inconsistencia["resuelve"]): string {
+  if (r === "COBRANZA") return `${RESPONSABLE_DE_COBRO.nombre}, que cobra y factura: carga o corrige el dato en Nexus.`;
+  if (r === "DIRECCION") return "Dirección: es una decisión de negocio, se toma en Finanzas › Conciliación.";
+  return "Nadie: se arregla con código o con la próxima copia.";
 }
 
 /** finanzas_revision, que: "pendientes": lo mismo que Finanzas › Pendientes, contado. */
@@ -1252,12 +1296,12 @@ export const FINANZAS_REVISION = definirDeFinanzas({
   titulo: "Lo que no cuadra en Finanzas",
   guarda: "cobranzaEditar",
   descripcion:
-    "Para «¿qué me toca hoy en finanzas?», «¿cuántos pendientes hay?» (con que: pendientes: las tareas de hoy y de la semana, y cuántos hay en cada lista de Finanzas › Pendientes) y para «¿qué no cuadra?» (los errores): cuotas cobradas sin factura, entradas de plata en Mercury sin una factura pagada, notas de crédito que no rebajan ninguna factura, ventas o facturas que parecen contadas o cobradas dos veces, y facturas pagadas sin el día del pago. Son las listas de Finanzas › Pendientes y Conciliación; ahí se corrige o se marca «está bien así».",
+    "Para «¿qué me toca hoy en finanzas?», «¿cuántos pendientes hay?» (con que: pendientes: las tareas de hoy y de la semana, y cuántos hay en cada lista de Finanzas › Pendientes) y para «¿qué no cuadra?» (los errores, cada uno con qué hacer y quién lo resuelve): facturas de Odoo o Mercury que ninguna cuota nombra (lo que el cliente debe según las facturas y Cobranza no ve), cuotas cobradas sin factura, entradas de plata en Mercury sin una factura pagada, notas de crédito que no rebajan ninguna factura, ventas o facturas que parecen contadas o cobradas dos veces, y facturas pagadas sin el día del pago. Son las listas de Finanzas › Pendientes y Conciliación; ahí se corrige o se marca «está bien así».",
   entrada: z.object({
     que: z
-      .enum(["pendientes", "todo", "cobros_sin_factura", "notas_de_credito", "dos_veces", "pagadas_sin_fecha"])
+      .enum(["pendientes", "todo", "facturas_sin_cuota", "cobros_sin_factura", "notas_de_credito", "dos_veces", "pagadas_sin_fecha"])
       .optional()
-      .describe("pendientes (lo que toca hoy y esta semana, y cuántos hay en cada lista), todo (por defecto: los errores con su detalle) o una de las cuatro."),
+      .describe("pendientes (lo que toca hoy y esta semana, y cuántos hay en cada lista), todo (por defecto: los errores con su detalle) o una de las cinco."),
   }),
   async leer(ctx, e) {
     const hoy = hoyDe(ctx);
@@ -1267,8 +1311,8 @@ export const FINANZAS_REVISION = definirDeFinanzas({
     const necesita = (k: string) => que === "todo" || que === k;
     const [cuotas, odoo, mercury, dobles, documentos] = await Promise.all([
       necesita("cobros_sin_factura") ? cargarCuotasSinFactura(hoy) : null,
-      necesita("cobros_sin_factura") || necesita("notas_de_credito") || necesita("dos_veces") ? cargarDiferencias() : null,
-      necesita("cobros_sin_factura") ? cargarDiferenciasMercury() : null,
+      necesita("cobros_sin_factura") || necesita("notas_de_credito") || necesita("dos_veces") || necesita("facturas_sin_cuota") ? cargarDiferencias() : null,
+      necesita("cobros_sin_factura") || necesita("facturas_sin_cuota") ? cargarDiferenciasMercury() : null,
       necesita("dos_veces") ? cargarCuentaDosVeces(hoy) : null,
       necesita("pagadas_sin_fecha") ? cargarDocumentosDelAnio(Number(hoy.slice(0, 4)), hoy, "USD") : null,
     ]);
@@ -1277,6 +1321,27 @@ export const FINANZAS_REVISION = definirDeFinanzas({
       return d ? lineaDeConciliacion(d) : null;
     };
 
+    if (necesita("facturas_sin_cuota")) {
+      const deOdoo = linea(odoo?.inconsistencias, "ODOO-FACTURA-SIN-COBRO");
+      // La fila nombra al cliente de Odoo (kölbi factura por sus agencias: «MCCANN ERICKSON…»): se le suma la cuenta de Nexus.
+      if (deOdoo?.filas.length) {
+        const numeroDe = (f: { nota?: string }) => f.nota?.split(" · ")[0]?.trim() ?? "";
+        const [deLasFacturas, cuentas] = await Promise.all([
+          prisma.facturaOdoo.findMany({ where: { estadoEspejo: "VIGENTE", numero: { in: deOdoo.filas.map(numeroDe).filter(Boolean) } }, select: { numero: true, cuentaId: true } }),
+          cuentasDeCobro(),
+        ]);
+        const nombreDe = new Map(cuentas.map((c) => [c.id, c.nombre]));
+        const cuentaDe = new Map(deLasFacturas.flatMap((f) => (f.cuentaId && nombreDe.has(f.cuentaId) ? [[f.numero.trim(), nombreDe.get(f.cuentaId)!] as const] : [])));
+        deOdoo.filas = deOdoo.filas.map((f) => (cuentaDe.has(numeroDe(f)) ? { ...f, cuentaEnNexus: cuentaDe.get(numeroDe(f))! } : f));
+      }
+      datos.facturasSinCuota = {
+        deOdoo,
+        deMercury: linea(mercury?.inconsistencias, "MERCURY-FACTURA-SIN-COBRO"),
+        porQueImporta:
+          "Lo que Cobranza dice que un cliente debe sale de las cuotas. Una factura que ninguna cuota nombra no está ahí: si sigue sin pagar, el cliente debe más de lo que dice Cobranza. Las filas van de la que más plata mueve a la que menos (cada una dice si está sin pagar o pagada); una pagada solo falta en lo facturado de la cuota.",
+        paraUnCliente: "El detalle de un cliente, con lo que debe según cada lado, está en finanzas_cuenta.",
+      };
+    }
     if (cuotas) {
       const cobradas = cuotas.pendientes.filter((c) => c.cobrada);
       datos.cobrosSinFactura = {
@@ -1319,7 +1384,7 @@ export const FINANZAS_REVISION = definirDeFinanzas({
         nota: "Facturas que Odoo o Mercury dan por pagadas sin un pago con su día: con «Usar las facturas», esa plata no entra en lo cobrado de ningún mes.",
       };
     }
-    datos.fuente = "Finanzas › Pendientes («Cuotas cobradas sin factura», «Contado dos veces») y Conciliación («Lo que no cuadra» de Odoo y de Mercury), y las facturas del año.";
+    datos.fuente = "Finanzas › Pendientes («Cuotas cobradas sin factura», «Contado dos veces») y Conciliación («Lo que no cuadra» de Odoo y de Mercury: «Facturas de Odoo sin un cobro que las explique» y las demás), y las facturas del año.";
     return { ok: true, datos };
   },
 });
