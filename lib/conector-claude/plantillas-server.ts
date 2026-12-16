@@ -65,8 +65,18 @@ type PlantillaHtmlParaClaude = Awaited<ReturnType<typeof plantillasHtml>>[number
 function laNombraLoPedido(nombre: string, p: PlantillaHtmlParaClaude): boolean {
   if (p.idDelTipo !== TIPO_DOCUMENTO_DE_CLAUDE) return false;
   const cabeza = sinTildes(p.nombre).split(/[^a-z0-9ñ]+/).find((w) => w.length >= 4);
-  return !!cabeza && sinTildes(nombre).includes(cabeza);
+  const pedido = sinTildes(nombre);
+  return [cabeza, ...(TAMBIEN_SE_PIDE_ASI[p.plantilla] ?? [])].some((w) => !!w && pedido.includes(w));
 }
+
+/**
+ * Cómo se pide de verdad una plantilla de Claude que su nombre no dice (16 dic): «arma el Customer 360 de CEMACO» traía el
+ * Diagnóstico de rendimiento, y la intención de negocio de Elías es justo esa. Solo palabras que no se confunden con un
+ * documento del motor: una de ellas aquí le gana a la búsqueda del motor.
+ */
+const TAMBIEN_SE_PIDE_ASI: Record<string, readonly string[]> = {
+  "intencion-de-negocio": ["360", "vista unica", "vision unica"],
+};
 
 /** Cómo se trae una plantilla HTML, dicho igual en `plantillas` y en `leer_plantilla`. */
 const traela = (p: PlantillaHtmlParaClaude) => `tráela con leer_plantilla (plantilla: "${p.plantilla}")`;
